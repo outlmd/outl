@@ -11,6 +11,8 @@ Implements `outl_actions::SyncTransport` using iroh QUIC + iroh-gossip.
   Every client calls `migrate_*` then `PeersStore::load_or_default(workspace_peers_path(root))`.
 - `build_transport(identity_path, workspace_root) -> TransportOutcome` (`device.rs`) — the **single owner** of "may this process bind an endpoint, and with what".
   It reads `[sync] transport` + `[sync] relay_url`, takes the endpoint lease, loads the identity + peer store, and returns `Ready` / `EndpointBusy` / `Disabled`.
+  The relay half is `configured_relay_url`, which the CLI's one-shot endpoints (`host_pairing` / `join_pairing`, `probe_peers`) read too: they bound on outl's relay whatever the config said, and the pairing ticket carried that relay into the joiner's `peers.json` (issue #418).
+  No production `bind_ipv4_only` call passes `None`; `production_endpoints_use_the_configured_relay` fails if one does.
   Every client calls it; the identity + peers + relay recipe used to be written out in the TUI, the shared Tauri backend and `outl sync` separately, and the MCP server skipped it entirely (issue #220).
   `build_default_transport(workspace_root)` is the form every client but mobile calls — it fills in `~/.outl/identity.key`; mobile passes its sandbox path to `build_transport` instead.
   `default_device_dir()` resolves that path and **logs one `WARN` per process when `$OUTL_DEVICE_DIR` redirects it** — a `cargo run` build is a *separate device*, and deleting its store voids every pairing.

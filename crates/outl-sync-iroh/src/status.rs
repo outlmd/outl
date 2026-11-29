@@ -127,8 +127,12 @@ pub async fn probe_peers(identity_path: &Path, peers: &PeersStore) -> Result<Pee
     // dual-stack builder when iroh > 1.0.0 ships the multipath fallback fix.
     // See `crate::bind`. (CLI-only: see the module doc — the GUI reads
     // reachability from the running transport, not this probe.)
+    //
+    // Same relay as sync, too: a probe through outl's relay on a device that
+    // syncs through its own would answer a question nobody asked, and contact
+    // a server the user configured away from (issue #418).
     let endpoint = crate::bind::bind_ipv4_only(
-        None,
+        crate::device::configured_relay_url().as_deref(),
         identity.secret_key(),
         vec![SYNC_ALPN.to_vec()],
         // A probe endpoint outlives nothing; advertising it would leave a
