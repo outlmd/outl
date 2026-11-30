@@ -46,9 +46,9 @@ pub struct IrohSyncTransport {
     /// Relay URL for the sync endpoint, from `[sync] relay_url` in the user
     /// config. `None` (or empty, normalized to `None` by `SyncConfig::relay_url`)
     /// uses outl's default relay (`relay.outl.app`); `Some(url)` swaps in a
-    /// different relay via [`crate::bind::bind_ipv4_only`]. Only the
-    /// long-lived sync endpoint threads it; pairing / status / test endpoints
-    /// pass `None` and resolve the same `relay.outl.app` default.
+    /// different relay via [`crate::bind::bind_ipv4_only`]. The one-shot
+    /// pairing and status endpoints read the same config value themselves
+    /// (`device::configured_relay_url`); only test endpoints pass `None`.
     relay_url: Option<String>,
     /// Sender used to trigger graceful shutdown.
     shutdown_tx: Arc<Mutex<Option<tokio::sync::oneshot::Sender<()>>>>,
