@@ -18,6 +18,14 @@
 //! What we do instead in Insert mode: commit the in-flight buffer
 //! first, then paste, then reload the workspace from disk so the new
 //! tree shows up.
+//!
+//! ## Paste over a selection
+//!
+//! A plain-text paste in Insert mode lands on the buffer's selection
+//! (`Shift+arrows`). A single URL over a selection becomes a
+//! `[selection](url)` link through `outl_md::link_over_selection`, the
+//! owner of that rule; any other plain text just replaces the selection.
+//! A structured paste drops the selection and takes the block-graft path.
 
 use std::path::{Path, PathBuf};
 
@@ -82,10 +90,23 @@ impl App {
         // siblings (or one table block) as documented.
         if !looks_structured(&text) {
             if let Mode::Insert { buffer, .. } = &mut self.mode {
-                buffer.insert_str(&text);
-                self.status = "pasted text".into();
+                let link = buffer
+                    .split_selection()
+                    .and_then(|(before, selected, after)| {
+                        outl_md::link_over_selection(&before, &selected, &after, &text)
+                    });
+                if let Some(link) = link {
+                    buffer.replace_selection(&link);
+                    self.status = "pasted link".into();
+                } else {
+                    buffer.replace_selection(&text);
+                    self.status = "pasted text".into();
+                }
                 return;
             }
+        }
+        if let Mode::Insert { buffer, .. } = &mut self.mode {
+            buffer.clear_selection();
         }
         self.graft_paste(text, false);
     }
@@ -340,6 +361,9 @@ pub(crate) fn resolve_node_id_at_path(
     }
     Some(current)
 }
+
+#[cfg(test)]
+mod selection_tests;
 
 #[cfg(test)]
 mod tests {

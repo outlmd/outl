@@ -21,6 +21,7 @@
 mod ahead_of_log_banner;
 pub(crate) mod backlinks;
 mod chrome;
+mod edit_line;
 mod embed;
 mod inline;
 mod namespace;

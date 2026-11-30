@@ -45,6 +45,56 @@ It picks one of three routes, in order:
 
 The routing decision is one shared function, `choosePasteRoute`, so the desktop and mobile clients can never disagree about what a given clipboard should do.
 
+Before any of the routes above, one rule gets the first look: a URL pasted over selected text.
+It is the next section.
+
+## Paste a URL over selected text
+
+Select `docs` in `see the docs here`, paste `https://example.com`, and the block becomes `see the [docs](https://example.com) here`.
+It works on all three clients, in block editors and in the editor of a backlink row.
+The caret ends after the closing `)`.
+
+What counts as a URL:
+
+- `scheme://rest` for any scheme (`https`, `http`, `ftp`, `file`, `obsidian`...) and `mailto:rest`.
+  The scheme is compared case-insensitively and the URL is kept verbatim, `HTTPS://X.COM` included.
+- `javascript:`, `data:` and `vbscript:` are refused, `javascript://%0a...` too.
+- A single token only: surrounding whitespace is trimmed, but two words or two lines are not a URL.
+  `www.example.com` has no scheme, so it is not one either.
+- `(` and `)` in the URL are written as `%28` and `%29`, because the markdown parser ends a link URL at the first `)`.
+  `_`, `*` and `~` are written as `%5F`, `%2A` and `%7E`, because an emphasis run opened before the selection (`_see the docs_`) would otherwise close on them and swallow the link.
+  `https://en.wikipedia.org/wiki/Foo_(bar)` becomes `https://en.wikipedia.org/wiki/Foo%5F%28bar%29`.
+
+Whitespace at the edges of the selection stays outside the link: selecting `word ` gives `[word](url) `.
+
+When nothing happens, the paste goes on exactly as before (the URL replaces the selection, or the routes above run).
+That is the answer when:
+
+- nothing is selected, the caret is only a caret;
+- the selection is empty, only whitespace, or spans a line break;
+- the selection already holds markup: `[`, `]`, `#`, or `((`.
+  That covers `[a](b)`, `[[page]]`, `#tag` and `((blk-...))`, which would stop being a ref, a tag or a backlink once wrapped in a link label;
+- the selection is itself a URL, so pasting a URL over a URL replaces it;
+- the caret sits inside an unclosed `[`, `[[` or `((`, inside the `(...)` target of an existing link, inside or right after a `#tag` (a link would cut it short and mint another tag), right after `(` or `!` (`![text](url)` is an image), right before `](`, `]]` or `))`, or inside inline code or an unfinished code fence;
+- the URL holds `==` while a `==highlight==` is open before the selection, since `=` cannot be encoded in a query;
+- the block is a fenced code block.
+
+`Cmd/Ctrl+Shift+V` is not part of this: pasting without formatting keeps splicing the raw clipboard text.
+
+Only block editors do this (the TUI included, and backlink row editors).
+The desktop quick capture box does not, because it is not a block editor.
+
+Limits you may hit:
+
+- A link with a scheme other than `http`, `https` or `mailto` is created and renders as a link, but clicking it (or `g x` in the TUI) still opens only those three.
+  Widening the opener is a separate security decision.
+- The webview's own undo does not see the change, as with every edit outl makes to the text for you ([issue #80](https://github.com/outlmd/outl/issues/80)).
+  Once the block commits, outl's own undo covers it.
+- On Android, the clipboard chip that Gboard shows above the keyboard types the text as input and sends no paste event, so it replaces the selection with the raw URL.
+  Long-press and Paste does link.
+
+How the TUI gets a selection to paste over: [In the TUI](#in-the-tui).
+
 ## Tabular data
 
 Copy a range out of Excel, Google Sheets, Numbers, a Notion database, a `psql` result or an HTML table on a web page, and it lands as an outl table — **one block**, rendered as a grid on every client ([issue #329](https://github.com/outlmd/outl/issues/329)).
@@ -150,8 +200,15 @@ It never merges into the text of a block.
 | `p` in Normal | After the selected block, converted: an outline keeps its hierarchy, a markdown table or tab-separated rows become one table block, several lines become one block per non-blank line, a single line becomes one new block |
 | `P` in Normal | After the selected block, as **one** block of raw text, nothing converted or split |
 | Your terminal's paste (`Cmd+V`, `Ctrl+Shift+V`) in Normal | Same as `p` |
-| Your terminal's paste while editing a block (Insert) | Plain text is spliced into the block at the caret, line breaks included. An outline, a table or tab-separated rows are different: the edit is committed first, then they land as new blocks after the current one, like `p` |
+| Your terminal's paste while editing a block (Insert) | Plain text is spliced into the block at the caret, line breaks included, or replaces the selection if there is one (see below). An outline, a table or tab-separated rows are different: the edit is committed first, then they land as new blocks after the current one, like `p` |
 | Dragging a file into the terminal while editing | The file is imported into `assets/` and its link is inserted at the caret, see below |
+
+**Selecting text to paste over.**
+In Insert mode `Shift+←`, `Shift+→`, `Shift+Home` and `Shift+End` select text inside the block.
+A single URL pasted over the selection becomes `[selection](url)` with the [rules above](#paste-a-url-over-selected-text), and the footer says `pasted link`.
+Any other plain text replaces the selection, as in any editor.
+An outline, a table or tab-separated rows drop the selection and land as new blocks.
+A selection made with the mouse in a terminal that has not given outl the mouse is invisible to outl, so it pastes at the caret.
 
 After a paste the selection moves to the last pasted block, and the footer says `pasted 3 blocks` (or `pasted text` when the clipboard held one plain line).
 `clipboard unavailable` means outl could not read the system clipboard, which is common over SSH.
@@ -194,6 +251,11 @@ The behaviour is shared across clients so it stays identical everywhere:
 - **`tableElementToMarkdown(table, convert)`** (`@outl/shared/paste`) — the `<table>` → markdown table rule Turndown does not ship. TypeScript-only, because HTML never reaches the Rust side.
 - **`outl_actions::looks_structured`** — the one predicate a client asks before paying for a round trip: an outline, a markdown table, or tabular data. Mirrored by `choosePasteRoute`'s `structured` arm.
 - **`outl_md::tsv_to_markdown`** — tab-separated text → markdown table, and the owner of the "is this tabular" gate (`from_delimited`) both Rust and TypeScript answer from.
+- **`outl_md::link_over_selection(before, selected, after, clipboard)`** and **`outl_md::pasteable_url`** — the owner of the [URL-over-selection rule](#paste-a-url-over-selected-text).
+  They work on strings and return the text that replaces the selected range, so each client splices in its own units (UTF-16 in a webview, chars in the TUI).
+  `outl_md::BLOCKED_LINK_SCHEMES` lists the refused schemes.
+- **`linkOverSelection` / `pasteableUrl`** (`@outl/shared/paste`) — the TypeScript mirror the desktop and mobile editors call, because `preventDefault()` has to be decided inside the `paste` event and cannot wait for an IPC round trip.
+  Both sides are pinned by one fixture, `crates/outl-md/tests/link-paste-cases.json`, read by `cargo test -p outl-md` and by vitest: a new case goes there, never to one suite alone.
 - **`outl_actions::paste_markdown`** — with-formatting: normalises external syntax, detects outline shape, splits paragraphs, and grafts the result as blocks through the op log.
 - **`outl_actions::paste_plain`** — without-formatting: raw text as one block, no normalisation or splitting.
 - **`PasteOutcome.host_text` / `host_caret`** (`outl_actions`) — the host block's new text and where the caret belongs in it, in codepoints. The one owner of both, carried to the GUI clients as `PasteReply` and folded back into the editor by **`pasteEditorUpdate`** (`@outl/shared/paste`), which also converts the offset to the UTF-16 units a textarea counts in.

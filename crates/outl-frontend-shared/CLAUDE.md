@@ -77,6 +77,8 @@ crates/outl-frontend-shared/
     │   └── caret-nav.test.ts
     ├── paste/
     │   ├── index.ts        # looksLikeOutline/Table/Tabular, choosePasteRoute, utf16/char offsets, pasteEditorUpdate
+    │   ├── link.ts         # linkOverSelection / pasteableUrl / BLOCKED_LINK_SCHEMES: mirror of outl_md::link_paste, pinned by crates/outl-md/tests/link-paste-cases.json
+    │   ├── link.test.ts    # reads that same JSON fixture
     │   ├── table.ts        # clipboard <table> → markdown table (Turndown ships no table rule)
     │   └── paste.test.ts
     ├── autocomplete/

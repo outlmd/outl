@@ -115,6 +115,11 @@ A paste at the caret rewrites the block the user is typing in, so both GUI clien
 Skipping it left the editor on the pre-paste string, which the next commit wrote back over the paste ([issue #488](https://github.com/outlmd/outl/issues/488)).
 Where the caret lands, and the rest of the paste contract: [`docs/paste.md`](paste.md).
 
+**A URL pasted over selected text** becomes `[selection](url)` on all three clients, before any of the routes above.
+The rule is `outl_md::link_over_selection`, mirrored in TypeScript for the two webviews and pinned by one shared fixture.
+The TUI needed a text selection to paste over, so Insert mode now has `Shift+←` / `Shift+→` / `Shift+Home` / `Shift+End`.
+What counts as a URL, when the paste falls back to the old behaviour, and the limits: [Paste a URL over selected text](paste.md#paste-a-url-over-selected-text).
+
 ### TUI mouse drag copy (opt-in)
 
 With `[tui] mouse_capture = true` in `~/.config/outl/config.toml`, dragging across blocks in the TUI selects a range and copies it as outl markdown on release.

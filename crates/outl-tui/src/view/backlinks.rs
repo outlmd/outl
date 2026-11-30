@@ -340,6 +340,7 @@ fn render_backlink_node(
             RenderMode::Editing {
                 text: buffer.as_string(),
                 cursor_char: buffer.cursor,
+                selection: buffer.selection(),
             }
         } else {
             unreachable!("editing_here matched but mode isn't Insert")

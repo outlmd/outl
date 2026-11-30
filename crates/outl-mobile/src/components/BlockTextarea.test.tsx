@@ -226,3 +226,109 @@ describe("EditableTextarea arrow keys", () => {
     expect(e.defaultPrevented).toBe(false);
   });
 });
+
+/**
+ * Paste of a URL over a selection becomes `[selection](url)`.
+ *
+ * Mirror of the desktop `BlockEditor` branch; the rule itself is
+ * `@outl/shared`'s `linkOverSelection`. It runs before the `onPaste`
+ * guard so a client with no paste callback (backlink rows) links too.
+ */
+describe("EditableTextarea paste over a selection", () => {
+  function mountPaste(value: string, withOnPaste: boolean) {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const onInput = vi.fn();
+    const onPaste = vi.fn();
+    dispose = render(
+      () => (
+        <EditableTextarea
+          value={value}
+          onInput={onInput}
+          onBlur={() => {}}
+          onPaste={withOnPaste ? onPaste : undefined}
+        />
+      ),
+      host,
+    );
+    const ta = host.querySelector("textarea")!;
+    return { ta, onInput, onPaste };
+  }
+
+  function paste(
+    ta: HTMLTextAreaElement,
+    data: { plain: string; html?: string },
+  ): Event {
+    const e = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(e, "clipboardData", {
+      value: {
+        getData: (type: string) =>
+          type === "text/plain" ? data.plain : (data.html ?? ""),
+      },
+    });
+    ta.dispatchEvent(e);
+    return e;
+  }
+
+  it("wraps the selection in a link and keeps the caret after it", () => {
+    const { ta, onInput, onPaste } = mountPaste("see docs here", true);
+    ta.value = "see docs here";
+    ta.setSelectionRange(4, 8);
+    const e = paste(ta, { plain: "https://x.com" });
+    expect(e.defaultPrevented).toBe(true);
+    expect(ta.value).toBe("see [docs](https://x.com) here");
+    expect(onInput).toHaveBeenLastCalledWith("see [docs](https://x.com) here");
+    expect(ta.selectionStart).toBe("see [docs](https://x.com)".length);
+    expect(onPaste).not.toHaveBeenCalled();
+  });
+
+  it("links with no onPaste callback (backlink rows)", () => {
+    const { ta, onInput } = mountPaste("see docs", false);
+    ta.value = "see docs";
+    ta.setSelectionRange(4, 8);
+    const e = paste(ta, { plain: "https://x.com" });
+    expect(e.defaultPrevented).toBe(true);
+    expect(onInput).toHaveBeenLastCalledWith("see [docs](https://x.com)");
+  });
+
+  it("links even when the clipboard also carries rich html", () => {
+    const { ta, onPaste } = mountPaste("see docs", true);
+    ta.value = "see docs";
+    ta.setSelectionRange(4, 8);
+    const e = paste(ta, {
+      plain: "https://x.com",
+      html: '<a href="https://x.com">https://x.com</a>',
+    });
+    expect(e.defaultPrevented).toBe(true);
+    expect(ta.value).toBe("see [docs](https://x.com)");
+    expect(onPaste).not.toHaveBeenCalled();
+  });
+
+  it("leaves a collapsed caret to the native splice", () => {
+    const { ta, onInput } = mountPaste("see docs", true);
+    ta.value = "see docs";
+    ta.setSelectionRange(4, 4);
+    const e = paste(ta, { plain: "https://x.com" });
+    expect(e.defaultPrevented).toBe(false);
+    expect(onInput).not.toHaveBeenCalled();
+  });
+
+  it("leaves a fenced code block to the native splice", () => {
+    const fence = "```js\nconst a = 1;\n```";
+    const { ta, onInput } = mountPaste(fence, true);
+    ta.value = fence;
+    ta.setSelectionRange(6, 11);
+    const e = paste(ta, { plain: "https://x.com" });
+    expect(e.defaultPrevented).toBe(false);
+    expect(onInput).not.toHaveBeenCalled();
+  });
+
+  it("leaves a selection that already holds a link to the native splice", () => {
+    const { ta } = mountPaste("[a](b)", false);
+    ta.value = "[a](b)";
+    ta.setSelectionRange(0, 6);
+    const e = paste(ta, { plain: "https://x.com" });
+    expect(e.defaultPrevented).toBe(false);
+    expect(ta.value).toBe("[a](b)");
+  });
+});

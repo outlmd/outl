@@ -316,3 +316,5 @@ export function choosePasteRoute(html: string, plain: string): PasteRoute {
   }
   return { route: "native" };
 }
+
+export { BLOCKED_LINK_SCHEMES, linkOverSelection, pasteableUrl } from "./link";

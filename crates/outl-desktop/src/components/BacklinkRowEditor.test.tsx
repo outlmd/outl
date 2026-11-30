@@ -422,6 +422,33 @@ describe("editing a backlink where it is cited", () => {
     expect(pageBacklinks).toHaveBeenCalledWith(OPEN_PAGE.slug);
   });
 
+  it("links a URL pasted over a selection even with no paste callbacks, and commits it", async () => {
+    vi.mocked(editBacklinkBlock).mockResolvedValue(sourceView());
+    vi.mocked(pageBacklinks).mockResolvedValue(backlinksReply([backlink()]));
+    const host = mount([backlink()]);
+
+    row(host).click();
+    const ta = editor(host);
+    ta.setSelectionRange(6, 10); // "this"
+    const ev = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(ev, "clipboardData", {
+      value: { getData: (t: string) => (t === "text/plain" ? "https://x" : "") },
+    });
+    ta.dispatchEvent(ev);
+
+    expect(ev.defaultPrevented).toBe(true);
+    expect(ta.value).toBe("cites [this](https://x) page");
+    escape(ta);
+
+    await vi.waitFor(() => {
+      expect(editBacklinkBlock).toHaveBeenCalledWith(
+        SOURCE_PAGE.id,
+        "src-1",
+        "cites [this](https://x) page",
+      );
+    });
+  });
+
   it("does not open an editor on an orphan backlink", () => {
     const host = mount([backlink({ source_page: null })]);
 

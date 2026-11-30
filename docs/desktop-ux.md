@@ -393,6 +393,14 @@ A block whose whole text is one embed (`embedOnlyHandle`) renders `<EmbeddedSubt
 In a `call:<name>` fence, `CodeFenceView`'s `CALL:<NAME>` chip links to the template page through `onOpenPage` → `openPageBySlug` (exact, not `openRef`), resolving the slug via `listTemplates()`; an unknown name is an inert chip.
 Template contract: [`client-editing.md` → Structural templates](client-editing.md#structural-templates).
 
+## Pasting a URL over selected text
+
+Select some text in a block, paste a URL, and the text becomes the label of a `[text](url)` link.
+It works in a block editor and in the editor of a backlink row, and the caret lands after the link.
+`Cmd/Ctrl+Shift+V` still pastes the raw URL.
+The rule, its exceptions and the limits are in [Paste](paste.md#paste-a-url-over-selected-text); the wiring is in [Desktop keybindings](desktop-keybindings.md#paste-with-and-without-formatting).
+The quick capture box does not do this, because it is not a block editor.
+
 ## Opening an external `[label](url)` link
 
 `<MarkdownInline />` renders external links clickable through an `onLinkClick(href)` prop, and `OutlineView` wires it to `openExternalUrl`.

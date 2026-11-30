@@ -495,6 +495,15 @@ pub fn capability_support(cap: Capability) -> ClientSupport {
             desktop: Full,
             mobile: Missing(why::TYPE_THE_QUOTE_MARKER),
         },
+
+        // A paste gesture, not `Action::InsertLink`: all three clients
+        // wrap the selection as `[text](url)` through the same shared
+        // rule, so nobody has a gap to explain.
+        Capability::PasteUrlOverSelection => ClientSupport {
+            tui: Full,
+            desktop: Full,
+            mobile: Full,
+        },
     }
 }
 

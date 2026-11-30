@@ -24,6 +24,13 @@ Treat matching with the same paranoia as the CRDT.
   **What the parser preserves (blank lines, own indentation, a leading newline, both fence characters, a BOM), and the four shapes that are known-unfixed on purpose: [`docs/markdown-format.md`](../../docs/markdown-format.md#what-the-parser-preserves-and-what-it-still-gets-wrong).**
   Getting any of them wrong is the issue #210 producer, measured at 41 pages / 387 lines on a real workspace and 0 after the fix.
 
+- **The URL-over-selection rule** (`link_paste.rs`): `pasteable_url` and `link_over_selection`, re-exported at the crate root.
+  String in, string out: the answer replaces only the selected range, so no offset crosses the contract and each client splices in its own units.
+  The webviews keep a TypeScript mirror (`@outl/shared/paste/link`) because `preventDefault()` must be decided inside the `paste` event.
+  `tests/link-paste-cases.json` pins both sides, and a new case goes there, never to one suite alone.
+  A selection holding `[`, `]`, `#` or `((` gets no link because `try_md_link` makes the label opaque text, and a tag or block ref inside it would drop out of backlinks.
+  [`docs/paste.md`](../../docs/paste.md#paste-a-url-over-selected-text) owns the user-facing rule.
+
 - Render outline AST → `.md` (clean, no IDs).
   Each line in `OutlineNode.text` after the first is emitted at `indent + 1`; the renderer **does not invent** prefixes on continuation lines — whatever the user (or the parser) put in `text` round-trips as-is.
   Block-kind markers (`TODO `, `DOING `, `DONE `, `> `) are owned by `outl-actions` (`todo.rs`, `quote.rs`); this crate only preserves them verbatim, which is why `DOING ` needed no parser change.
@@ -346,6 +353,7 @@ src/
 ├── emphasis.rs     # `**`/`__`/`*`/`_`/`~~`/`==`/backtick matchers + the intra-word `_` rule
 ├── reference.rs    # [[name]], ((blk-…)), !((blk-…)), #tag matchers + is_valid_block_handle + the two writers (block_ref_token / block_embed_token)
 ├── link.rs         # [text](url) / ![alt](url) matchers (try_md_link reused by cursor)
+├── link_paste.rs   # pasteable_url + link_over_selection: a URL pasted over selected text becomes [text](url); BLOCKED_LINK_SCHEMES
 ├── shortcode.rs    # :emoji: matcher — shape gate + emoji-catalog gate
 ├── plain.rs        # plain_text — flatten tokens to the prose a human reads
 ├── cursor.rs       # ref_at_cursor, link_at_cursor, byte_index_for_char (re-exported via inline)
@@ -366,6 +374,7 @@ src/
 
 tests/
 ├── roundtrip.rs              # render(parse(md)) == md (property test)
+├── link_paste_parity.rs      # every case in link-paste-cases.json, plus a tokenize round trip per replacement; the TS mirror reads the same JSON
 ├── external_edit.rs          # light external edit preserves IDs
 ├── edit_and_delete.rs        # end-to-end: one save rewords a block AND adds/removes another (level 2)
 ├── duplicate_block.rs        # Ctrl+D in vscode → first keeps ID, second gets new

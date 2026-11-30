@@ -4,6 +4,13 @@
 //! cursor + edit operations the TUI needs. Block text in outl is
 //! single-line for now — multi-line support lives behind the same
 //! API for when block content grows (Yrs already supports it).
+//!
+//! An optional in-block selection (`anchor` to `cursor`) lives in
+//! `selection`. Every plain movement clears it, and every edit op
+//! replaces or deletes it first, so the key handler never has to
+//! reason about it.
+
+mod selection;
 
 /// Edit buffer with cursor.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -12,6 +19,11 @@ pub struct EditBuffer {
     pub chars: Vec<char>,
     /// Cursor position in chars (0..=chars.len()).
     pub cursor: usize,
+    /// Other end of the in-block selection; `None` when nothing is
+    /// selected. Read it through [`EditBuffer::selection`], which
+    /// treats an anchor equal to the cursor (or past the end, after
+    /// a direct `chars` edit) as no selection.
+    pub anchor: Option<usize>,
 }
 
 impl EditBuffer {
@@ -19,7 +31,11 @@ impl EditBuffer {
     pub fn from_text(text: &str) -> Self {
         let chars: Vec<char> = text.chars().collect();
         let cursor = chars.len();
-        Self { chars, cursor }
+        Self {
+            chars,
+            cursor,
+            anchor: None,
+        }
     }
 
     /// Empty buffer with cursor at 0.
@@ -27,6 +43,7 @@ impl EditBuffer {
         Self {
             chars: Vec::new(),
             cursor: 0,
+            anchor: None,
         }
     }
 
@@ -47,12 +64,14 @@ impl EditBuffer {
 
     /// Insert one character at the cursor.
     pub fn insert_char(&mut self, ch: char) {
+        self.delete_selection();
         self.chars.insert(self.cursor, ch);
         self.cursor += 1;
     }
 
     /// Insert a string at the cursor.
     pub fn insert_str(&mut self, s: &str) {
+        self.delete_selection();
         for ch in s.chars() {
             self.insert_char(ch);
         }
@@ -60,6 +79,7 @@ impl EditBuffer {
 
     /// Insert a pair like `(`/`)`, leaving the cursor between them.
     pub fn insert_pair(&mut self, open: char, close: char) {
+        self.delete_selection();
         self.chars.insert(self.cursor, open);
         self.chars.insert(self.cursor + 1, close);
         self.cursor += 1;
@@ -72,6 +92,11 @@ impl EditBuffer {
     /// such pair surrounds the cursor (caller should fall back to
     /// the normal one-char backspace).
     pub fn delete_pair_back(&mut self) -> bool {
+        // A selection is deleted by `delete_back`, never by collapsing
+        // a pair that happens to surround the cursor.
+        if self.selection().is_some() {
+            return false;
+        }
         if self.cursor < 2 || self.cursor + 2 > self.chars.len() {
             return false;
         }
@@ -96,6 +121,9 @@ impl EditBuffer {
     /// Delete the character before the cursor (Backspace).
     /// Returns `true` if a character was removed.
     pub fn delete_back(&mut self) -> bool {
+        if self.delete_selection() {
+            return true;
+        }
         if self.cursor > 0 {
             self.cursor -= 1;
             self.chars.remove(self.cursor);
@@ -107,6 +135,9 @@ impl EditBuffer {
 
     /// Delete the character at the cursor (Delete).
     pub fn delete_forward(&mut self) -> bool {
+        if self.delete_selection() {
+            return true;
+        }
         if self.cursor < self.chars.len() {
             self.chars.remove(self.cursor);
             true
@@ -117,6 +148,7 @@ impl EditBuffer {
 
     /// Move cursor left one character.
     pub fn move_left(&mut self) {
+        self.anchor = None;
         if self.cursor > 0 {
             self.cursor -= 1;
         }
@@ -124,6 +156,7 @@ impl EditBuffer {
 
     /// Move cursor right one character.
     pub fn move_right(&mut self) {
+        self.anchor = None;
         if self.cursor < self.chars.len() {
             self.cursor += 1;
         }
@@ -142,6 +175,7 @@ impl EditBuffer {
     /// owner for the `(line, col) ↔ char_idx` mapping, shared with the
     /// renderer.
     pub fn move_home(&mut self) {
+        self.anchor = None;
         let text = self.as_string();
         let (line, _) = outl_md::view::char_to_line_col(&text, self.cursor);
         self.cursor = outl_md::view::line_col_to_char(&text, line, 0);
@@ -150,6 +184,7 @@ impl EditBuffer {
     /// Move cursor to the end of the **current line**. Mirror of
     /// [`Self::move_home`].
     pub fn move_end(&mut self) {
+        self.anchor = None;
         let text = self.as_string();
         let (line, _) = outl_md::view::char_to_line_col(&text, self.cursor);
         // `usize::MAX` is the documented way to ask `line_col_to_char`
@@ -177,6 +212,7 @@ impl EditBuffer {
     /// the buffer. Keeping a single owner for the mapping prevents
     /// drift between the cursor logic and the renderer.
     pub fn move_up(&mut self) -> bool {
+        self.anchor = None;
         let text = self.as_string();
         let (line, col) = outl_md::view::char_to_line_col(&text, self.cursor);
         if line == 0 {
@@ -188,6 +224,7 @@ impl EditBuffer {
 
     /// Mirror of [`Self::move_up`] — one visual line down.
     pub fn move_down(&mut self) -> bool {
+        self.anchor = None;
         let text = self.as_string();
         let (line, col) = outl_md::view::char_to_line_col(&text, self.cursor);
         let last_line = text.chars().filter(|c| *c == '\n').count();
@@ -210,6 +247,7 @@ impl EditBuffer {
     /// `@outl/shared/caret-nav`'s `entryCaretOffset` and this client
     /// used to disagree.
     pub fn land_on_edge_line(&mut self, last_line: bool, col: usize) {
+        self.anchor = None;
         let text = self.as_string();
         let line = if last_line {
             text.chars().filter(|c| *c == '\n').count()
@@ -248,6 +286,7 @@ impl EditBuffer {
     ///
     /// [#429]: https://github.com/outlmd/outl/issues/429
     pub fn move_word_left(&mut self) {
+        self.anchor = None;
         while self.cursor > 0 && self.chars[self.cursor - 1].is_whitespace() {
             self.cursor -= 1;
         }
@@ -258,6 +297,9 @@ impl EditBuffer {
 
     /// Delete from the cursor to the start of the current word.
     pub fn delete_word_back(&mut self) {
+        if self.delete_selection() {
+            return;
+        }
         let start = self.cursor;
         self.move_word_left();
         self.chars.drain(self.cursor..start);

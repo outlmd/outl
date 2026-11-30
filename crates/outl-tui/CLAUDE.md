@@ -39,6 +39,8 @@ That's the spec; don't change it.
 | `Insert { block_path, buffer, original_text }` | text edits go to the buffer; commit writes back to AST + disk |
 
 `Esc` from Insert commits.
+`EditBuffer` also carries an in-block text selection (`anchor`, in `edit_buffer/selection.rs`): `Shift+←/→/Home/End` extend it inside the block (`input/insert.rs`, never across blocks), a plain arrow collapses it, a typed char replaces it, `Backspace` / `Delete` remove it.
+`view/edit_line.rs` paints it with the selected-bullet palette token, so the theme means one thing for "selected" (invariant 13).
 The buffer carries the working text; on commit we replace the AST node's `.text` and call `save()`, which writes the `.md` and runs `outl_md::reconcile_md` to update the op log + sidecar.
 
 ## Navigation (Normal)
@@ -87,6 +89,11 @@ This section captures only the **architectural / TUI-specific behaviour** a cont
   `p` = paste **with formatting**: reads OS clipboard via `arboard` (`actions/paste.rs`) and routes to `outl_actions::paste_markdown` when `looks_like_outline` or multi-paragraph; else native splice.
   `P` = paste **without formatting**: reads OS clipboard and calls `outl_actions::paste_plain` — raw text as one block, no normalisation.
   The old in-app yank-register paste (`p`/`P` → paste after/before) was removed; the yank register is now mirrored to the OS clipboard on every `yy`/`Y`/`y`, so `p` picks it up via the clipboard path.
+- **Paste over a selection (`actions/paste.rs`).**
+  In Insert mode a plain-text `paste_external` with a selection asks `outl_md::link_over_selection` first: `Some(link)` replaces the selection (`pasted link`), `None` replaces it with the pasted text.
+  A structured paste clears the selection and takes the block-graft path.
+  The rule is owned by `outl-md`, not here: do not add a second one.
+  A selection made with the mouse in the terminal itself never reaches outl, so it pastes at the caret.
 - **Visual range captures top-level roots only.**
   When yank (`y`), delete (`d`), or `Esc` exits Visual, `remember_visual_range` walks the selected ids and drops any id whose ancestor is also in the selection (it already comes inside the ancestor's subtree via `copy_markdown`).
   This prevents the same block appearing twice in the copied markdown when a parent and child are both in the Visual range.
@@ -770,6 +777,7 @@ src/
 ├── view/
 │   ├── inline.rs        # span-level markdown (highlight + pretty)
 │   ├── outline.rs       # outline rendering (render_outline, render_block, emit_block_lines)
+│   ├── edit_line.rs     # the row being edited (cursor cell, Insert-mode selection) and the Normal-mode cursor box, split out of outline.rs
 │   ├── row_chrome.rs    # what a block draws around its text: fold slot, ⚡, the body pad, `key:: value` rows
 │   ├── embed.rs         # `!((blk-X))` expansion: the read-only subtree a block draws below itself
 │   ├── table.rs         # the pretty reading of a table block: column padding, `│` separators, a drawn rule row
@@ -782,7 +790,9 @@ src/
 │   └── namespace.rs     # nested-pages section (below backlinks, ─ rule); read-only, no cursor
 ├── pending_page_action.rs # the page action awaiting its `y`: delete, merge, rename collision
 ├── outline_ops.rs       # one-line re-export shim — helpers moved to outl_md::outline_ops so the mobile client can share them
-├── edit_buffer.rs       # cursor + chars; isolated, well-tested
+├── edit_buffer/         # cursor + chars; isolated, well-tested
+│   ├── mod.rs           # EditBuffer: chars, cursor, anchor; movement and edit ops
+│   └── selection.rs     # in-block selection: extend_*, collapse, replace_selection, delete_selection, split_selection
 ├── editor.rs            # placeholder for block-level editor widgets (not yet built)
 └── ui/                  # legacy placeholders; logic lives in view/
 ```

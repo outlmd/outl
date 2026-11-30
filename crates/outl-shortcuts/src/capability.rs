@@ -343,6 +343,15 @@ pub enum Capability {
     /// apologising: `> ` at the front of the block is still a quote on
     /// every client, and it is the same text this writes.
     BlockquoteToggle,
+
+    /// Pasting a URL while text is selected in a block's editor, which
+    /// wraps the selection as `[text](url)` instead of replacing it.
+    ///
+    /// A paste gesture, not [`crate::Action::InsertLink`] (`Cmd+K`):
+    /// that one is a chord that asks for the link, this one fires from
+    /// the clipboard with no chord at all, so the two are different
+    /// facts and tracked in different catalogs.
+    PasteUrlOverSelection,
 }
 
 impl Capability {
@@ -382,6 +391,7 @@ impl Capability {
         Capability::BacklinkInlineEdit,
         Capability::BacklinkOpenContext,
         Capability::BlockquoteToggle,
+        Capability::PasteUrlOverSelection,
     ];
 }
 
@@ -393,7 +403,7 @@ mod tests {
     /// what makes forgetting impossible: it will not compile once a
     /// new variant exists until this function's `match` grows an arm
     /// for it too.
-    const EXPECTED_27: usize = 27;
+    const EXPECTED_28: usize = 28;
 
     fn name(cap: Capability) -> &'static str {
         match cap {
@@ -424,6 +434,7 @@ mod tests {
             Capability::BacklinkInlineEdit => "BacklinkInlineEdit",
             Capability::BacklinkOpenContext => "BacklinkOpenContext",
             Capability::BlockquoteToggle => "BlockquoteToggle",
+            Capability::PasteUrlOverSelection => "PasteUrlOverSelection",
         }
     }
 
@@ -440,9 +451,9 @@ mod tests {
         );
         assert_eq!(
             names.len(),
-            EXPECTED_27,
-            "Capability::ALL has {} entries but the enum has {EXPECTED_27} variants \
-             : add the new variant to Capability::ALL (and bump EXPECTED_27)",
+            EXPECTED_28,
+            "Capability::ALL has {} entries but the enum has {EXPECTED_28} variants \
+             : add the new variant to Capability::ALL (and bump EXPECTED_28)",
             names.len(),
         );
     }

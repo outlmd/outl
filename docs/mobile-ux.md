@@ -302,6 +302,11 @@ The `!` is added by `outl_md::inline::block_embed_token`, never by prefixing the
 The textarea in `BlockRow.tsx` intercepts paste (with formatting only — mobile has no `Cmd+Shift+V`).
 Rich `text/html` converts via `htmlToOutlMarkdown` (`@outl/shared/paste`); plain text routes to `paste_markdown_at` when `looksLikeOutline` **or** `hasMultipleParagraphs`, splitting multi-paragraph into one block each (else native splice).
 
+A URL pasted over selected text becomes `[selection](url)` before any of that, in the block textarea and in the editor of a backlink row (`BlockTextarea.tsx`, through `linkOverSelection` from `@outl/shared/paste`).
+It is applied in the webview with no round trip, then committed like typing.
+The rule and its exceptions: [Paste](paste.md#paste-a-url-over-selected-text).
+Android's Gboard clipboard chip sends no `paste` event, so use long-press and Paste to get the link.
+
 A paste that merges into the block being edited comes back carrying that block's new text (`PasteReply`), and `pasteMarkdownAt` in `Journal.block-ops.ts` writes it into the live textarea before the user keeps typing.
 Skipping that was [issue #488](https://github.com/outlmd/outl/issues/488): `draft` is seeded once, so the editor kept the pre-paste string and `commitEdit` wrote it back over the paste on the next blur, losing a pasted link from the block and from the `.md` with nothing said.
 

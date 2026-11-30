@@ -139,3 +139,35 @@ fn a_refetched_source_page_shows_its_new_text() {
         .any(|l| l.spans.iter().any(|s| s.content.contains("now says more"))));
     assert_equivalent(&app, "after the page was refetched");
 }
+
+#[test]
+fn a_selection_change_alone_misses_the_memo() {
+    let (mut app, _d) = workspace_with_two_backlinks();
+    let (_, child) = child_of_first_row(&app);
+    let mut buffer = EditBuffer::from_text("hello");
+    buffer.cursor = 4;
+    app.focus = Focus::Backlink {
+        idx: 0,
+        node: Some(child),
+    };
+    app.mode = Mode::Insert {
+        target: EditTarget::SourcePage {
+            page: NodeId::new(),
+            block: child,
+        },
+        block_path: Vec::new(),
+        buffer,
+        original_text: String::new(),
+    };
+    render_backlinks_inline(&app, W);
+    let before = app.panel_memo.builds();
+    if let Mode::Insert { buffer, .. } = &mut app.mode {
+        buffer.anchor = Some(5);
+    }
+    render_backlinks_inline(&app, W);
+    assert_eq!(
+        app.panel_memo.builds(),
+        before + 1,
+        "anchor-only change must miss"
+    );
+}

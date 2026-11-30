@@ -4,15 +4,15 @@
 
 use crate::outline_ops::path_for_index;
 use crate::state::{App, Focus, Mode};
-use crate::theme::Theme;
+use crate::view::edit_line::{emit_raw_row, row_selection, CursorStyle};
 use crate::view::embed::emit_block_embed;
-use crate::view::inline::{highlight_inline, render_markdown_inline, render_pretty_block_text};
+use crate::view::inline::{render_markdown_inline, render_pretty_block_text};
 use crate::view::wrap::push_wrapped;
-use outl_md::inline::byte_index_for_char;
 use outl_md::parse::{OutlineNode, ParsedPage};
 use outl_md::view::{block_to_rows, BlockRowKind};
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
+use std::ops::Range;
 
 use crate::view::row_chrome::{push_body_indent, push_property_row, FoldMarker};
 
@@ -171,6 +171,7 @@ pub(crate) fn render_block(
             RenderMode::Editing {
                 text: buffer.as_string(),
                 cursor_char: buffer.cursor,
+                selection: buffer.selection(),
             }
         } else {
             unreachable!("editing_here matched but mode isn't Insert")
@@ -267,7 +268,14 @@ pub(crate) fn render_block(
 pub(crate) enum RenderMode {
     /// Insert mode — show the live buffer with the caret on
     /// `cursor_char`. Markdown is rendered raw so columns match bytes.
-    Editing { text: String, cursor_char: usize },
+    ///
+    /// `selection` is the char range the user has selected inside the
+    /// buffer (`Shift+arrows`), painted with the selected-bullet token.
+    Editing {
+        text: String,
+        cursor_char: usize,
+        selection: Option<Range<usize>>,
+    },
     /// Normal mode on the selected block — show a vim-style block
     /// cursor on the character under `cursor_char`. Raw render.
     NormalCursor { text: String, cursor_char: usize },
@@ -301,18 +309,28 @@ pub(crate) fn emit_block_lines(
     out: &mut Vec<Line<'static>>,
     text_width: u16,
 ) {
-    let (text, cursor_char, cursor_style) = match mode {
-        RenderMode::Editing { text, cursor_char } => {
-            (text.as_str(), Some(*cursor_char), Some(CursorStyle::Caret))
-        }
-        RenderMode::NormalCursor { text, cursor_char } => {
-            (text.as_str(), Some(*cursor_char), Some(CursorStyle::Block))
-        }
-        RenderMode::Pretty { text } => (text.as_str(), None, None),
+    let (text, cursor_char, cursor_style, selection) = match mode {
+        RenderMode::Editing {
+            text,
+            cursor_char,
+            selection,
+        } => (
+            text.as_str(),
+            Some(*cursor_char),
+            Some(CursorStyle::Caret),
+            selection.clone(),
+        ),
+        RenderMode::NormalCursor { text, cursor_char } => (
+            text.as_str(),
+            Some(*cursor_char),
+            Some(CursorStyle::Block),
+            None,
+        ),
+        RenderMode::Pretty { text } => (text.as_str(), None, None, None),
         // Transformer output renders as pretty markdown — same styling
         // path as `Pretty`, just sourced from the cached `content`
         // instead of the raw fence text.
-        RenderMode::Transformed { content } => (content.as_str(), None, None),
+        RenderMode::Transformed { content } => (content.as_str(), None, None, None),
     };
     let pretty = matches!(
         mode,
@@ -334,7 +352,15 @@ pub(crate) fn emit_block_lines(
     // (multi-line ones would have the icon floating above body text).
     let single_line_pretty = pretty && rows.len() == 1;
 
+    let mut row_start = 0usize;
     for row in &rows {
+        let row_chars = row.text.chars().count();
+        let row_sel = selection
+            .as_ref()
+            .and_then(|sel| row_selection(sel, row_start, row_chars));
+        // Rows are the buffer split on `\n`, so each starts one char
+        // (the newline) after the previous one ended.
+        row_start += row_chars + 1;
         // The line is built in three parts so word-wrap can keep the
         // prefix on the first visual row and re-indent continuations:
         //   - `guides`  : the `│ ` indent rails (repeated on every wrap row)
@@ -374,14 +400,9 @@ pub(crate) fn emit_block_lines(
         // bytes to line up with what the user typed, regardless of
         // fence state.
         let mut cursor_cell: Option<Style> = None;
-        if let (Some(col), Some(style)) = (row.cursor_col, cursor_style) {
-            cursor_cell = Some(emit_row_with_cursor(
-                row.text,
-                col,
-                style,
-                &app.theme,
-                &mut content,
-            ));
+        let cursor = row.cursor_col.zip(cursor_style);
+        if cursor.is_some() || row_sel.is_some() {
+            cursor_cell = emit_raw_row(row.text, cursor, row_sel, &app.theme, &mut content);
         } else {
             // A bullet row whose text opens a code fence (`` ```lisp ``)
             // is *both* a bullet and a fence marker — style the text
@@ -433,7 +454,7 @@ pub(crate) fn emit_block_lines(
         }
 
         // Cursor rows wrap too (#99). The cursor is already baked into
-        // `content` as a styled span by `emit_row_with_cursor` *before*
+        // `content` as a styled span by `emit_raw_row` *before*
         // we wrap, so reflowing the spans just carries the cursor onto
         // its wrapped visual row — the char offset was already consumed
         // turning it into a span, there's nothing left to desync. A
@@ -441,56 +462,6 @@ pub(crate) fn emit_block_lines(
         // sentinel for every row, cursor or not.
         push_wrapped(guides, head, content, text_width, cursor_cell, out);
     }
-}
-
-/// Draw one row with the cursor highlighted at `col` (a char index
-/// into `text`). Splits the row in three: left of cursor, the char
-/// the cursor lands on (or a `▏` if past-end), right of cursor.
-///
-/// Returns the [`Style`] it painted the cursor cell with, which
-/// [`push_wrapped`] needs to tell that cell apart from a discardable
-/// separator when the row wraps on a space (#320).
-fn emit_row_with_cursor(
-    text: &str,
-    col: usize,
-    style: CursorStyle,
-    theme: &Theme,
-    spans: &mut Vec<Span<'static>>,
-) -> Style {
-    let byte = byte_index_for_char(text, col);
-    let (left, right) = text.split_at(byte);
-    spans.extend(highlight_inline(left, theme));
-    // Neither cursor adds a cell: each paints the character it lands
-    // on. Past the end there is no character to paint, so both fall
-    // back to a `▏` — appended after the last cell it has nothing to
-    // its right to shift.
-    let (on_char, past_end) = match style {
-        CursorStyle::Caret => (theme.cursor_caret_on_char(), theme.cursor_caret),
-        CursorStyle::Block => (theme.cursor_block, theme.cursor_block),
-    };
-    let mut right_chars = right.chars();
-    match right_chars.next() {
-        Some(ch) => {
-            spans.push(Span::styled(ch.to_string(), on_char));
-            let rest: String = right_chars.collect();
-            spans.extend(highlight_inline(&rest, theme));
-        }
-        None => {
-            spans.push(Span::styled("▏", past_end));
-            return past_end;
-        }
-    }
-    on_char
-}
-
-/// Cursor visual style: `Caret` is Insert mode (see
-/// `Theme::cursor_caret_on_char`),
-/// `Block` the inverted single-char box on the selected block in
-/// Normal mode.
-#[derive(Debug, Clone, Copy)]
-enum CursorStyle {
-    Caret,
-    Block,
 }
 
 #[cfg(test)]

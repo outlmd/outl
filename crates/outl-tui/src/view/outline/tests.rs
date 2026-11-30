@@ -77,6 +77,7 @@ fn editing_block_wraps_and_keeps_the_caret() {
     let mode = RenderMode::Editing {
         text: LONG.into(),
         cursor_char: 0,
+        selection: None,
     };
     let out = render_block_lines(&app, mode, 16);
     assert!(out.len() > 1, "expected wrap, got {} line(s)", out.len());
@@ -129,6 +130,7 @@ fn the_insert_caret_costs_no_column() {
             RenderMode::Editing {
                 text: text.into(),
                 cursor_char,
+                selection: None,
             },
             0,
         );
@@ -152,6 +154,7 @@ fn the_insert_caret_marks_the_char_it_sits_before() {
         RenderMode::Editing {
             text: "abc".into(),
             cursor_char: 1,
+            selection: None,
         },
         0,
     );
@@ -175,6 +178,7 @@ fn the_insert_caret_past_the_end_still_draws_a_glyph() {
         RenderMode::Editing {
             text: "abc".into(),
             cursor_char: 3,
+            selection: None,
         },
         0,
     );
@@ -198,6 +202,7 @@ fn the_caret_survives_a_wrap_break_at_every_column() {
         |c| RenderMode::Editing {
             text: LONG.into(),
             cursor_char: c,
+            selection: None,
         },
         |c| RenderMode::NormalCursor {
             text: LONG.into(),
@@ -344,4 +349,33 @@ fn dashes_inside_prose_are_left_alone() {
         .map(line_text)
         .collect();
     assert!(text.contains("a --- b"), "prose was rewritten: {text}");
+}
+
+/// An Insert-mode selection paints with the selected-bullet token and
+/// never changes the text, only its styling.
+#[test]
+fn an_insert_selection_is_painted_with_the_selection_token() {
+    let (app, _dir) = test_app();
+    let mode = RenderMode::Editing {
+        text: "see docs here".into(),
+        cursor_char: 4,
+        selection: Some(4..8),
+    };
+    let out = render_block_lines(&app, mode, 0);
+    assert_eq!(out.len(), 1);
+    assert!(line_text(&out[0]).ends_with("see docs here"));
+    let selected: String = out[0]
+        .spans
+        .iter()
+        .filter(|s| {
+            s.style == app.theme.selected_bullet
+                || s.style
+                    == app
+                        .theme
+                        .selected_bullet
+                        .patch(app.theme.cursor_caret_on_char())
+        })
+        .map(|s| s.content.as_ref())
+        .collect();
+    assert_eq!(selected, "docs");
 }
