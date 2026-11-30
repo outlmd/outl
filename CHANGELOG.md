@@ -49,6 +49,10 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Fixed
 
+- **The TUI no longer crashes on a word motion after a block got shorter.**
+  The caret column could stay past the end of the line after an edit, a peer sync or an external change, and the next `b` read past it.
+  It now lands at the end of the line.
+
 - **`outl peer pair` and `outl peer status` use the relay set in `[sync] relay_url`.**
   Only the sync endpoint read it; the CLI paired and probed through outl's relay whatever the config said ([#418](https://github.com/outlmd/outl/issues/418)).
   The desktop app pairs through the same one-shot path when another outl process holds the endpoint, so it follows `relay_url` there too.

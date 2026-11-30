@@ -453,6 +453,7 @@ fn candidates_for_emoji(q: &str) -> Vec<String> {
 /// `None` if no trigger is active (cursor outside any open token, or
 /// query contains chars that close it).
 pub(crate) fn detect_trigger(chars: &[char], cursor: usize) -> Option<(AutocompleteKind, String)> {
+    let cursor = cursor.min(chars.len());
     if cursor == 0 {
         return None;
     }
