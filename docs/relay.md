@@ -131,8 +131,12 @@ Every client (TUI, the shared Tauri backend, `outl sync`, the MCP server) calls 
 `build_transport` passes the value to `IrohSyncTransport::new`, which hands it to the endpoint builder (`bind::n0_builder_ipv4_only`).
 An empty / `None` value resolves to the built-in `DEFAULT_RELAY_URL` (`https://use1-1.relay.avelino.outl.iroh.link`); a non-empty value swaps in that `RelayMode::Custom` relay.
 A malformed URL logs a warning and falls back to iroh's `presets::N0` (n0) relay rather than failing the bind, so a typo degrades gracefully instead of taking sync down.
+Pairing follows the same rule, and there a typo leaves a trace.
+With a malformed `relay_url`, `outl peer pair` logs `invalid relay_url … using n0 default relay` and pairs through an n0 relay, which is neither yours nor outl's.
+The ticket carries that relay into the joiner's `peers.json`, so fix the URL and pair again.
 
 Every endpoint the device binds uses the configured relay: the long-lived **sync** endpoint, and the short-lived endpoints of `outl peer pair` and `outl peer status`, which read the same value through `configured_relay_url`.
+The desktop app is covered as well: when another outl process holds the endpoint, it pairs through the same one-shot path as `outl peer pair`.
 This matters most for pairing.
 The ticket carries the relay the host registered with, and the joiner stores it in `peers.json` as its way back to the host.
 Until [#418](https://github.com/outlmd/outl/issues/418) the CLI paired through outl's relay whatever `relay_url` said, so a device set up for its own relay stored outl's, and on a network that reaches only your relay it could not find the host again.

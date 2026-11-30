@@ -22,6 +22,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 - **`outl peer pair` and `outl peer status` use the relay set in `[sync] relay_url`.**
   Only the sync endpoint read it; the CLI paired and probed through outl's relay whatever the config said ([#418](https://github.com/outlmd/outl/issues/418)).
+  The desktop app pairs through the same one-shot path when another outl process holds the endpoint, so it follows `relay_url` there too.
   Pairing is the part that stuck: the ticket carries the host's relay, and the joiner keeps it in `peers.json` as the way back.
   A device set up for a self-hosted relay therefore stored outl's, and on a network that reaches only the self-hosted one it could not find the host again until `peers.json` was edited by hand.
   Devices paired that way keep outl's relay in `peers.json` until they are paired again ([Relay config](docs/relay.md#relay-config)).
