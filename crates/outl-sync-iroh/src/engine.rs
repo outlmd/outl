@@ -587,8 +587,8 @@ async fn run_iroh(
     //
     // `relay_url` (from `[sync] relay_url`) selects the relay this long-lived
     // endpoint registers with: `None` uses outl's `use1-1.relay.avelino.outl.iroh.link` default,
-    // `Some(url)` swaps in a different relay. Pairing / status / test endpoints
-    // pass `None` and resolve the same default.
+    // `Some(url)` swaps in a different relay. CLI pairing / status read the
+    // same value (`device::configured_relay_url`, issue #418).
     let endpoint = crate::bind::bind_ipv4_only(
         relay_url.as_deref(),
         identity.secret_key(),

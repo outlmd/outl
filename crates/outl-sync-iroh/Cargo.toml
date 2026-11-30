@@ -76,3 +76,8 @@ tempfile = "3"
 walkdir = { workspace = true }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
 outl-core = { workspace = true }
+# A plain-HTTP relay spawned in-process, so `tests/pairing_relay.rs` can prove
+# which relay a pairing ticket carries without reaching any server on the
+# internet (issue #418). Same crate iroh already depends on; `server` adds the
+# relay side only to the test build.
+iroh-relay = { version = "1", features = ["server"] }
