@@ -177,6 +177,19 @@ This is *not* per-keystroke undo inside an uncommitted draft — that belongs to
 | Default per-stack bound (matches the TUI's session cap) | `outl_actions::DEFAULT_HISTORY_CAP` | `crates/outl-actions/src/history.rs` |
 | Restore a page to a previously-rendered `.md` snapshot (write + reconcile → min ops through `Workspace::apply`) | `outl_actions::restore_page_md` | `crates/outl-actions/src/history.rs` |
 
+### 5a. Navigation history (outl-actions::nav_history)
+
+Browser-style back / forward stacks over visited locations (`[` / `]` on every client).
+The type is shared, the instance is per-client UI state, and it never touches the op log.
+The TypeScript mirror is pinned to the Rust one by a shared scenario fixture.
+
+| Intent | Use this | File |
+|---|---|---|
+| Back / forward stacks (`visit` / `back` / `forward` / `drop_back` / `drop_forward` / `can_back` / `can_forward` / `clear`) | `outl_actions::NavHistory` | `crates/outl-actions/src/nav_history.rs` |
+| Default per-stack bound | `outl_actions::DEFAULT_NAV_CAP` | `crates/outl-actions/src/nav_history.rs` |
+| Same rule in the GUI clients (declared mirror, no Solid) | `createNavHistory` | `crates/outl-frontend-shared/src/navigation/nav-history.ts` |
+| Record navigation by observing the location, coalesced per tick; back / forward with drop-on-failed-open | `createNavRecorder`, `NavLocation`, `navLocationEq` | `crates/outl-frontend-shared/src/navigation/nav-recorder.ts` |
+
 ---
 
 ## 5b. Page history (outl-actions::timeline)

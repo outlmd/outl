@@ -123,6 +123,15 @@ const KNOWN_DIVERGENCES: &[Divergence] = &[
         note: "Same as `Ctrl+}` above.",
     },
     Divergence {
+        chord: "Ctrl+[",
+        mode: Mode::Global,
+        catalog: Action::NavigateBack,
+        tui_does: "leaves insert / visual mode — a terminal delivers `Ctrl+[` as `Esc`",
+        harm: Harm::Different,
+        note: "The desktop's Linux / Windows spelling of `Cmd+[`. The TUI goes back \
+              with a bare `[`.",
+    },
+    Divergence {
         chord: "Home",
         mode: Mode::Normal,
         catalog: Action::OpenToday,
@@ -296,11 +305,13 @@ const AGREED: &[(&str, Mode, Action)] = &[
     ("Shift+j", Mode::Normal, Action::MoveBlockDown),
     ("g x", Mode::Normal, Action::RunCodeBlock),
     ("t", Mode::Normal, Action::OpenToday),
-    ("[", Mode::Normal, Action::PrevDay),
-    ("]", Mode::Normal, Action::NextDay),
+    ("[", Mode::Normal, Action::NavigateBack),
+    ("]", Mode::Normal, Action::NavigateForward),
+    // The TUI's `]` arm is unguarded, so `Ctrl+]` lands on it: same action.
+    ("Ctrl+]", Mode::Global, Action::NavigateForward),
     ("g j", Mode::Normal, Action::OpenToday),
-    ("g [", Mode::Normal, Action::OpenYesterday),
-    ("g ]", Mode::Normal, Action::OpenTomorrow),
+    ("g [", Mode::Normal, Action::PrevDay),
+    ("g ]", Mode::Normal, Action::NextDay),
     ("g d", Mode::Normal, Action::DeletePage),
     // Agreed by construction: the TUI's `g o` arm lands with the catalog row
     // (`input/normal.rs`, `Focus::Backlink` only).
@@ -402,7 +413,7 @@ fn the_divergence_list_has_not_silently_shrunk() {
     // one is a single keystroke. Pin the shape of the list.
     assert_eq!(
         KNOWN_DIVERGENCES.len(),
-        20,
+        21,
         "the known-divergence list changed size — if a divergence was genuinely \
          resolved, move the chord to AGREED and update this count in the same edit",
     );

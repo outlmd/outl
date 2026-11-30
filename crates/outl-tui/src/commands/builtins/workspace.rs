@@ -29,6 +29,34 @@ impl SlashCommand for TodayCommand {
 }
 
 // ---------------------------------------------------------------------------
+// yesterday / tomorrow — one day either side of today
+// ---------------------------------------------------------------------------
+
+/// `/yesterday` or `/tomorrow`: the action picks the name and the step.
+pub struct DayFromTodayCommand(pub Action);
+impl SlashCommand for DayFromTodayCommand {
+    fn name(&self) -> &'static str {
+        command_name(self.0)
+    }
+    fn description(&self) -> &'static str {
+        if self.0 == Action::OpenYesterday {
+            "Jump to yesterday's journal"
+        } else {
+            "Jump to tomorrow's journal"
+        }
+    }
+    fn execute(&self, app: &mut App, _args: &str) -> Result<bool> {
+        let days = if self.0 == Action::OpenYesterday {
+            -1
+        } else {
+            1
+        };
+        app.open_day_from_today(days)?;
+        Ok(false)
+    }
+}
+
+// ---------------------------------------------------------------------------
 // refresh — re-read the workspace from disk
 // ---------------------------------------------------------------------------
 

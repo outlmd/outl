@@ -59,7 +59,7 @@ pub const NO_TUI_MARKETPLACE: &str =
 /// the desktop — neither was true.
 pub const TUI_CALENDAR_IS_READ_ONLY: &str =
     "The TUI's month grid shows which days have journals but can't open one — press \
-     `[` / `]` to step a day, or open the quick switcher (Ctrl+P) and type the date \
+     `g [` / `g ]` to step a day, or open the quick switcher (Ctrl+P) and type the date \
      (YYYY-MM-DD) to jump straight there.";
 
 /// The TUI paints the nested-pages list below the backlinks

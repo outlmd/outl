@@ -204,8 +204,8 @@ An open overlay (quick switcher, slash menu, search and the rest, below) takes e
 | `f{ch}` / `F{ch}` | Jump to the next / previous occurrence of the next character you type |
 | `z z` | Center the screen on the cursor |
 | `t` | Today's journal |
-| `[` / `]` | Previous / next day from the journal you are on |
-| `g [` / `g ]` | Yesterday / tomorrow relative to today, whatever page you are on |
+| `[` / `]` | Back / forward through the places you visited (journal day, page, zoomed block) |
+| `g [` / `g ]` | Previous / next journal day from the one you are on (from a page, steps from today) |
 | `g j` | Today (same as `t`) |
 
 **Change text without leaving Normal.**
@@ -391,7 +391,7 @@ A 24-column pane with three sections:
 Opening it moves focus to the first non-empty section (Pinned, then Recent, then Calendar).
 `j` / `k` move, `g` / `G` jump to first and last, `Tab` / `Shift+Tab` cycle sections, `Enter` opens the highlighted page, `Esc` hands the keyboard back to the outline and leaves the sidebar open, `Ctrl+E` closes it.
 `Enter` on a calendar day does nothing yet.
-Step through days with `[` and `]`, or type the date in `Ctrl+P`.
+Step through days with `g [` and `g ]`, or type the date in `Ctrl+P`.
 
 **Deleting a page.**
 `d` on a Pinned or Recent row, or `g d` anywhere, shows `delete page '<title>'? y/n` in the footer.

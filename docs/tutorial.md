@@ -96,7 +96,8 @@ You will basically never look at it.
 ## Day 2: Linking
 
 Today you have a meeting with someone named Avelino.
-Press `[` to go to yesterday's journal and `]` to come back.
+Press `g [` to go to yesterday's journal and `g ]` to come back.
+Press `[` to go back to wherever you were before, and `]` to return.
 Press `t` to jump to *today* from anywhere.
 
 Press `o` for a new block, and type:

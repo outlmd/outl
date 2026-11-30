@@ -5,8 +5,8 @@
 //! | Key | Action |
 //! |-----|--------|
 //! | `t` / `home` | journal of today |
-//! | `[` | previous journal |
-//! | `]` | next journal |
+//! | `[` / `]` | back / forward |
+//! | `g [` / `g ]` | previous / next day |
 //! | `g j` | journal date picker |
 //! | `g p` | page jump (fuzzy) |
 //! | `:` | command palette |

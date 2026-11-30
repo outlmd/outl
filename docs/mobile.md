@@ -95,7 +95,7 @@ On an empty journal outl also shows a short tip about the outline: every line is
 
 | Control | What it does |
 |---|---|
-| Back arrow (left, only off a journal) | Back to today's journal. |
+| Back and forward chevrons (left, only when there is somewhere to go) | Back / forward through the places you visited (journal day, page, zoomed block). Off a journal with no history, the back arrow goes to today's journal. |
 | Title with `‹` `›` | On a journal, steps one day. Tap the title to jump to today. On a page, a tap renames it and a long press opens its properties. |
 | Fold all, Unfold all | Collapse or expand every block on the page. |
 | Plugin buttons | One glyph per toolbar button a plugin contributes. |

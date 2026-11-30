@@ -33,6 +33,7 @@ mod template;
 mod workspace;
 
 use super::CommandRegistry;
+use outl_shortcuts::Action;
 
 use asset::UploadCommand;
 use dates::all as date_commands;
@@ -41,8 +42,8 @@ use page::{MergeCommand, PinCommand, PropBlockCommand, PropPageCommand, RenameCo
 use refer::{ReferCommand, ReferEmbedCommand};
 use template::TemplateCommand;
 use workspace::{
-    HelpCommand, OpenCommand, PluginSettingsCommand, QuitCommand, RefreshCommand, SyncCommand,
-    TodayCommand, TrashCommand, WriteCommand,
+    DayFromTodayCommand, HelpCommand, OpenCommand, PluginSettingsCommand, QuitCommand,
+    RefreshCommand, SyncCommand, TodayCommand, TrashCommand, WriteCommand,
 };
 
 /// Hook for `super::CommandRegistry::with_builtins`.
@@ -56,6 +57,8 @@ pub(super) fn register_all(reg: &mut CommandRegistry) {
 
     // workspace — chrome verbs
     reg.register(TodayCommand);
+    reg.register(DayFromTodayCommand(Action::OpenYesterday));
+    reg.register(DayFromTodayCommand(Action::OpenTomorrow));
     reg.register(RefreshCommand);
     reg.register(WriteCommand);
     reg.register(HelpCommand);

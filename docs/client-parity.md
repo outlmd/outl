@@ -63,6 +63,8 @@ It is the string the client shows when the user reaches for the action, so it is
 | `OpenTomorrow` | ✅ | ✅ | ✅ |
 | `PrevDay` | ✅ | ✅ | ✅ |
 | `NextDay` | ✅ | ✅ | ✅ |
+| `NavigateBack` | ✅ | ✅ | ✅ |
+| `NavigateForward` | ✅ | ✅ | ✅ |
 | `SelectionDown` | ✅ | ✅ | — _Not on mobile — tap the block you want instead of moving a selection._ |
 | `SelectionUp` | ✅ | ✅ | — _Not on mobile — tap the block you want instead of moving a selection._ |
 | `OpenRefUnderCursor` | ✅ | ✅ | ✅ |
@@ -170,7 +172,7 @@ the drift this RFC exists to prevent.
 | `PageRename` | ✅ | ✅ | ✅ |
 | `PageMerge` | ✅ | ✅ | ✅ |
 | `PluginMarketplace` | ❌ Browsing and installing plugins from a marketplace isn't in the TUI — install by id from a terminal with `outl plugin install <id>`, or use the desktop or mobile app. | ✅ | ✅ |
-| `Calendar` | ⚠️ The TUI's month grid shows which days have journals but can't open one — press `[` / `]` to step a day, or open the quick switcher (Ctrl+P) and type the date (YYYY-MM-DD) to jump straight there. | ✅ | ✅ |
+| `Calendar` | ⚠️ The TUI's month grid shows which days have journals but can't open one — press `g [` / `g ]` to step a day, or open the quick switcher (Ctrl+P) and type the date (YYYY-MM-DD) to jump straight there. | ✅ | ✅ |
 | `Templates` | ✅ | ✅ | ✅ |
 | `Assets` | ✅ | ✅ | ✅ |
 | `PeerPairing` | ❌ Pairing a new device isn't in the TUI — run `outl peer pair` or `outl peer qr` from a terminal, or pair from the desktop or mobile app. | ⚠️ The desktop can host a pairing (show the QR / ticket) but has no camera to scan one — to join an existing workspace from a desktop, run `outl peer pair` in a terminal. | ✅ |
