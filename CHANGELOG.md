@@ -20,6 +20,14 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Fixed
 
+- **A peer resending our own ops no longer fills the log with warnings.**
+  A paired desktop on a build from before the `origin` fix (v0.13.8) resends a 20,000-op window of the headless node's own log every few seconds.
+  The node refuses it by design, but it counted every op as a forged claim and warned on every batch, without naming the peer.
+  Ops under our actor whose HLC our log already holds are now echoes and log at debug level.
+  Ops it does not hold are still refused and still warn, naming the peer, with one warning per peer per five minutes that carries the totals since the last.
+  Our own log is never written either way.
+  This changes what is logged, not what is sent: the resend itself stops only once the desktop runs a build that includes the `origin` fix (#627).
+
 - **A device missing part of its own history no longer makes every peer resend it forever.**
   A headless node restored on a new machine had lost some of its own ops while a paired desktop kept them.
   The desktop saw a gap for the node's actor on every exchange and shipped a 20,000-op window of the node's own log (about 6.5 MB), and the node refused all of it by design, because a device is the only writer of its own log.

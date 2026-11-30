@@ -364,11 +364,20 @@ async fn a_peers_resend_of_our_own_log_rebuilds_a_holed_offset_index() {
         "fixture: the holed sidecar makes the census short"
     );
 
-    let applied = test_support::ingest_ops(dir.path(), local, &ops)
+    let outcome = test_support::ingest_ops_outcome(dir.path(), local, &ops)
         .await
         .expect("ingest");
 
-    assert_eq!(applied, 0, "our own ops are never appended from a peer");
+    assert_eq!(
+        outcome.applied,
+        0,
+        "our own ops are never appended from a peer"
+    );
+    assert_eq!(
+        (outcome.echoed_own, outcome.refused_own),
+        (6, 0),
+        "4 were listed and 2 the heal found in the log: all six are echoes"
+    );
     assert_eq!(own_jsonl_len(dir.path(), local), 6, "the log is untouched");
     assert_eq!(
         test_support::advertised_op_count(dir.path(), local).expect("clock"),
@@ -386,16 +395,109 @@ async fn a_forged_own_actor_op_absent_from_our_log_is_still_refused() {
     let _ = own_log_with_holed_sidecar(dir.path(), local, 6);
 
     let (forged_node, forged) = op_at(local, now_ms(), 99);
-    let applied = test_support::ingest_ops(dir.path(), local, &[forged])
+    let outcome = test_support::ingest_ops_outcome(dir.path(), local, &[forged])
         .await
         .expect("ingest");
 
-    assert_eq!(applied, 0);
+    assert_eq!(outcome.applied, 0);
+    assert_eq!(
+        (outcome.echoed_own, outcome.refused_own),
+        (0, 1),
+        "an HLC the log does not hold is a refused claim, not an echo"
+    );
     assert_eq!(own_jsonl_len(dir.path(), local), 6, "nothing was written");
     assert!(
         !created_pairs(dir.path(), local)
             .iter()
             .any(|(_, n)| n == &forged_node.to_string()),
         "the forged op reached our own log"
+    );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// OUTCOME: echoes versus claims
+// ─────────────────────────────────────────────────────────────────────────────
+
+fn own_jsonl_bytes(root: &Path, local: ActorId) -> Vec<u8> {
+    std::fs::read(root.join("ops").join(format!("ops-{local}.jsonl"))).expect("read own jsonl")
+}
+
+/// Write `n` ops of `local` through the real appender and return them.
+fn own_log(root: &Path, local: ActorId, n: usize) -> Vec<LogOp> {
+    let ops: Vec<LogOp> = (0..n)
+        .map(|i| op_at(local, now_ms() - 1_000, i as u64).1)
+        .collect();
+    let mut storage = JsonlStorage::open(root.join("ops"), local).expect("open storage");
+    storage.append_ops(&ops).expect("append own ops");
+    ops
+}
+
+/// ECHO. A peer resending ops of ours that we hold is refused, and is not a
+/// claim.
+///
+/// An old peer does this every few seconds, and the single WARN the ingest used
+/// to emit counted it as a forged op each time.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_resend_of_our_own_ops_we_hold_counts_as_echo() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let local = ActorId::new();
+    let ops = own_log(dir.path(), local, 4);
+    let before = own_jsonl_bytes(dir.path(), local);
+
+    let outcome = test_support::ingest_ops_outcome(dir.path(), local, &ops)
+        .await
+        .expect("ingest");
+
+    assert_eq!(
+        outcome,
+        test_support::IngestOutcome {
+            applied: 0,
+            echoed_own: 4,
+            refused_own: 0,
+        }
+    );
+    assert_eq!(
+        own_jsonl_bytes(dir.path(), local),
+        before,
+        "our log is untouched"
+    );
+}
+
+/// DENY. Forged own-actor ops are counted as refused, our log stays byte for
+/// byte what it was, and the other actor's ops in the same batch still land.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_forged_own_actor_batch_is_refused_counted_and_leaves_our_log_byte_identical() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (local, peer) = (ActorId::new(), ActorId::new());
+    let _ = own_log(dir.path(), local, 3);
+    let before = own_jsonl_bytes(dir.path(), local);
+
+    let mut batch: Vec<LogOp> = (0..4)
+        .map(|i| op_at(local, now_ms(), 100 + i).1)
+        .collect();
+    batch.extend((0..2).map(|i| op_at(peer, now_ms(), i).1));
+    let outcome = test_support::ingest_ops_outcome(dir.path(), local, &batch)
+        .await
+        .expect("ingest");
+
+    assert_eq!(
+        outcome,
+        test_support::IngestOutcome {
+            applied: 2,
+            echoed_own: 0,
+            refused_own: 4,
+        }
+    );
+    assert_eq!(
+        own_jsonl_bytes(dir.path(), local),
+        before,
+        "our log is untouched"
+    );
+    let peer_file = dir.path().join("ops").join(format!("ops-{peer}.jsonl"));
+    let landed = std::fs::read_to_string(peer_file).expect("peer file");
+    assert_eq!(
+        landed.lines().count(),
+        2,
+        "the other actor's ops still land"
     );
 }

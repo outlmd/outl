@@ -34,6 +34,9 @@ pub use assets::{run_asset_pull, run_staged_asset_pull, spawn_asset_responder, w
 mod health;
 pub use health::{run_delta_sync_tracking_health, spawn_responder_with_health, HealthWindow};
 
+mod ingest;
+pub use ingest::{ingest_ops, ingest_ops_outcome, IngestOutcome};
+
 /// Authorize `peer` as an approved device for the responder rooted at
 /// `workspace_root`, by writing a minimal [`PeerEntry`] into its
 /// `<root>/.outl/peers.json` — the same file real pairing writes.
@@ -292,35 +295,6 @@ pub(super) async fn drive_delta_sync(
         &progress,
     )
     .await
-}
-
-/// Run the production op-log ingest directly — the exact call both sync
-/// directions make once a peer's ops blob has been read off the wire.
-///
-/// Skips the wire so a test can hand `received` ops that no honest peer would
-/// send (an op forged under the LOCAL actor's id) and assert what the ingest
-/// refuses. Returns how many ops were actually appended.
-///
-/// Exposed for the same reason `mint_ticket` is: the interesting inputs here
-/// are the ones a well-behaved peer never produces, and driving them through a
-/// real QUIC exchange would mean writing a malicious responder to say something
-/// the ingest is supposed to reject on its own.
-pub async fn ingest_ops(
-    workspace_root: &Path,
-    local_actor: ActorId,
-    received: &[outl_core::LogOp],
-) -> Result<usize> {
-    let (tx, _rx) = std::sync::mpsc::channel::<()>();
-    let append_lock = std::sync::Arc::new(tokio::sync::Mutex::new(()));
-    let (applied, _touched) = crate::oplog::ingest_received_ops(
-        &workspace_root.join("ops"),
-        local_actor,
-        received,
-        &tx,
-        &append_lock,
-    )
-    .await?;
-    Ok(applied)
 }
 
 /// How many distinct ops of `actor` this device advertises in its vector

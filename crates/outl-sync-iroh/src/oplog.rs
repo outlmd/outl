@@ -33,6 +33,7 @@ use tracing::warn;
 
 use crate::engine::AppendLock;
 use crate::oplog_census::Census;
+use crate::oplog_own::{IngestOutcome, OwnClaims};
 
 /// Cross-process append lock on `<ops_dir>/.append.lock` (advisory flock).
 ///
@@ -121,12 +122,17 @@ fn needs_tail_separator(file: &mut std::fs::File) -> std::io::Result<bool> {
 /// so a full-actor resend (gap fallback) or two concurrent pulls of the same
 /// backlog never append the same op twice. Historic duplicated lines from
 /// pre-lock pulls stay on disk (reload dedups by op id on apply) but no new
-/// ones are minted. Returns how many ops were actually appended.
-fn write_deduped_batch(
+/// ones are minted.
+///
+/// Returns an [`IngestOutcome`]: how many ops were appended, and how many
+/// distinct ops under OUR actor were refused, split into echoes (HLC already in
+/// our log) and claims (HLC we do not hold). Both are refused alike; the split
+/// only decides what gets logged, see [`oplog_own`](crate::oplog_own).
+pub(crate) fn write_deduped_batch(
     ops_dir: &std::path::Path,
     local_actor: ActorId,
     candidates: &[LogOp],
-) -> Result<usize> {
+) -> Result<IngestOutcome> {
     std::fs::create_dir_all(ops_dir)
         .with_context(|| format!("create ops dir {}", ops_dir.display()))?;
     let _flock = OpsDirAppendLock::acquire(ops_dir)?;
@@ -145,10 +151,10 @@ fn write_deduped_batch(
 
     let mut per_actor: HashMap<ActorId, Vec<u8>> = HashMap::new();
     let mut applied = 0usize;
-    let mut foreign_claims = 0usize;
-    // HLCs claimed under our actor that the census does not list. Normally a
-    // spoof; also what a holed own sidecar looks like (see `heal_own_index`).
-    let mut unlisted_own: Vec<Hlc> = Vec::new();
+    // Ops claiming our actor, split into echoes and HLCs the census does not
+    // list. The latter are normally a spoof; also what a holed own sidecar
+    // looks like (see `heal_own_index`).
+    let mut claims = OwnClaims::default();
     for op in candidates {
         // A peer may not write OUR actor's file. This mirrors
         // `outl_core::storage::jsonl::append`'s `append_ops_inner`, which
@@ -175,11 +181,12 @@ fn write_deduped_batch(
         // recover through this path (`outl recover` / the snapshot pull is the
         // route); silently re-accepting our own actor's history from a peer is
         // how the loss above gets a legitimate-looking cover story.
+        //
+        // An echo (an HLC we already hold) is refused exactly like a claim and
+        // only counted apart, because the rule is about who may write the file,
+        // not about whether the op is new.
         if op.actor == local_actor {
-            foreign_claims += 1;
-            if !present.contains(&op.ts) {
-                unlisted_own.push(op.ts);
-            }
+            claims.record(op.ts, &present);
             continue;
         }
         // Already on disk, or a duplicate earlier in this same batch.
@@ -199,21 +206,13 @@ fn write_deduped_batch(
         applied += 1;
     }
 
-    if !unlisted_own.is_empty() {
-        heal_own_index(ops_dir, local_actor, &unlisted_own);
-    }
-
-    if foreign_claims > 0 {
-        // Loud, not silent: either a peer is misbehaving or a sync path has a
-        // bug, and both are things an operator needs to see. The refusal is
-        // per-op (the rest of the batch still lands) because a peer that
-        // mislabels one op must not be able to stall convergence for everyone.
-        warn!(
-            refused = foreign_claims,
-            actor = %local_actor,
-            "refused {foreign_claims} received op(s) claiming THIS device's actor id — a peer may not write our own op log"
-        );
-    }
+    // A heal that did not run counts as `None`, so its HLCs stay refused.
+    let healed = if claims.unlisted().is_empty() {
+        Some(0)
+    } else {
+        heal_own_index(ops_dir, local_actor, claims.unlisted())
+    };
+    let (echoed_own, refused_own) = claims.settle(healed);
 
     for (actor_id, lines) in per_actor {
         let path = ops_dir.join(format!("ops-{actor_id}.jsonl"));
@@ -251,7 +250,14 @@ fn write_deduped_batch(
             .with_context(|| format!("fsync ops to {}", path.display()))?;
     }
 
-    Ok(applied)
+    // The refusal is per-op (the rest of the batch still lands) because a peer
+    // that mislabels one op must not be able to stall convergence for everyone.
+    // What to say about it is `oplog_own`'s call, made by the caller.
+    Ok(IngestOutcome {
+        applied,
+        echoed_own,
+        refused_own,
+    })
 }
 
 /// Minimum time between two verification passes over the same `ops/` dir.
@@ -274,11 +280,18 @@ const OWN_INDEX_CHECK_COOLDOWN: std::time::Duration = std::time::Duration::from_
 /// next advertised clock is right. Nothing is ever appended; an HLC absent
 /// from the log itself stays refused, so spoof protection is unchanged.
 ///
+/// Returns how many of `unlisted` the log holds, or `None` when the pass was
+/// skipped by the cooldown or failed. Callers count `None` as refused.
+///
 /// The stream costs a pass over the whole log, so it runs at most once per
 /// [`OWN_INDEX_CHECK_COOLDOWN`] per directory. A successful rebuild ends the
 /// condition; only a peer that keeps forging our actor can re-trigger it, and
 /// the cooldown bounds what that costs.
-fn heal_own_index(ops_dir: &std::path::Path, local_actor: ActorId, unlisted: &[Hlc]) {
+fn heal_own_index(
+    ops_dir: &std::path::Path,
+    local_actor: ActorId,
+    unlisted: &[Hlc],
+) -> Option<usize> {
     use outl_core::storage::JsonlStorage;
     use std::sync::{Mutex, OnceLock};
     use std::time::Instant;
@@ -291,7 +304,7 @@ fn heal_own_index(ops_dir: &std::path::Path, local_actor: ActorId, unlisted: &[H
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         let now = Instant::now();
         match last.get(ops_dir) {
-            Some(at) if now.duration_since(*at) < OWN_INDEX_CHECK_COOLDOWN => return,
+            Some(at) if now.duration_since(*at) < OWN_INDEX_CHECK_COOLDOWN => return None,
             _ => {
                 last.insert(ops_dir.to_path_buf(), now);
             }
@@ -305,7 +318,7 @@ fn heal_own_index(ops_dir: &std::path::Path, local_actor: ActorId, unlisted: &[H
                 actor = %local_actor,
                 "could not verify our own op log against a peer's resend: {e}"
             );
-            return;
+            return None;
         }
     };
     let in_log = unlisted
@@ -319,14 +332,20 @@ fn heal_own_index(ops_dir: &std::path::Path, local_actor: ActorId, unlisted: &[H
             "our own offset index was missing {in_log} op(s) the log holds; rebuilt it so the next advertised clock is complete"
         );
     }
+    Some(in_log)
 }
 
 /// Apply a batch of received ops: drop ones with a future HLC, dedup against
 /// the on-disk log (and within the batch), bucket per actor, append to
 /// `ops/ops-<actor>.jsonl`, and fire `peer_ready_tx` if any op landed. Shared
 /// by both sync directions so the gate + dedup + append logic lives in
-/// exactly one place. Returns the number of ops actually applied (gate-passed
-/// AND not already present), so the caller's log reflects real progress.
+/// exactly one place. Returns an [`IngestOutcome`] whose `applied` is the number
+/// of ops actually applied (gate-passed AND not already present), so the
+/// caller's log reflects real progress, plus the block ids the batch touched.
+///
+/// `peer` names the sender in the one log line a refused own-actor claim
+/// earns. It is rendered lazily, so a batch with nothing refused never pays for
+/// it.
 ///
 /// **All file writes happen under `append_lock` + the cross-process
 /// [`OpsDirAppendLock`]**. The in-process lock is the load-bearing fix for
@@ -348,7 +367,8 @@ pub(crate) async fn ingest_received_ops(
     received: &[LogOp],
     peer_ready_tx: &std::sync::mpsc::Sender<()>,
     append_lock: &AppendLock,
-) -> Result<(usize, Vec<outl_core::id::NodeId>)> {
+    peer: &(dyn std::fmt::Display + Sync),
+) -> Result<(IngestOutcome, Vec<outl_core::id::NodeId>)> {
     // A local clock before UNIX_EPOCH cannot anchor "the future". Treating it
     // as 0 (the old `unwrap_or_default()`) made the gate below classify every
     // incoming op as >24h ahead and drop it — a sync black hole instead of a
@@ -382,7 +402,7 @@ pub(crate) async fn ingest_received_ops(
     }
 
     if candidates.is_empty() {
-        return Ok((0, Vec::new()));
+        return Ok((IngestOutcome::default(), Vec::new()));
     }
 
     // Collect the distinct block ids this batch touches, capped, BEFORE moving
@@ -407,15 +427,18 @@ pub(crate) async fn ingest_received_ops(
     // cross-process flock is taken inside, on the blocking thread.
     let _guard = append_lock.lock().await;
     let ops_dir_buf = ops_dir.to_path_buf();
-    let applied = tokio::task::spawn_blocking(move || {
+    let outcome = tokio::task::spawn_blocking(move || {
         write_deduped_batch(&ops_dir_buf, local_actor, &candidates)
     })
     .await
     .context("join ingest append task")??;
 
-    if applied > 0 {
+    // Outside the flock and the blocking thread: the label may read `peers.json`.
+    crate::oplog_own::report_own_claims(ops_dir, peer, local_actor, &outcome);
+
+    if outcome.applied > 0 {
         peer_ready_tx.send(()).ok();
     }
 
-    Ok((applied, nodes))
+    Ok((outcome, nodes))
 }

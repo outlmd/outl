@@ -384,6 +384,10 @@ What it gives you:
   A device is the only writer of its own `ops-<actor>.jsonl` and refuses any op claiming its actor, so sending it that actor's ops can never make progress; before this, a device that had lost part of its own history (a data dir restored on a new machine) made every paired peer resend a 20,000-op window of it, every exchange, forever.
   When that skip hides a gap, the log carries one warning per actor per process saying the peer is missing part of its own history and will not take it back over sync.
   The field is additive (no ALPN bump): an old peer ignores it, and a message without it means "unknown", which keeps the old selection.
+  A peer on a build without the field keeps resending, and the receiver refuses every op as before, but it no longer warns for each batch.
+  Ops our log already holds are echoes and log at debug level.
+  Ops it does not hold are refused claims: one warning per peer per five minutes, naming the peer and carrying the totals since the last one.
+  The resend stops only when that peer runs a build that sends `origin`.
   This is the offline catch-up path: the op log (`ops-<actor>.jsonl`) *is* the buffer, so a device that was off for a week reconnects and pulls exactly the missing ops, no full resync.
 - **Transitive relay of ops.**
   Ops authored by actor C and received via peer B are stored locally as `ops-<C>.jsonl`.
