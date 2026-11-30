@@ -568,10 +568,10 @@ async fn bind_pairing_endpoint(identity: &IrohIdentity) -> Result<Endpoint> {
     // direct paths). Binding IPv4-only here means the `EndpointAddr` captured by
     // `ready_addr` and baked into the pairing ticket / payload carries no global
     // IPv6 direct addr, so the peer never stores (and later dials) a dead path.
-    // Revert to the plain dual-stack builder when iroh > 1.0.0 ships the
-    // multipath fallback fix. See `crate::bind`.
+    // Revert when iroh > 1.0.0 ships the multipath fallback fix (`crate::bind`).
     crate::bind::bind_ipv4_only(
-        None,
+        // The ticket carries this relay into the joiner's `peers.json` (#418).
+        crate::device::configured_relay_url().as_deref(),
         identity.secret_key(),
         vec![PAIRING_ALPN.to_vec()],
         // This endpoint lives at most `HOST_ACCEPT_TIMEOUT` and then closes, so

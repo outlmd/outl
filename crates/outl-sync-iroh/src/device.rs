@@ -142,6 +142,9 @@ pub fn build_default_transport(workspace_root: &Path) -> anyhow::Result<Transpor
 /// peer store). Every *decision* is a [`TransportOutcome`], because "someone
 /// else owns the endpoint" and "the user turned P2P off" are normal states a
 /// client degrades through, not failures to report.
+///
+/// The relay half is `configured_relay_url`, which the CLI's pairing and
+/// status endpoints read too.
 pub fn build_transport(
     identity_path: &Path,
     workspace_root: &Path,
@@ -164,4 +167,22 @@ pub fn build_transport(
     let relay_url = cfg.sync.relay_url().map(str::to_string);
     let transport = IrohSyncTransport::new(identity, peers, relay_url).with_endpoint_lease(lease);
     Ok(TransportOutcome::Ready(transport))
+}
+
+/// The relay this device registers with: `[sync] relay_url`, or `None` for
+/// outl's own.
+///
+/// Not only the sync endpoint's. `outl peer pair` and `outl peer status` bind
+/// endpoints of their own, outside [`build_transport`], and both used to pass
+/// `None` — so a device configured for a self-hosted relay still went through
+/// outl's relay to pair and to probe ([issue #418](https://github.com/outlmd/outl/issues/418)).
+/// Pairing is the one that sticks: the host's ticket carries the relay its
+/// endpoint registered with, the joiner stores that relay in `peers.json`, and
+/// on a network that can reach only the self-hosted relay the joiner could not
+/// find the host again until someone edited the file by hand.
+///
+/// Read at bind time, like [`build_transport`] does, so editing the config
+/// takes effect on the next command without anything caching it.
+pub(crate) fn configured_relay_url() -> Option<String> {
+    outl_config::load().sync.relay_url().map(str::to_string)
 }
