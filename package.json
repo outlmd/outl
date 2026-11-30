@@ -22,7 +22,7 @@
       "@tauri-apps/cli": "^2.12.6",
       "@tauri-apps/plugin-opener": "^2.7.3",
       "@tauri-apps/plugin-os": "^2.3.2",
-      "@types/node": "^26.6.6",
+      "@types/node": "^26.6.11",
       "@vitest/ui": "^5.1.1",
       "happy-dom": "^21.0.4",
       "solid-js": "^1.9.18",
