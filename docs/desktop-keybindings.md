@@ -101,6 +101,13 @@ Restoring one of those would silently revert the peer's edits; pages the peer di
 ### Paste (with and without formatting)
 
 Behaviour + routing: [`docs/paste.md`](paste.md).
+A URL pasted over selected text becomes `[selection](url)` ([rule](paste.md#paste-a-url-over-selected-text)).
+`<BlockEditor />`'s `handlePaste` runs `linkOverSelection` (`@outl/shared/paste`) after the code-fence guard and before `choosePasteRoute`.
+That order keeps a link copied as `<a href>` HTML from taking the `rich` route, and it covers the backlink row editor, which has no `onPasteMarkdown`.
+It reads only `text/plain`, calls `preventDefault()` only when it applies the link, and goes through `applyPaste` like any other paste.
+`Cmd/Ctrl+Shift+V` is a separate handler and still splices the raw text.
+Regression net: `BlockEditor.paste-link.test.tsx` and `BacklinkRowEditor.test.tsx`.
+
 Three guards, which mobile mirrors.
 A code-fence host bails `Cmd/Ctrl+V` to the native splice (`detectFence` early-return) so it stays literal.
 Every clipboard read and write, the copy chords included, goes through `lib/os-clipboard.ts` and `tauri-plugin-clipboard-manager`, which dodges the macOS webview "Paste" gate and its silent write refusal.

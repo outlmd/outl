@@ -24,6 +24,7 @@ pub mod index;
 pub mod inline;
 pub mod lang;
 mod link;
+pub mod link_paste;
 pub mod matching;
 pub mod outline_ops;
 pub mod parse;
@@ -59,6 +60,7 @@ pub use inline::{
     byte_index_for_char, link_at_cursor, plain_text, ref_at_cursor, tokenize, tokenize_owned,
     InlineTok, InlineToken, RefTarget,
 };
+pub use link_paste::{link_over_selection, pasteable_url, BLOCKED_LINK_SCHEMES};
 pub use matching::{match_blocks, Match, MatchLevel};
 pub use parse::{parse, parse_fragment, OutlineNode, ParseWarning, ParseWarningKind, ParsedPage};
 pub use reconcile::{

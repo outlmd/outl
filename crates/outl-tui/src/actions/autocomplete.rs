@@ -301,9 +301,7 @@ impl App {
                 AutocompleteKind::SlashCommand => unreachable!("handled above"),
             };
             // Delete the trigger + query characters before the cursor.
-            for _ in 0..trigger_len {
-                buffer.delete_back();
-            }
+            buffer.erase_before_cursor(trigger_len);
             match ac.kind {
                 AutocompleteKind::PageRef => {
                     buffer.insert_str(&format!("[[{choice}]]"));
@@ -403,9 +401,7 @@ impl App {
     fn accept_slash_inline(&mut self, ac: &AutocompleteState, choice: &str) {
         let trigger_len = 1 + ac.query.chars().count();
         if let Mode::Insert { buffer, .. } = &mut self.mode {
-            for _ in 0..trigger_len {
-                buffer.delete_back();
-            }
+            buffer.erase_before_cursor(trigger_len);
         }
 
         let registry = self.command_registry.clone();

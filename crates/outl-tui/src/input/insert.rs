@@ -74,11 +74,13 @@ pub(crate) fn handle_insert_key(app: &mut App, key: KeyEvent) -> Result<()> {
         // `Enter`.
         KeyCode::Enter if key.modifiers.contains(KeyModifiers::CONTROL) => {
             if let Mode::Insert { buffer, .. } = &mut app.mode {
+                buffer.clear_selection();
                 cycle_todo_inline(buffer);
             }
         }
         KeyCode::Char('t') if key.modifiers.contains(KeyModifiers::CONTROL) => {
             if let Mode::Insert { buffer, .. } = &mut app.mode {
+                buffer.clear_selection();
                 cycle_todo_inline(buffer);
             }
         }
@@ -159,6 +161,36 @@ pub(crate) fn handle_insert_key(app: &mut App, key: KeyEvent) -> Result<()> {
                 buffer.delete_forward();
             }
         }
+        // Shift+arrows select inside the block. Declared before the
+        // plain arms so the SHIFT guard wins, and they never spill
+        // into a neighbouring block: a selection is one block's text.
+        KeyCode::Left if key.modifiers.contains(KeyModifiers::SHIFT) => {
+            if let Mode::Insert { buffer, .. } = &mut app.mode {
+                buffer.extend_left();
+            }
+        }
+        KeyCode::Right if key.modifiers.contains(KeyModifiers::SHIFT) => {
+            if let Mode::Insert { buffer, .. } = &mut app.mode {
+                buffer.extend_right();
+            }
+        }
+        KeyCode::Home if key.modifiers.contains(KeyModifiers::SHIFT) => {
+            if let Mode::Insert { buffer, .. } = &mut app.mode {
+                buffer.extend_home();
+            }
+        }
+        KeyCode::End if key.modifiers.contains(KeyModifiers::SHIFT) => {
+            if let Mode::Insert { buffer, .. } = &mut app.mode {
+                buffer.extend_end();
+            }
+        }
+        // A plain arrow over a selection collapses it to that edge and
+        // stops there, even when the edge is the block's boundary.
+        KeyCode::Left | KeyCode::Right if matches!(&app.mode, Mode::Insert { buffer, .. } if buffer.selection().is_some()) => {
+            if let Mode::Insert { buffer, .. } = &mut app.mode {
+                buffer.collapse_selection(key.code == KeyCode::Left);
+            }
+        }
         KeyCode::Left => {
             // Inside the buffer (including across `\n` in a multi-line
             // block), just decrement the char cursor. At buffer start
@@ -209,6 +241,10 @@ pub(crate) fn handle_insert_key(app: &mut App, key: KeyEvent) -> Result<()> {
         // older Esc → j/k → i flow — adding cross-page Up/Down would
         // also need to commit the cross-page write per keystroke, and
         // the trade-offs there deserve their own pass.
+        // Shift+Up/Down never leave the block and never drop the
+        // selection; extending by line is not supported, so they are a
+        // deliberate no-op rather than a spill into the neighbour.
+        KeyCode::Up | KeyCode::Down if key.modifiers.contains(KeyModifiers::SHIFT) => {}
         KeyCode::Up => {
             let moved_in_buffer = if let Mode::Insert { buffer, .. } = &mut app.mode {
                 buffer.move_up()
@@ -491,3 +527,6 @@ mod cross_block_nav_tests {
         assert_eq!(buffer.cursor, "abc\nde".chars().count());
     }
 }
+
+#[cfg(test)]
+mod selection_tests;

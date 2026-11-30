@@ -193,6 +193,7 @@ the drift this RFC exists to prevent.
 | `BacklinkInlineEdit` | ✅ | ✅ | ✅ |
 | `BacklinkOpenContext` | ✅ | ✅ | ✅ |
 | `BlockquoteToggle` | ❌ There's no one-gesture blockquote here yet. Type `> ` at the front of a block to quote it, and delete those two characters to unquote it. On a task block it goes after the marker rather than before it, which is what keeps the checkbox. | ✅ | ❌ There's no one-gesture blockquote here yet. Type `> ` at the front of a block to quote it, and delete those two characters to unquote it. On a task block it goes after the marker rather than before it, which is what keeps the checkbox. |
+| `PasteUrlOverSelection` | ✅ | ✅ | ✅ |
 <!-- END GENERATED: capability-parity -->
 
 ## What this table does not cover

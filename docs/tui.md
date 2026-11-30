@@ -304,9 +304,13 @@ Typing goes into one block.
 | `↑` / `↓` | Move between lines of a multi-line block, then continue into the previous / next block |
 | `←` at column 0 / `→` at the end | Continue into the previous block (caret at its end) / next block (caret at its start) |
 | `Home` / `End` | Start / end of the line |
+| `Shift+←` / `Shift+→` / `Shift+Home` / `Shift+End` | Select text inside the block, painted like a selected block. It never moves into a neighbouring block. A plain arrow collapses it to its edge |
 | `Delete` | Delete the character after the caret |
 | `Backspace` | Delete before the caret. On an empty block it deletes the block and moves to the previous one. Between an empty `[[]]` or `(())` it removes the pair |
 | `(` `[` `{` | Insert the closing character too. Typing the closing character yourself adds a second one, so leave the one outl added |
+
+With text selected, typing a character replaces the selection, `Backspace` and `Delete` remove it, and `Esc` commits the block as usual.
+Pasting a URL over the selection makes it a link, see [Paste a URL over selected text](paste.md#paste-a-url-over-selected-text).
 
 Other `Ctrl` and `Alt` chords do nothing in Insert and are never typed as text.
 Readline editing (`Ctrl+A`, `Ctrl+W` and friends) is not implemented.

@@ -7,6 +7,17 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Added
 
+- **Paste a URL over selected text to make a link.**
+  Select `docs` in `see docs`, paste `https://example.com`, and the block reads `see [docs](https://example.com)`.
+  It works in the desktop, the mobile app and the TUI, and in backlink rows too.
+  Any `scheme://` URL and `mailto:` count; `javascript:`, `data:` and `vbscript:` never become a link.
+  A selection that already holds markup, a selection inside a code block or an open `[[`, and a caret with nothing selected paste as before.
+  `Cmd/Ctrl+Shift+V` still pastes the raw URL ([Paste](docs/paste.md#paste-a-url-over-selected-text)).
+
+- **The TUI can select text inside a block.**
+  In Insert mode `Shift+←` / `Shift+→` / `Shift+Home` / `Shift+End` select within the block, typing replaces the selection, and `Backspace` / `Delete` remove it.
+  The selection is painted with the same colour as a selected block ([Insert mode](docs/tui.md#insert-mode)).
+
 - **Restore a deleted block from the phone.**
   Settings → Trash (or "Open trash" in the search palette) lists what was deleted on any device.
   It puts a block back where it came from, same as the desktop panel and the TUI's `/trash` ([Trash](docs/client-page-lifecycle.md#restoring-a-deleted-block)).

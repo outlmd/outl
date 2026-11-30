@@ -6,6 +6,7 @@ import { detectFence } from "@outl/shared/highlight";
 import {
   charOffsetToUtf16Offset,
   choosePasteRoute,
+  linkOverSelection,
   type PasteEditorUpdate,
   utf16OffsetToCharOffset,
 } from "@outl/shared/paste";
@@ -427,6 +428,30 @@ export function BlockEditor(props: {
     // preserved), exactly like typing it — `onInput` keeps the draft in
     // sync. Cmd+Shift+V (paste without formatting) already splices raw.
     if (detectFence(ta.value)) return;
+    // A URL pasted over selected text wraps the selection as
+    // `[text](url)`. Decided synchronously from `text/plain` (the
+    // `outl_md::link_paste` mirror in `@outl/shared`), before the route
+    // check so the backlink editor (no `onPasteMarkdown`) links too, and
+    // before `choosePasteRoute` so a link copied as `<a href>` HTML is
+    // not routed `rich`. `null` falls through to the flow below intact.
+    const start = ta.selectionStart ?? 0;
+    const end = ta.selectionEnd ?? start;
+    if (start !== end) {
+      const linked = linkOverSelection(
+        ta.value.slice(0, start),
+        ta.value.slice(start, end),
+        ta.value.slice(end),
+        e.clipboardData?.getData("text/plain") ?? "",
+      );
+      if (linked !== null) {
+        e.preventDefault();
+        applyPaste({
+          text: ta.value.slice(0, start) + linked + ta.value.slice(end),
+          caret: start + linked.length,
+        });
+        return;
+      }
+    }
     // Same early return for a host that cannot route the paste: the
     // webview splices it literally and the text commits with the draft.
     const route = props.cb.onPasteMarkdown;

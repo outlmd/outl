@@ -1,0 +1,810 @@
+{
+  "why": [
+    "Pins the rule of outl_md::link_paste::link_over_selection and its TypeScript mirror in @outl/shared/paste/link.",
+    "replacement is the text that replaces only the selected range, or null when the paste must fall through to the normal path.",
+    "Read by cargo test -p outl-md (link_paste_parity) and by vitest in outl-frontend-shared (paste/link.test.ts).",
+    "Add a case here, never to one suite alone."
+  ],
+  "cases": [
+    {
+      "why": "https accepted",
+      "before": "see ",
+      "selected": "docs",
+      "after": " here",
+      "clipboard": "https://x.com",
+      "replacement": "[docs](https://x.com)"
+    },
+    {
+      "why": "http accepted",
+      "before": "",
+      "selected": "a",
+      "after": "",
+      "clipboard": "http://x.com/p",
+      "replacement": "[a](http://x.com/p)"
+    },
+    {
+      "why": "mailto accepted",
+      "before": "",
+      "selected": "mail",
+      "after": "",
+      "clipboard": "mailto:a@b.co",
+      "replacement": "[mail](mailto:a@b.co)"
+    },
+    {
+      "why": "uppercase scheme and host kept verbatim",
+      "before": "",
+      "selected": "x",
+      "after": "",
+      "clipboard": "HTTPS://X.COM",
+      "replacement": "[x](HTTPS://X.COM)"
+    },
+    {
+      "why": "uppercase mailto accepted",
+      "before": "",
+      "selected": "x",
+      "after": "",
+      "clipboard": "MAILTO:A@B.CO",
+      "replacement": "[x](MAILTO:A@B.CO)"
+    },
+    {
+      "why": "ftp accepted",
+      "before": "",
+      "selected": "x",
+      "after": "",
+      "clipboard": "ftp://h/f",
+      "replacement": "[x](ftp://h/f)"
+    },
+    {
+      "why": "file accepted",
+      "before": "",
+      "selected": "x",
+      "after": "",
+      "clipboard": "file:///tmp/x",
+      "replacement": "[x](file:///tmp/x)"
+    },
+    {
+      "why": "custom app scheme accepted",
+      "before": "",
+      "selected": "x",
+      "after": "",
+      "clipboard": "obsidian://open?x=1",
+      "replacement": "[x](obsidian://open?x=1)"
+    },
+    {
+      "why": "scheme with + . - digits accepted",
+      "before": "",
+      "selected": "x",
+      "after": "",
+      "clipboard": "my-app+v1.2://open",
+      "replacement": "[x](my-app+v1.2://open)"
+    },
+    {
+      "why": "query and fragment intact",
+      "before": "",
+      "selected": "x",
+      "after": "",
+      "clipboard": "https://x.com/a?b=1&c=2#frag",
+      "replacement": "[x](https://x.com/a?b=1&c=2#frag)"
+    },
+    {
+      "why": "parens percent-encoded",
+      "before": "see the ",
+      "selected": "docs",
+      "after": " here",
+      "clipboard": "https://en.wikipedia.org/wiki/Foo_(bar)",
+      "replacement": "[docs](https://en.wikipedia.org/wiki/Foo%5F%28bar%29)"
+    },
+    {
+      "why": "several parens all encoded",
+      "before": "",
+      "selected": "x",
+      "after": "",
+      "clipboard": "https://x.com/(a)(b)",
+      "replacement": "[x](https://x.com/%28a%29%28b%29)"
+    },
+    {
+      "why": "existing percent escapes untouched",
+      "before": "",
+      "selected": "x",
+      "after": "",
+      "clipboard": "https://x.com/%28a%29",
+      "replacement": "[x](https://x.com/%28a%29)"
+    },
+    {
+      "why": "clipboard spaces and newline trimmed",
+      "before": "",
+      "selected": "x",
+      "after": "",
+      "clipboard": "  https://x.com\n",
+      "replacement": "[x](https://x.com)"
+    },
+    {
+      "why": "clipboard no-break space trimmed (White_Space)",
+      "before": "",
+      "selected": "x",
+      "after": "",
+      "clipboard": " https://x.com ",
+      "replacement": "[x](https://x.com)"
+    },
+    {
+      "why": "clipboard BOM is not White_Space, not trimmed, scheme invalid",
+      "before": "",
+      "selected": "x",
+      "after": "",
+      "clipboard": "﻿https://x.com",
+      "replacement": null
+    },
+    {
+      "why": "clipboard empty",
+      "before": "",
+      "selected": "x",
+      "after": "",
+      "clipboard": "",
+      "replacement": null
+    },
+    {
+      "why": "clipboard only whitespace",
+      "before": "",
+      "selected": "x",
+      "after": "",
+      "clipboard": "  \n ",
+      "replacement": null
+    },
+    {
+      "why": "clipboard two tokens",
+      "before": "",
+      "selected": "x",
+      "after": "",
+      "clipboard": "https://a.com https://b.com",
+      "replacement": null
+    },
+    {
+      "why": "clipboard url plus word",
+      "before": "",
+      "selected": "x",
+      "after": "",
+      "clipboard": "https://a.com word",
+      "replacement": null
+    },
+    {
+      "why": "clipboard two lines",
+      "before": "",
+      "selected": "x",
+      "after": "",
+      "clipboard": "https://a.com\nhttps://b.com",
+      "replacement": null
+    },
+    {
+      "why": "clipboard tab inside",
+      "before": "",
+      "selected": "x",
+      "after": "",
+      "clipboard": "https://a.com/\tb",
+      "replacement": null
+    },
+    {
+      "why": "clipboard control char inside",
+      "before": "",
+      "selected": "x",
+      "after": "",
+      "clipboard": "https://a.com/\u0007",
+      "replacement": null
+    },
+    {
+      "why": "clipboard plain word",
+      "before": "",
+      "selected": "x",
+      "after": "",
+      "clipboard": "hello",
+      "replacement": null
+    },
+    {
+      "why": "clipboard no scheme",
+      "before": "",
+      "selected": "x",
+      "after": "",
+      "clipboard": "www.x.com",
+      "replacement": null
+    },
+    {
+      "why": "clipboard host and port is not a scheme url",
+      "before": "",
+      "selected": "x",
+      "after": "",
+      "clipboard": "localhost:3000",
+      "replacement": null
+    },
+    {
+      "why": "clipboard single slash",
+      "before": "",
+      "selected": "x",
+      "after": "",
+      "clipboard": "http:/x.com",
+      "replacement": null
+    },
+    {
+      "why": "clipboard tel has no //",
+      "before": "",
+      "selected": "x",
+      "after": "",
+      "clipboard": "tel:123",
+      "replacement": null
+    },
+    {
+      "why": "clipboard scheme starting with digit",
+      "before": "",
+      "selected": "x",
+      "after": "",
+      "clipboard": "1http://x.com",
+      "replacement": null
+    },
+    {
+      "why": "clipboard empty scheme",
+      "before": "",
+      "selected": "x",
+      "after": "",
+      "clipboard": "://x.com",
+      "replacement": null
+    },
+    {
+      "why": "clipboard https with nothing after //",
+      "before": "",
+      "selected": "x",
+      "after": "",
+      "clipboard": "https://",
+      "replacement": null
+    },
+    {
+      "why": "clipboard mailto with nothing after",
+      "before": "",
+      "selected": "x",
+      "after": "",
+      "clipboard": "mailto:",
+      "replacement": null
+    },
+    {
+      "why": "blocked javascript",
+      "before": "",
+      "selected": "x",
+      "after": "",
+      "clipboard": "javascript:alert(1)",
+      "replacement": null
+    },
+    {
+      "why": "blocked javascript case-insensitive",
+      "before": "",
+      "selected": "x",
+      "after": "",
+      "clipboard": "JavaScript:alert(1)",
+      "replacement": null
+    },
+    {
+      "why": "blocked javascript with //",
+      "before": "",
+      "selected": "x",
+      "after": "",
+      "clipboard": "javascript://%0aalert(1)",
+      "replacement": null
+    },
+    {
+      "why": "blocked data",
+      "before": "",
+      "selected": "x",
+      "after": "",
+      "clipboard": "data:text/html,x",
+      "replacement": null
+    },
+    {
+      "why": "blocked vbscript",
+      "before": "",
+      "selected": "x",
+      "after": "",
+      "clipboard": "vbscript:x",
+      "replacement": null
+    },
+    {
+      "why": "selection empty",
+      "before": "a ",
+      "selected": "",
+      "after": "b",
+      "clipboard": "https://u.io",
+      "replacement": null
+    },
+    {
+      "why": "selection only whitespace",
+      "before": "a ",
+      "selected": "   ",
+      "after": "b",
+      "clipboard": "https://u.io",
+      "replacement": null
+    },
+    {
+      "why": "selection with newline inside",
+      "before": "",
+      "selected": "a\nb",
+      "after": "",
+      "clipboard": "https://u.io",
+      "replacement": null
+    },
+    {
+      "why": "selection with carriage return inside",
+      "before": "",
+      "selected": "a\rb",
+      "after": "",
+      "clipboard": "https://u.io",
+      "replacement": null
+    },
+    {
+      "why": "selection with open bracket",
+      "before": "",
+      "selected": "a[b",
+      "after": "",
+      "clipboard": "https://u.io",
+      "replacement": null
+    },
+    {
+      "why": "selection with close bracket",
+      "before": "",
+      "selected": "a]b",
+      "after": "",
+      "clipboard": "https://u.io",
+      "replacement": null
+    },
+    {
+      "why": "selection is a wikilink",
+      "before": "",
+      "selected": "[[page]]",
+      "after": "",
+      "clipboard": "https://u.io",
+      "replacement": null
+    },
+    {
+      "why": "selection is already a link",
+      "before": "",
+      "selected": "[a](b)",
+      "after": "",
+      "clipboard": "https://u.io",
+      "replacement": null
+    },
+    {
+      "why": "selection is an image",
+      "before": "",
+      "selected": "![img](u)",
+      "after": "",
+      "clipboard": "https://u.io",
+      "replacement": null
+    },
+    {
+      "why": "selection is a tag",
+      "before": "",
+      "selected": "#tag",
+      "after": "",
+      "clipboard": "https://u.io",
+      "replacement": null
+    },
+    {
+      "why": "selection contains hash",
+      "before": "",
+      "selected": "C#",
+      "after": "",
+      "clipboard": "https://u.io",
+      "replacement": null
+    },
+    {
+      "why": "selection is a block ref",
+      "before": "",
+      "selected": "((blk))",
+      "after": "",
+      "clipboard": "https://u.io",
+      "replacement": null
+    },
+    {
+      "why": "selection contains ((",
+      "before": "",
+      "selected": "a((b",
+      "after": "",
+      "clipboard": "https://u.io",
+      "replacement": null
+    },
+    {
+      "why": "selection is itself a url (paste replaces)",
+      "before": "",
+      "selected": "https://a.com",
+      "after": "",
+      "clipboard": "https://u.io",
+      "replacement": null
+    },
+    {
+      "why": "selection is a url with surrounding space",
+      "before": "",
+      "selected": "  https://a.com ",
+      "after": "",
+      "clipboard": "https://u.io",
+      "replacement": null
+    },
+    {
+      "why": "selection is a mailto url",
+      "before": "",
+      "selected": "mailto:a@b.co",
+      "after": "",
+      "clipboard": "https://u.io",
+      "replacement": null
+    },
+    {
+      "why": "trailing whitespace kept outside",
+      "before": "",
+      "selected": "word ",
+      "after": "",
+      "clipboard": "https://u.io",
+      "replacement": "[word](https://u.io) "
+    },
+    {
+      "why": "leading whitespace kept outside",
+      "before": "a",
+      "selected": " word",
+      "after": "",
+      "clipboard": "https://u.io",
+      "replacement": " [word](https://u.io)"
+    },
+    {
+      "why": "both sides whitespace kept outside",
+      "before": "",
+      "selected": "  two words  ",
+      "after": "",
+      "clipboard": "https://u.io",
+      "replacement": "  [two words](https://u.io)  "
+    },
+    {
+      "why": "trailing newline is whitespace, not label",
+      "before": "",
+      "selected": "word\n",
+      "after": "",
+      "clipboard": "https://u.io",
+      "replacement": "[word](https://u.io)\n"
+    },
+    {
+      "why": "leading tab is whitespace",
+      "before": "",
+      "selected": "\tword",
+      "after": "",
+      "clipboard": "https://u.io",
+      "replacement": "\t[word](https://u.io)"
+    },
+    {
+      "why": "leading no-break space is whitespace",
+      "before": "",
+      "selected": " word",
+      "after": "",
+      "clipboard": "https://u.io",
+      "replacement": " [word](https://u.io)"
+    },
+    {
+      "why": "non-BMP label",
+      "before": "",
+      "selected": "🎉 party",
+      "after": "",
+      "clipboard": "https://u.io",
+      "replacement": "[🎉 party](https://u.io)"
+    },
+    {
+      "why": "label that looks like a bare domain is fine",
+      "before": "",
+      "selected": "www.x.com",
+      "after": "",
+      "clipboard": "https://u.io",
+      "replacement": "[www.x.com](https://u.io)"
+    },
+    {
+      "why": "label that looks like a blocked scheme is fine",
+      "before": "",
+      "selected": "javascript:x",
+      "after": "",
+      "clipboard": "https://u.io",
+      "replacement": "[javascript:x](https://u.io)"
+    },
+    {
+      "why": "plain word mid sentence",
+      "before": "the quick ",
+      "selected": "brown",
+      "after": " fox",
+      "clipboard": "https://u.io",
+      "replacement": "[brown](https://u.io)"
+    },
+    {
+      "why": "whole block selected",
+      "before": "",
+      "selected": "everything",
+      "after": "",
+      "clipboard": "https://u.io",
+      "replacement": "[everything](https://u.io)"
+    },
+    {
+      "why": "closed link before is fine",
+      "before": "[a](b) see ",
+      "selected": "docs",
+      "after": "",
+      "clipboard": "https://u.io",
+      "replacement": "[docs](https://u.io)"
+    },
+    {
+      "why": "closed wikilink before is fine",
+      "before": "[[page]] and ",
+      "selected": "docs",
+      "after": "",
+      "clipboard": "https://u.io",
+      "replacement": "[docs](https://u.io)"
+    },
+    {
+      "why": "closed block ref before is fine",
+      "before": "((blk)) and ",
+      "selected": "docs",
+      "after": "",
+      "clipboard": "https://u.io",
+      "replacement": "[docs](https://u.io)"
+    },
+    {
+      "why": "closed inline code before is fine",
+      "before": "`a` and ",
+      "selected": "docs",
+      "after": "",
+      "clipboard": "https://u.io",
+      "replacement": "[docs](https://u.io)"
+    },
+    {
+      "why": "closed fence before is fine",
+      "before": "```\nc\n```\nafter ",
+      "selected": "docs",
+      "after": "",
+      "clipboard": "https://u.io",
+      "replacement": "[docs](https://u.io)"
+    },
+    {
+      "why": "a hash earlier in before is fine, only a hash right before the selection refuses",
+      "before": "#tag see ",
+      "selected": "docs",
+      "after": "",
+      "clipboard": "https://u.io",
+      "replacement": "[docs](https://u.io)"
+    },
+    {
+      "why": "an open paren earlier in before is fine, only one right before the selection refuses",
+      "before": "(see ",
+      "selected": "docs",
+      "after": ")",
+      "clipboard": "https://u.io",
+      "replacement": "[docs](https://u.io)"
+    },
+    {
+      "why": "a bang followed by a space is fine",
+      "before": "wow! ",
+      "selected": "docs",
+      "after": "",
+      "clipboard": "https://u.io",
+      "replacement": "[docs](https://u.io)"
+    },
+    {
+      "why": "label with balanced parens is fine (try_md_link ends the label at the first ], not at a paren)",
+      "before": "",
+      "selected": "foo (bar)",
+      "after": "",
+      "clipboard": "https://u.io",
+      "replacement": "[foo (bar)](https://u.io)"
+    },
+    {
+      "why": "selection inside bold: the new link is nested in the Bold token, still exactly one new link",
+      "before": "**see ",
+      "selected": "docs",
+      "after": "**",
+      "clipboard": "https://u.io",
+      "replacement": "[docs](https://u.io)"
+    },
+    {
+      "why": "inside an unclosed wikilink",
+      "before": "[[foo ",
+      "selected": "bar",
+      "after": "]]",
+      "clipboard": "https://u.io",
+      "replacement": null
+    },
+    {
+      "why": "inside an unclosed single bracket",
+      "before": "see [lab",
+      "selected": "el",
+      "after": " end",
+      "clipboard": "https://u.io",
+      "replacement": null
+    },
+    {
+      "why": "inside the label of an existing link",
+      "before": "[do",
+      "selected": "cs",
+      "after": "](x)",
+      "clipboard": "https://u.io",
+      "replacement": null
+    },
+    {
+      "why": "inside an unclosed block ref",
+      "before": "((blk",
+      "selected": "x",
+      "after": "))",
+      "clipboard": "https://u.io",
+      "replacement": null
+    },
+    {
+      "why": "right after a hash",
+      "before": "#",
+      "selected": "tag",
+      "after": "",
+      "clipboard": "https://u.io",
+      "replacement": null
+    },
+    {
+      "why": "right after an open paren",
+      "before": "see (",
+      "selected": "docs",
+      "after": ")",
+      "clipboard": "https://u.io",
+      "replacement": null
+    },
+    {
+      "why": "right after a bang: ![docs](u) would tokenize as an image (try_image), not a link",
+      "before": "wow!",
+      "selected": "docs",
+      "after": "",
+      "clipboard": "https://u.io",
+      "replacement": null
+    },
+    {
+      "why": "unclosed wikilink in before refuses on its own, with nothing closing it in after",
+      "before": "[[foo ",
+      "selected": "bar",
+      "after": " baz",
+      "clipboard": "https://u.io",
+      "replacement": null
+    },
+    {
+      "why": "unclosed block ref in before refuses on its own, with nothing closing it in after",
+      "before": "see ((blk ",
+      "selected": "x",
+      "after": " end",
+      "clipboard": "https://u.io",
+      "replacement": null
+    },
+    {
+      "why": "after starts with ](",
+      "before": "x ",
+      "selected": "b",
+      "after": "](u)",
+      "clipboard": "https://u.io",
+      "replacement": null
+    },
+    {
+      "why": "after starts with ]]",
+      "before": "",
+      "selected": "b",
+      "after": "]] z",
+      "clipboard": "https://u.io",
+      "replacement": null
+    },
+    {
+      "why": "after starts with ))",
+      "before": "",
+      "selected": "b",
+      "after": "))",
+      "clipboard": "https://u.io",
+      "replacement": null
+    },
+    {
+      "why": "inside an open fence",
+      "before": "```\ncode ",
+      "selected": "x",
+      "after": "",
+      "clipboard": "https://u.io",
+      "replacement": null
+    },
+    {
+      "why": "inside inline code",
+      "before": "run `cmd ",
+      "selected": "foo",
+      "after": "` now",
+      "clipboard": "https://u.io",
+      "replacement": null
+    },
+    {
+      "why": "odd triple-backtick count with even single backticks (4-backtick fence)",
+      "before": "````\nsee ",
+      "selected": "x",
+      "after": "",
+      "clipboard": "https://u.io",
+      "replacement": null
+    },
+    {
+      "why": "open fence holding one stray backtick",
+      "before": "```\nit`s ",
+      "selected": "x",
+      "after": "",
+      "clipboard": "https://u.io",
+      "replacement": null
+    },
+    {
+      "why": "inside the target of an existing link",
+      "before": "[a](https://",
+      "selected": "old",
+      "after": ".com)",
+      "clipboard": "https://u.io",
+      "replacement": null
+    },
+    {
+      "why": "inside an image target",
+      "before": "![alt](img/",
+      "selected": "pic",
+      "after": ".png)",
+      "clipboard": "https://u.io",
+      "replacement": null
+    },
+    {
+      "why": "after a closed link target is fine",
+      "before": "[a](https://x.io) see ",
+      "selected": "docs",
+      "after": "",
+      "clipboard": "https://u.io",
+      "replacement": "[docs](https://u.io)"
+    },
+    {
+      "why": "middle of a tag",
+      "before": "#pro",
+      "selected": "ject",
+      "after": "",
+      "clipboard": "https://u.io",
+      "replacement": null
+    },
+    {
+      "why": "right after a tag word and a space is fine",
+      "before": "#pro ",
+      "selected": "ject",
+      "after": "",
+      "clipboard": "https://u.io",
+      "replacement": "[ject](https://u.io)"
+    },
+    {
+      "why": "underscore in the url inside italics is encoded",
+      "before": "_see the ",
+      "selected": "docs",
+      "after": "_",
+      "clipboard": "https://en.wikipedia.org/wiki/Foo_(bar)",
+      "replacement": "[docs](https://en.wikipedia.org/wiki/Foo%5F%28bar%29)"
+    },
+    {
+      "why": "asterisk in the url inside italics is encoded",
+      "before": "*see ",
+      "selected": "docs",
+      "after": "*",
+      "clipboard": "https://x.io/a*b",
+      "replacement": "[docs](https://x.io/a%2Ab)"
+    },
+    {
+      "why": "tilde in the url inside strike is encoded",
+      "before": "~~see ",
+      "selected": "docs",
+      "after": "~~",
+      "clipboard": "https://x.io/~me",
+      "replacement": "[docs](https://x.io/%7Eme)"
+    },
+    {
+      "why": "double equals in the url inside an open highlight",
+      "before": "==see ",
+      "selected": "docs",
+      "after": "==",
+      "clipboard": "https://x.io/?q=a==",
+      "replacement": null
+    },
+    {
+      "why": "double equals in the url with no open highlight is kept",
+      "before": "see ",
+      "selected": "docs",
+      "after": "",
+      "clipboard": "https://x.io/?q=a==",
+      "replacement": "[docs](https://x.io/?q=a==)"
+    }
+  ]
+}

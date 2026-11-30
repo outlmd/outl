@@ -12,9 +12,10 @@ import {
 import { detectFence } from "@outl/shared/highlight";
 import {
   choosePasteRoute,
+  linkOverSelection,
   utf16OffsetToCharOffset,
 } from "@outl/shared/paste";
-import { parkCaret } from "../lib/textarea";
+import { parkCaret, spliceText } from "../lib/textarea";
 
 /**
  * Edit mode for one block: the textarea and nothing else.
@@ -222,19 +223,47 @@ export function EditableTextarea(props: {
         autoResize();
       }}
       onPaste={(e) => {
-        // External-clipboard paste, with formatting. `choosePasteRoute`
-        // (shared with desktop) decides between rich (text/html → markdown
-        // so a Slack/Docs/Notion paste keeps its **bold** + lists),
-        // structured (plain outline / multi-paragraph the backend splits),
-        // or native (a trivial word / URL stays on the browser splice).
-        if (!props.onPaste) return;
+        // External-clipboard paste. Routes, in order:
+        // 1. fenced code block: native splice, literal.
+        // 2. URL over a selection: `[selection](url)`, applied here
+        //    (`linkOverSelection`, mirror of `outl_md::link_paste`). It runs
+        //    before the `onPaste` guard so a client with no paste callback
+        //    (backlink rows) links too, and before `choosePasteRoute` so a
+        //    link copied as `<a href>` HTML does not take the rich route.
+        // 3. `choosePasteRoute` (shared with desktop): rich (text/html →
+        //    markdown so a Slack/Docs/Notion paste keeps its **bold** +
+        //    lists), structured (outline / multi-paragraph the backend
+        //    splits), or native (a trivial word / URL stays on the browser
+        //    splice).
+        const ta = e.currentTarget;
         // Inside a fenced code block the whole block is one raw ```lang…```
         // string. Converting a multi-line / outline clipboard would split
         // the fence into sibling blocks and strand the closing ``` on its
         // own line. Let the browser splice the text in literally (newlines
         // preserved), exactly like typing it — `onInput` keeps the draft
         // in sync. (Mirror of the desktop BlockRow guard.)
-        if (detectFence(e.currentTarget.value)) return;
+        if (detectFence(ta.value)) return;
+        const start = ta.selectionStart ?? 0;
+        const end = ta.selectionEnd ?? start;
+        if (start !== end) {
+          const link = linkOverSelection(
+            ta.value.slice(0, start),
+            ta.value.slice(start, end),
+            ta.value.slice(end),
+            e.clipboardData?.getData("text/plain") ?? "",
+          );
+          if (link !== null) {
+            e.preventDefault();
+            const caret = start + link.length;
+            spliceText(ta, start, end, link);
+            parkCaret(ta, caret);
+            props.onInput(ta.value);
+            parkCaret(ta, caret);
+            autoResize();
+            return;
+          }
+        }
+        if (!props.onPaste) return;
         const decision = choosePasteRoute(
           e.clipboardData?.getData("text/html") ?? "",
           e.clipboardData?.getData("text/plain") ?? "",
@@ -245,7 +274,6 @@ export function EditableTextarea(props: {
         // backend wants a codepoint count. Conversion is a no-op
         // for BMP text but matters when the host block contains
         // emoji or other supplementary-plane characters.
-        const ta = e.currentTarget;
         const caret = utf16OffsetToCharOffset(ta.value, ta.selectionStart ?? 0);
         props.onPaste(caret, decision.text);
       }}

@@ -75,7 +75,7 @@ enum ModeKey {
     /// Block cursor on the focused block: reads `cursor_col`.
     Normal(usize),
     /// In-place edit buffer of one block.
-    Edit(NodeId, String, usize),
+    Edit(NodeId, String, usize, Option<std::ops::Range<usize>>),
     /// Any other mode renders the focused row as plain pretty text.
     Other,
 }
@@ -162,7 +162,12 @@ fn focus_key(app: &App) -> FocusKey {
             target: EditTarget::SourcePage { block, .. },
             buffer,
             ..
-        } => ModeKey::Edit(*block, buffer.as_string(), buffer.cursor),
+        } => ModeKey::Edit(
+            *block,
+            buffer.as_string(),
+            buffer.cursor,
+            buffer.selection(),
+        ),
         _ => ModeKey::Other,
     };
     FocusKey::Row {

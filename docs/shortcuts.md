@@ -105,8 +105,9 @@ Mirrors the convention every markdown editor on the planet ships.
 | Inline code (`` `…` ``) | type `` ` `` | `Cmd/Ctrl+E` | toolbar `<>` |
 | Strikethrough (`~~…~~`) | type `~~` | `Cmd/Ctrl+Shift+X` | type `~~` |
 | Link (`[label](url)`) | type `[` | `Cmd/Ctrl+K` | type `[` |
+| Link from a pasted URL (select text, paste a URL, get `[text](url)`) | paste over a `Shift+arrows` selection | `Cmd/Ctrl+V` over a selection | paste over a selection |
 
-> The TUI has no chord for any of these, it renders the markup but never writes it, so the "type it" cell is the whole story there, not a fallback.
+> The TUI has no chord for any of the wrapping rows above, it renders the markup but never writes it (the pasted-URL row is the exception: it writes the link), so the "type it" cell is the whole story there, not a fallback.
 > Mobile's keyboard toolbar carries bold, italic and code and stops: `ToolbarAction` in `@outl/shared` is the entire button set, and it has no strikethrough and no link.
 > This table claimed "toolbar S" and "toolbar 🔗" for both until the catalog was re-checked against that union.
 
@@ -240,6 +241,7 @@ Reaching the source page is its own capability, `Capability::BacklinkOpenContext
 | Move block down (stay in Insert, same block, caret kept) | `Alt+↓` · `Ctrl+Shift+↓` | `Cmd/Ctrl+Shift+↓` · `Alt+↓` | none |
 | Delete block on empty | `Backspace` on empty | `Backspace` on empty | none |
 | Caret to start / end of the current line | `Home` / `End` | native | native |
+| Select text inside the block | `Shift+←` / `Shift+→` / `Shift+Home` / `Shift+End` (never crosses into another block) | native | native |
 | Walk into the **previous** block, caret at its end | `←` at offset 0 | `←` at offset 0 | `←` at offset 0 _(hardware keyboard)_ |
 | Walk into the **next** block, caret at its start | `→` at the end | `→` at the end | `→` at the end _(hardware keyboard)_ |
 | Walk into the previous / next block keeping the column | `↑` / `↓` on the block's first / last line | same | same _(hardware keyboard)_ |

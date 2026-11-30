@@ -332,6 +332,8 @@ impl App {
         let in_insert = matches!(self.mode, Mode::Insert { .. });
         let tail = if let Mode::Insert { buffer, .. } = &mut self.mode {
             // `take`/`skip` saturate, so a cursor at end yields an empty tail.
+            // Enter replaces a selection like every other edit key.
+            buffer.delete_selection();
             let full = buffer.as_string();
             let head: String = full.chars().take(buffer.cursor).collect();
             let tail: String = full.chars().skip(buffer.cursor).collect();
