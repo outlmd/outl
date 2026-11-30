@@ -31,11 +31,13 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Changed
 
-- **`[` / `]` now go back / forward through the places you visited, and stepping a day moved to `g [` / `g ]`.**
-  Journal days, pages and zoomed blocks all count, on the TUI and the desktop.
+- **On a page or a zoomed block, `[` / `]` now go back / forward through the places you visited.**
+  On a journal with no zoom they still step days, as before.
+  Everywhere else they used to step a day too (from today on a page), and now take you back to where you came from.
+  Journal days, pages and zoomed blocks all count as places, on the TUI and the desktop.
   The desktop also takes `Cmd/Ctrl+[` / `Cmd/Ctrl+]` and the mouse back / forward buttons, and the phone gets back / forward chevrons in the header.
   A page deleted since you left it is skipped, never recreated.
-  `g [` / `g ]` step from the journal you are on (from a page, from today), and yesterday / tomorrow from today are `/yesterday` / `/tomorrow` in the TUI and quick-switcher entries on the desktop ([Shortcuts](docs/shortcuts.md)).
+  `g [` / `g ]` step a day from anywhere (from the open journal, or from today on a page), and yesterday / tomorrow from today are `/yesterday` / `/tomorrow` in the TUI and quick-switcher entries on the desktop ([Shortcuts](docs/shortcuts.md)).
 
 - **iOS builds no longer stop at "Missing Compliance" in App Store Connect.**
   The app now declares `ITSAppUsesNonExemptEncryption = false`, the same answer that was given by hand for every build.

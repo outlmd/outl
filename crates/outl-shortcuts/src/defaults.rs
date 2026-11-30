@@ -68,14 +68,14 @@ pub fn default_bindings() -> Vec<Binding> {
             "Toggle backlinks panel",
         ),
         Binding::new(meta(','), Global, Action::OpenSettings, "Open settings"),
-        Binding::new(meta('['), Global, Action::NavigateBack, "Go back"),
-        Binding::new(meta(']'), Global, Action::NavigateForward, "Go forward"),
+        Binding::new(meta('['), Global, Action::NavigateBack, "Back / prev day"),
+        Binding::new(meta(']'), Global, Action::NavigateForward, "Fwd / next day"),
         // Linux / Windows spelling: the desktop adapter never rewrites Cmd
         // to Ctrl. A terminal sends Ctrl+[ as Esc, so the TUI never sees it.
-        Binding::new(ctrl('['), Global, Action::NavigateBack, "Go back"),
-        Binding::new(ctrl(']'), Global, Action::NavigateForward, "Go forward"),
+        Binding::new(ctrl('['), Global, Action::NavigateBack, "Back / prev day"),
+        Binding::new(ctrl(']'), Global, Action::NavigateForward, "Fwd / next day"),
         // Zoom into / out of a block for the non-vim desktop: plain
-        // brackets walk history, `Shift`+brackets walk the block hierarchy.
+        // brackets walk history or days, `Shift`+brackets walk the block hierarchy.
         // `]` = deeper (zoom in), `[` = back out, matching the browser
         // back/forward convention. The user presses `Cmd/Ctrl+Shift+]`,
         // but the catalog binds the **shifted glyph without SHIFT**
@@ -212,8 +212,8 @@ pub fn default_bindings() -> Vec<Binding> {
             Action::OpenToday,
             "Open today (Home)",
         ),
-        Binding::new(ch('['), Normal, Action::NavigateBack, "Go back"),
-        Binding::new(ch(']'), Normal, Action::NavigateForward, "Go forward"),
+        Binding::new(ch('['), Normal, Action::NavigateBack, "Back / prev day"),
+        Binding::new(ch(']'), Normal, Action::NavigateForward, "Fwd / next day"),
         // The `g` pair steps a day from the open journal, so on a 2020
         // page `g [` means 2020. `OpenYesterday` / `OpenTomorrow`
         // (anchored on today) keep no chord: `/yesterday`, `/tomorrow`.

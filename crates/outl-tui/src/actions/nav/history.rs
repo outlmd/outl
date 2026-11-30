@@ -1,5 +1,8 @@
 //! Browser-style back / forward over the places the user has been.
 //!
+//! `[` / `]` walk it everywhere except a journal with no zoom, where they
+//! step days instead (`outl_actions::BracketWalk`).
+//!
 //! The location is `(view, zoom_stack)`, and it is recorded by
 //! **observation**, not at the ~15 sites that assign `self.view`: the
 //! event loop calls [`App::observe_navigation`] once per iteration and a
@@ -18,7 +21,7 @@
 //! type and the "does this entry still open" rule.
 
 use crate::state::{App, View};
-use outl_actions::NavHistory;
+use outl_actions::{BracketWalk, NavHistory};
 
 /// One place the user was: the open view and the zoom inside it.
 #[derive(Debug, Clone, PartialEq)]
@@ -75,12 +78,29 @@ impl App {
         self.nav.committed = Some(now);
     }
 
-    pub(crate) fn nav_back(&mut self) {
-        self.nav_step(true);
+    /// `[`: a day back on a journal with no zoom, history back anywhere
+    /// else. The rule is `outl_actions::BracketWalk`, shared with the GUIs.
+    pub(crate) fn bracket_back(&mut self) {
+        self.bracket_step(-1);
     }
 
-    pub(crate) fn nav_forward(&mut self) {
-        self.nav_step(false);
+    /// `]`: the mirror of [`App::bracket_back`].
+    pub(crate) fn bracket_forward(&mut self) {
+        self.bracket_step(1);
+    }
+
+    fn bracket_step(&mut self, dir: i64) {
+        let journal = matches!(self.view, View::Journal(_));
+        match BracketWalk::at(journal, !self.zoom_stack.is_empty()) {
+            // A day step is a navigation like any other: the event loop's
+            // next `observe_navigation` records it.
+            BracketWalk::Days => {
+                if let Err(e) = self.shift_journal(dir) {
+                    self.status = format!("cannot open journal: {e}");
+                }
+            }
+            BracketWalk::History => self.nav_step(dir < 0),
+        }
     }
 
     fn nav_step(&mut self, back: bool) {

@@ -38,7 +38,7 @@ export const CHROME_TOUR: readonly ChromeTourRow[] = [
   {
     id: "journal",
     title: "Journal",
-    body: "Today's page. Swipe left or right to move a day.",
+    body: "Today's page. Swipe the week strip to move a day.",
   },
   {
     id: "search",

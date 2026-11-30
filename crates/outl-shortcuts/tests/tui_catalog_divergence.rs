@@ -128,8 +128,8 @@ const KNOWN_DIVERGENCES: &[Divergence] = &[
         catalog: Action::NavigateBack,
         tui_does: "leaves insert / visual mode — a terminal delivers `Ctrl+[` as `Esc`",
         harm: Harm::Different,
-        note: "The desktop's Linux / Windows spelling of `Cmd+[`. The TUI goes back \
-              with a bare `[`.",
+        note: "The desktop's Linux / Windows spelling of `Cmd+[`. The TUI's spelling \
+              is a bare `[` (previous day on an unzoomed journal, back elsewhere).",
     },
     Divergence {
         chord: "Home",

@@ -12,6 +12,36 @@
 //! `tests/fixtures/nav_history_scenarios.json`, so a drift fails on
 //! either side.
 
+/// What `[` / `]` walk from where the user stands.
+///
+/// On a journal with no zoom the brackets step journal days, which is
+/// what reading a journal is. Anywhere else (a page, a zoomed block,
+/// including a zoom inside a journal) they walk the navigation history,
+/// because there "the next day" is not where the user came from.
+/// Stepping a day still records history, so leaving the journal and
+/// coming back works the same either way. `@outl/shared/navigation`'s
+/// `bracketWalk` mirrors this, and both read
+/// `tests/fixtures/bracket_walk_cases.json`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BracketWalk {
+    /// Previous / next journal day.
+    Days,
+    /// Back / forward through [`NavHistory`].
+    History,
+}
+
+impl BracketWalk {
+    /// `journal`: a journal day is the open view. `zoomed`: a block is
+    /// zoomed into, on any page.
+    pub fn at(journal: bool, zoomed: bool) -> Self {
+        if journal && !zoomed {
+            Self::Days
+        } else {
+            Self::History
+        }
+    }
+}
+
 /// Default bound for the back stack. A trail longer than this is never
 /// walked back, and an unbounded one grows for the whole session.
 pub const DEFAULT_NAV_CAP: usize = 100;
@@ -176,6 +206,34 @@ mod tests {
         name: String,
         cap: usize,
         steps: Vec<Step>,
+    }
+
+    #[derive(Deserialize)]
+    struct WalkCase {
+        journal: bool,
+        zoomed: bool,
+        walk: String,
+    }
+
+    #[test]
+    fn bracket_walk_cases() {
+        let raw = include_str!("../tests/fixtures/bracket_walk_cases.json");
+        let cases: Vec<WalkCase> = serde_json::from_str(raw).expect("fixture parses");
+        assert_eq!(cases.len(), 4, "every (journal, zoomed) pair is pinned");
+        for c in cases {
+            let want = match c.walk.as_str() {
+                "days" => BracketWalk::Days,
+                "history" => BracketWalk::History,
+                other => panic!("unknown walk {other}"),
+            };
+            assert_eq!(
+                BracketWalk::at(c.journal, c.zoomed),
+                want,
+                "journal={} zoomed={}",
+                c.journal,
+                c.zoomed
+            );
+        }
     }
 
     #[test]

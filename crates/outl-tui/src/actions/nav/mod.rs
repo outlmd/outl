@@ -17,7 +17,7 @@
 //! | `open`          | Everything that *changes* the open view (journals, refs, pages) |
 //! | `selection`     | Moving the selection block to block, across the backlink zone   |
 //! | `cursor`        | Moving the caret inside the selected block's text               |
-//! | `history`       | `[` / `]`: back / forward over visited (view, zoom) locations   |
+//! | `history`       | `[` / `]`: back / forward over visited (view, zoom) locations, or a day on a journal with no zoom |
 //! | `backlinks`     | The backlink index: accessors, background build, sort order     |
 //! | `backlink_context` | `g o`: open a backlink's page at the block above it    |
 //! | `search`        | `*` / `#` — search the word under the cursor                    |

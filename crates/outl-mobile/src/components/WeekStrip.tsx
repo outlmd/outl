@@ -14,8 +14,8 @@ import { createDaySwipe } from "../lib/day-swipe";
  * month label opens the full calendar, and "Today" appears whenever the
  * strip is showing some other day.
  *
- * Swiping sideways here steps one day, the same as the header's
- * chevrons. The swipe stays on this strip and the header on purpose:
+ * Swiping sideways here steps one day, the same as the title's
+ * ‹ ›. The swipe stays on this strip on purpose:
  * rows below swipe sideways for their own actions.
  */
 export function WeekStrip(props: {

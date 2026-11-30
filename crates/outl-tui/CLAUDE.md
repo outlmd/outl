@@ -754,7 +754,7 @@ src/
 │   ├── lifecycle.rs     # load / save / external-edit polling / new
 │   ├── nav/             # which view is open (path / title / slug)
 │   │   ├── open.rs      # everything that *changes* it: journals, refs, pages
-│   │   ├── history.rs   # `[` / `]` back / forward, recorded by observing (view, zoom); rules in its module doc
+│   │   ├── history.rs   # `[` / `]`: days on an unzoomed journal, else back / forward (BracketWalk); history recorded by observing (view, zoom)
 │   │   ├── selection.rs # selection block to block, across the backlink zone
 │   │   ├── cursor.rs    # the caret inside the selected block's text
 │   │   ├── backlinks.rs # backlink index: accessors, background build, sort order

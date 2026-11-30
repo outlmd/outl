@@ -204,7 +204,7 @@ An open overlay (quick switcher, slash menu, search and the rest, below) takes e
 | `f{ch}` / `F{ch}` | Jump to the next / previous occurrence of the next character you type |
 | `z z` | Center the screen on the cursor |
 | `t` | Today's journal |
-| `[` / `]` | Back / forward through the places you visited (journal day, page, zoomed block) |
+| `[` / `]` | Previous / next day on a journal with no zoom; back / forward through the places you visited (journal day, page, zoomed block) on a page or a zoomed block |
 | `g [` / `g ]` | Previous / next journal day from the one you are on (from a page, steps from today) |
 | `g j` | Today (same as `t`) |
 

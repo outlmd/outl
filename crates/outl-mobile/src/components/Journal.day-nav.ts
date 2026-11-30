@@ -1,7 +1,7 @@
 /**
  * Moving between journal days, and knowing which one is today.
  *
- * Every way of changing day lands here: the header chevrons, the week
+ * Every way of changing day lands here: the title's ‹ › chevrons, the week
  * strip (tap and swipe), the calendar, the bottom bar's Journal tab,
  * and coming back to the app after a while. "Today" is the backend's
  * `today_slug`, re-read on every return to the foreground so a phone

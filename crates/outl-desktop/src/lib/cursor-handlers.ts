@@ -21,6 +21,7 @@ import {
   nextVisibleId,
   previousVisibleId,
 } from "@outl/shared/outline";
+import { bracketWalk } from "@outl/shared/navigation";
 
 import { openBacklinkContext } from "./backlink-jump";
 import { backlinkRowOps } from "./backlink-handlers";
@@ -47,7 +48,7 @@ export function cursorHandlers(ctx: HandlerCtx): ActionHandlers {
   const onBacklink = backlinkRowOps(ctx);
 
   /** Walk one journal day from wherever the user is: the open journal
-   *  when they are on one, today when they are not (`[[` / `]]` from an
+   *  when they are on one, today when they are not (`g [` / `g ]` from an
    *  ordinary page means yesterday / tomorrow, not "nothing happens").
    *  `step` is the only thing that differs between the two directions,
    *  and writing it twice is how one of them drifts. */
@@ -61,6 +62,9 @@ export function cursorHandlers(ctx: HandlerCtx): ActionHandlers {
     if (!slug) return;
     await navigateTo(openJournalFor(slug));
   };
+
+  const atBracket = () =>
+    bracketWalk(appState.page?.kind === "journal", appState.focusBlockId !== null);
 
   /** One day either side of **today**, ignoring the open page. The
    *  anchor is the difference from `stepDay`, and it is the whole
@@ -78,17 +82,21 @@ export function cursorHandlers(ctx: HandlerCtx): ActionHandlers {
     OpenToday: async () => {
       await navigateTo(openTodayJournal());
     },
-    // `[` / `]`: history, not days. Day stepping is `g [` / `g ]`.
+    // `[` / `]`: days on a journal with no zoom, history anywhere else
+    // (`bracketWalk`, mirror of `outl_actions::BracketWalk`). The mouse
+    // back / forward buttons are always history: `installMouseNav`.
     NavigateBack: async () => {
-      await ctx.nav?.back();
+      if (atBracket() === "days") await stepDay(previousDay);
+      else await ctx.nav?.back();
     },
     NavigateForward: async () => {
-      await ctx.nav?.forward();
+      if (atBracket() === "days") await stepDay(nextDay);
+      else await ctx.nav?.forward();
     },
     PrevDay: () => stepDay(previousDay),
     NextDay: () => stepDay(nextDay),
     // Anchored on today, where `PrevDay` / `NextDay` step from the
-    // open journal. On a 2020 page `[` means 2020; `/yesterday` has
+    // open journal. On a 2020 page `g [` means 2020; `/yesterday` has
     // to mean yesterday there too.
     OpenYesterday: () => dayFromToday(previousDay),
     OpenTomorrow: () => dayFromToday(nextDay),

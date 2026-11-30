@@ -1,0 +1,6 @@
+[
+  { "journal": true, "zoomed": false, "walk": "days" },
+  { "journal": true, "zoomed": true, "walk": "history" },
+  { "journal": false, "zoomed": false, "walk": "history" },
+  { "journal": false, "zoomed": true, "walk": "history" }
+]

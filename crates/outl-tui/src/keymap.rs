@@ -5,10 +5,10 @@
 //! | Key | Action |
 //! |-----|--------|
 //! | `t` / `home` | journal of today |
-//! | `[` / `]` | back / forward |
+//! | `[` / `]` | previous / next day on a journal with no zoom, back / forward elsewhere |
 //! | `g [` / `g ]` | previous / next day |
-//! | `g j` | journal date picker |
-//! | `g p` | page jump (fuzzy) |
+//! | `g j` | journal of today |
+//! | `g p` | property editor for the block |
 //! | `:` | command palette |
 //! | `?` | help |
 //! | `q` | quit |

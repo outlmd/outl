@@ -997,7 +997,7 @@ fn help_tab_body(tab: usize, theme: &Theme, icons: &crate::icons::IconSet) -> Ve
             Line::from(""),
             Line::from(Span::styled("Journal & workspace", theme.help_title)),
             Line::from("  t / g j     today's journal"),
-            Line::from("  [ / ]       back / forward"),
+            Line::from("  [ / ]       prev / next day on an unzoomed journal, else back / forward"),
             Line::from("  g [ / g ]   previous / next day"),
             Line::from("  g x         run code block under cursor (also `:run`)"),
             Line::from("  Ctrl+S      force save"),

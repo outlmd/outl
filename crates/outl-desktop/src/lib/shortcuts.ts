@@ -8,7 +8,8 @@
  * [`Action`] to a single map of handler functions.
  *
  * Same chord vocabulary the TUI uses — so a user who learned
- * `[` / `]` (back / forward) in the terminal sees identical navigation here.
+ * `[` / `]` in the terminal (days on an unzoomed journal, back / forward
+ * elsewhere) sees identical navigation here.
  *
  * The active mode comes from `detectMode` in `./mode`, which owns the
  * precedence between overlays, Visual, and focus.

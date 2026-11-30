@@ -65,7 +65,7 @@ export function Calendar(props: CalendarProps) {
       ? [...DAY_LABELS.slice(1), DAY_LABELS[0]!]
       : [...DAY_LABELS];
 
-  // When the sheet reopens (e.g. user navigated via header chevron and
+  // When the sheet reopens (e.g. user changed day via the title's ‹ › and
   // tapped the calendar icon again), realign the visible month to the
   // current view's context so the user lands where they expect.
   let lastOpen = props.open;

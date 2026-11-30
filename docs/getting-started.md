@@ -213,8 +213,8 @@ Normal mode moves around; Insert mode types.
 | Link a page | type `[[`, pick from the list, or type the name and close with `]]` |
 | Open the link under the cursor | move onto it with `w` or `l`, then `Enter` |
 | Back to today | `t` |
-| Previous or next day | `g [` and `g ]` |
-| Back or forward through where you have been | `[` and `]` |
+| Previous or next day, from anywhere | `g [` and `g ]` |
+| On a journal, previous or next day; on a page or a zoomed block, back or forward through where you have been | `[` and `]` |
 | Find any page or day | `Ctrl+P` |
 | Every key, in context | `?` |
 | Commands (`/` menu, `:` vim line) | `/` or `:` |

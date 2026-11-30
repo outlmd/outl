@@ -22,6 +22,8 @@ Commands marked `…` in the menu take an argument.
 |---|---|---|
 | `open <name>` | `o`, `new`, `n` | Open the page called `<name>`, creating it (with `title::` and one empty bullet) when it does not exist. The footer says `created page "name"` |
 | `today` | | Jump to today's journal |
+| `yesterday` | | Open yesterday's journal, counted from today (not from the journal you are on) |
+| `tomorrow` | | Open tomorrow's journal, counted from today |
 | `search` | `s`, `find` | Workspace search |
 | `write` | `w`, `save` | Save the page now |
 | `refresh` | `r`, `reload` | Re-read the workspace from disk and rebuild the index (same as `Ctrl+L`) |

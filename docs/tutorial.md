@@ -97,7 +97,7 @@ You will basically never look at it.
 
 Today you have a meeting with someone named Avelino.
 Press `g [` to go to yesterday's journal and `g ]` to come back.
-Press `[` to go back to wherever you were before, and `]` to return.
+On a journal, `[` / `]` do the same; on a page, `[` takes you back to where you came from and `]` returns.
 Press `t` to jump to *today* from anywhere.
 
 Press `o` for a new block, and type:
@@ -120,7 +120,7 @@ Type the meeting notes there.
 A page only exists once you open it.
 `[[Avelino]]` in a block, on its own, creates nothing, so a typo never litters your workspace.
 
-To go back, press `t` for today, or `Ctrl+P` and type a few letters of any page.
+To go back, press `[` to return to the journal you came from, `t` for today, or `Ctrl+P` and type a few letters of any page.
 The link in your journal now points at a real page.
 
 On the desktop and phone the same thing is a click or a tap on the link.

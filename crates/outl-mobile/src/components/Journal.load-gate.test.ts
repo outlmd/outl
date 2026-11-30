@@ -109,7 +109,7 @@ describe("the load gate", () => {
   });
 
   it("cannot be reached by day navigation", () => {
-    // Every day change — the header chevrons, the week strip, the
+    // Every day change — the title's ‹ ›, the week strip, the
     // calendar, the bottom bar's Journal tab, wake-to-today — runs
     // through this module, and its whole dependency surface is view /
     // editingId / applyView / withError. Handing it a gate setter is how

@@ -485,7 +485,7 @@ disappearing.
 Horizontal swipes have two owners on a phone, so each gets its own band of the screen.
 A row owns its own swipe (delete, indent), so the outline never changes day under a finger that meant
 to act on a block.
-Changing day by swipe lives only on the journal header and the week strip above the outline.
+Changing day by swipe lives only on the week strip above the outline.
 A swipe there has to be mostly sideways, at least 56 px long, quicker than 700 ms, and must not start
 within 24 px of a screen edge, where iOS keeps its own back gesture.
 

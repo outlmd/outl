@@ -11,9 +11,12 @@ import type { PageKind, PageMeta, PageView } from "@outl/shared/api/types";
 import type { NavRecorder } from "@outl/shared/navigation";
 
 vi.mock("@outl/shared/api/commands", () => ({
+  nextDay: vi.fn(async () => "2026-01-02"),
   openJournalFor: vi.fn(),
   openPageBySlug: vi.fn(),
+  previousDay: vi.fn(async () => "2025-12-31"),
   resolveRef: vi.fn(),
+  todaySlug: vi.fn(async () => "2026-01-01"),
 }));
 
 import { openJournalFor, openPageBySlug, resolveRef } from "@outl/shared/api/commands";
@@ -123,10 +126,31 @@ describe("desktop navigation history", () => {
     const h = cursorHandlers(
       createHandlerCtx({ applyView, setError: vi.fn(), nav }),
     );
+    // From a page: history.
     await h.NavigateBack?.();
     expect(appState.page?.slug).toBe("2026-01-01");
+    await flush();
+    // On a journal with no zoom: days, not forward to the page.
     await h.NavigateForward?.();
-    expect(appState.page?.slug).toBe("tag");
+    expect(appState.page?.slug).toBe("2026-01-02");
+    await flush();
+    await h.NavigateBack?.();
+    expect(appState.page?.slug).toBe("2025-12-31");
+    dispose();
+  });
+
+  it("a zoom inside a journal walks history, not days", async () => {
+    const { nav, dispose } = setup();
+    await flush();
+    setAppState("focusBlockId", "b1");
+    await flush();
+    const h = cursorHandlers(
+      createHandlerCtx({ applyView, setError: vi.fn(), nav }),
+    );
+    await h.NavigateBack?.();
+    expect(appState.page?.slug).toBe("2026-01-01");
+    expect(appState.focusBlockId).toBeNull();
+    expect(openJournalFor).not.toHaveBeenCalled();
     dispose();
   });
 });

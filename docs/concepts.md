@@ -76,7 +76,8 @@ Files live in `journals/YYYY-MM-DD.md`.
 Created automatically when you reference a date — typing `[[2026-05-25]]` and pressing `Enter` over the link makes the file if it doesn't exist.
 
 The TUI opens on today's journal by default.
-`g [` / `g ]` navigate days, and `[` / `]` go back / forward through the places you visited.
+On a journal `[` / `]` step days; on a page or a zoomed block they go back / forward through the places you visited.
+`g [` / `g ]` step a day from anywhere.
 
 ### Block
 

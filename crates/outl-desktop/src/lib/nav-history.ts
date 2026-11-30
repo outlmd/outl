@@ -1,8 +1,9 @@
 /**
  * Desktop wiring for the shared navigation recorder.
  *
- * `[` / `]` and the mouse back / forward buttons walk the places the
- * user has been. The recorder (`@outl/shared/navigation`) observes
+ * `[` / `]` (except on a journal with no zoom, where they step days)
+ * and the mouse back / forward buttons walk the places the user has
+ * been. The recorder (`@outl/shared/navigation`) observes
  * `appState`, and `createLocationOpener` reopens an entry; this module
  * says what "where I am" is on the desktop and wires the mouse buttons.
  */

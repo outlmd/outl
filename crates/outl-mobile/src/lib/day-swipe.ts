@@ -1,6 +1,6 @@
 /**
- * Horizontal swipe between journal days, on the header and the week
- * strip only. Rows below own their own horizontal swipe (`SwipeRow`),
+ * Horizontal swipe between journal days, on the week strip only.
+ * Rows below own their own horizontal swipe (`SwipeRow`),
  * so the outline never listens for this one: two gestures on one
  * surface is the collision `UX.md` rules out.
  */

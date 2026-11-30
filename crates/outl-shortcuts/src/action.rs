@@ -53,15 +53,16 @@ pub enum Action {
     /// [`Action::OpenYesterday`], and anchored on today for the same
     /// reason.
     OpenTomorrow,
-    /// Open the previous day's journal (only meaningful on a journal page).
+    /// Open the previous day's journal, from the open journal (from today
+    /// on a page).
     PrevDay,
     /// Open the next day's journal.
     NextDay,
-    /// Go back to the previous location in the navigation history
-    /// (journal day, page or zoomed block), browser-style.
+    /// `[`: the previous day on a journal with no zoom, else back in the
+    /// navigation history. `outl_actions::BracketWalk` decides which.
     NavigateBack,
-    /// Go forward again after [`Action::NavigateBack`]. A fresh
-    /// navigation clears what forward would have reached.
+    /// `]`: the next day on a journal with no zoom, else forward in the
+    /// history. A fresh navigation clears what forward would reach.
     NavigateForward,
     /// Selection one block down (in flat DFS order, skipping collapsed subtrees).
     SelectionDown,

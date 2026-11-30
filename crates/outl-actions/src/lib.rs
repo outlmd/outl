@@ -149,7 +149,7 @@ pub use journal::{
 };
 pub use merge_pages::{merge_pages, MergeReport, PropertyConflict};
 pub use namespace::{descendants as namespace_descendants, NamespaceChild};
-pub use nav_history::{NavHistory, DEFAULT_NAV_CAP};
+pub use nav_history::{BracketWalk, NavHistory, DEFAULT_NAV_CAP};
 pub use outl_md::parse::{ParseWarning, ParseWarningKind};
 pub use outline::{
     flat_index_for_block, flatten_subtree_paths, project_outline, project_outline_node,

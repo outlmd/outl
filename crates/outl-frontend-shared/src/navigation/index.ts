@@ -9,3 +9,5 @@ export type {
 } from "./nav-recorder";
 export { createLocationOpener } from "./reopen";
 export type { ReopenDeps } from "./reopen";
+export { bracketWalk } from "./bracket-walk";
+export type { BracketWalk } from "./bracket-walk";
