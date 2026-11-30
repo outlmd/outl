@@ -192,6 +192,9 @@ impl App {
                         // Empty round-trip; restore exactly to be safe.
                         node.text = original_text;
                     }
+                    // Normal mode inherits the column from before the
+                    // edit, and the edit may have shortened the line.
+                    self.clamp_cursor_col();
                 }
                 EditTarget::SourcePage { page, block } => {
                     if new_text != original_text {

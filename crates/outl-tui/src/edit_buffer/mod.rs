@@ -287,6 +287,7 @@ impl EditBuffer {
     /// [#429]: https://github.com/outlmd/outl/issues/429
     pub fn move_word_left(&mut self) {
         self.anchor = None;
+        self.cursor = self.cursor.min(self.chars.len());
         while self.cursor > 0 && self.chars[self.cursor - 1].is_whitespace() {
             self.cursor -= 1;
         }
@@ -309,6 +310,15 @@ impl EditBuffer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn move_word_left_with_cursor_past_end_does_not_panic() {
+        let mut b = EditBuffer::from_text("alpha beta gamma delta epsil");
+        assert_eq!(b.chars.len(), 28);
+        b.cursor = 70;
+        b.move_word_left();
+        assert_eq!(b.cursor, 23);
+    }
 
     #[test]
     fn from_text_places_cursor_at_end() {

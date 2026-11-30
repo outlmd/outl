@@ -165,6 +165,9 @@ impl App {
         // means nothing on the freshly-loaded one, so every view switch
         // resets the zoom back to the whole page.
         self.zoom_stack.clear();
+        // The text under the caret was just replaced, and it can be
+        // shorter than the column the previous one left behind.
+        self.clamp_cursor_col();
         // Rebuild the flat-index → NodeId mapping from the sidecar
         // (sidecar blocks are already DFS-preorder, so they line up
         // with the render walk's `cursor`) and hydrate the collapsed

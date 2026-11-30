@@ -127,6 +127,19 @@ mod tests {
         assert!(detect_trigger(&chars, chars.len()).is_none());
     }
 
+    /// A caller-supplied cursor past the end of the buffer (a stale
+    /// column) must not index out of bounds.
+    #[test]
+    fn detect_trigger_with_cursor_past_end_does_not_panic() {
+        let chars: Vec<char> = "alpha beta gamma delta epsil".chars().collect();
+        assert_eq!(chars.len(), 28);
+        assert!(detect_trigger(&chars, 70).is_none());
+        let chars: Vec<char> = "alpha beta gamma [[Av".chars().collect();
+        let t = detect_trigger(&chars, 70).unwrap();
+        assert_eq!(t.0, AutocompleteKind::PageRef);
+        assert_eq!(t.1, "Av");
+    }
+
     #[test]
     fn detect_trigger_closes_on_space() {
         let chars: Vec<char> = "see [[Av today".chars().collect();
