@@ -10,6 +10,7 @@ import {
   utf16OffsetToCharOffset,
 } from "@outl/shared/paste";
 
+import { isTabKey } from "../lib/key-normalize";
 import { moveOnce, setEditorOwnsHold } from "../lib/move-gate";
 import { readOsClipboard } from "../lib/os-clipboard";
 import { insertMoveFor } from "../lib/shortcuts";
@@ -334,7 +335,7 @@ export function BlockEditor(props: {
         );
       return;
     }
-    if (e.key === "Tab") {
+    if (isTabKey(e)) {
       e.preventDefault();
       // `stopImmediatePropagation` is load-bearing, for the same reason
       // as `Cmd/Ctrl+Shift+Enter` above: `keydown` is one of Solid's

@@ -106,6 +106,23 @@ describe("ConfirmDialog", () => {
     expect(document.activeElement).toBe(byText("Merge"));
   });
 
+  it("treats the WebKitGTK Shift+Tab shape like a real Shift+Tab", async () => {
+    mount();
+    void askConfirm(destructive);
+    await vi.waitFor(() => expect(document.activeElement).toBe(byText("Cancel")));
+    // ISO_Left_Tab: key "Unidentified", code "Tab".
+    const gtkShiftTab = new KeyboardEvent("keydown", {
+      key: "Unidentified",
+      code: "Tab",
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    document.activeElement!.dispatchEvent(gtkShiftTab);
+    expect(gtkShiftTab.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(byText("Merge"));
+  });
+
   it("puts the caret back where the question interrupted it", async () => {
     mount();
     const opener = document.createElement("button");

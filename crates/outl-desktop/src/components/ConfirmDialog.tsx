@@ -1,6 +1,7 @@
 import { Show, createEffect, onCleanup, onMount } from "solid-js";
 
 import { answerConfirm, pendingConfirm, registerConfirmSurface } from "../lib/confirm";
+import { isTabKey } from "../lib/key-normalize";
 import { ModalCard } from "./ModalCard";
 
 /**
@@ -61,7 +62,7 @@ export function ConfirmDialog() {
       close(false);
       return;
     }
-    if (e.key !== "Tab") return;
+    if (!isTabKey(e)) return;
     // Two stops, so the trap is the whole focus order: Tab must not
     // walk out of a modal into the page behind it.
     const stops = [cancelBtn, actBtn].filter((b): b is HTMLButtonElement => !!b);

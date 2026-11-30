@@ -130,3 +130,28 @@ describe("handlePopupNav and the block-move chords", () => {
     }
   });
 });
+
+describe("handlePopupNav with the WebKitGTK Tab shape", () => {
+  // GTK delivers Shift+Tab as ISO_Left_Tab: key "Unidentified", code "Tab".
+  const gtk = (mods: Parameters<typeof key>[1] = {}) => ({
+    ...key("Unidentified", mods),
+    code: "Tab",
+    keyCode: 9,
+  });
+
+  it("lets Shift+Tab fall through, like a real Shift+Tab", () => {
+    const n = nav();
+    const e = gtk({ shiftKey: true });
+    expect(handlePopupNav(e, n)).toBe(false);
+    expect(n.onAccept).not.toHaveBeenCalled();
+    expect(e.preventDefault).not.toHaveBeenCalled();
+  });
+
+  it("accepts an unmodified Tab in that shape, like a real Tab", () => {
+    const n = nav(1);
+    const e = gtk();
+    expect(handlePopupNav(e, n)).toBe(true);
+    expect(n.onAccept).toHaveBeenCalledWith("b");
+    expect(e.preventDefault).toHaveBeenCalled();
+  });
+});

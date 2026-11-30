@@ -27,6 +27,10 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
   A device set up for a self-hosted relay therefore stored outl's, and on a network that reaches only the self-hosted one it could not find the host again until `peers.json` was edited by hand.
   Devices paired that way keep outl's relay in `peers.json` until they are paired again ([Relay config](docs/relay.md#relay-config)).
 
+- **Shift+Tab outdents on the Linux desktop app.**
+  It did nothing, and focus walked backwards through the page buttons.
+  WebKitGTK reports Shift+Tab as `key: "Unidentified"` with `code: "Tab"`, so every `e.key === "Tab"` check missed it; one helper in `lib/key-normalize.ts` now maps it back, in the block editor, the keyboard dispatcher, the autocomplete popups, the property editor and the confirm dialog ([Desktop keybindings](docs/desktop-keybindings.md)).
+
 - **A device missing part of its own history no longer makes every peer resend it forever.**
   A headless node restored on a new machine had lost some of its own ops while a paired desktop kept them.
   The desktop saw a gap for the node's actor on every exchange and shipped a 20,000-op window of the node's own log (about 6.5 MB), and the node refused all of it by design, because a device is the only writer of its own log.

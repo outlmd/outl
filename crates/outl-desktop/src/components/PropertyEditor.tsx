@@ -34,6 +34,7 @@ import { searchPages } from "@outl/shared/api/commands";
 import type { PageMeta } from "@outl/shared/api/types";
 
 import { knownPropertyKeys, type PropertyKey } from "../lib/api";
+import { isTabKey } from "../lib/key-normalize";
 import { handlePopupNav } from "../lib/popup-nav";
 
 /** How many catalogue entries the key popup shows at once. */
@@ -164,6 +165,23 @@ export function PropertyEditor(props: PropertyEditorProps): JSX.Element {
         input.focus();
       });
     }
+    return true;
+  }
+
+  /** Enter or Tab (any modifier, WebKitGTK's Shift+Tab shape included)
+   *  accepts the open value suggestion. Returns true when it did, and
+   *  only then takes the event. */
+  function acceptSuggestOnKey(
+    e: KeyboardEvent & { currentTarget: HTMLInputElement },
+    field: "edit" | "add",
+    input: HTMLInputElement | undefined,
+  ): boolean {
+    if (e.key !== "Enter" && !isTabKey(e)) return false;
+    const el = e.currentTarget;
+    const caret = el.selectionStart ?? el.value.length;
+    if (!acceptValueSuggest(field, el.value, caret, input)) return false;
+    e.preventDefault();
+    e.stopPropagation();
     return true;
   }
 
@@ -342,21 +360,7 @@ export function PropertyEditor(props: PropertyEditorProps): JSX.Element {
                   e.stopPropagation();
                   return;
                 }
-                if (open && (e.key === "Enter" || e.key === "Tab")) {
-                  const el = e.currentTarget;
-                  if (
-                    acceptValueSuggest(
-                      "edit",
-                      el.value,
-                      el.selectionStart ?? el.value.length,
-                      editValueRef,
-                    )
-                  ) {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    return;
-                  }
-                }
+                if (open && acceptSuggestOnKey(e, "edit", editValueRef)) return;
                 if (e.key === "Enter") {
                   e.preventDefault();
                   // Blur would fire the commit a second time.
@@ -470,21 +474,7 @@ export function PropertyEditor(props: PropertyEditorProps): JSX.Element {
                 e.stopPropagation();
                 return;
               }
-              if (open && (e.key === "Enter" || e.key === "Tab")) {
-                const el = e.currentTarget;
-                if (
-                  acceptValueSuggest(
-                    "add",
-                    el.value,
-                    el.selectionStart ?? el.value.length,
-                    valueRef,
-                  )
-                ) {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  return;
-                }
-              }
+              if (open && acceptSuggestOnKey(e, "add", valueRef)) return;
               if (e.key === "Enter") {
                 e.preventDefault();
                 commitAdd();

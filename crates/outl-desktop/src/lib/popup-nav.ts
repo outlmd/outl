@@ -10,6 +10,8 @@
  * pins the one contract so they can't diverge again.
  */
 
+import { isTabKey, type KeyLike } from "./key-normalize";
+
 /** Everything {@link handlePopupNav} needs to drive one popup. `index`
  *  is the current highlight; `setIndex` receives the next absolute
  *  index (not an updater). */
@@ -23,13 +25,11 @@ export interface PopupNav<T> {
 
 /** Only the fields the handler reads — lets callers (and tests) pass a
  *  plain object without a full DOM `KeyboardEvent`. */
-type NavKey = Pick<
-  KeyboardEvent,
-  "key" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey"
-> & {
-  preventDefault(): void;
-  stopPropagation(): void;
-};
+type NavKey = KeyLike &
+  Pick<KeyboardEvent, "metaKey" | "ctrlKey" | "shiftKey" | "altKey"> & {
+    preventDefault(): void;
+    stopPropagation(): void;
+  };
 
 /**
  * Route one keydown through the active popup. Returns `true` when the
@@ -76,7 +76,7 @@ export function handlePopupNav<T>(e: NavKey, nav: PopupNav<T>): boolean {
     return true;
   }
   if (
-    (e.key === "Enter" || e.key === "Tab") &&
+    (e.key === "Enter" || isTabKey(e)) &&
     !e.metaKey &&
     !e.ctrlKey &&
     !e.shiftKey &&

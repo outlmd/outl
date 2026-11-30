@@ -22,4 +22,21 @@ describe("eventToChord", () => {
       key: { kind: "Char", value: "?" },
     });
   });
+
+  it("reads the WebKitGTK Shift+Tab shape (key Unidentified, code Tab) as Shift+Tab", () => {
+    const e = ev({ key: "Unidentified", code: "Tab", shiftKey: true });
+    Object.defineProperty(e, "keyCode", { value: 9 });
+    expect(eventToChord(e)).toEqual({ mods: MOD_SHIFT, key: { kind: "Tab" } });
+  });
+
+  it("gives a real Shift+Tab the same chord", () => {
+    expect(eventToChord(ev({ key: "Tab", code: "Tab", shiftKey: true }))).toEqual({
+      mods: MOD_SHIFT,
+      key: { kind: "Tab" },
+    });
+  });
+
+  it("still ignores an Unidentified key that is not Tab", () => {
+    expect(eventToChord(ev({ key: "Unidentified", code: "KeyQ" }))).toBeNull();
+  });
 });
