@@ -879,7 +879,7 @@ Here are ours:
   The `iroh` transport (the default) removes that dependency and works across non-Apple devices without changing the algorithm or the on-disk layout.
 - **iroh sync still trusts a relay for NAT traversal.**
   Content is E2E encrypted, but a relay operator can see *that* two devices sync, *when*, and roughly *how much* — never *what*.
-  The default is a dedicated relay under outl's `*.iroh.link` namespace (hosted on n0 infra); a fully outl-owned relay fronted by `relay.outl.app` is on the roadmap.
+  The default is `relay.outl.app`, a stock `iroh-relay` the outl project runs; you can point `[sync] relay_url` at your own.
   Full threat model in [relay.md](relay.md).
 - **Desktop cannot join by ticket.**
   The desktop app hosts pairing (QR and ticket) and the phone can host or join, but joining a desktop to another desktop or CLI host needs `outl peer pair --ticket` in a terminal.
@@ -961,8 +961,9 @@ What's left is hardening on top of it:
 - **iroh-blobs snapshot transfer.**
   Once per-page snapshots exist (see [Snapshots](#snapshots)), a freshly paired device shouldn't replay the entire op log over the wire.
   iroh-blobs can ship the binary snapshot directly, then stream only the delta ops past `snapshot.cursor`.
-- **Fully outl-owned relay (`relay.outl.app`).**
-  The default is already a dedicated relay under our `*.iroh.link` namespace (hosted on n0 infra); running the relay on a box we own, fronted by `relay.outl.app` with our own cert, takes the coordination path off third-party infra entirely.
+- **Self-hosted address lookup.**
+  The relay is outl's own now (`relay.outl.app`), but devices still find each other through n0's public address lookup (`dns.iroh.link`).
+  Running that too would take the coordination path off third-party infra entirely.
   Details in [relay.md](relay.md).
 
 [iroh]: https://www.iroh.computer

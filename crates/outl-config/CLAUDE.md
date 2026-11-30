@@ -90,7 +90,7 @@ timezone = "Europe/London"        # optional IANA name; omit = OS local timezone
 
 [sync]
 transport = "iroh"                # "iroh" (P2P, default) | "file" (iCloud/fs opt-out)
-relay_url = ""                    # optional; empty = outl's default relay (use1-1.relay.avelino.outl.iroh.link)
+relay_url = ""                    # optional; empty = outl's default relay (relay.outl.app)
 
 [tui]
 icons = "emoji"                  # "emoji" (default) | "nerd-font"
@@ -121,7 +121,7 @@ Ten sections, each modelled as its own struct ([`WorkspaceCfg`], [`ThemeCfg`], [
 `CalendarCfg::timezone` is an optional IANA name resolved at boot by `outl_actions::clock::init`; missing/empty/unknown falls back to the OS local timezone (the previous behaviour).
 It exists for environments where the OS clock lies about the zone — containers and Chrome OS **Crostini** run in UTC regardless of the user's real timezone (issue #107).
 `SyncConfig::transport` is a [`SyncTransportKind`] enum (`File` | `Iroh`, serde `lowercase`); missing `[sync]` falls back to `Iroh` (P2P is outl's primary sync), and `transport = "file"` is the explicit iCloud/filesystem opt-out.
-`SyncConfig::relay_url()` treats an empty string as `None`, which the iroh transport resolves to outl's default relay (`use1-1.relay.avelino.outl.iroh.link`; see [`docs/relay.md`](../../docs/relay.md)).
+`SyncConfig::relay_url()` treats an empty string as `None`, which the iroh transport resolves to outl's default relay (`relay.outl.app`; see [`docs/relay.md`](../../docs/relay.md)).
 `TuiCfg::mouse_capture` (default `false`) is read by the TUI at boot in `runtime/mod.rs` to decide whether to call `EnableMouseCapture` and listen for `Event::Mouse`; the desktop ignores this section entirely.
 `TuiCfg::icons` (default `emoji`) is read by the TUI at boot in `runtime/mod.rs`; `nerd-font` is an explicit opt-in for terminals with a Nerd Font installed.
 `DisplayCfg::backlinks_order` is a [`BacklinksOrder`] enum (`Newest` | `Oldest`, serde `lowercase`, default `Newest`) — a pure display preference, same "never converges between devices" policy as `theme.preset` (root `CLAUDE.md` invariant #7).

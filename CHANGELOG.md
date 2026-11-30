@@ -18,6 +18,20 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
   If the parent or something above it is folded, it unfolds, and that is a real change that syncs, same as pressing the chevron.
   A `[[ref]]` or `#tag` inside the line goes to its own page instead ([Backlinks](docs/client-backlinks.md#the-breadcrumb-opens-the-page-at-its-parent)).
 
+### Changed
+
+- **The default sync relay is now `relay.outl.app`, run by the outl project.**
+  It replaces `use1-1.relay.avelino.outl.iroh.link`, a dedicated relay hosted by n0.
+  The hosted relay worked well; the reason is cost.
+  A dedicated hosted relay is billed per hour, and the last invoice was $219.88 for one month at today's small usage.
+  outl is an open-source project that makes no money per user and does not control how many people run it, so a bill tied to usage is one it cannot plan for.
+  `relay.outl.app` is the stock `iroh-relay` (same code n0 runs) on a $6/month server, one region (US East), no SLA.
+  It sees connection metadata (IPs, node ids, timing), never note content ([Privacy](docs/privacy.md#sync-relay)).
+  Address lookup still goes through n0's public `dns.iroh.link`.
+  No action needed: an empty or omitted `[sync] relay_url` picks it up.
+  Older builds keep working: the n0 relay stays up until the new release reaches nearly every install.
+  Peers in `peers.json` still name the old relay, so dialing a peer stored on it adds `relay.outl.app` next to it, which reaches a peer on either build; a peer stored on a self-hosted relay is dialed on that relay only ([Relay & NAT traversal](docs/relay.md#before-relayoutlapp-the-hosted-relay)).
+
 ### Fixed
 
 - **`outl peer pair` and `outl peer status` use the relay set in `[sync] relay_url`.**

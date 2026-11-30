@@ -64,8 +64,17 @@ const IPV4_UNSPECIFIED: &str = "0.0.0.0:0";
 ///
 /// The n0 relay proved slow/unreachable on some networks (cross-network
 /// connects timing out even on the same LAN), so outl ships its own relay.
-/// A `[sync] relay_url` in the config still overrides this per deployment.
-const DEFAULT_RELAY_URL: &str = "https://use1-1.relay.avelino.outl.iroh.link";
+/// It is the stock `iroh-relay` server, self-hosted by the project; see
+/// `docs/relay.md`. A `[sync] relay_url` in the config still overrides this
+/// per deployment.
+pub(crate) const DEFAULT_RELAY_URL: &str = "https://relay.outl.app";
+
+/// Host of the default relay builds before `relay.outl.app` shipped with (a
+/// dedicated relay hosted by n0). Every `peers.json` written by those builds
+/// stores it, and nothing rewrites it, so dialing adds [`DEFAULT_RELAY_URL`]
+/// next to it (`PeerEntry::iroh_endpoint_addr_with_ifaces`). Kept as a bare
+/// host so the trailing-dot (FQDN) spelling iroh writes matches too.
+pub(crate) const LEGACY_DEFAULT_RELAY_HOST: &str = "use1-1.relay.avelino.outl.iroh.link";
 
 /// Build an `Endpoint::builder(presets::N0)` constrained to **IPv4-only** direct
 /// transports.
@@ -73,7 +82,7 @@ const DEFAULT_RELAY_URL: &str = "https://use1-1.relay.avelino.outl.iroh.link";
 /// `relay_url` selects the relay server the endpoint registers with:
 ///
 /// - `None` (or empty after the config layer normalizes it) uses outl's
-///   own relay, [`DEFAULT_RELAY_URL`] (`use1-1.relay.avelino.outl.iroh.link`), via
+///   own relay, [`DEFAULT_RELAY_URL`] (`relay.outl.app`), via
 ///   [`RelayMode::Custom`].
 /// - `Some(url)` swaps in a different single relay via
 ///   [`RelayMode::Custom`], for users who run their own. The

@@ -45,10 +45,10 @@ pub struct IrohSyncTransport {
     peers: Arc<Mutex<PeersStore>>,
     /// Relay URL for the sync endpoint, from `[sync] relay_url` in the user
     /// config. `None` (or empty, normalized to `None` by `SyncConfig::relay_url`)
-    /// uses outl's default relay (`use1-1.relay.avelino.outl.iroh.link`); `Some(url)` swaps in a
+    /// uses outl's default relay (`relay.outl.app`); `Some(url)` swaps in a
     /// different relay via [`crate::bind::bind_ipv4_only`]. Only the
     /// long-lived sync endpoint threads it; pairing / status / test endpoints
-    /// pass `None` and resolve the same `use1-1.relay.avelino.outl.iroh.link` default.
+    /// pass `None` and resolve the same `relay.outl.app` default.
     relay_url: Option<String>,
     /// Sender used to trigger graceful shutdown.
     shutdown_tx: Arc<Mutex<Option<tokio::sync::oneshot::Sender<()>>>>,
@@ -184,7 +184,7 @@ impl IrohSyncTransport {
     ///
     /// `relay_url` comes from `[sync] relay_url` in the user config
     /// (`outl_config::SyncConfig::relay_url`). `None` uses outl's default relay
-    /// (`use1-1.relay.avelino.outl.iroh.link`); `Some(url)` points the long-lived sync endpoint at a
+    /// (`relay.outl.app`); `Some(url)` points the long-lived sync endpoint at a
     /// different relay.
     pub fn new(identity: IrohIdentity, peers: PeersStore, relay_url: Option<String>) -> Self {
         Self {
@@ -586,7 +586,7 @@ async fn run_iroh(
     // fallback fix. See `crate::bind`.
     //
     // `relay_url` (from `[sync] relay_url`) selects the relay this long-lived
-    // endpoint registers with: `None` uses outl's `use1-1.relay.avelino.outl.iroh.link` default,
+    // endpoint registers with: `None` uses outl's `relay.outl.app` default,
     // `Some(url)` swaps in a different relay. CLI pairing / status read the
     // same value (`device::configured_relay_url`, issue #418).
     let endpoint = crate::bind::bind_ipv4_only(

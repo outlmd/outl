@@ -360,14 +360,16 @@ impl PeerEntry {
             .relay_url
             .as_ref()
             .and_then(|r| r.parse::<iroh::RelayUrl>().ok());
+        let with_relays = |addr: iroh::EndpointAddr| {
+            dial_relays(relay.clone())
+                .into_iter()
+                .fold(addr, iroh::EndpointAddr::with_relay_url)
+        };
 
         if let Some(encoded) = &self.endpoint_addr {
             match decode_endpoint_addr(encoded) {
                 Ok(stored) => {
-                    let mut addr = iroh::EndpointAddr::new(id);
-                    if let Some(url) = relay.clone() {
-                        addr = addr.with_relay_url(url);
-                    }
+                    let mut addr = with_relays(iroh::EndpointAddr::new(id));
                     for sock in stored.ip_addrs() {
                         if matches!(sock, SocketAddr::V4(v4) if is_reachable_lan_ipv4(*v4.ip(), ifaces))
                         {
@@ -382,11 +384,34 @@ impl PeerEntry {
         // No full addr: dial node_id + relay only (iroh hole-punches current
         // direct addrs once the relay link is up). Bare id when there's no relay
         // either (loopback tests dial 127.0.0.1 via the stored addr above).
-        match relay {
-            Some(url) => Ok(iroh::EndpointAddr::new(id).with_relay_url(url)),
-            None => Ok(iroh::EndpointAddr::new(id)),
-        }
+        Ok(with_relays(iroh::EndpointAddr::new(id)))
     }
+}
+
+/// The relays to dial a peer through: the one it stored, plus outl's current
+/// default when the stored one is the default an older build shipped.
+///
+/// Every `peers.json` written before `relay.outl.app` stores the old relay and
+/// nothing rewrites it: pairing captured it, the membership merge is add-only,
+/// and refreshing it from membership gossip would let any member steer how a
+/// peer is dialed (the gossip is not authenticated per entry). A peer that
+/// upgraded is homed on the new relay, so the stored one alone would miss it,
+/// while a peer still on an old build is only on the old one. Dialing both
+/// reaches either; iroh treats each relay as one more path.
+///
+/// Only the legacy default gets the hint. A self-hosted relay stays the only
+/// one, or a self-hoster's connections would touch outl's relay anyway.
+fn dial_relays(stored: Option<iroh::RelayUrl>) -> Vec<iroh::RelayUrl> {
+    let Some(stored) = stored else {
+        return Vec::new();
+    };
+    let is_legacy = stored
+        .host_str()
+        .is_some_and(|h| h.trim_end_matches('.') == crate::bind::LEGACY_DEFAULT_RELAY_HOST);
+    let hint = is_legacy
+        .then(|| crate::bind::DEFAULT_RELAY_URL.parse().ok())
+        .flatten();
+    std::iter::once(stored).chain(hint).collect()
 }
 
 /// A device this machine has explicitly removed.
@@ -632,6 +657,9 @@ impl PeersStore {
 }
 
 #[cfg(test)]
+mod dial_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -648,7 +676,7 @@ mod tests {
 
     /// A fake local interface, so the LAN-reachability filter is deterministic
     /// regardless of the host running the test.
-    fn iface(ip: &str, mask: &str) -> LocalV4 {
+    pub(super) fn iface(ip: &str, mask: &str) -> LocalV4 {
         LocalV4 {
             ip: ip.parse().expect("iface ip"),
             mask: mask.parse().expect("iface mask"),
@@ -657,7 +685,7 @@ mod tests {
 
     /// The `192.168.7.0/24` LAN the `addr_with_relay_and_direct` direct addr
     /// (`192.168.7.7`) lives on, so it survives the reachability filter.
-    fn lan_192_168_7() -> Vec<LocalV4> {
+    pub(super) fn lan_192_168_7() -> Vec<LocalV4> {
         vec![iface("192.168.7.1", "255.255.255.0")]
     }
 
@@ -731,56 +759,6 @@ mod tests {
         assert!(
             ips[0].is_ipv4(),
             "the surviving direct addr is the IPv4 one"
-        );
-    }
-
-    /// Issue #3 (stale VPN/tunnel IPs in `peers.json`): a peer paired while on a
-    /// VPN captured its tunnel IPs alongside the real LAN address. On resolution
-    /// the dial must keep ONLY the same-LAN direct addr (`192.168.1.83`) and the
-    /// relay, dropping every unreachable tunnel/CGNAT/WAN IPv4 — otherwise iroh's
-    /// multipath stalls on the dead paths (`MultipathNotNegotiated`).
-    #[test]
-    fn iroh_endpoint_addr_drops_stale_vpn_ipv4_keeps_lan() {
-        let id = iroh::SecretKey::generate().public();
-        let relay: iroh::RelayUrl = "https://use1-1.relay.avelino.outl.iroh.link./"
-            .parse()
-            .expect("relay url");
-        // The exact `endpoint_addr` payload from the issue: one real LAN addr
-        // buried among five stale tunnel/CGNAT/WAN addrs.
-        let full = iroh::EndpointAddr::new(id)
-            .with_relay_url(relay)
-            .with_ip_addr("10.71.22.9:62858".parse().unwrap())
-            .with_ip_addr("100.78.230.122:62858".parse().unwrap())
-            .with_ip_addr("100.85.18.51:62858".parse().unwrap())
-            .with_ip_addr("188.37.137.132:62858".parse().unwrap())
-            .with_ip_addr("192.0.0.6:62858".parse().unwrap())
-            .with_ip_addr("192.168.1.83:62858".parse().unwrap());
-        let entry = PeerEntry::from_endpoint_addr(&full, None).expect("build entry");
-
-        // This machine is on the same home WiFi as the peer.
-        let ifaces = vec![
-            iface("192.168.1.50", "255.255.255.0"),
-            iface("127.0.0.1", "255.0.0.0"),
-        ];
-        let resolved = entry
-            .iroh_endpoint_addr_with_ifaces(&ifaces)
-            .expect("resolve");
-
-        let ips: Vec<_> = resolved.ip_addrs().copied().collect();
-        assert_eq!(
-            ips.len(),
-            1,
-            "only the same-LAN direct addr survives, got {ips:?}"
-        );
-        assert_eq!(
-            ips[0],
-            "192.168.1.83:62858".parse().unwrap(),
-            "the survivor is the reachable LAN addr"
-        );
-        assert_eq!(
-            resolved.relay_urls().count(),
-            1,
-            "the relay stays as the cross-network fallback"
         );
     }
 
