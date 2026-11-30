@@ -15,7 +15,9 @@ const bindings: Binding[] = [
   { chord: cmdK, mode: "global", action: { kind: "Quit" }, description: "Quit" },
 ] as Binding[];
 
-const actions = paletteActions(bindings, (k) => k !== "Quit" && k !== "ExportMarkdown", true);
+const chordless = new Set<string>(CHORDLESS_ACTIONS.map((c) => c.action));
+const handled = (k: string) => k !== "Quit" && !chordless.has(k);
+const actions = paletteActions(bindings, handled, true);
 
 describe("paletteActions", () => {
   it("keeps one row per handled global or normal action, first description wins", () => {
@@ -27,7 +29,7 @@ describe("paletteActions", () => {
 
   it("shows the Cmd chord on macOS and the Ctrl twin elsewhere", () => {
     expect(actions[0].chord).toEqual(cmdK);
-    const other = paletteActions(bindings, (k) => k !== "Quit" && k !== "ExportMarkdown", false);
+    const other = paletteActions(bindings, handled, false);
     expect(other[0].chord).toEqual(ctrlK);
     expect(other[0].label).toBe("Open today's journal");
   });
@@ -39,6 +41,12 @@ describe("chordless actions", () => {
     expect(rows).toEqual([{ kind: "action", action: "ExportMarkdown", label: "Export as Markdown", chord: null }]);
     const r = paletteResults({ query: "> export", pages: [], blocks: [], actions: rows });
     expect(r.items).toHaveLength(1);
+  });
+
+  // `g [` / `g ]` moved to day stepping, so these lost their only chord.
+  it("lists yesterday and tomorrow, which have no chord", () => {
+    const rows = paletteActions([], (k) => k === "OpenYesterday" || k === "OpenTomorrow", true);
+    expect(rows.map((r) => r.action)).toEqual(["OpenYesterday", "OpenTomorrow"]);
   });
 
   it("stays out when the client has no handler", () => {

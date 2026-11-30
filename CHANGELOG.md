@@ -31,6 +31,12 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Changed
 
+- **`[` / `]` now go back / forward through the places you visited, and stepping a day moved to `g [` / `g ]`.**
+  Journal days, pages and zoomed blocks all count, on the TUI and the desktop.
+  The desktop also takes `Cmd/Ctrl+[` / `Cmd/Ctrl+]` and the mouse back / forward buttons, and the phone gets back / forward chevrons in the header.
+  A page deleted since you left it is skipped, never recreated.
+  `g [` / `g ]` step from the journal you are on (from a page, from today), and yesterday / tomorrow from today are `/yesterday` / `/tomorrow` in the TUI and quick-switcher entries on the desktop ([Shortcuts](docs/shortcuts.md)).
+
 - **iOS builds no longer stop at "Missing Compliance" in App Store Connect.**
   The app now declares `ITSAppUsesNonExemptEncryption = false`, the same answer that was given by hand for every build.
   [`docs/ios-platform.md`](docs/ios-platform.md#export-compliance-the-flag-is-about-the-paperwork-not-about-the-code) has the three states of the key and how to change it.

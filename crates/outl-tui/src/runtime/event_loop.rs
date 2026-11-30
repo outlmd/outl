@@ -67,6 +67,10 @@ pub(super) fn event_loop(
         app.status = warning;
     }
     loop {
+        // Record where the last event (or a skipped `continue` path)
+        // left the view and zoom. Once per iteration, before the polls,
+        // so one event is one history entry.
+        app.observe_navigation();
         // Pick up the background index build if it finished since the
         // last frame. Non-blocking; costs ~one channel try_recv.
         app.poll_index_updates();

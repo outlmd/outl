@@ -188,10 +188,9 @@ pub fn support(action: Action) -> ClientSupport {
 
         // ── navigation ───────────────────────────────────────────
         Action::OpenToday => row!(Full, Full, Full),
-        Action::OpenYesterday => row!(Full, Full, Full),
-        Action::OpenTomorrow => row!(Full, Full, Full),
-        Action::PrevDay => row!(Full, Full, Full),
-        Action::NextDay => row!(Full, Full, Full),
+        Action::OpenYesterday | Action::OpenTomorrow => row!(Full, Full, Full),
+        Action::PrevDay | Action::NextDay => row!(Full, Full, Full),
+        Action::NavigateBack | Action::NavigateForward => row!(Full, Full, Full),
         Action::SelectionDown => row!(Full, Full, NotApplicable(why::TOUCH_ONLY)),
         Action::SelectionUp => row!(Full, Full, NotApplicable(why::TOUCH_ONLY)),
         Action::OpenRefUnderCursor => row!(Full, Full, Full),
@@ -540,7 +539,7 @@ mod tests {
                 let _ = s.get(client);
             }
         }
-        assert_eq!(Action::ALL.len(), 88, "Action::ALL changed size");
+        assert_eq!(Action::ALL.len(), 90, "Action::ALL changed size");
     }
 
     #[test]

@@ -1,5 +1,6 @@
 import { For, Show, createEffect, createMemo, onCleanup, onMount } from "solid-js";
 
+import { navRecorder } from "../lib/nav-history";
 import { FirstRunTips, isBlankOutline } from "@outl/shared/polish";
 import { open } from "@tauri-apps/plugin-dialog";
 
@@ -163,7 +164,11 @@ export function OutlineView() {
   // derivation (a `setAppState` inside one is a reactivity hazard).
   createEffect(() => {
     if (appState.focusBlockId && !focus()) {
-      setAppState("focusBlockId", null);
+      // Not a navigation: keep it out of the back stack.
+      const heal = () => setAppState("focusBlockId", null);
+      const nav = navRecorder();
+      if (nav) nav.suppress(heal);
+      else heal();
     }
   });
 

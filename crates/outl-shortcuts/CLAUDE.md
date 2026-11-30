@@ -87,7 +87,7 @@ A binding that only the TUI cares about still lives here (with `Mode::Normal` / 
   > So the catalog and the TUI's arms can disagree without failing to compile.
   > `docs/shortcuts.md` claimed both clients called `lookup` for months.
   >
-  > **They do disagree, on 20 chords, 6 of which mutate content, the op log, or the session.**
+  > **They do disagree, on 21 chords, 6 of which mutate content, the op log, or the session.**
   > `Ctrl+X` is `CutBlock` here and deletes a character there; `Ctrl+Shift+R` is `OpenReminders` here and redoes there; `Ctrl+Z` is `Undo` here and arms the `z` fold chord there, two keystrokes from a silent edit.
   > `tests/tui_catalog_divergence.rs` owns that list.
   > It pins **both** halves — the catalog rows through `lookup`, the TUI's arm patterns by reading `input/normal.rs`.

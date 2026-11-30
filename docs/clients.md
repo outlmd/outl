@@ -29,7 +29,7 @@ The full row-by-row table is [Client parity](client-parity.md), which is generat
 | Restore a deleted block | Yes (`/trash`, `outl trash`) | Yes | Not yet; use a computer |
 | Capture a thought without opening the workspace | `outl capture "text"`, lands at the next start | Global capture box, and `outl capture` lands while it runs | Capture button, and `outl://capture` links |
 | Task list across the workspace | Write a `query` block | Yes | Yes |
-| Calendar to jump to a day | Month grid shows days; jump with `[`/`]` or `Ctrl+P` | Yes | Yes |
+| Calendar to jump to a day | Month grid shows days; jump with `g [`/`g ]` or `Ctrl+P` | Yes | Yes |
 | Mermaid diagrams | Shown as source | Rendered | Rendered |
 | Browse and install plugins | `outl plugin install <id>` | Marketplace | Marketplace |
 | Inline formatting (bold, italic, link) | Type the markers yourself | Chords | Toolbar buttons (bold, italic, code) |

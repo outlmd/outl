@@ -68,6 +68,8 @@ pub fn command_name(action: Action) -> &'static str {
         Action::OpenTomorrow => "tomorrow",
         Action::PrevDay => "prev-day",
         Action::NextDay => "next-day",
+        Action::NavigateBack => "back",
+        Action::NavigateForward => "forward",
         Action::SelectionDown => "selection-down",
         Action::SelectionUp => "selection-up",
         Action::OpenRefUnderCursor => "open-ref-under-cursor",

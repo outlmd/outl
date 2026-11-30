@@ -61,7 +61,10 @@ export function createDayNav(deps: DayNavDeps) {
 
   async function step(by: -1 | 1) {
     const cur = deps.view();
-    if (!cur || cur.page.kind !== "journal") return;
+    if (!cur) return;
+    // Off a journal there is no day to step from: anchor on today, as the
+    // TUI and desktop do.
+    if (cur.page.kind !== "journal") return dayFromToday(by);
     const slug = await deps.withError(() =>
       by < 0 ? previousDay(cur.page.slug) : nextDay(cur.page.slug),
     );

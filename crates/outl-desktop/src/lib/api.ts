@@ -245,6 +245,8 @@ export type Action =
   | { kind: "OpenTomorrow" }
   | { kind: "PrevDay" }
   | { kind: "NextDay" }
+  | { kind: "NavigateBack" }
+  | { kind: "NavigateForward" }
   | { kind: "SelectionDown" }
   | { kind: "SelectionUp" }
   | { kind: "OpenRefUnderCursor" }

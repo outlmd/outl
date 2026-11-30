@@ -78,6 +78,13 @@ export function cursorHandlers(ctx: HandlerCtx): ActionHandlers {
     OpenToday: async () => {
       await navigateTo(openTodayJournal());
     },
+    // `[` / `]`: history, not days. Day stepping is `g [` / `g ]`.
+    NavigateBack: async () => {
+      await ctx.nav?.back();
+    },
+    NavigateForward: async () => {
+      await ctx.nav?.forward();
+    },
     PrevDay: () => stepDay(previousDay),
     NextDay: () => stepDay(nextDay),
     // Anchored on today, where `PrevDay` / `NextDay` step from the

@@ -7,43 +7,43 @@
 
 use crate::state::{App, View};
 use anyhow::Result;
-use chrono::Duration;
 use outl_actions::clock;
 use outl_md::inline::{ref_at_cursor, RefTarget};
 use outl_md::reconcile::reconcile_md;
 use std::fs;
 
+fn step_day(base: chrono::NaiveDate, days: i64) -> chrono::NaiveDate {
+    if days < 0 {
+        outl_actions::dates::previous_journal_date(base)
+    } else {
+        outl_actions::dates::next_journal_date(base)
+    }
+}
+
 impl App {
     pub(crate) fn go_today(&mut self) -> Result<()> {
-        self.view = View::Journal(clock::today());
-        self.selected = 0;
-        self.cursor_col = 0;
-        self.ensure_view_file_exists()?;
-        self.load_current();
-        Ok(())
+        self.open_journal(clock::today())
     }
 
-    /// Open the journal `days` away from **today**, whatever page is
-    /// open.
-    ///
-    /// Distinct from [`App::shift_journal`], which steps from the open
-    /// journal: on a 2020 page that means 2020, and `/yesterday` has
-    /// to mean yesterday there too.
-    pub(crate) fn go_relative_day(&mut self, days: i64) -> Result<()> {
-        self.view = View::Journal(clock::today() + Duration::days(days));
-        self.selected = 0;
-        self.cursor_col = 0;
-        self.ensure_view_file_exists()?;
-        self.load_current();
-        Ok(())
-    }
-
+    /// Step the journal by one day from the open journal (from today
+    /// when a page is open). `days` is the sign: only its direction
+    /// matters.
     pub(crate) fn shift_journal(&mut self, days: i64) -> Result<()> {
-        let new_date = match self.view {
-            View::Journal(d) => d + Duration::days(days),
-            _ => clock::today() + Duration::days(days),
+        let base = match self.view {
+            View::Journal(d) => d,
+            _ => clock::today(),
         };
-        self.view = View::Journal(new_date);
+        self.open_journal(step_day(base, days))
+    }
+
+    /// One day either side of **today**, whatever is open: `/yesterday`
+    /// has to mean yesterday on a 2020 page, where `g [` means 2020.
+    pub(crate) fn open_day_from_today(&mut self, days: i64) -> Result<()> {
+        self.open_journal(step_day(clock::today(), days))
+    }
+
+    pub(crate) fn open_journal(&mut self, date: chrono::NaiveDate) -> Result<()> {
+        self.view = View::Journal(date);
         self.selected = 0;
         self.cursor_col = 0;
         self.ensure_view_file_exists()?;
@@ -61,13 +61,7 @@ impl App {
             return Ok(false);
         };
         match target {
-            RefTarget::Journal(date) => {
-                self.view = View::Journal(date);
-                self.selected = 0;
-                self.cursor_col = 0;
-                self.ensure_view_file_exists()?;
-                self.load_current();
-            }
+            RefTarget::Journal(date) => self.open_journal(date)?,
             RefTarget::Page(name) | RefTarget::Tag(name) => {
                 self.open_page_by_name(&name)?;
             }
@@ -233,5 +227,24 @@ mod open_page_tests {
         app.open_page_by_name("My Fancy Page").unwrap();
         let expected = dir.path().join("pages").join("my-fancy-page.md");
         assert_eq!(app.current_path(), expected);
+    }
+
+    // `/yesterday` anchors on today even with a 2020 journal open,
+    // where `g [` steps inside 2020.
+    #[test]
+    fn day_from_today_ignores_the_open_journal() {
+        let (mut app, _dir) = fresh_app();
+        let old = chrono::NaiveDate::from_ymd_opt(2020, 3, 10).unwrap();
+        app.open_journal(old).unwrap();
+        app.open_day_from_today(-1).unwrap();
+        let expected = outl_actions::dates::previous_journal_date(outl_actions::clock::today());
+        assert_eq!(app.view, crate::state::View::Journal(expected));
+
+        app.open_journal(old).unwrap();
+        app.shift_journal(-1).unwrap();
+        assert_eq!(
+            app.view,
+            crate::state::View::Journal(chrono::NaiveDate::from_ymd_opt(2020, 3, 9).unwrap())
+        );
     }
 }

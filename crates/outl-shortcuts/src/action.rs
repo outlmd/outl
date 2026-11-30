@@ -57,6 +57,12 @@ pub enum Action {
     PrevDay,
     /// Open the next day's journal.
     NextDay,
+    /// Go back to the previous location in the navigation history
+    /// (journal day, page or zoomed block), browser-style.
+    NavigateBack,
+    /// Go forward again after [`Action::NavigateBack`]. A fresh
+    /// navigation clears what forward would have reached.
+    NavigateForward,
     /// Selection one block down (in flat DFS order, skipping collapsed subtrees).
     SelectionDown,
     /// Selection one block up.
@@ -364,6 +370,8 @@ impl Action {
         Action::OpenTomorrow,
         Action::PrevDay,
         Action::NextDay,
+        Action::NavigateBack,
+        Action::NavigateForward,
         Action::SelectionDown,
         Action::SelectionUp,
         Action::OpenRefUnderCursor,
@@ -468,6 +476,8 @@ mod all_tests {
             Action::OpenTomorrow => "OpenTomorrow",
             Action::PrevDay => "PrevDay",
             Action::NextDay => "NextDay",
+            Action::NavigateBack => "NavigateBack",
+            Action::NavigateForward => "NavigateForward",
             Action::SelectionDown => "SelectionDown",
             Action::SelectionUp => "SelectionUp",
             Action::OpenRefUnderCursor => "OpenRefUnderCursor",
@@ -566,5 +576,5 @@ mod all_tests {
 
     /// Bumped together with a new variant. The `name` match above is
     /// what makes forgetting impossible: it will not compile.
-    const EXPECTED_VARIANTS: usize = 88;
+    const EXPECTED_VARIANTS: usize = 90;
 }

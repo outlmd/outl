@@ -68,11 +68,14 @@ pub fn default_bindings() -> Vec<Binding> {
             "Toggle backlinks panel",
         ),
         Binding::new(meta(','), Global, Action::OpenSettings, "Open settings"),
-        Binding::new(meta('['), Global, Action::PrevDay, "Previous journal day"),
-        Binding::new(meta(']'), Global, Action::NextDay, "Next journal day"),
-        // Zoom into / out of a block for the non-vim desktop. Mirrors the
-        // `Cmd+[`/`Cmd+]` day-navigation pair one dimension over: plain
-        // brackets walk days, `Shift`+brackets walk the block hierarchy.
+        Binding::new(meta('['), Global, Action::NavigateBack, "Go back"),
+        Binding::new(meta(']'), Global, Action::NavigateForward, "Go forward"),
+        // Linux / Windows spelling: the desktop adapter never rewrites Cmd
+        // to Ctrl. A terminal sends Ctrl+[ as Esc, so the TUI never sees it.
+        Binding::new(ctrl('['), Global, Action::NavigateBack, "Go back"),
+        Binding::new(ctrl(']'), Global, Action::NavigateForward, "Go forward"),
+        // Zoom into / out of a block for the non-vim desktop: plain
+        // brackets walk history, `Shift`+brackets walk the block hierarchy.
         // `]` = deeper (zoom in), `[` = back out, matching the browser
         // back/forward convention. The user presses `Cmd/Ctrl+Shift+]`,
         // but the catalog binds the **shifted glyph without SHIFT**
@@ -209,22 +212,18 @@ pub fn default_bindings() -> Vec<Binding> {
             Action::OpenToday,
             "Open today (Home)",
         ),
-        Binding::new(ch('['), Normal, Action::PrevDay, "Previous journal day"),
-        Binding::new(ch(']'), Normal, Action::NextDay, "Next journal day"),
-        // The `g` pair anchors on **today**; the bare bracket steps
-        // from the open journal, so on a 2020 page `[` means 2020.
+        Binding::new(ch('['), Normal, Action::NavigateBack, "Go back"),
+        Binding::new(ch(']'), Normal, Action::NavigateForward, "Go forward"),
+        // The `g` pair steps a day from the open journal, so on a 2020
+        // page `g [` means 2020. `OpenYesterday` / `OpenTomorrow`
+        // (anchored on today) keep no chord: `/yesterday`, `/tomorrow`.
         Binding::new(
             pair('g', '['),
             Normal,
-            Action::OpenYesterday,
-            "Yesterday's journal",
+            Action::PrevDay,
+            "Previous journal day",
         ),
-        Binding::new(
-            pair('g', ']'),
-            Normal,
-            Action::OpenTomorrow,
-            "Tomorrow's journal",
-        ),
+        Binding::new(pair('g', ']'), Normal, Action::NextDay, "Next journal day"),
         Binding::new(
             pair('g', 'j'),
             Normal,

@@ -14,6 +14,7 @@
  */
 
 import type { BlockNode, PageView } from "@outl/shared/api/types";
+import type { NavRecorder } from "@outl/shared/navigation";
 
 import { resetForNavigation } from "./page-change";
 import { appState, setAppState } from "./store";
@@ -21,6 +22,8 @@ import { appState, setAppState } from "./store";
 export interface DesktopHandlerDeps {
   applyView: (view: PageView) => void;
   setError: (msg: string) => void;
+  /** The shell's navigation recorder; absent in tests that never navigate. */
+  nav?: NavRecorder;
 }
 
 /** What a handler group receives. Plain record, built once per
@@ -28,6 +31,7 @@ export interface DesktopHandlerDeps {
  *  module is safe (no getter to freeze). */
 export interface HandlerCtx {
   deps: DesktopHandlerDeps;
+  nav: NavRecorder | undefined;
   safeCall: <T>(p: Promise<T>) => Promise<T | undefined>;
   runOn: (cmd: Promise<PageView>, nextSelectedId?: string | null) => Promise<void>;
   navigateTo: (cmd: Promise<PageView>) => Promise<PageView | undefined>;
@@ -138,5 +142,5 @@ export function createHandlerCtx(deps: DesktopHandlerDeps): HandlerCtx {
     if (lastView) deps.applyView(lastView);
   }
 
-  return { deps, safeCall, runOn, navigateTo, runEach };
+  return { deps, nav: deps.nav, safeCall, runOn, navigateTo, runEach };
 }

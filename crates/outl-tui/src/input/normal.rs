@@ -192,15 +192,14 @@ pub(crate) fn handle_normal_key(app: &mut App, key: KeyEvent) -> Result<bool> {
                 app.go_today()?;
                 return Ok(false);
             }
-            // `g [` / `g ]` anchor on **today**; the bare `[` / `]`
-            // step from the open journal, so on a 2020 page they mean
-            // 2020 and these still mean yesterday / tomorrow.
+            // `g [` / `g ]` step the day from the open journal (from
+            // today on a page); bare `[` / `]` are back / forward.
             ('g', KeyCode::Char('[')) => {
-                app.go_relative_day(-1)?;
+                app.shift_journal(-1)?;
                 return Ok(false);
             }
             ('g', KeyCode::Char(']')) => {
-                app.go_relative_day(1)?;
+                app.shift_journal(1)?;
                 return Ok(false);
             }
             ('g', KeyCode::Char('x')) => {
@@ -392,8 +391,8 @@ pub(crate) fn handle_normal_key(app: &mut App, key: KeyEvent) -> Result<bool> {
         // `Home` should move the cursor to the start of the current
         // block. Split them.
         KeyCode::Char('t') => app.go_today()?,
-        KeyCode::Char('[') => app.shift_journal(-1)?,
-        KeyCode::Char(']') => app.shift_journal(1)?,
+        KeyCode::Char('[') => app.nav_back(),
+        KeyCode::Char(']') => app.nav_forward(),
         KeyCode::Char('g') => app.pending_chord = Some('g'),
         // `z` arms the fold-control chord family (`zR`, `zM`, `zz`).
         // Single `z` does nothing on its own; the next key resolves

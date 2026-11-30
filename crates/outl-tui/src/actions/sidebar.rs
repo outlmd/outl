@@ -361,7 +361,7 @@ impl App {
     /// `journals/` for a date.
     pub(crate) fn open_path(&mut self, path: PathBuf) -> Result<()> {
         // Detect journal-shaped filenames (`YYYY-MM-DD.md`) and route
-        // through the journal view so navigation (`[`, `]`, `t`) stays
+        // through the journal view so navigation (`g [`, `g ]`, `t`) stays
         // consistent with how the user opened it.
         if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
             if let Ok(date) = NaiveDate::parse_from_str(stem, "%Y-%m-%d") {

@@ -102,7 +102,8 @@ Other ways around:
 | To | Press |
 |---|---|
 | Open today's journal | `Cmd/Ctrl+J` |
-| Previous or next journal day | `Cmd/Ctrl+[` and `Cmd/Ctrl+]` |
+| Back or forward through visited places (also `[` / `]` in Normal mode, and the mouse back / forward buttons) | `Cmd/Ctrl+[` and `Cmd/Ctrl+]` |
+| Previous or next journal day | `g [` and `g ]` (Normal mode) |
 | Follow a `[[link]]` or `#tag` | Click it |
 | Search for the words of the selected block | `*` with the block selected |
 | See every shortcut | `?` with nothing focused |

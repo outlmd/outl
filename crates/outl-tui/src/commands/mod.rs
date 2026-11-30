@@ -145,6 +145,8 @@ mod catalog_name_tests {
     /// the overlap, and it is what fails when one side renames.
     const SHARED_WITH_THE_CATALOG: &[(&str, Action)] = &[
         ("today", Action::OpenToday),
+        ("yesterday", Action::OpenYesterday),
+        ("tomorrow", Action::OpenTomorrow),
         ("help", Action::ToggleHelp),
         ("quit", Action::Quit),
         ("open", Action::OpenPicker),

@@ -127,6 +127,7 @@ import {
 } from "./Journal.boot";
 import { installJournalPolls } from "./Journal.polls";
 import { createNavigation } from "./Journal.navigation";
+import { createJournalNav, navChromeProps } from "./Journal.nav";
 import { PageSections } from "./PageSections";
 import { BlockContextMenu } from "./BlockContextMenu";
 import { SelectionToolbar } from "./SelectionToolbar";
@@ -479,6 +480,7 @@ export function Journal() {
 
   // Day navigation, today's slug and wake-to-today (`Journal.day-nav.ts`).
   const dayNav = createDayNav({ view, editingId, openView, withError });
+  const nav = createJournalNav({ view, focusBlockId, openView, setFocusBlockId });
   /**
    * Which day the week strip highlights, and `null` to hide it.
    *
@@ -1396,11 +1398,9 @@ export function Journal() {
 
   return (
     <div class="flex h-full flex-col">
-      {/* Bear-style chrome: header background stays as a soft blur over
-          the canvas, with no divider underneath. Actions sit inside
-          two floating capsules (left = back, right = grouped icons)
-          so the title can breathe in the middle. */}
+      {/* Bear-style chrome: soft blur, no divider, two floating capsules. */}
       <JournalChrome
+        {...navChromeProps(nav)}
         view={view()}
         online={online()}
         peers={peers()}

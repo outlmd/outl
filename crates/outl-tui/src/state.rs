@@ -78,7 +78,7 @@ pub(crate) enum Mode {
 }
 
 /// Which view is current.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) enum View {
     Journal(NaiveDate),
     Page(PathBuf),
@@ -846,10 +846,10 @@ pub(crate) struct App {
     /// `selected` / `id_by_flat` stay whole-page flat indices, so the
     /// zoom is purely a render + navigation window — editing still
     /// operates on the full `ParsedPage`.
-    ///
-    /// Reset to empty on every view change (`load_current`), so opening
-    /// a page, going to today, or following a ref clears the zoom.
     pub(crate) zoom_stack: Vec<Vec<usize>>,
+
+    /// `[` / `]` back / forward stacks; see `actions::nav::history`.
+    pub(crate) nav: crate::actions::nav::history::NavState,
 
     /// First visible line of the outline (vertical scroll offset). The
     /// view module keeps this in sync with `selected` — when navigation

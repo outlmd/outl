@@ -111,6 +111,7 @@ impl App {
             last_reminder_sweep: None,
             focus: Focus::Outline,
             zoom_stack: Vec::new(),
+            nav: Default::default(),
             scroll_y: 0,
             viewport_height: 0,
             outline_area: None,

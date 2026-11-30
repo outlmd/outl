@@ -533,6 +533,7 @@ What stayed on the Tauri side is the half that needs Tauri: the `AppHost` lookup
 ## What this crate does NOT own
 
 - **UI state.**
+  `nav_history::NavHistory<T>` (browser-style back / forward stacks, `DEFAULT_NAV_CAP` = 100) is the one UI-shaped type here, shared the way `HistoryStacks` is: the **type** is the rule, each client owns its **instance** (per-device trail, never in the op log) and its location type (`NavEntry` on the TUI, `NavLocation` in `@outl/shared`). The TS mirror `createNavHistory` is pinned by `tests/fixtures/nav_history_scenarios.json`, run by both languages.
   Selections, modes, keymaps, and the undo stack for **in-flight text editing** (per-keystroke history inside an uncommitted draft) live in the clients.
   Committed-mutation undo is different: the bounded snapshot stacks + `.md` restore live here in `history` so every GUI shares one engine.
 - **In-flight outline AST.**

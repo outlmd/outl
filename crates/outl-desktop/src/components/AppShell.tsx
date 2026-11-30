@@ -49,6 +49,7 @@ import { Picker } from "./Picker";
 import { QuickCapture } from "./QuickCapture";
 import { openQuickCapture } from "../lib/quick-capture";
 import { switchWorkspace } from "../lib/switch-workspace";
+import { createDesktopNav, installMouseNav, setNavRecorder } from "../lib/nav-history";
 import { PluginMarketplace } from "./PluginMarketplace";
 import { PluginEffectLayer } from "./PluginEffectLayer";
 import { SettingsModal } from "./SettingsModal";
@@ -87,6 +88,13 @@ export function AppShell() {
   // `<BatchToolbar />` can fire the very same batch ops the keyboard
   // does (built in `onMount`, so `null` until the shell wires up).
   const [handlers, setHandlers] = createSignal<ActionHandlers | null>(null);
+
+  // Created in the component body: the recorder owns a reactive effect.
+  // Declared before `applyView`'s first call, which only runs later.
+  const nav = createDesktopNav((view) => applyView(view));
+  setNavRecorder(nav);
+  onCleanup(() => setNavRecorder(null));
+  onMount(() => onCleanup(installMouseNav(() => nav)));
 
   function applyView(view: PageView) {
     // The page's own state — properties, parse warnings, the
@@ -148,8 +156,11 @@ export function AppShell() {
   }
 
   /** Shared by the macOS menu item and the Settings button. */
-  function switchWorkspaceHere(): Promise<boolean> {
-    return switchWorkspace({ setError, reload: loadToday });
+  async function switchWorkspaceHere(): Promise<boolean> {
+    const switched = await switchWorkspace({ setError, reload: loadToday });
+    // The trail belongs to the workspace it was walked in.
+    if (switched) nav.clear();
+    return switched;
   }
 
   async function loadToday() {
@@ -385,7 +396,7 @@ export function AppShell() {
       notify: setError,
     });
 
-    const handlers = buildHandlers({ applyView, setError });
+    const handlers = buildHandlers({ applyView, setError, nav });
     setHandlers(handlers);
     const unbindShortcuts = await installShortcuts(handlers, setError);
     onCleanup(unbindShortcuts);

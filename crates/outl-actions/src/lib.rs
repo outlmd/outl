@@ -80,6 +80,7 @@ pub mod mentions;
 pub mod merge_pages;
 pub mod merges;
 pub mod namespace;
+pub mod nav_history;
 pub mod open_with;
 pub mod outline;
 pub mod outline_subtree;
@@ -148,6 +149,7 @@ pub use journal::{
 };
 pub use merge_pages::{merge_pages, MergeReport, PropertyConflict};
 pub use namespace::{descendants as namespace_descendants, NamespaceChild};
+pub use nav_history::{NavHistory, DEFAULT_NAV_CAP};
 pub use outl_md::parse::{ParseWarning, ParseWarningKind};
 pub use outline::{
     flat_index_for_block, flatten_subtree_paths, project_outline, project_outline_node,

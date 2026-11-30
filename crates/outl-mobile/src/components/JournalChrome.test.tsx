@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../lib/haptics", () => ({ haptic: () => {} }));
 
+import type { PageView } from "@outl/shared";
 import { JournalChrome } from "./JournalChrome";
 
 let dispose: (() => void) | undefined;
@@ -25,18 +26,38 @@ const lp = {
 };
 
 function mount(
-  opts: { syncing?: boolean; refreshing?: boolean; todaySlug?: string } = {},
+  opts: {
+    syncing?: boolean;
+    refreshing?: boolean;
+    todaySlug?: string;
+    pageKind?: "journal" | "page";
+    canBack?: boolean;
+    canForward?: boolean;
+  } = {},
 ) {
   const host = document.createElement("div");
   document.body.appendChild(host);
   const onRefresh = vi.fn();
+  const onBack = vi.fn();
+  const onForward = vi.fn();
   const onOpenDevices = vi.fn();
   const [syncing, setSyncing] = createSignal(opts.syncing ?? false);
   const [refreshing, setRefreshing] = createSignal(opts.refreshing ?? false);
   dispose = render(
     () => (
       <JournalChrome
-        view={null}
+        view={
+          opts.pageKind
+            ? ({
+                page: { slug: "p", title: "P", kind: opts.pageKind },
+                outline: [],
+              } as unknown as PageView)
+            : null
+        }
+        canBack={opts.canBack}
+        canForward={opts.canForward}
+        onBack={onBack}
+        onForward={onForward}
         online
         peers={[
           {
@@ -67,7 +88,7 @@ function mount(
     host,
   );
   const dot = host.querySelector<HTMLButtonElement>('button[title="Sync now"]')!;
-  return { host, dot, onRefresh, onOpenDevices, setSyncing, setRefreshing };
+  return { host, dot, onRefresh, onBack, onForward, onOpenDevices, setSyncing, setRefreshing };
 }
 
 function pointer(type: string): Event {
@@ -181,5 +202,41 @@ describe("JournalChrome top inset", () => {
     expect(style).toContain("max(var(--safe-area-inset-right), 12px)");
     // A Tailwind `px-3` would be overridden anyway; keep one owner.
     expect(header.className).not.toMatch(/(^|\s)px-3(\s|$)/);
+  });
+});
+
+describe("JournalChrome navigation history", () => {
+  const q = (host: HTMLElement, label: string) =>
+    host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+
+  it("shows Back and Forward by canBack / canForward", () => {
+    const { host, onBack, onForward } = mount({
+      pageKind: "journal",
+      canBack: true,
+      canForward: true,
+    });
+    q(host, "Back")!.click();
+    q(host, "Forward")!.click();
+    expect(onBack).toHaveBeenCalledTimes(1);
+    expect(onForward).toHaveBeenCalledTimes(1);
+    expect(q(host, "Back to today's journal")).toBeNull();
+  });
+
+  it("hides both with no trail on a journal", () => {
+    const { host } = mount({ pageKind: "journal" });
+    expect(q(host, "Back")).toBeNull();
+    expect(q(host, "Forward")).toBeNull();
+  });
+
+  it("falls back to Back to today's journal off a journal with no trail", () => {
+    const { host } = mount({ pageKind: "page" });
+    expect(q(host, "Back")).toBeNull();
+    expect(q(host, "Back to today's journal")).not.toBeNull();
+  });
+
+  it("shows only Forward when only forward exists", () => {
+    const { host } = mount({ pageKind: "journal", canForward: true });
+    expect(q(host, "Back")).toBeNull();
+    expect(q(host, "Forward")).not.toBeNull();
   });
 });

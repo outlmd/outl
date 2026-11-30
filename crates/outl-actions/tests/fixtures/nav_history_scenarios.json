@@ -1,0 +1,287 @@
+[
+  {
+    "name": "visit then back and forward",
+    "cap": 100,
+    "steps": [
+      {
+        "op": "visit",
+        "from": "a",
+        "to": "b",
+        "back": [
+          "a"
+        ],
+        "forward": []
+      },
+      {
+        "op": "visit",
+        "from": "b",
+        "to": "c",
+        "back": [
+          "a",
+          "b"
+        ],
+        "forward": []
+      },
+      {
+        "op": "back",
+        "current": "c",
+        "result": "b",
+        "back": [
+          "a"
+        ],
+        "forward": [
+          "c"
+        ]
+      },
+      {
+        "op": "back",
+        "current": "b",
+        "result": "a",
+        "back": [],
+        "forward": [
+          "c",
+          "b"
+        ]
+      },
+      {
+        "op": "back",
+        "current": "a",
+        "result": null,
+        "back": [],
+        "forward": [
+          "c",
+          "b"
+        ]
+      },
+      {
+        "op": "forward",
+        "current": "a",
+        "result": "b",
+        "back": [
+          "a"
+        ],
+        "forward": [
+          "c"
+        ]
+      },
+      {
+        "op": "forward",
+        "current": "b",
+        "result": "c",
+        "back": [
+          "a",
+          "b"
+        ],
+        "forward": []
+      },
+      {
+        "op": "forward",
+        "current": "c",
+        "result": null,
+        "back": [
+          "a",
+          "b"
+        ],
+        "forward": []
+      }
+    ]
+  },
+  {
+    "name": "same location is a no-op",
+    "cap": 100,
+    "steps": [
+      {
+        "op": "visit",
+        "from": "a",
+        "to": "a",
+        "back": [],
+        "forward": []
+      }
+    ]
+  },
+  {
+    "name": "visit clears forward",
+    "cap": 100,
+    "steps": [
+      {
+        "op": "visit",
+        "from": "a",
+        "to": "b",
+        "back": [
+          "a"
+        ],
+        "forward": []
+      },
+      {
+        "op": "back",
+        "current": "b",
+        "result": "a",
+        "back": [],
+        "forward": [
+          "b"
+        ]
+      },
+      {
+        "op": "visit",
+        "from": "a",
+        "to": "c",
+        "back": [
+          "a"
+        ],
+        "forward": []
+      }
+    ]
+  },
+  {
+    "name": "from equal to back top is not pushed twice",
+    "cap": 100,
+    "steps": [
+      {
+        "op": "visit",
+        "from": "a",
+        "to": "b",
+        "back": [
+          "a"
+        ],
+        "forward": []
+      },
+      {
+        "op": "visit",
+        "from": "a",
+        "to": "c",
+        "back": [
+          "a"
+        ],
+        "forward": []
+      }
+    ]
+  },
+  {
+    "name": "cap drops the oldest",
+    "cap": 2,
+    "steps": [
+      {
+        "op": "visit",
+        "from": "1",
+        "to": "2",
+        "back": [
+          "1"
+        ],
+        "forward": []
+      },
+      {
+        "op": "visit",
+        "from": "2",
+        "to": "3",
+        "back": [
+          "1",
+          "2"
+        ],
+        "forward": []
+      },
+      {
+        "op": "visit",
+        "from": "3",
+        "to": "4",
+        "back": [
+          "2",
+          "3"
+        ],
+        "forward": []
+      }
+    ]
+  },
+  {
+    "name": "drop discards the top without touching the other side",
+    "cap": 100,
+    "steps": [
+      {
+        "op": "visit",
+        "from": "a",
+        "to": "b",
+        "back": [
+          "a"
+        ],
+        "forward": []
+      },
+      {
+        "op": "visit",
+        "from": "b",
+        "to": "c",
+        "back": [
+          "a",
+          "b"
+        ],
+        "forward": []
+      },
+      {
+        "op": "back",
+        "current": "c",
+        "result": "b",
+        "back": [
+          "a"
+        ],
+        "forward": [
+          "c"
+        ]
+      },
+      {
+        "op": "drop_back",
+        "result": "a",
+        "back": [],
+        "forward": [
+          "c"
+        ]
+      },
+      {
+        "op": "drop_back",
+        "result": null,
+        "back": [],
+        "forward": [
+          "c"
+        ]
+      },
+      {
+        "op": "drop_forward",
+        "result": "c",
+        "back": [],
+        "forward": []
+      },
+      {
+        "op": "drop_forward",
+        "result": null,
+        "back": [],
+        "forward": []
+      }
+    ]
+  },
+  {
+    "name": "clear empties both",
+    "cap": 100,
+    "steps": [
+      {
+        "op": "visit",
+        "from": "a",
+        "to": "b",
+        "back": [
+          "a"
+        ],
+        "forward": []
+      },
+      {
+        "op": "back",
+        "current": "b",
+        "result": "a",
+        "back": [],
+        "forward": [
+          "b"
+        ]
+      },
+      {
+        "op": "clear",
+        "back": [],
+        "forward": []
+      }
+    ]
+  }
+]

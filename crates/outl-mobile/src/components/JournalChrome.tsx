@@ -54,6 +54,11 @@ export function JournalChrome(props: {
    */
   onRenameTitle?: () => void;
   onJumpToday: () => void;
+  /** Navigation history (`createNavRecorder`). Absent = no history UI. */
+  canBack?: boolean;
+  canForward?: boolean;
+  onBack?: () => void;
+  onForward?: () => void;
   onPrevDay: () => void;
   onNextDay: () => void;
   onFoldAll: () => void;
@@ -111,36 +116,90 @@ export function JournalChrome(props: {
       style="padding-top: max(var(--safe-area-inset-top), 12px); padding-left: max(var(--safe-area-inset-left), 12px); padding-right: max(var(--safe-area-inset-right), 12px);"
     >
       <div class="grid grid-cols-[auto_auto_1fr] items-center gap-2">
-        {/* Left capsule — visible only when the user has navigated
-            away from today's journal. We always reserve a placeholder
-            of the same width so the title doesn't jump horizontally
-            when the back button appears / disappears. */}
+        {/* Left capsule: Back through visited places when there is a
+            trail; off a journal with no trail it keeps jumping to
+            today. A placeholder of the same width holds the title
+            still when nothing shows. */}
         <Show
-          when={props.view && props.view!.page.kind !== "journal"}
+          when={
+            props.canBack ||
+            props.canForward ||
+            (props.view && props.view.page.kind !== "journal")
+          }
           fallback={<span aria-hidden="true" class="block h-9 w-9" />}
         >
           <div class="inline-flex rounded-full bg-(--color-outl-bg-elev)/85 shadow-[var(--shadow-capsule)] backdrop-blur-xl">
-            <button
-              type="button"
-              aria-label="Back to today's journal"
-              onClick={props.onJumpToday}
-              class="flex h-9 w-9 items-center justify-center rounded-full text-(--color-outl-accent) active:bg-(--color-outl-border)/40"
+            <Show
+              when={props.canBack}
+              fallback={
+                <Show when={props.view && props.view.page.kind !== "journal"}>
+                  <button
+                    type="button"
+                    aria-label="Back to today's journal"
+                    onClick={props.onJumpToday}
+                    class="flex h-9 w-9 items-center justify-center rounded-full text-(--color-outl-accent) active:bg-(--color-outl-border)/40"
+                  >
+                    <svg
+                      width="20"
+                      height="20"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M9 14L4 9l5-5" />
+                      <path d="M4 9h11a5 5 0 0 1 5 5v6" />
+                    </svg>
+                  </button>
+                </Show>
+              }
             >
-              <svg
-                width="20"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
+              <button
+                type="button"
+                aria-label="Back"
+                onClick={() => props.onBack?.()}
+                class="flex h-9 w-9 items-center justify-center rounded-full text-(--color-outl-accent) active:bg-(--color-outl-border)/40"
               >
-                <path d="M9 14L4 9l5-5" />
-                <path d="M4 9h11a5 5 0 0 1 5 5v6" />
-              </svg>
-            </button>
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M15 18l-6-6 6-6" />
+                </svg>
+              </button>
+            </Show>
+            <Show when={props.canForward}>
+              <button
+                type="button"
+                aria-label="Forward"
+                onClick={() => props.onForward?.()}
+                class="flex h-9 w-9 items-center justify-center rounded-full text-(--color-outl-accent) active:bg-(--color-outl-border)/40"
+              >
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M9 18l6-6-6-6" />
+                </svg>
+              </button>
+            </Show>
           </div>
         </Show>
 

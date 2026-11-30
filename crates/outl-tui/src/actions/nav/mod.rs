@@ -17,6 +17,7 @@
 //! | `open`          | Everything that *changes* the open view (journals, refs, pages) |
 //! | `selection`     | Moving the selection block to block, across the backlink zone   |
 //! | `cursor`        | Moving the caret inside the selected block's text               |
+//! | `history`       | `[` / `]`: back / forward over visited (view, zoom) locations   |
 //! | `backlinks`     | The backlink index: accessors, background build, sort order     |
 //! | `backlink_context` | `g o`: open a backlink's page at the block above it    |
 //! | `search`        | `*` / `#` — search the word under the cursor                    |
@@ -28,6 +29,7 @@ mod backlink_context;
 mod backlink_nodes;
 mod backlinks;
 mod cursor;
+pub(crate) mod history;
 mod open;
 mod search;
 mod selection;

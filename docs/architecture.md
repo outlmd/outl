@@ -133,7 +133,7 @@ That is a correctness-adjacent cost (it drives `apply_op`'s undo/replay window, 
 ### 9. Journal is a first-class concept
 
 Daily notes (`2026-05-24.md`) live in `<workspace>/journals/`, separate from `<workspace>/pages/`.
-Navigation keys `[`, `]`, `t` are dedicated to journals.
+`t` jumps to today's journal, `g [` / `g ]` step through days, and `[` / `]` go back / forward through visited places.
 When you open `outl-tui`, you land on today's journal.
 
 This isn't an afterthought — it's the primary input path for the user's day-to-day notes.
