@@ -33,6 +33,7 @@ import {
   pluginKeybindings,
 } from "./api";
 
+import { normalizedKey } from "./key-normalize";
 import { detectMode } from "./mode";
 import { editorOwnsHold, setEditorOwnsHold } from "./move-gate";
 import { paletteActions } from "./palette-results";
@@ -59,7 +60,7 @@ function modsOf(e: KeyboardEvent): number {
     // shifted form — adding the SHIFT bit would prevent matches
     // against bindings like `ch('?')` that the TUI / catalog
     // expresses without the modifier.
-    const k = e.key;
+    const k = normalizedKey(e);
     // Space is a named key in the catalog (`Key::Space`), not a symbol,
     // so `Cmd+Shift+Space` keeps its SHIFT bit.
     const isSymbolChar = k.length === 1 && k !== " " && !/[a-zA-Z]/.test(k);
@@ -74,7 +75,8 @@ function modsOf(e: KeyboardEvent): number {
  * modifier presses, dead keys, etc.) so the caller can skip them.
  */
 function eventToKey(e: KeyboardEvent): Key | null {
-  switch (e.key) {
+  const k = normalizedKey(e);
+  switch (k) {
     case "Enter":
       return { kind: "Enter" };
     case "Escape":
@@ -104,14 +106,14 @@ function eventToKey(e: KeyboardEvent): Key | null {
     case " ":
       return { kind: "Space" };
   }
-  if (/^F\d{1,2}$/.test(e.key)) {
-    return { kind: "Function", value: Number(e.key.slice(1)) };
+  if (/^F\d{1,2}$/.test(k)) {
+    return { kind: "Function", value: Number(k.slice(1)) };
   }
   // Plain printable character — lowercase to match Rust's
   // `Key::char` normalisation. Shift is preserved as a modifier
   // bit, so `Shift+I` lands as `Char('i')` + SHIFT.
-  if (e.key.length === 1) {
-    return { kind: "Char", value: e.key.toLowerCase() };
+  if (k.length === 1) {
+    return { kind: "Char", value: k.toLowerCase() };
   }
   return null;
 }

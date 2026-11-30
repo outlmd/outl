@@ -100,6 +100,7 @@ crates/outl-desktop/
 │                             #     (delete, undo/redo, fold-all) / visual- (range) /
 │                             #     clipboard- (registers) / speed- handlers,
                              #   move-gate.ts (one block move in flight; held chords),
+│                             #   key-normalize.ts (WebKitGTK key shapes; every Tab check),
 │                             #   switch-workspace.ts (File → Switch Workspace…)
 └── src-tauri/
     ├── Cargo.toml  build.rs  tauri.conf.json (app.outl.desktop)  capabilities/  icons/

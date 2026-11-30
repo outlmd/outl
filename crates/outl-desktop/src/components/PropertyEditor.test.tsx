@@ -307,6 +307,32 @@ describe("value is a page ref, not free text", () => {
     expect(valueInput.value).toBe("[[buser/cortex]]");
   });
 
+  it.each([
+    ["Tab", { key: "Tab" }],
+    ["Shift+Tab as WebKitGTK reports it", { key: "Unidentified", code: "Tab", shiftKey: true }],
+  ])("accepts the highlighted page on %s", async (_name, init) => {
+    knownPropertyKeys.mockResolvedValue([]);
+    searchPages.mockResolvedValue([{ slug: "buser-cortex", title: "buser/cortex" }]);
+
+    const host = mount(() => <PropertyEditor properties={[]} onCommit={() => {}} />);
+    await flush();
+    (byLabel(host, "Add property") as HTMLButtonElement).click();
+    await flush();
+
+    const valueInput = byLabel(host, "New property value") as HTMLInputElement;
+    valueInput.value = "[[cort";
+    valueInput.setSelectionRange(6, 6);
+    valueInput.dispatchEvent(new Event("input", { bubbles: true }));
+    await flush();
+
+    const e = new KeyboardEvent("keydown", { ...init, bubbles: true, cancelable: true });
+    valueInput.dispatchEvent(e);
+    await flush();
+
+    expect(e.defaultPrevented).toBe(true);
+    expect(valueInput.value).toBe("[[buser/cortex]]");
+  });
+
   it("stays quiet while the value is plain text", async () => {
     knownPropertyKeys.mockResolvedValue([]);
     searchPages.mockResolvedValue([{ slug: "x", title: "x" }]);

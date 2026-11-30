@@ -145,6 +145,8 @@ Load-bearing notes a contributor needs:
   The Tab handler captures it before `commit()` runs; the fresh `<BlockEditor />` applies it on mount and clears it, the same contract `EnterInsertAtEnd` already had.
   **The handler calls `stopImmediatePropagation`, and removing it moves the block twice** — the editor unmounts itself mid-dispatch, so `window` then resolves the same keystroke as the catalog's Normal row.
   The handler's comment carries the mechanism; `BlockRow.tab-dispatch.test.tsx` is the net, in both directions.
+  **On Linux, WebKitGTK reports `Shift+Tab` as `key: "Unidentified"`, `code: "Tab"`** (GTK sends `ISO_Left_Tab`, which `keyValueStringForGdkKeyval` does not map), so a raw `e.key === "Tab"` never sees it.
+  `lib/key-normalize.ts` (`isTabKey` / `normalizedKey`) is the one place that maps it back; every Tab check and `eventToChord` go through it.
 - **`Cmd/Ctrl+Shift+↑/↓` and `Alt+↑/↓` move the block and keep it in edit mode, on itself.**
   The catalog has three Insert rows per direction, so the editor asks `insertMoveFor(e)` instead of spelling the chord.
   The letter chords (`Shift+K` / `Shift+J`) are Normal and Visual only, because in Insert they would eat typing.

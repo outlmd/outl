@@ -151,6 +151,23 @@ function pressTab(target: HTMLElement, shift: boolean) {
   );
 }
 
+/**
+ * WebKitGTK reports Shift+Tab (`GDK_KEY_ISO_Left_Tab`) as
+ * `key: "Unidentified"`, `code: "Tab"`, `keyCode: 9`.
+ */
+function pressGtkShiftTab(target: HTMLElement): KeyboardEvent {
+  const e = new KeyboardEvent("keydown", {
+    key: "Unidentified",
+    code: "Tab",
+    shiftKey: true,
+    bubbles: true,
+    cancelable: true,
+  });
+  Object.defineProperty(e, "keyCode", { value: 9 });
+  target.dispatchEvent(e);
+  return e;
+}
+
 beforeEach(async () => {
   fired.length = 0;
   vi.spyOn(console, "info").mockImplementation(() => {});
@@ -202,6 +219,47 @@ describe("Tab / Shift+Tab inside a block move it exactly once", () => {
 
     expect(cb.onIndent).toHaveBeenCalledTimes(1);
     expect(fired).toEqual([]);
+  });
+});
+
+describe("Shift+Tab as WebKitGTK reports it (key Unidentified, code Tab)", () => {
+  it("outdents once in the editing textarea and is default-prevented", async () => {
+    const cb = makeCb();
+    const ta = mountEditing(makeBlock("blk-3"), cb);
+    ta.focus();
+
+    const e = pressGtkShiftTab(ta);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(cb.onOutdent).toHaveBeenCalledTimes(1);
+    expect(cb.onIndent).not.toHaveBeenCalled();
+    expect(e.defaultPrevented).toBe(true);
+    expect(fired).toEqual([]);
+  });
+
+  it("plain Tab still indents and is default-prevented", async () => {
+    const cb = makeCb();
+    const ta = mountEditing(makeBlock("blk-4"), cb);
+    ta.focus();
+
+    const e = new KeyboardEvent("keydown", {
+      key: "Tab",
+      bubbles: true,
+      cancelable: true,
+    });
+    ta.dispatchEvent(e);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(cb.onIndent).toHaveBeenCalledTimes(1);
+    expect(cb.onOutdent).not.toHaveBeenCalled();
+    expect(e.defaultPrevented).toBe(true);
+  });
+
+  it("reaches the Normal-mode handler with nothing focused", () => {
+    pressGtkShiftTab(document.body);
+    expect(fired).toEqual(["OutdentBlock"]);
   });
 });
 
