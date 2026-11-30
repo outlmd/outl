@@ -34,6 +34,14 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
   The sync request and response now carry the sender's own actor id (additive, no protocol bump; an older peer behaves as before), and a peer's own actor is never selected for it.
   A skipped gap is logged once per process as a warning: sync cannot restore that history; see [Vector-clock delta sync](docs/sync.md).
 
+- **A peer resending our own ops no longer fills the log with warnings.**
+  A paired desktop on a build from before the `origin` fix (v0.13.8) resends a 20,000-op window of the headless node's own log every few seconds.
+  The node refuses it by design, but it counted every op as a forged claim and warned on every batch, without naming the peer.
+  Ops under our actor whose HLC our log already holds are now echoes and log at debug level.
+  Ops it does not hold are still refused and still warn, naming the peer, with one warning per peer per five minutes that carries the totals since the last.
+  Our own log is never written either way.
+  This changes what is logged, not what is sent: the resend itself stops only once the desktop runs a build that includes the `origin` fix (#627).
+
 - **Linux desktop: no display is a message, not a crash.**
   Started over SSH, from a headless session or with a `DISPLAY` that points at a dead X server, outl panicked with `Failed to initialize gtk backend!` and filed a crash report.
   It now prints what is missing and exits with status 1, before crash reporting starts.

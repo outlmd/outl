@@ -293,8 +293,16 @@ async fn delta_sync_inner(
 
     // 3. read the peer's ops blob (ops we lack) and persist.
     let received = read_ops_blob(&mut recv).await.context("read peer ops")?;
-    let (received_count, touched_nodes) =
-        ingest_received_ops(&ops_dir, actor, &received, &peer_ready_tx, append_lock).await?;
+    let (outcome, touched_nodes) = ingest_received_ops(
+        &ops_dir,
+        actor,
+        &received,
+        &peer_ready_tx,
+        append_lock,
+        &label,
+    )
+    .await?;
+    let received_count = outcome.applied;
     if received_count > 0 {
         info!("delta sync: received {received_count} ops from {label}");
         progress.emit(SyncProgress::ReceivedOps {

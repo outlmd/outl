@@ -223,14 +223,20 @@ impl SyncProtocolHandler {
         let received = read_ops_blob(&mut recv)
             .await
             .context("read initiator ops")?;
-        let (received_count, _touched) = ingest_received_ops(
+        // Built once per exchange; `peers.json` is only read if a refusal
+        // has to name the sender.
+        let peers_path = workspace_peers_path(&self.workspace_root);
+        let label = peer_log_label(&peers_path, conn.remote_id());
+        let (outcome, _touched) = ingest_received_ops(
             &ops_dir,
             self.actor,
             &received,
             &self.peer_ready_tx,
             &self.append_lock,
+            &label,
         )
         .await?;
+        let received_count = outcome.applied;
         if received_count > 0 {
             info!("delta sync: received {} ops (serve side)", received_count);
         }
