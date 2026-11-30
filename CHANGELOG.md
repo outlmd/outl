@@ -20,6 +20,13 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Fixed
 
+- **A device missing part of its own history no longer makes every peer resend it forever.**
+  A headless node restored on a new machine had lost some of its own ops while a paired desktop kept them.
+  The desktop saw a gap for the node's actor on every exchange and shipped a 20,000-op window of the node's own log (about 6.5 MB), and the node refused all of it by design, because a device is the only writer of its own log.
+  The loop ran about every 10 s for as long as the peer was online and showed up as 70 `refused ... claiming THIS device's actor id` lines in 12 minutes, plus relay capacity drops.
+  The sync request and response now carry the sender's own actor id (additive, no protocol bump; an older peer behaves as before), and a peer's own actor is never selected for it.
+  A skipped gap is logged once per process as a warning: sync cannot restore that history; see [Vector-clock delta sync](docs/sync.md).
+
 - **A peer resending our own ops no longer fills the log with warnings.**
   A paired desktop on a build from before the `origin` fix (v0.13.8) resends a 20,000-op window of the headless node's own log every few seconds.
   The node refuses it by design, but it counted every op as a forged claim and warned on every batch, without naming the peer.
@@ -27,20 +34,6 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
   Ops it does not hold are still refused and still warn, naming the peer, with one warning per peer per five minutes that carries the totals since the last.
   Our own log is never written either way.
   This changes what is logged, not what is sent: the resend itself stops only once the desktop runs a build that includes the `origin` fix (#627).
-
-- **`outl peer pair` and `outl peer status` use the relay set in `[sync] relay_url`.**
-  Only the sync endpoint read it; the CLI paired and probed through outl's relay whatever the config said ([#418](https://github.com/outlmd/outl/issues/418)).
-  The desktop app pairs through the same one-shot path when another outl process holds the endpoint, so it follows `relay_url` there too.
-  Pairing is the part that stuck: the ticket carries the host's relay, and the joiner keeps it in `peers.json` as the way back.
-  A device set up for a self-hosted relay therefore stored outl's, and on a network that reaches only the self-hosted one it could not find the host again until `peers.json` was edited by hand.
-  Devices paired that way keep outl's relay in `peers.json` until they are paired again ([Relay config](docs/relay.md#relay-config)).
-
-- **A device missing part of its own history no longer makes every peer resend it forever.**
-  A headless node restored on a new machine had lost some of its own ops while a paired desktop kept them.
-  The desktop saw a gap for the node's actor on every exchange and shipped a 20,000-op window of the node's own log (about 6.5 MB), and the node refused all of it by design, because a device is the only writer of its own log.
-  The loop ran about every 10 s for as long as the peer was online and showed up as 70 `refused ... claiming THIS device's actor id` lines in 12 minutes, plus relay capacity drops.
-  The sync request and response now carry the sender's own actor id (additive, no protocol bump; an older peer behaves as before), and a peer's own actor is never selected for it.
-  A skipped gap is logged once per process as a warning: sync cannot restore that history; see [Vector-clock delta sync](docs/sync.md).
 
 - **Linux desktop: no display is a message, not a crash.**
   Started over SSH, from a headless session or with a `DISPLAY` that points at a dead X server, outl panicked with `Failed to initialize gtk backend!` and filed a crash report.
