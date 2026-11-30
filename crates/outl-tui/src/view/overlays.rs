@@ -1034,7 +1034,7 @@ fn help_tab_body(tab: usize, theme: &Theme, icons: &crate::icons::IconSet) -> Ve
             Line::from(Span::styled("Text editing", theme.help_title)),
             Line::from("  chars       insert at cursor"),
             Line::from("  Backspace   delete previous (deletes block if empty)"),
-            Line::from("  arrows/home/end   move cursor"),
+            Line::from("  arrows/home/end   move cursor (+Shift: select)"),
             Line::from("  ( [ {       auto-pair with matching close"),
             Line::from(""),
             Line::from(Span::styled("Autocomplete", theme.help_title)),
