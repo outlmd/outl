@@ -20,6 +20,10 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Changed
 
+- **iOS builds no longer stop at "Missing Compliance" in App Store Connect.**
+  The app now declares `ITSAppUsesNonExemptEncryption = false`, the same answer that was given by hand for every build.
+  [`docs/ios-platform.md`](docs/ios-platform.md#export-compliance-the-flag-is-about-the-paperwork-not-about-the-code) has the three states of the key and how to change it.
+
 - **The default sync relay is now `relay.outl.app`, run by the outl project.**
   It replaces `use1-1.relay.avelino.outl.iroh.link`, a dedicated relay hosted by n0.
   The hosted relay worked well; the reason is cost.

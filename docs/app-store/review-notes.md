@@ -129,8 +129,8 @@ Merging this page changes nothing in App Store Connect and does not resubmit the
 - [ ] Record the video on a physical iPhone with the [script above](#screen-recording-script-maintainer-not-for-pasting).
 - [ ] Attach the video in App Review Information.
 - [ ] Replace the store screenshots with the app in real use: today's journal with notes in it, not a splash screen.
-- [ ] If App Store Connect asks the export compliance questions for the build, answer them there.
-  `ITSAppUsesNonExemptEncryption` stays undeclared on purpose; see [ios-platform.md](../ios-platform.md#export-compliance-the-flag-is-about-the-paperwork-not-about-the-code).
+- [ ] Check that the build does not stop at "Missing Compliance".
+  The app declares `ITSAppUsesNonExemptEncryption = false`, so App Store Connect should not ask; see [ios-platform.md](../ios-platform.md#export-compliance-the-flag-is-about-the-paperwork-not-about-the-code).
 - [ ] Before resubmitting, read the [privacy policy](../privacy.md) once as a reviewer would.
   It still describes iCloud Drive as the iOS storage and says the app does not ask for camera access, while the build stores notes in an app-local folder and carries a camera usage string for pairing.
   Reconcile it if a reviewer is likely to compare the two.

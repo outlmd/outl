@@ -112,8 +112,8 @@ The extensions are signed the same way.
 | `false` | the encryption is exempt | accepted |
 | absent | no claim; App Store Connect asks the export questions **per build** | accepted |
 
-outl declares nothing, which is the honest state: there is no approved documentation, so there is no code to carry.
-The cost is one answer per build in App Store Connect, and it is the only state that is true today.
+outl declares `false`.
+That is the answer the maintainer gave by hand in App Store Connect for every build ("non-exempt encryption: No"), so the binary now carries it and the per-build question goes away.
 
 **This was `true` for one build and every upload was refused**, with:
 
@@ -131,13 +131,15 @@ Two things make this expensive to discover, and both are now handled:
 - **`altool` exits 0 while refusing.** The upload step greps its log for `ERROR:` for exactly that reason; without that grep the job goes green and nothing reaches TestFlight.
 - **The answer arrives after the upload.** A 70MB transfer, then the refusal. `testflight.yml`'s *Check export compliance keys* step reads the pair out of the IPA's `Info.plist` first and fails on the one incoherent combination (`true` with no code), so the loop is seconds instead of twenty minutes.
 
-To leave the undeclared state, set it in **both** `gen/apple/project.yml` and `gen/apple/outl-mobile_iOS/Info.plist` — the Info.plist is committed, so the two must agree:
+To change the declaration, set it in **both** `gen/apple/project.yml` and `gen/apple/outl-mobile_iOS/Info.plist`.
+The Info.plist is committed, so the two must agree:
 
 - **exempt** → `ITSAppUsesNonExemptEncryption: false`
 - **documented** → `ITSAppUsesNonExemptEncryption: true` plus `ITSEncryptionExportComplianceCode: <code from App Store Connect>`
 
 What outl ships is iroh/QUIC over rustls + ring, with an ed25519 device identity.
-Which export exception that falls under is a regulatory question rather than a code one, which is why neither the project file nor this page answers it.
+Whether that is exempt is a regulatory call, not a code one, and `false` records the call the maintainer already made in App Store Connect.
+If that answer changes, the key changes with it.
 
 ---
 
