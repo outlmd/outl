@@ -369,8 +369,7 @@ async fn a_peers_resend_of_our_own_log_rebuilds_a_holed_offset_index() {
         .expect("ingest");
 
     assert_eq!(
-        outcome.applied,
-        0,
+        outcome.applied, 0,
         "our own ops are never appended from a peer"
     );
     assert_eq!(
@@ -472,9 +471,7 @@ async fn a_forged_own_actor_batch_is_refused_counted_and_leaves_our_log_byte_ide
     let _ = own_log(dir.path(), local, 3);
     let before = own_jsonl_bytes(dir.path(), local);
 
-    let mut batch: Vec<LogOp> = (0..4)
-        .map(|i| op_at(local, now_ms(), 100 + i).1)
-        .collect();
+    let mut batch: Vec<LogOp> = (0..4).map(|i| op_at(local, now_ms(), 100 + i).1).collect();
     batch.extend((0..2).map(|i| op_at(peer, now_ms(), i).1));
     let outcome = test_support::ingest_ops_outcome(dir.path(), local, &batch)
         .await
