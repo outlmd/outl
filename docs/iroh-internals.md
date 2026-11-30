@@ -141,8 +141,10 @@ Signature: `sendmsg error: … HostUnreachable` / `Host is down` toward one addr
 `n0_builder_ipv4_only(relay_url: Option<&str>)` picks the relay on top of the IPv4-only STOPGAP.
 Default is outl's own relay, `DEFAULT_RELAY_URL` (`relay.outl.app`, via `RelayMode::custom`) — the n0 public relay proved slow/unreachable on some networks.
 A non-empty `[sync] relay_url` overrides it; a parse error falls back to `presets::N0` with a warning.
-Pairing / status / test pass `None`, which is **not** "the n0 preset" — `None` resolves to `DEFAULT_RELAY_URL` too, so every endpoint rides outl's relay by default.
-Only the long-lived **sync** endpoint threads the *configured* one (`run_iroh` ← `IrohSyncTransport::new` ← `outl_config::load().sync.relay_url()`), so only a deployment that overrides `[sync] relay_url` sees a split.
+`None` is **not** "the n0 preset": it resolves to `DEFAULT_RELAY_URL` too, so every endpoint rides outl's relay by default.
+Every production endpoint threads the *configured* one, and they all read it in `device.rs`: the long-lived **sync** endpoint through `build_transport`, the one-shot pairing and status endpoints through `configured_relay_url`.
+Only the loopback test harness passes `None`.
+Pairing and the status probe used to pass `None` as well, so a deployment that overrode `[sync] relay_url` synced through its own relay and paired through outl's ([#418](https://github.com/outlmd/outl/issues/418), row 5e of the regression table).
 See `docs/relay.md` / `docs/config.md`.
 
 **Revert condition:** delete the `bind` module once iroh > 1.0.0 ships the multipath fallback fix, and let every call site go back to the plain dual-stack `Endpoint::builder(presets::N0)` builder (details in the module docs).
