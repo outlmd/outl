@@ -7,7 +7,8 @@ If you just want the short version:
 
 > The relay helps two devices behind NAT find each other and, when they can't connect directly, forwards their **already-encrypted** bytes.
 > It never sees your notes.
-> outl defaults to its own dedicated relay at `use1-1.relay.avelino.outl.iroh.link`; the public relays operated by [n0][n0] (iroh's authors) stay as the documented fallback, and the config lets you point anywhere. (`relay.outl.app` is a friendlier alias we're bringing online — see the roadmap note below.)
+> outl defaults to its own relay at `relay.outl.app`, a stock `iroh-relay` the project runs on its own server.
+> The public relays operated by [n0][n0] (iroh's authors) are only a fallback for a malformed `relay_url`, and the config lets you point anywhere.
 
 ---
 
@@ -30,7 +31,7 @@ iroh's flavor:
    You saw this in your own log:
 
    ```
-   INFO endpoint{id=35c8fc38bf}:relay-actor: home is now relay https://use1-1.relay.avelino.outl.iroh.link./, was None
+   INFO endpoint{id=35c8fc38bf}:relay-actor: home is now relay https://relay.outl.app./, was None
    ```
 
    That endpoint just told the relay — outl's own by default — "I'm reachable here."
@@ -72,44 +73,49 @@ And after a successful hole punch, even that shrinks: the data goes peer-to-peer
 
 ---
 
-## The default: outl's dedicated relay
+## The default: `relay.outl.app`
 
-Out of the box, with `[sync] transport = "iroh"`, outl registers against a **dedicated** relay at `use1-1.relay.avelino.outl.iroh.link` — outl's own hostname under the `*.iroh.link` namespace, not the shared n0 public pool.
-Zero setup, works immediately, and it's a named endpoint we control instead of best-effort shared infra.
+Out of the box, with `[sync] transport = "iroh"`, outl registers against `https://relay.outl.app`.
+It is the official `iroh-relay` server (the same open-source code n0 runs, from the `n0computer/iroh-relay` image), on one small server the project operates.
+Zero setup, works immediately.
 
-Why a dedicated relay rather than the shared pool: **whoever runs the relay can observe sync metadata** — not content, metadata (see the table above).
-A dedicated endpoint is the first step toward outl's reason for existing (*your data, your machines, no provider in the loop*); the roadmap below closes the rest of the gap.
-n0's shared relays remain the documented fallback, not the front door.
+**Whoever runs the relay can observe sync metadata**: not content, metadata (see the table above).
+For the default, that is now the outl project.
+What it can see and what it cannot is spelled out in [Privacy](privacy.md#sync-relay).
 
----
+What the server is today:
 
-## Roadmap: `relay.outl.app` on our own box
+- **One region** (US East), one box, no SLA.
+  If it is down, devices on the same LAN still sync directly (mDNS + direct addresses), and devices that already hole-punched keep their direct path; a new cross-network connection waits until it is back.
+- **TLS from Let's Encrypt**, issued by the relay itself (TLS-ALPN-01), so `relay.outl.app` presents its own cert.
+- **QUIC address discovery** on UDP `7842`, so devices learn their public address for hole punching.
+- **IPv4 and IPv6.**
+- **No per-user access control.**
+  Any iroh endpoint can register; the relay only forwards ciphertext between endpoints that already know each other's id.
 
-Today's default relay is **hosted on n0's relay infrastructure** (the `*.iroh.link` domain), just under an outl-scoped hostname.
-That already buys a dedicated, named endpoint — but the coordination metadata still transits n0's servers.
-The end state is a relay **outl runs**, fronted by the vanity `relay.outl.app` with our own TLS cert, so the metadata path leaves third-party infra entirely.
+## Before `relay.outl.app`: the hosted relay
 
-**What owning the box buys**
+Builds before the switch defaulted to `use1-1.relay.avelino.outl.iroh.link`, a dedicated relay hosted by n0 for outl.
+It worked well.
+outl moved off it for cost: a dedicated hosted relay is billed per hour, a few hundred dollars a month, and the project makes no money per user while not controlling how many people run outl.
+A fixed-price server keeps the relay bill flat whatever the usage.
 
-- **Metadata sovereignty.**
-  The "who syncs with whom, and when" metadata stops transiting anyone else's servers — it goes to a box we run, logging (ideally) nothing persistent.
-- **Independence + SLA.**
-  A product that ships sync can't lean forever on infra it doesn't control being up, unthrottled, and free.
-- **The domain is already ours.**
-  `outl.app` is owned; `relay.outl.app` is a DNS record and a box away.
+**Old builds keep working during the migration.**
+They have the old host compiled in, so the n0 relay stays up until the new release reaches nearly every install.
+Every `peers.json` written before the switch also stores the old host as the peer's relay, and nothing rewrites it.
+So when outl dials a peer whose stored relay is the old default, it adds `relay.outl.app` next to it (`dial_relays` in `crates/outl-sync-iroh/src/peers.rs`): a peer still on an old build is reached on the old relay, one that upgraded on the new one.
+A peer stored on any other relay (yours) is dialed on that relay only.
+The hint is never taken from membership gossip, which is not authenticated per entry.
 
-**What it does *not* buy**
+**What it does *not* change**
 
-- **Not more content privacy.**
-  Content is already E2E encrypted on *any* relay (ours, n0's, or yours).
-  Owning the box changes *who sees metadata*, not *whether content is private*.
-- **Not full self-hosting on its own.**
-  iroh has *two* services: the **relay** (NAT traversal + fallback) and **discovery** (endpoint ID → current addresses).
-  A self-hosted `relay.outl.app` covers the relay; endpoint discovery is a separate, later step.
-  Relay is the 80/20.
-
-TLS is the current blocker for the vanity name: `relay.outl.app` must present a cert valid for `relay.outl.app`, and a CNAME to the n0 host serves the wrong cert (→ `NotValidForName`).
-Until that's sorted (self-host + Let's Encrypt, or a Cloudflare-proxied cert), the default stays the working `*.iroh.link` hostname.
+- **Not content privacy.**
+  Content is E2E encrypted on *any* relay (ours, n0's, or yours).
+  Running the box changes *who sees metadata*, not *whether content is private*.
+- **Not address lookup.**
+  iroh has *two* services: the **relay** (NAT traversal + fallback) and **address lookup** (endpoint ID → current home relay and addresses).
+  outl still uses n0's free public address lookup (`dns.iroh.link`, pkarr): each device publishes a signed record mapping its node id to its home relay there.
+  Self-hosting that is a separate, later step.
 
 ---
 
@@ -120,16 +126,16 @@ The relay URL is a config value; the iroh transport reads it and binds the long-
 ```toml
 [sync]
 transport = "iroh"
-relay_url = "https://use1-1.relay.avelino.outl.iroh.link"   # this is the default; empty / omitted uses it too
+relay_url = "https://relay.outl.app"   # this is the default; empty / omitted uses it too
 ```
 
-Leave `relay_url` empty (or omit it) and you get outl's dedicated relay — that's the built-in default.
+Leave `relay_url` empty (or omit it) and you get outl's relay — that's the built-in default.
 Point it at any other `iroh-relay` URL to override, and that endpoint uses your relay for home registration, hole-punch coordination, and fallback.
 
 How it threads through: `crates/outl-sync-iroh/src/device.rs` is the single reader of `[sync] relay_url`.
 Every client (TUI, the shared Tauri backend, `outl sync`, the MCP server) calls `build_transport` there instead of reading the config itself.
 `build_transport` passes the value to `IrohSyncTransport::new`, which hands it to the endpoint builder (`bind::n0_builder_ipv4_only`).
-An empty / `None` value resolves to the built-in `DEFAULT_RELAY_URL` (`https://use1-1.relay.avelino.outl.iroh.link`); a non-empty value swaps in that `RelayMode::Custom` relay.
+An empty / `None` value resolves to the built-in `DEFAULT_RELAY_URL` (`https://relay.outl.app`); a non-empty value swaps in that `RelayMode::Custom` relay.
 A malformed URL logs a warning and falls back to iroh's `presets::N0` (n0) relay rather than failing the bind, so a typo degrades gracefully instead of taking sync down.
 Pairing follows the same rule, and there a typo leaves a trace.
 With a malformed `relay_url`, `outl peer pair` logs `invalid relay_url … using n0 default relay` and pairs through an n0 relay, which is neither yours nor outl's.
@@ -144,28 +150,33 @@ If you paired that way, re-pair, or check `peers.json` for a `Relay` entry namin
 Only the loopback test harness still binds on the default.
 
 iroh also supports **mixing**: an endpoint can register a relay *and* keep another as a fallback.
-outl's current wiring sets a single relay (`RelayMode::Custom` with one URL — the dedicated `*.iroh.link` host by default).
+outl's current wiring sets a single relay (`RelayMode::Custom` with one URL, `relay.outl.app` by default).
 Broadening that to a relay-plus-n0 list is a one-line change in `bind::n0_builder_ipv4_only` if we want it, so the default relay doesn't have to be a single point of failure.
 
 ---
 
 ## Self-hosting your own relay
 
-The default is outl's dedicated relay, but nothing stops you from running your own — point `[sync] relay_url` at it and that device coordinates through your box instead.
-This is also the path to a fully outl-owned `relay.outl.app` (see the roadmap above).
+The default is outl's relay, but nothing stops you from running your own: point `[sync] relay_url` at it and that device coordinates through your box instead.
+`relay.outl.app` itself is built this way, so the steps below are the ones the project followed.
 The shape of standing one up:
 
 1. **Run `iroh-relay`** on a small always-on VPS.
-   It's the relay server binary from the iroh project; one process, modest resources for op-log-sized traffic.
+   It's the relay server binary from the iroh project; the official `n0computer/iroh-relay` image under docker compose is the easy path.
+   Pin the tag to the iroh version outl ships (`v1.5.0` today).
+   Resources are modest for op-log-sized traffic: `relay.outl.app` runs on 1 vCPU and 1 GiB of RAM, and the relay idles at about 1 MiB RSS.
+   Watch the outbound transfer allowance of the plan; relayed bytes are the cost that grows.
 2. **DNS.**
    Point your relay hostname (A / AAAA) at the box.
 3. **TLS.**
-   The relay terminates HTTPS; use ACME / Let's Encrypt for certs so the relay URL is `https://<your-host>`.
-   (Confirm the exact `iroh-relay` flags against the current iroh release — the relay server's config surface moves faster than this doc.)
+   The relay terminates HTTPS and can issue its own Let's Encrypt cert (TLS-ALPN-01 on port 443), so the relay URL is `https://<your-host>`.
+   Open UDP `7842` too if you enable QUIC address discovery.
+   (Confirm the exact `iroh-relay` config against the iroh release you pin; the relay server's config surface moves faster than this doc.)
 4. **Config.**
    Set `relay_url = "https://<your-host>"` in `[sync]` on every device that should use it.
-5. **(Later) Discovery.**
-   Stand up endpoint discovery (pkarr publisher / DNS) for full independence from n0's name resolution, not just its relays.
+   The value is per device: it lives in that device's own config, not in the workspace.
+5. **(Later) Address lookup.**
+   Stand up address lookup (pkarr publisher / DNS) for full independence from n0's `dns.iroh.link`, not just its relays.
 
 ---
 

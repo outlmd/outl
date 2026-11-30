@@ -1,6 +1,6 @@
 # Privacy Policy — outl
 
-_Last updated: 2026-10-18_
+_Last updated: 2026-11-30_
 
 outl is a local-first outliner for personal notes and daily journals.
 This policy describes what data the app handles and what it does not.
@@ -10,6 +10,7 @@ This policy describes what data the app handles and what it does not.
 - Your notes are private. They are never sent to us, and never part of a crash report.
 - We do not sell any of your data, and we do not use analytics, advertising IDs or tracking.
 - We do not operate any backend service for your notes.
+  We do run the sync relay (`relay.outl.app`), which forwards encrypted bytes between your devices and never sees note content. [Details below](#sync-relay).
 - When outl crashes, it sends a crash report to Sentry, a crash-reporting service. This is **on by default** and you can turn it off. [Details below](#crash-reports).
 - Your workspace lives entirely on your own devices and (optionally) in your own iCloud Drive.
 - There is no account, no sign-in, no email collection.
@@ -103,6 +104,19 @@ Reports are used only to fix crashes.
 When you pair two of your own devices, they exchange notes directly over an encrypted iroh connection — outl operates no server that stores your data, and a relay only forwards already-encrypted bytes.
 Pairing a device grants it your notes, so outl treats a paired peer as authenticated but not trusted: what it is still validated against, and what remains open, is recorded in [RFC 0155](rfcs/0155-peer-trust.md).
 
+### Sync relay
+
+When two of your devices cannot reach each other directly, the connection goes through a relay.
+By default that is `relay.outl.app`, which the outl project operates.
+Traffic through it is end-to-end encrypted QUIC between your devices, so the relay never sees note content.
+It does see connection metadata: the IP address each device connects from, the devices' node ids (public keys), and when and how much they exchange.
+We do not use that metadata for anything beyond running the relay.
+
+To find each other, devices also publish a signed record mapping their node id to their current relay on n0's public address lookup (`dns.iroh.link`), a service run by the iroh authors.
+
+You can point `[sync] relay_url` at a relay you run yourself, and then outl's relay is not used for that device's connections.
+See [Relay & NAT traversal](relay.md).
+
 ## iCloud sync (iOS)
 
 Sync between your devices happens through Apple iCloud Drive. Your data flows through Apple's infrastructure under Apple's terms; the outl developer is not involved in that transit and has no access to the content. See Apple's iCloud privacy policy for details: <https://www.apple.com/legal/privacy/>.
@@ -138,6 +152,7 @@ outl is open source under the MIT License. The full source code is at <https://g
 
 If we introduce a feature that changes what is described here, this document is updated before the feature ships, and the change is noted in the project changelog.
 The 2026-10-18 update is one: crash reporting, which this page used to rule out and had earlier described as a possible opt-in feature, now ships on by default with an opt-out.
+The 2026-11-30 update is another: the default sync relay moved from a relay hosted by n0 to `relay.outl.app`, which the outl project operates, so the project now sees the connection metadata described in [Sync relay](#sync-relay).
 
 ## Contact
 

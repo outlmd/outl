@@ -138,7 +138,7 @@ Signature: `sendmsg error: … HostUnreachable` / `Host is down` toward one addr
 ### Configurable relay (default: outl's own)
 
 `n0_builder_ipv4_only(relay_url: Option<&str>)` picks the relay on top of the IPv4-only STOPGAP.
-Default is outl's own dedicated relay, `DEFAULT_RELAY_URL` (`use1-1.relay.avelino.outl.iroh.link`, via `RelayMode::custom`) — the n0 public relay proved slow/unreachable on some networks.
+Default is outl's own relay, `DEFAULT_RELAY_URL` (`relay.outl.app`, via `RelayMode::custom`) — the n0 public relay proved slow/unreachable on some networks.
 A non-empty `[sync] relay_url` overrides it; a parse error falls back to `presets::N0` with a warning.
 Pairing / status / test pass `None`, which is **not** "the n0 preset" — `None` resolves to `DEFAULT_RELAY_URL` too, so every endpoint rides outl's relay by default.
 Only the long-lived **sync** endpoint threads the *configured* one (`run_iroh` ← `IrohSyncTransport::new` ← `outl_config::load().sync.relay_url()`), so only a deployment that overrides `[sync] relay_url` sees a split.

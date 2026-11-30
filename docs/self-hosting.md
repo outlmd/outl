@@ -362,17 +362,18 @@ No inbound firewall rule.
 
 ### Running your own relay
 
-The default relay (`use1-1.relay.avelino.outl.iroh.link`) never sees your notes — it forwards ciphertext it cannot read.
-If you would rather not depend on it at all, run [`iroh-relay`](relay.md) and point the workspace at it:
+The default relay (`relay.outl.app`, run by the outl project) never sees your notes — it forwards ciphertext it cannot read.
+If you would rather not depend on it at all, run [`iroh-relay`](relay.md) and point this device at it:
 
 ```toml
-# /data/.outl/config.toml
+# /home/outl/.config/outl/config.toml  ($XDG_CONFIG_HOME/outl/config.toml)
 [sync]
 transport = "iroh"
 relay_url = "https://relay.example.com"
 ```
 
-That file is part of the workspace, so the setting reaches every paired device.
+`relay_url` is read from the device's own config (`$XDG_CONFIG_HOME/outl/config.toml`, else `~/.config/outl/config.toml`), not from the workspace's `.outl/config.toml`.
+It does **not** reach the other paired devices: set it on each device that should use your relay.
 
 ---
 

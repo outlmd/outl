@@ -360,14 +360,16 @@ impl PeerEntry {
             .relay_url
             .as_ref()
             .and_then(|r| r.parse::<iroh::RelayUrl>().ok());
+        let with_relays = |addr: iroh::EndpointAddr| {
+            dial_relays(relay.clone())
+                .into_iter()
+                .fold(addr, iroh::EndpointAddr::with_relay_url)
+        };
 
         if let Some(encoded) = &self.endpoint_addr {
             match decode_endpoint_addr(encoded) {
                 Ok(stored) => {
-                    let mut addr = iroh::EndpointAddr::new(id);
-                    if let Some(url) = relay.clone() {
-                        addr = addr.with_relay_url(url);
-                    }
+                    let mut addr = with_relays(iroh::EndpointAddr::new(id));
                     for sock in stored.ip_addrs() {
                         if matches!(sock, SocketAddr::V4(v4) if is_reachable_lan_ipv4(*v4.ip(), ifaces))
                         {
@@ -382,11 +384,34 @@ impl PeerEntry {
         // No full addr: dial node_id + relay only (iroh hole-punches current
         // direct addrs once the relay link is up). Bare id when there's no relay
         // either (loopback tests dial 127.0.0.1 via the stored addr above).
-        match relay {
-            Some(url) => Ok(iroh::EndpointAddr::new(id).with_relay_url(url)),
-            None => Ok(iroh::EndpointAddr::new(id)),
-        }
+        Ok(with_relays(iroh::EndpointAddr::new(id)))
     }
+}
+
+/// The relays to dial a peer through: the one it stored, plus outl's current
+/// default when the stored one is the default an older build shipped.
+///
+/// Every `peers.json` written before `relay.outl.app` stores the old relay and
+/// nothing rewrites it: pairing captured it, the membership merge is add-only,
+/// and refreshing it from membership gossip would let any member steer how a
+/// peer is dialed (the gossip is not authenticated per entry). A peer that
+/// upgraded is homed on the new relay, so the stored one alone would miss it,
+/// while a peer still on an old build is only on the old one. Dialing both
+/// reaches either; iroh treats each relay as one more path.
+///
+/// Only the legacy default gets the hint. A self-hosted relay stays the only
+/// one, or a self-hoster's connections would touch outl's relay anyway.
+fn dial_relays(stored: Option<iroh::RelayUrl>) -> Vec<iroh::RelayUrl> {
+    let Some(stored) = stored else {
+        return Vec::new();
+    };
+    let is_legacy = stored
+        .host_str()
+        .is_some_and(|h| h.trim_end_matches('.') == crate::bind::LEGACY_DEFAULT_RELAY_HOST);
+    let hint = is_legacy
+        .then(|| crate::bind::DEFAULT_RELAY_URL.parse().ok())
+        .flatten();
+    std::iter::once(stored).chain(hint).collect()
 }
 
 /// A device this machine has explicitly removed.
@@ -748,7 +773,7 @@ mod tests {
         // The exact `endpoint_addr` payload from the issue: one real LAN addr
         // buried among five stale tunnel/CGNAT/WAN addrs.
         let full = iroh::EndpointAddr::new(id)
-            .with_relay_url(relay)
+            .with_relay_url(relay.clone())
             .with_ip_addr("10.71.22.9:62858".parse().unwrap())
             .with_ip_addr("100.78.230.122:62858".parse().unwrap())
             .with_ip_addr("100.85.18.51:62858".parse().unwrap())
@@ -777,11 +802,86 @@ mod tests {
             "192.168.1.83:62858".parse().unwrap(),
             "the survivor is the reachable LAN addr"
         );
-        assert_eq!(
-            resolved.relay_urls().count(),
-            1,
+        // The stored relay is the legacy default, so the current default rides
+        // along (see the relay-migration test below); what matters here is
+        // that the stored one survives the direct-addr filter.
+        assert!(
+            resolved.relay_urls().any(|u| *u == relay),
             "the relay stays as the cross-network fallback"
         );
+    }
+
+    /// The relay URLs a resolved addr will dial, as strings, for set comparison.
+    fn relay_strings(addr: &iroh::EndpointAddr) -> Vec<String> {
+        addr.relay_urls().map(ToString::to_string).collect()
+    }
+
+    /// Relay migration: every `peers.json` written before the switch carries the
+    /// old default relay, and nothing ever rewrites it (pairing captured it, the
+    /// membership merge is add-only). A peer that upgraded is homed on
+    /// [`crate::bind::DEFAULT_RELAY_URL`] now, so dialing only the stored relay
+    /// would miss it. The resolved addr must carry both: the stored one for a
+    /// peer still on an old build, the current default for one that upgraded.
+    /// Both the plain and the trailing-dot (FQDN) spellings iroh writes count.
+    #[test]
+    fn iroh_endpoint_addr_adds_the_current_default_to_a_peer_stored_on_the_legacy_relay() {
+        let current: iroh::RelayUrl = crate::bind::DEFAULT_RELAY_URL.parse().expect("default");
+        for legacy in [
+            "https://use1-1.relay.avelino.outl.iroh.link/",
+            "https://use1-1.relay.avelino.outl.iroh.link./",
+        ] {
+            let legacy: iroh::RelayUrl = legacy.parse().expect("legacy relay");
+            let id = iroh::SecretKey::generate().public();
+            let full = iroh::EndpointAddr::new(id)
+                .with_relay_url(legacy.clone())
+                .with_ip_addr("192.168.7.7:4242".parse().expect("ipv4"));
+            let entry = PeerEntry::from_endpoint_addr(&full, None).expect("build entry");
+
+            // Full stored addr branch.
+            let resolved = entry
+                .iroh_endpoint_addr_with_ifaces(&lan_192_168_7())
+                .expect("resolve");
+            let relays = relay_strings(&resolved);
+            assert_eq!(relays.len(), 2, "stored + current default, got {relays:?}");
+            assert!(relays.contains(&legacy.to_string()), "{relays:?}");
+            assert!(relays.contains(&current.to_string()), "{relays:?}");
+            assert_eq!(resolved.ip_addrs().count(), 1, "direct addr untouched");
+
+            // Legacy entry with only `relay_url` (no full addr) gets it too.
+            let relay_only = PeerEntry {
+                endpoint_addr: None,
+                ..entry
+            };
+            let resolved = relay_only
+                .iroh_endpoint_addr_with_ifaces(&lan_192_168_7())
+                .expect("resolve relay-only");
+            let relays = relay_strings(&resolved);
+            assert_eq!(relays.len(), 2, "stored + current default, got {relays:?}");
+            assert!(relays.contains(&current.to_string()), "{relays:?}");
+        }
+    }
+
+    /// The hint is a migration for outl's own old default, not a second relay
+    /// on every dial. A peer stored on a self-hosted relay (or already on the
+    /// current default) resolves to exactly that relay: adding outl's would
+    /// route a self-hoster's connection metadata through a relay they opted
+    /// out of.
+    #[test]
+    fn iroh_endpoint_addr_leaves_a_non_legacy_relay_alone() {
+        for stored in [
+            "https://relay.example/",
+            crate::bind::DEFAULT_RELAY_URL,
+            "https://relay.outl.app./",
+        ] {
+            let stored: iroh::RelayUrl = stored.parse().expect("relay");
+            let id = iroh::SecretKey::generate().public();
+            let full = iroh::EndpointAddr::new(id).with_relay_url(stored.clone());
+            let entry = PeerEntry::from_endpoint_addr(&full, None).expect("build entry");
+            let resolved = entry
+                .iroh_endpoint_addr_with_ifaces(&lan_192_168_7())
+                .expect("resolve");
+            assert_eq!(relay_strings(&resolved), vec![stored.to_string()]);
+        }
     }
 
     /// Bug #6 (reachability resolution, no-relay branch): with no relay url, fall
