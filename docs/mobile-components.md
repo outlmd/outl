@@ -26,6 +26,7 @@ User-facing behaviour lives in [`mobile.md`](mobile.md); the rules a contributor
 | Reminders list and authoring | `RemindersSheet.tsx`, `RemindSheet.tsx`, `lib/remind-fields.ts`, `lib/quiet-hours.ts`, `lib/reminder-actions.ts` | [mobile-internals.md → Reminders](mobile-internals.md#reminders-remind) |
 | Block row, bullet, checkbox, swipe-to-delete | `BlockRow.tsx`, `BlockBody.tsx`, `BlockMarkers.tsx`, `SwipeRow.tsx`, `lib/long-press.ts` | below |
 | Long-press menu | `BlockContextMenu.tsx`, `Journal.context-actions.ts` | this page |
+| `/` menu, emoji and ref chips above the keyboard, the `/date` sheet | `Journal.suggester.ts`, `Journal.slash.ts`, `Journal.slash-actions.ts`, `Journal.date-pick.ts`, `Calendar.tsx`, `lib/native-suggester.ts`, the iOS strip in `swift/OutlKit/Suggester` | [mobile-ux.md → Slash menu](mobile-ux.md#slash-menu) |
 | Range selection and its bar | `SelectionToolbar.tsx`, `lib/block-selection.ts`, `Journal.selection-ops.ts` | this page |
 | Keyboard toolbar | iOS: `swift/OutlKit/Toolbar`; Android: `KeyboardAccessory.tsx`, `KeyboardToolbar.tsx`; catalog in `@outl/shared/toolbar` | [mobile-ux.md → Keyboard accessory bar](mobile-ux.md#keyboard-accessory-bar-android-web-bar--ios-native-bar) |
 | Properties and page history | `PropertiesSheet.tsx`, `HistorySheet.tsx` | [mobile-internals.md](mobile-internals.md#properties-key-value--the-sheet-issue-13) |
@@ -172,6 +173,35 @@ That opener is `openView` (`Journal.navigation.ts`), not `applyView` — see tha
   `commitEdit` **resolves `false`** on that path rather than rejecting, so the step reads its answer; catching a rejection alone let `startEdit` overwrite the unsaved draft.
   A key repeat landing while a step is in flight is swallowed, so a held arrow never commits the same draft twice.
   The caret is handed over through a pending offset applied in `onTextareaMount` rather than a prop threaded down three components: the element is what has to be written to, `Journal` already receives it there, and `parkCaret` survives the Solid `value=` re-binding that a raw `setSelectionRange` loses on iOS.
+  `openAt(id, text, caretChars)` is the other way in: it sets the pending caret at a **codepoint** offset and runs `startEdit`, with no commit, so the caller must already be out of Insert.
+  The `/date` sheet reopens the block through it.
+- **`Journal.suggester.ts`** — `createNativeSuggester(deps)`, the chip strip above the keyboard (iOS native, Android `SuggesterStrip`): one ordered list of branches, `...leading`, then emoji, then ref.
+  The first branch whose `detect` answers publishes.
+  A key equal to the last one is not fetched again, and a reply a newer query overtook is dropped.
+  A pick is offered to each branch's `pick` in order, and the first that claims it stops the walk.
+  Ref is the catch-all for every kind but `emoji`, so a new chip kind must be claimed by a leading branch.
+  It must be called **synchronously inside the component owner**, after `selectionOps`, since the slash branch needs `blockOps`, `caretNav` and `newBlock`, which are declared later.
+  `applyCompletion` is the one splice (`spliceText`, `parkCaret`, `setDraft`) every pick goes through.
+- **`Journal.slash.ts`** — `createSlashBranch(deps)`, the `/` menu as the suggester's leading branch, and `spliceSlash`.
+  The list and its rank are `@outl/shared/slash`'s (`buildSlashUniverse` with `datePicker: true`, `rankSlashCommands`, 20 chips at most).
+  A row is a `kind: "command"` chip whose slug is `JSON.stringify([plugin_id, command_id])`, which `parseCommandChip` reads back.
+  The universe is fetched once per `editingId` (invariant 15), and each source falls back to empty with a `console.warn`, so a plugin host that is down does not take the inserts with it.
+  An insert is spliced with no commit, and `/date` goes to `pickDate`.
+  Every other row captures the block id, removes the token, `await`s `commitEdit()` and runs only if that resolved `true`.
+- **`Journal.date-pick.ts`** — `createDatePick(deps)` and `calendarRoute(pick, nav)`, the `/date` sheet.
+  The token is removed and the block **committed before the sheet opens**, because an iOS sheet does not blur the textarea.
+  The caret is kept in codepoints of the committed text.
+  A tap on a day calls `armKeyboard()` before its first await, resolves the text through `resolveInsertCommand`, splices it into the persisted text and reopens the block with `caretNav.openAt`.
+  Anything typed during the round-trip (`takeArmedText`) goes after the link.
+  Every path that does not reach `openAt` calls `releaseKeyboard()`, or the user is left typing into an invisible field.
+  `calendarRoute` points the one mounted `<Calendar>` at either day navigation or this pick: in pick mode it is titled "Insert a date", opens on today (`selectedSlug = null`), and its close is `cancel()`.
+- **`Journal.slash-actions.ts`** — `buildSlashActionHandlers(deps)` and `slashActionRows(...)`, the phone's own actions as `/` rows.
+  A row is listed when `listActionSupport()` says mobile is `full` **and** a handler exists, the desktop's rule.
+  The name is `ActionSupport.command`.
+  Absent on purpose: `EnterInsert*`, `ExitInsert`, `Yank*`, `SelectRange*`, `OpenPicker`, `OpenCommandPalette`, and `NewBlockAbove` / `NewBlockBelow`, whose textarea would mount too late to raise the keyboard.
+  `Journal.slash-actions.test.ts` holds every handler key to a plain `✅` in the mobile column of `client-parity.md`.
+- **`lib/plugin-reply.ts`** — `applyPluginReply(reply, sink)`, what the user is told about a plugin run: notifications, errors and `ctx.ui.render` overlays.
+  `<PluginSheet />`, a plugin's header button and the `/` menu all go through it, so an error reads the same from each.
 - **`Journal.remind.ts`** — `createRemindAuthoring(deps)`: which block the "Remind me…" sheet is open on, the rule it opened with, and the write back.
   It owns the signal, like `Journal.embeds.ts`, so the component holds no state for the feature.
   The order is the part with a failure mode.
@@ -184,7 +214,7 @@ That opener is `openView` (`Journal.navigation.ts`), not `applyView` — see tha
   Share them and a newly typed `((blk-…))` cancels the page-embed reply already in flight; the key was recorded before the fetch, so nothing re-asks and the embed renders its literal `![[name]]` until the user navigates away.
   `createMapResolver` is the one implementation of that rule, generic over the kind, so there is no second copy to get wrong.
 
-What is left is ~1,800 lines, almost all of it one `Journal()` function.
+What is left is ~1,650 lines, almost all of it one `Journal()` function.
 That is real debt, not a finished job: what is left is a state/effects question (edit lifecycle, sync signals, the native bridges, the sheet stack), not a "move these functions" question — phases 1-3 were the movable half — and it wants its own plan.
 `.github/file-size-baseline.txt` holds the current number, and the CI ratchet means it can go down but not up.
 

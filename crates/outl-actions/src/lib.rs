@@ -65,6 +65,7 @@ pub mod clipboard;
 pub mod clock;
 pub mod collapsed;
 pub mod commit;
+pub mod date_picker;
 pub mod dates;
 pub mod deeplink;
 pub mod desync;

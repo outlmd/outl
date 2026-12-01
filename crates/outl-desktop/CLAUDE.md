@@ -130,6 +130,25 @@ The one rule here: **nothing about when a reminder fires is computed in the fron
 - Focus mode is **not an `Action` yet**: `support.rs` and `defaults.rs` sit at their file-size baseline, so a chord waits for that split.
 - Motion, focus mode and the first-run tips come from `@outl/shared/polish`: [`docs/desktop-ux.md`](../../docs/desktop-ux.md#motion-focus-mode-first-run-tips).
 
+## The `/date` picker
+
+`components/block-date-pick.ts` is the state and the key map, `components/DatePickerPopup.tsx` the grid, and `BlockEditor` mounts both; what the user sees and the keys are [`docs/desktop-ux.md`](../../docs/desktop-ux.md).
+`BacklinkRowEditor` reuses `<BlockEditor />`, so a backlink row has the picker too, and `BacklinkRowEditor.test.tsx` pins that.
+
+- **Nothing about a date is computed here.**
+  The text is `resolveInsertCommand(command, slug)` (`outl_actions::insert`), the cursor moves through `stepSlug` (`@outl/shared/date-picker`), and today is `appState.todaySlug`, never `new Date()`.
+  Before the backend has answered today, the picker refuses on the status line rather than open on the machine's day.
+- **Which row opens it is `isDatePickRow` (`@outl/shared/slash`), not the string `"date"`.**
+  `block-suggest.ts` passes `datePicker: true` to `buildSlashUniverse`; dropping it hides the row again.
+- **`datePick.handleKey` is the first statement of `handleKeydown`.**
+  Below the move or paste chord, an arrow would move the block instead of the cursor.
+  Keys it owns are `stopImmediatePropagation`ed, for the reason the Tab branch gives; any other key closes the picker and does what it always does.
+- **The block is not committed while the picker is open, and `mousedown` is prevented on the whole popup**, not only on the days.
+  A blur is a commit (`onBlur`), so a press on the label, a header, a blank cell or the hints would close the editor and the picker.
+- **A pick lands at the textarea's caret when it starts, never at a caret stored by `begin`.**
+  A click in the text moves the caret while the picker is open, and text typed during the resolve round-trip stays after the link.
+  Esc closes the picker only: the `/date` token is already gone and the user keeps typing.
+
 ## Plugins
 
 The effect layer, the toolbar and the view surfaces: [`docs/plugins.md`](../../docs/plugins.md) → "Desktop plugin surface".

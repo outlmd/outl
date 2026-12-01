@@ -4,6 +4,7 @@ import type { PageMeta, PluginCommand } from "@outl/shared/api/types";
 import {
   type BlockHit,
   type EmojiHit,
+  type InsertCommandDto,
   listInsertCommands,
   listTemplates,
   resolveInsertCommand,
@@ -22,6 +23,7 @@ import {
   detectRefContext,
   detectSlashContext,
   refReplacement,
+  type SlashContext,
   withCreateNewPersonCandidate,
 } from "@outl/shared/autocomplete";
 
@@ -32,13 +34,12 @@ import {
 } from "../lib/shortcuts";
 import {
   NATIVE_ACTION_PLUGIN_ID,
-  assetSlashCommands,
-  blockSlashCommands,
-  rankSlashCommands,
-  templateSlashCommands,
   NATIVE_INSERT_PLUGIN_ID,
-  insertSlashCommands,
-} from "../lib/slash-commands";
+  type SlashUniverseInput,
+  buildSlashUniverse,
+  isDatePickRow,
+  rankSlashCommands,
+} from "@outl/shared/slash";
 
 /**
  * What the four inline autocomplete popups need from the editor they
@@ -57,6 +58,9 @@ export interface BlockSuggestDeps {
   /** Hand a picked plugin command to the parent, which owns the
    *  `pluginRun` round-trip and the view / overlay application. */
   runPluginCommand: (pluginId: string, commandId: string) => Promise<void>;
+  /** Hand a `picks_date` row to the date picker, with the live `/token`
+   *  it has to remove (`block-date-pick.ts`). */
+  pickDate: (ctx: SlashContext, commandId: string) => void;
 }
 
 export interface BlockSuggest {
@@ -146,25 +150,19 @@ export function createBlockSuggest(deps: BlockSuggestDeps): BlockSuggest {
   // types.
   const [slashCommands, setSlashCommands] = createSignal<PluginCommand[]>([]);
   const [slashIndex, setSlashIndex] = createSignal(0);
-  // Lazily-loaded, cached command list (null until the first `/`).
-  // Native `/template <name>` entries (structural templates, no plugin
-  // needed) are merged ahead of plugin commands so the core feature is
-  // reachable from the same popup — see `templateSlashCommands`.
-  let fetchedSlashCommands: PluginCommand[] | null = null;
+  // Lazily-loaded, cached backend half of the menu (null until the
+  // first `/`). The order and the projection are `buildSlashUniverse`'s;
+  // `inserts` is kept raw because `isDatePickRow` asks it at accept time.
+  let fetched: Omit<SlashUniverseInput, "actions"> | null = null;
+  const fetchedInserts = (): InsertCommandDto[] => fetched?.inserts ?? [];
   async function ensureSlashCommands(): Promise<PluginCommand[]> {
-    if (!fetchedSlashCommands) {
+    if (!fetched) {
       const [plugins, templates, inserts] = await Promise.all([
         pluginList().catch(() => []),
         listTemplates().catch(() => []),
         listInsertCommands().catch(() => []),
       ]);
-      fetchedSlashCommands = [
-        ...assetSlashCommands(),
-        ...blockSlashCommands(),
-        ...insertSlashCommands(inserts),
-        ...templateSlashCommands(templates),
-        ...plugins,
-      ];
+      fetched = { plugins, templates, inserts, datePicker: true };
     }
     // The client's own actions are appended, not cached with the rest:
     // they come from the live dispatcher, which re-installs on a
@@ -176,7 +174,7 @@ export function createBlockSuggest(deps: BlockSuggestDeps): BlockSuggest {
     // whatever templates and plugins a workspace happened to have, so a
     // workspace with neither opened a one-row popup while the TUI's `/`
     // listed 31 built-ins.
-    return [...fetchedSlashCommands, ...nativeSlashCommands()];
+    return buildSlashUniverse({ ...fetched, actions: nativeSlashCommands() });
   }
   // `query` last sent to the backend — skip redundant round-trips when
   // the caret moves without changing the in-ref text (mirrors mobile's
@@ -472,8 +470,17 @@ export function createBlockSuggest(deps: BlockSuggestDeps): BlockSuggest {
    *  the caret after it and never leaving the block. A command that
    *  **acts** (`/today`, a plugin) clears the token, commits the
    *  cleaned text and hands the run to the parent — which owns
-   *  `pluginRun` + view/overlay application, same as the palette. */
+   *  `pluginRun` + view/overlay application, same as the palette. A
+   *  `picks_date` row (`/date`) is neither until a day is picked. */
   function acceptSlashCommand(cmd: PluginCommand) {
+    // A command needing a day opens the picker instead of resolving.
+    if (isDatePickRow(cmd, fetchedInserts())) {
+      const ta = deps.textarea();
+      const ctx = ta ? detectSlashContext(ta.value, ta.selectionStart ?? 0) : null;
+      closeSuggest();
+      if (ctx) deps.pickDate(ctx, cmd.command_id);
+      return;
+    }
     if (cmd.plugin_id === NATIVE_INSERT_PLUGIN_ID) {
       void acceptInsertCommand(cmd.command_id);
       return;

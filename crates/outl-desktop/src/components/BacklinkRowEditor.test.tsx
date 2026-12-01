@@ -40,10 +40,14 @@ import {
 vi.mock("@outl/shared/api/commands", () => ({
   editBacklinkBlock: vi.fn(),
   editBlock: vi.fn(),
+  listInsertCommands: vi.fn().mockResolvedValue([
+    { name: "date", description: "Insert a journal ref", aliases: [], needs_args: true, picks_date: true },
+  ]),
   listTemplates: vi.fn().mockResolvedValue([]),
   openRef: vi.fn(),
   pageBacklinks: vi.fn(),
   pluginList: vi.fn().mockResolvedValue([]),
+  resolveInsertCommand: vi.fn(async (_name: string, args?: string) => `[[${args}]]`),
   resolveEmbeds: vi.fn().mockResolvedValue([]),
   resolvePageEmbeds: vi.fn().mockResolvedValue([]),
   searchBlocks: vi.fn().mockResolvedValue([]),
@@ -211,6 +215,7 @@ afterEach(() => {
     selectedBlockId: null,
     selectedBacklinkBlockId: null,
     lastError: null,
+    todaySlug: null,
   });
   setOutline([]);
   document.body.innerHTML = "";
@@ -459,6 +464,32 @@ describe("editing a backlink where it is cited", () => {
     // wrong document.
     expect(host.querySelector("textarea")).toBeNull();
     expect(appState.editingBacklink).toBeNull();
+    expect(editBacklinkBlock).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * A backlink row reuses `<BlockEditor />`, so it gets the `/date` picker
+ * with no wiring of its own. Pinned because "reuses" is a claim until a
+ * test drives it: a host that rebuilt its own editor would lose it.
+ */
+describe("the /date picker inside a backlink editor", () => {
+  it("inserts the picked day without committing to the source page", async () => {
+    setAppState("todaySlug", "2026-11-18");
+    const host = mount([backlink()]);
+    row(host).click();
+    const ta = editor(host);
+    type(ta, "cites /date");
+    const key = (k: string) =>
+      ta.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
+
+    await vi.waitFor(() => expect(host.querySelector('[role="option"]')).not.toBeNull());
+    key("Enter");
+    await vi.waitFor(() => expect(host.querySelector('[role="dialog"]')).not.toBeNull());
+    key("ArrowRight");
+    key("Enter");
+
+    await vi.waitFor(() => expect(ta.value).toBe("cites [[2026-11-19]]"));
     expect(editBacklinkBlock).not.toHaveBeenCalled();
   });
 });

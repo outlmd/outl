@@ -32,10 +32,11 @@ crates/outl-frontend-shared/
     ├── index.ts            # barrel re-export
     ├── api/
     │   ├── types.ts        # PageMeta, OutlineNode, BlockNode, Backlink, InlineToken, …
-    │   ├── commands.ts     # invoke<T>() wrappers + re-exports of the four below
+    │   ├── commands.ts     # invoke<T>() wrappers + re-exports of the commands-* files below
     │   ├── commands-peers.ts      # peer pairing / iroh transport
     │   ├── commands-plugins.ts    # plugin host + marketplace
     │   ├── commands-reminders.ts  # `remind::` + its two display helpers
+    │   ├── commands-shortcuts.ts  # shortcut catalog mirrors (Key/Chord/Action/Binding) + SupportDto/ActionSupport, listShortcutBindings / listActionSupport. Moved from the desktop's lib/api.ts (which re-exports them); in ts_parser::MIRROR_FILES
     │   ├── paste.ts        # PasteReply + pasteMarkdown / pastePlain / pasteBlockAfter (DTO beside its wrappers)
     │   ├── embeds.ts       # ResolvedBlock + PageEmbedContent + resolveEmbeds / resolvePageEmbeds (same arrangement)
     │   ├── page-merge.ts   # rename / merge DTOs + renamePage / mergePages (own file: commands.ts and types.ts are at the ratchet)
@@ -88,7 +89,8 @@ crates/outl-frontend-shared/
     ├── autocomplete/
     │   ├── index.ts        # autoClosePair, autoPairBracket, autoDeletePair, insertPair, insertText, detectRefContext, applySuggestion
     │   ├── emoji.ts        # the `:shortcode:` trigger, split out at the 600-line ratchet; re-exported from index.ts
-    │   ├── slash.ts        # the `/command` trigger, same split, same re-export
+    │   ├── slash.ts        # the `/command` trigger, same split, same re-export; stands down inside an open ref
+    │   ├── open-ref.ts     # openRefAt — "is the caret inside an open `[[` / `((`", asked by slash.ts and index.ts
     │   └── autocomplete.test.ts
     ├── onboarding/
     │   ├── index.ts        # shared copy (STORAGE_STEP, SYNC_STEP, FINISH_CTA, CRASH_REPORTS_SETTING, CRASH_REPORTS_NOTICE) — plain data, no invoke
@@ -120,6 +122,13 @@ crates/outl-frontend-shared/
     ├── palette/
     │   ├── index.ts        # paletteResults, sectionOf, DEFAULT_LIMITS, COMMAND_PREFIX, BLOCK_QUERY_MIN
     │   └── palette.test.ts
+    ├── slash/
+    │   ├── catalog.ts      # what the `/` menu lists: sentinel ids, insert/template/asset/block/action rows, buildSlashUniverse, rankSlashCommands (exact id first), isDatePickRow (asks `picks_date`, never the name)
+    │   ├── native-ops.ts   # createNativeSlashOps — runs `/template`, `/upload`, `/quote` with injected deps (the block, the file picker)
+    │   └── index.ts        # barrel (@outl/shared/slash); trigger detection + splice stay in autocomplete/
+    ├── date-picker/
+    │   ├── index.ts        # stepSlug + monthGrid — declared mirror of outl_actions::date_picker (shared JSON fixture), plus DATE_PICK_NEEDS_TODAY. No key map: each client keeps its own. Mobile's <Calendar> draws monthGrid too
+    │   └── date-picker.parity.test.ts
     ├── reminders/
     │   ├── index.ts        # EMPTY_REMINDER_NOTICE + reminderHasText — the empty-block row's copy
     │   └── reminders.test.ts
@@ -289,7 +298,7 @@ bun --filter outl-mobile test      # mobile (consumes this library)
 Both outgrew the 600-line ratchet, and both answered it by moving a
 cohesive group into a sibling and re-exporting it, so
 `@outl/shared/api/commands` and `@outl/shared/api/types` stay the single
-import paths: `commands-{peers,plugins,reminders}.ts`, and
+import paths: `commands-{peers,plugins,reminders,shortcuts}.ts`, and
 `{tokens,table,plugins,peers}.ts`.
 `backlinks.ts` is the same move with no DTO to carry: two of its three
 wrappers return the same `PageBacklinks` and the third is the only

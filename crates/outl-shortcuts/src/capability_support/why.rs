@@ -200,36 +200,16 @@ pub const NO_PROACTIVE_NOTICE_IN_THE_TERMINAL: &str =
      `outl telemetry status` to see where it stands, or read the full list of what a report \
      carries at outl.app/privacy.";
 
-/// Mobile types `/` like any other character: nothing in
-/// `BlockTextarea.tsx` watches for it, and `@outl/shared/autocomplete`
-/// exposes `detectSlashContext` that this client simply does not call.
+/// The TUI's sentence, and written client-agnostic all the same: `"> "`
+/// at the front of the block is a quote everywhere, and it is the same
+/// text `toggle_quote` writes.
 ///
-/// The nudge names the two surfaces rather than apologising, because
-/// the commands themselves are reachable here — and it names them
-/// where they actually are, which is **not** one menu: the plugins
-/// button sits in the journal's top bar (`JournalChrome`, aria-label
-/// "Plugin commands"), while "Insert template" is an entry in a
-/// block's long-press menu (`Journal.context-actions.ts`).
-///
-/// Worth the extra clause. A nudge that sends a user to a menu that
-/// does not hold the thing is the failure the `PageHistory` row's
-/// comment records: an exhaustive `match` forces a verdict and nothing
-/// forces the verdict to be true.
-pub const NO_SLASH_MENU_ON_THE_PHONE: &str =
-    "Typing `/` doesn't open a command list on the phone yet — plugin commands are behind the \
-     plugins button in the top bar, and templates are under \"Insert template\" when you \
-     long-press a block.";
-
-/// One string for two clients, because the route out is identical and
-/// client-agnostic: `"> "` at the front of the block is a quote
-/// everywhere, and it is the same text `toggle_quote` writes.
-///
-/// So it names no client and no command of its own. A per-client
-/// sentence here would be two copies of one fact, and the fact is a
+/// So it names no client and no command of its own. A client-specific
+/// sentence here would be a second copy of one fact, and the fact is a
 /// markdown convention rather than a surface — `docs/client-editing.md`
 /// is its owner, not this catalog.
 ///
-/// It does not mention the desktop's `/quote`. The nudge is read by
+/// It does not mention the apps' `/quote`. The nudge is read by
 /// someone already holding a block they want quoted, and a sentence
 /// that sends them to another device to type two characters they can
 /// type here is worse than the gap: the same reason
@@ -242,3 +222,19 @@ pub const TYPE_THE_QUOTE_MARKER: &str =
 pub const DESKTOP_HOSTS_ONLY: &str =
     "The desktop can host a pairing (show the QR / ticket) but has no camera to scan one — \
      to join an existing workspace from a desktop, run `outl peer pair` in a terminal.";
+
+/// The phone's `/` menu is a branch of the chip strip above the
+/// keyboard, and only a page's own blocks mount that strip. A block
+/// edited from its "Linked from" row has an editor of its own and no
+/// strip, so `/` types a slash there while the desktop and the TUI
+/// open the menu on the same row.
+pub const MOBILE_SLASH_MENU_NOT_IN_LINKED_ROWS: &str =
+    "The `/` menu opens in a page's own blocks. In a block you edit from \"Linked from\", it \
+     isn't there yet — open the block's page to use `/` on it.";
+
+/// Same gap as [`MOBILE_SLASH_MENU_NOT_IN_LINKED_ROWS`], one row
+/// down: `/date` is a row of that menu, so a row without the menu has
+/// no picker either. The link it would insert can still be typed.
+pub const MOBILE_DATE_PICKER_NOT_IN_LINKED_ROWS: &str =
+    "`/date` opens the calendar in a page's own blocks. In a block you edit from \"Linked \
+     from\", open the block's page first, or type the day as `[[YYYY-MM-DD]]`.";

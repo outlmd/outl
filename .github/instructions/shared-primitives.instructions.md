@@ -233,7 +233,8 @@ Recently added — a slash command that **inserts text** (catalog: `docs/primiti
 
 | Intent | Use this | File |
 |---|---|---|
-| The catalog of text-inserting slash commands — name, aliases, description, and the string each produces. `resolve` takes `now`, so a test fixes the instant; `needs_args` is the filter a client without an argument prompt applies | `outl_actions::insert::ALL` / `resolve` / `resolve_named` / `find` | `crates/outl-actions/src/insert.rs` |
+| The catalog of text-inserting slash commands — name, aliases, description, and the string each produces. `resolve` takes `now`, so a test fixes the instant; a client lists a row when `!needs_args() || picks_date()` and it has a picker | `outl_actions::insert::ALL` / `resolve` / `resolve_named` / `find` | `crates/outl-actions/src/insert.rs` |
+| The `/date` picker's day arithmetic and month grid. TS mirror `stepSlug` / `monthGrid`, pinned by a shared fixture. **Block a client that steps a month or builds a picker grid itself** | `outl_actions::date_picker::step` / `month_grid` | `crates/outl-actions/src/date_picker.rs` |
 
 Recently added — ingesting an op written by someone else's clock (catalog: `docs/primitives-core.md` §1).
 **Block any PR that calls `HlcGenerator::observe` on an op that arrived from outside this device without gating it first.**

@@ -11,7 +11,7 @@ public struct ChipItem: Equatable, Sendable {
     public let slug: String
     public let kind: Kind
 
-    /// Mirrors the JS side: `"page"` / `"journal"` / `"emoji"`.
+    /// Mirrors the JS side: `"page"` / `"journal"` / `"emoji"` / `"command"`.
     /// Anything else (or missing) falls back to `.page` to keep
     /// ingestion lenient — the parser is the boundary, so we don't
     /// want a typo to drop the whole chip.
@@ -23,10 +23,14 @@ public struct ChipItem: Equatable, Sendable {
     /// `.fallback = .page`, the tap would fire `…Picked(shortcode, "page")`
     /// and the JS branch would never match, leaving the user with a
     /// chip that renders but does nothing.
+    ///
+    /// `.command` is the `/` menu's chip, for the same reason: as
+    /// `.page` the ref branch would splice its JSON slug as a link.
     public enum Kind: String, Sendable, Equatable {
         case page
         case journal
         case emoji
+        case command
 
         public static let fallback: Kind = .page
 

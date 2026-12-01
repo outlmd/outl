@@ -16,6 +16,7 @@ import { BlockRow, type BlockCallbacks } from "./BlockRow";
 import { setAppState } from "../lib/store";
 import { installShortcuts } from "../lib/shortcuts";
 import type { Binding } from "../lib/api";
+import { resolveInsertCommand } from "@outl/shared/api/commands";
 
 // The dispatcher publishes the native half of the slash menu, so the
 // catalog it reads is stubbed down to one row we can assert on.
@@ -61,13 +62,15 @@ vi.mock("@outl/shared/api/commands", () => ({
   searchPersons: vi.fn().mockResolvedValue([]),
   listTemplates: vi.fn().mockResolvedValue([]),
   // The text-inserting half of the menu (`/date-today`), from
-  // `outl_actions::insert`. Two rows is enough to pin that the
-  // `needs_args` one is filtered out.
+  // `outl_actions::insert`. `date` is the one that needs an argument,
+  // which the desktop collects with its date picker (`picks_date`).
   listInsertCommands: vi.fn().mockResolvedValue([
-    { name: "date-today", description: "Insert today's journal ref", aliases: ["dt"], needs_args: false },
-    { name: "date", description: "Insert a journal ref by offset", aliases: [], needs_args: true },
+    { name: "date-today", description: "Insert today's journal ref", aliases: ["dt"], needs_args: false, picks_date: false },
+    { name: "date", description: "Insert a journal ref by offset", aliases: [], needs_args: true, picks_date: true },
   ]),
-  resolveInsertCommand: vi.fn().mockResolvedValue("[[2026-11-18]]"),
+  // A picked day comes back as its own ref, so a test can tell which
+  // day the picker handed over.
+  resolveInsertCommand: vi.fn(async (_name: string, args?: string) => `[[${args ?? "2026-11-18"}]]`),
 }));
 vi.mock("@outl/shared/plugins/transformer-registry", () => ({
   runTransform: vi.fn(),
@@ -173,6 +176,8 @@ afterEach(() => {
   dispose?.();
   dispose = undefined;
   setAppState("caretIntent", null);
+  setAppState("todaySlug", null);
+  vi.mocked(resolveInsertCommand).mockClear();
   document.body.innerHTML = "";
 });
 
@@ -291,20 +296,13 @@ describe("the inline /command menu", () => {
     expect(ta.selectionStart).toBe("[[2026-11-18]]".length);
   });
 
-  /**
-   * `/date +3d` is unreachable here — the `/` trigger closes on the
-   * first space — so a row for it could only ever fail. The TUI keeps
-   * the command, because its `:` palette collects the argument.
-   */
-  it("leaves out a command it has no way to pass an argument to", async () => {
+  it("puts `/date` first for the query `date`", async () => {
     const { host, ta } = mountEditing("");
     ta.setSelectionRange(0, 0);
     for (const ch of "/date") typeChar(ta, ch);
     await settle();
 
-    const rows = rowsOf(host);
-    expect(rows.some((r) => r.startsWith("/date-today"))).toBe(true);
-    expect(rows.some((r) => r.startsWith("/dateInsert a journal ref"))).toBe(false);
+    expect(rowsOf(host)[0]).toBe("/dateInsert a journal ref by offset");
   });
 
   /**
@@ -332,5 +330,78 @@ describe("the inline /command menu", () => {
     await settle();
 
     expect(rowsOf(host)).toEqual([]);
+  });
+});
+
+function press(ta: HTMLTextAreaElement, key: string): KeyboardEvent {
+  const e = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+  ta.dispatchEvent(e);
+  return e;
+}
+
+/** `nota  fim` with `/date` typed in the gap and its row accepted. */
+async function openPicker() {
+  setAppState("todaySlug", "2026-11-18");
+  const mounted = mountEditing("nota  fim");
+  mounted.ta.setSelectionRange(5, 5);
+  for (const ch of "/date") typeChar(mounted.ta, ch);
+  await settle();
+  press(mounted.ta, "Enter");
+  await settle();
+  return mounted;
+}
+
+describe("the /date picker", () => {
+  it("opens on Enter and takes the token out of the block", async () => {
+    const { host, ta } = await openPicker();
+
+    expect(host.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(host.querySelector('[data-cursor="true"]')?.getAttribute("data-slug")).toBe("2026-11-18");
+    expect(ta.value).toBe("nota  fim");
+    expect(rowsOf(host)).toEqual([]);
+  });
+
+  it("→ then Enter inserts the next day mid-text, caret after the link", async () => {
+    const { host, ta, cb } = await openPicker();
+
+    press(ta, "ArrowRight");
+    press(ta, "Enter");
+    await settle();
+
+    expect(resolveInsertCommand).toHaveBeenCalledWith("date", "2026-11-19");
+    expect(ta.value).toBe("nota [[2026-11-19]] fim");
+    expect(ta.selectionStart).toBe("nota [[2026-11-19]]".length);
+    expect(host.querySelector('[role="dialog"]')).toBeNull();
+    expect(cb.onCommit).not.toHaveBeenCalled();
+  });
+
+  it("Esc closes the picker and keeps editing, without the token", async () => {
+    const { host, ta, cb } = await openPicker();
+
+    const e = press(ta, "Escape");
+    await settle();
+
+    expect(e.defaultPrevented).toBe(true);
+    expect(host.querySelector('[role="dialog"]')).toBeNull();
+    expect(host.querySelector("textarea")).toBe(ta);
+    expect(ta.value).toBe("nota  fim");
+    expect(cb.onCommit).not.toHaveBeenCalled();
+  });
+
+  it("a click on a day inserts it without committing the block", async () => {
+    const { host, ta, cb } = await openPicker();
+    const day = host.querySelector<HTMLButtonElement>('[data-slug="2026-11-20"]');
+    if (!day) throw new Error("the grid has no 2026-11-20");
+
+    const down = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+    day.dispatchEvent(down);
+    day.click();
+    await settle();
+
+    // A mousedown left to its default would blur the textarea, and the
+    // blur is what commits the block.
+    expect(down.defaultPrevented).toBe(true);
+    expect(ta.value).toBe("nota [[2026-11-20]] fim");
+    expect(cb.onCommit).not.toHaveBeenCalled();
   });
 });

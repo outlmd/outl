@@ -148,7 +148,7 @@ fn merge_report() -> MergePagesReport {
     }
 }
 
-// --- outl-desktop/src/lib/api.ts (the shortcut catalog) -------------------
+// --- @outl/shared/api/commands-shortcuts.ts (the shortcut catalog) --------
 //
 // `Key` and `Action` are unions and are pinned in `wire_enums.rs`;
 // what is left here is the three structs that carry them.
@@ -218,6 +218,8 @@ fn action_support_matches_its_interface() {
     let row = rows.first().expect("the action catalog is never empty");
     assert_wire_shape(row, "ActionSupport", &[]);
 }
+
+// --- outl-desktop/src/lib/api.ts (desktop-only: plugin chords) -----------
 
 #[test]
 fn plugin_keybinding_matches_its_interface() {

@@ -102,4 +102,23 @@ final class SuggesterStateTests: XCTestCase {
         // verbatim so `kind === "emoji"` matches in the picked callback.
         XCTAssertEqual(state.items.first?.kind.rawValue, "emoji")
     }
+
+    /// The `/` menu's chips. Falling back to `.page` would hand the
+    /// pick to the ref branch, which splices the chip's JSON slug into
+    /// the block as a `[[…]]` link instead of running the command.
+    func testParsesCommandKind() {
+        let json = """
+        {
+          "action": "show",
+          "items": [
+            {"title": "/date", "slug": "[\\"@outl/insert\\",\\"date\\"]", "kind": "command"}
+          ]
+        }
+        """
+        let state = SuggesterState.parse(jsonString: json)
+        XCTAssertEqual(state.items.count, 1)
+        XCTAssertEqual(state.items.first?.kind, .command)
+        XCTAssertEqual(state.items.first?.kind.rawValue, "command")
+        XCTAssertEqual(state.items.first?.slug, "[\"@outl/insert\",\"date\"]")
+    }
 }

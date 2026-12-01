@@ -162,7 +162,7 @@ The TUI is vim-style by definition.
 | Yank block **embed** → clipboard | `/refer-embed` _(no chord)_ | right-click the bullet → "Copy block embed" | long-press → "Copy block embed" |
 | Enter Visual | `V` _(the catalog spells this `v`; the TUI binds `V` only, [known divergence](../crates/outl-shortcuts/tests/tui_catalog_divergence.rs))_ | `v` | none |
 | Open command palette | `:` | `:` / `Cmd/Ctrl+K` _(the quick switcher opened on `>`: actions with their chords)_ | none |
-| Open slash menu | `/` _(overlay)_ | none _(the desktop's slash menu is inline, inside a block, see Insert mode below)_ | none _([#parity](client-parity.md): `SlashCommandMenu`)_ |
+| Open slash menu | `/` _(overlay)_ | none _(the desktop's slash menu is inline, inside a block, see Insert mode below)_ | none _(inline too, as chips above the keyboard, see Insert mode below)_ |
 
 > **About `a` / `*` / `#` on the desktop.** The desktop's Normal mode has only a selected block id, no character cursor inside the block. So `a` collapses to `i` (the textarea's own caret takes over), and `*` / `#` seed the picker with the first few words of the selected block's text instead of doing a word-under-cursor search. The catalog still ships these chords so muscle memory from the TUI carries over.
 
@@ -249,7 +249,7 @@ Reaching the source page is its own capability, `Capability::BacklinkOpenContext
 | Ref autocomplete | `[[` triggers picker | `[[` triggers picker | `[[` triggers picker |
 | Tag autocomplete | `#` triggers picker | `#` triggers picker | `#` triggers chip strip |
 | Block ref autocomplete | `((` triggers picker | `((` triggers picker | none |
-| Slash command autocomplete | `/` _(word-initial)_ | `/` _(word-initial)_ | none _([#parity](client-parity.md): `SlashCommandMenu`)_ |
+| Slash command autocomplete | `/` _(word-initial)_ | `/` _(word-initial)_ | `/` _(word-initial, chip strip)_ |
 | Cycle task state on current (`TODO` → `DOING` → `DONE` → none) | `Ctrl+T` / `Ctrl+Enter` | `Cmd/Ctrl+T` / `Cmd/Ctrl+Enter` | tap checkbox / long-press menu |
 | Cut / copy / paste **text** (native) | none | `Cmd/Ctrl+X` / `Cmd/Ctrl+C` / `Cmd/Ctrl+V` | native |
 | Run code block | `g x` chord | _(commit with `Esc`, then `Cmd/Ctrl+Shift+X`)_ | tap "Run" |
@@ -372,6 +372,23 @@ The picker (`Cmd+P` / `Ctrl+P`) fuzzy-matches pages and journals together; type 
 On the desktop it also lists tasks (blocks with `TODO`, `DOING`, `DONE` or a checkbox) in their own section, and actions with no chord, such as "Export as Markdown".
 
 Quick capture (`Cmd+Shift+Space` / `Ctrl+Shift+Space`) adds one line to the end of today's journal without leaving the page you're on. On the desktop the chord also works with outl in the background. `outl://capture` opens the same box on desktop and mobile.
+
+### Date picker (`/date`)
+
+Accepting `/date` removes the token and opens a month grid on today.
+A pick inserts `[[YYYY-MM-DD]]` at the caret, from the same catalog on every client.
+
+| Action | TUI | Desktop | Mobile |
+|---|---|---|---|
+| ±1 day | `h` / `l` or `←` / `→` | `←` / `→` | tap a day |
+| ±1 week | `k` / `j` or `↑` / `↓` | `↑` / `↓` | tap a day |
+| ±1 month (day clamped to the month's last) | `H` / `L` or `PgUp` / `PgDn` | `PgUp` / `PgDn` | month chevrons _(no day is moved, you tap one)_ |
+| Today | `t` | `t` | tap the month label _(back to today's month)_ |
+| Insert the day | `Enter` | `Enter` or click | tap |
+| Close | `Esc` / `q` | `Esc` | backdrop or drag down |
+| Type an offset instead | `:` → `date +3d` | none | none |
+
+Contract per client: [TUI](tui-overlays.md#date-picker-date), [desktop](desktop-ux.md#inline-autocomplete-popups), [mobile](mobile-ux.md#slash-menu).
 
 ---
 

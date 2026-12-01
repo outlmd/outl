@@ -146,6 +146,7 @@ Typing a trigger opens a popup.
 | `/` at the start of a word | The slash menu: actions, date inserters, `/upload`, your templates, plugin commands |
 
 `/date-today` writes a date into the block.
+`/date` opens a month grid: arrows move a day or a week, `PgUp`/`PgDn` a month, `t` jumps to today, `Enter` inserts the day as `[[2026-12-08]]`, `Esc` closes.
 `/today` opens the journal.
 `/quote` turns the block into a blockquote.
 The same names work in the TUI.
@@ -374,8 +375,9 @@ The full per-client matrix, including what the desktop does not do: [Client pari
   Use the buttons, or type `> ` at the start of a block for a quote.
 - **Reminders fire only while the app runs.**
   See [Reminders](reminders.md#background-delivery--what-ships-today).
-- **No slash `/date` with an argument.**
-  Use `/date-today` and the other fixed inserters.
+- **No typed date offset.**
+  `/date` opens a picker instead of taking `+3d`.
+  Typing an offset is TUI-only (`:date +3d`).
 
 ## Where to go next
 

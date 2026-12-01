@@ -108,7 +108,7 @@ The id is the same on every client.
 | CLI | `outl plugin run <plugin-id> <command-id>`. Prints notifications and `Applied N change(s).`, then re-renders every page's `.md`. |
 | TUI | `/` in Normal mode opens the slash menu. Plugin commands sit next to the built-ins, described as `plugin · <plugin-id>`. Type to filter, `Enter` to run. |
 | Desktop | Type `/` at the **start** of a block for the inline slash menu, or click the plugins button (`⧉`) for the plugin palette. A `/` in the middle of text is a path, never a command. |
-| Mobile | Tap the plugin glyph in the header (aria label "Plugin commands") to open the plugin sheet, then tap a command. |
+| Mobile | Type `/` at the start of a word in a block and tap the command in the chip strip, or tap the plugin glyph in the header (aria label "Plugin commands") to open the plugin sheet. |
 
 Three more ways a command can be reached, if the plugin declares them:
 

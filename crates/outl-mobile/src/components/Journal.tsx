@@ -6,7 +6,6 @@ import {
   createMemo,
   createResource,
   createSignal,
-  onCleanup,
   onMount,
 } from "solid-js";
 import type {
@@ -32,9 +31,6 @@ import {
   pluginToolbar,
   redoPage,
   runCodeBlock,
-  searchEmojis,
-  searchPages,
-  searchPersons,
   setBlockCollapsed,
   splitBlock,
   undoPage,
@@ -50,13 +46,6 @@ import {
   rawTextWithTodo,
   visualRangeSet,
 } from "@outl/shared/outline";
-import {
-  applyEmojiSuggestion,
-  applySuggestion,
-  detectEmojiContext,
-  detectRefContext,
-  withCreateNewPersonCandidate,
-} from "@outl/shared/autocomplete";
 import { PageAheadOfLogBanner, ParseWarningsBanner } from "@outl/shared/warnings";
 import { createBacklinksKey } from "@outl/shared/namespace";
 import { parkCaret, spliceText } from "../lib/textarea";
@@ -71,13 +60,6 @@ import {
  *  surfacing a timeout error. Keeps the UI from getting stuck in
  *  "syncing…" forever when iCloud coordination stalls. */
 const EDIT_TIMEOUT_MS = 8000;
-import {
-  HIDE_MESSAGE,
-  buildEmojiShowMessage,
-  buildShowMessage,
-  registerPickedCallback,
-  setNativeSuggesterState,
-} from "../lib/native-suggester";
 import { platform } from "@tauri-apps/plugin-os";
 import type { ToolbarAction } from "@outl/shared/toolbar";
 import { dispatchToolbarAction as dispatch } from "./Journal.toolbar-dispatch";
@@ -110,6 +92,11 @@ import { armKeyboard, installKeyboardKeeper } from "../lib/keyboard-keeper";
 import { createEmbedResolver } from "./Journal.embeds";
 import { createBlockOps, type JournalBlockDeps } from "./Journal.block-ops";
 import { createCaretNav } from "./Journal.caret-nav";
+import { createNativeSuggester } from "./Journal.suggester";
+import { createSlashBranch } from "./Journal.slash";
+import { buildSlashActionHandlers } from "./Journal.slash-actions";
+import { calendarRoute, createDatePick } from "./Journal.date-pick";
+import { applyPluginReply } from "../lib/plugin-reply";
 import { createNewBlockOps } from "./Journal.new-block";
 import { createSelectionOps } from "./Journal.selection-ops";
 import {
@@ -407,6 +394,8 @@ export function Journal() {
     if (!views || !pushPluginView) return;
     for (const html of views) pushPluginView(html);
   }
+  // A plugin run outside the sheet (header button, `/` menu) never resets a textarea mid-edit.
+  const pluginSink = { message: (t: string) => setError(t), views: showPluginViews, view: (v: PageView) => { if (!editingId()) applyView(v); } };
 
   // Refresh the plugin-contributed toolbar buttons. Best-effort: plugins
   // load lazily on the host's first request, so this is called after the
@@ -419,20 +408,13 @@ export function Journal() {
     }
   }
 
-  // Run a plugin's toolbar command. Mirrors `<PluginSheet />`'s `run`:
-  // surface `notify` / error output as a toast, paint any `ctx.ui.render`
-  // overlays, and re-render the on-screen page from the refreshed
-  // `PageView` (the host re-projects every page before returning, since a
-  // plugin can move blocks across pages). Guarded by `!editingId()` so it
-  // never resets a textarea mid-edit.
+  // Run a plugin's toolbar command, told to the user like `<PluginSheet />`'s
+  // `run` (`lib/plugin-reply.ts`). The host re-projects every page before
+  // returning, since a plugin can move blocks across pages.
   async function runToolbarButton(btn: PluginToolbarButton) {
     haptic("light");
     try {
-      const reply = await pluginRun(btn.plugin_id, btn.command_id, pageId());
-      for (const note of reply.notifications) setError(note);
-      for (const err of reply.errors) setError(`plugin: ${err}`);
-      showPluginViews(reply.views);
-      if (reply.view && !editingId()) applyView(reply.view);
+      applyPluginReply(await pluginRun(btn.plugin_id, btn.command_id, pageId()), pluginSink);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -443,12 +425,10 @@ export function Journal() {
   // `await` boundary, so `createEffect` / `onCleanup` called after
   // an awaited call become orphans — the effect never tracks
   // signals, the cleanup never fires. Specifically: putting
-  // `registerNativeSuggesterBridge()` after `await loadTodayWithRetry()`
-  // is what made the ref autocomplete look broken on iOS: state was
-  // published once and then never updated as the user typed inside
-  // `[[…]]`.
+  // the suggester after `await loadTodayWithRetry()` is what made the
+  // ref autocomplete look broken on iOS (`./Journal.suggester`, created
+  // below once the block ops it dispatches to exist; the body never awaits).
   registerNativeToolbarBridge();
-  registerNativeSuggesterBridge();
 
   // The two workspace-open paths and their user-visible gates
   // (`Journal.boot.ts`): every call capped, every gate cleared in a
@@ -578,128 +558,6 @@ export function Journal() {
       },
     });
   });
-
-  /**
-   * Drive the native ref suggester (UIKit chip strip above the
-   * toolbar — see `main.mm` → `OutlSuggestView` /
-   * `OutlAccessoryContainer`). UIKit polls
-   * `window.__outlSuggesterState` every 150ms while the keyboard is
-   * up; tap → `window.__outlSuggesterPicked(slug, kind)` calls back
-   * into here.
-   */
-  function registerNativeSuggesterBridge() {
-    const cleanup = registerPickedCallback((slug, kind) => {
-      const el = activeTextareaSignal();
-      if (!el) return;
-      // Emoji branch: the chip strip published `:shortcode:` candidates,
-      // tap returns the shortcode. Use `detectEmojiContext` (the same
-      // trigger detector the effect below ran) + `applyEmojiSuggestion`
-      // so the disk form stays the canonical `:shortcode:` literal.
-      if (kind === "emoji") {
-        const ctx = detectEmojiContext(el.value, el.selectionStart ?? 0);
-        if (!ctx) return;
-        const result = applyEmojiSuggestion(el.value, ctx, slug);
-        const insert = result.value.slice(ctx.openIndex, result.caret);
-        spliceText(el, ctx.openIndex, ctx.replaceEnd, insert);
-        parkCaret(el, result.caret);
-        setDraft(el.value);
-        parkCaret(el, result.caret);
-        setNativeSuggesterState(null);
-        return;
-      }
-      const ctx = detectRefContext(el.value, el.selectionStart ?? 0);
-      if (!ctx) return;
-      // Mention sugar: materialise the person page in the backend
-      // (fire-and-forget) so the inserted `[[@title]]` link resolves
-      // on subsequent loads. Idempotent — `open_or_create_by_ref`
-      // strips the `@`, sets `type:: person` on a fresh page, and
-      // returns the existing node otherwise. Same policy desktop +
-      // TUI apply on the same gesture.
-      if (ctx.kind === "mention") {
-        void openRef(`@${slug}`).catch((e) => {
-          console.warn("openRef for mention failed:", e);
-        });
-      }
-      // Build the result through the pure helper so its semantics
-      // (e.g. choosing `[[` vs `((` delimiters) stay one place, but
-      // apply it via `spliceText` + `parkCaret` to dodge the
-      // Solid-binding caret-reset trap that bit `el.value = …`.
-      const result = applySuggestion(el.value, ctx, slug);
-      const insert = result.value.slice(ctx.openIndex, result.caret);
-      spliceText(el, ctx.openIndex, ctx.replaceEnd, insert);
-      parkCaret(el, result.caret);
-      setDraft(el.value);
-      parkCaret(el, result.caret);
-      setNativeSuggesterState(null);
-    });
-    onCleanup(cleanup);
-
-    let queryToken = 0;
-    let lastQuery: string | null = null;
-    createEffect(() => {
-      const el = activeTextareaSignal();
-      const text = draft();
-      if (!el || !editingId()) {
-        if (lastQuery !== null) {
-          setNativeSuggesterState(null);
-          lastQuery = null;
-        }
-        return;
-      }
-      const cursor = el.selectionStart ?? text.length;
-      // Emoji takes precedence over ref detection because both can be
-      // active at the same caret position (a `:` typed inside a stray
-      // `[[…` would otherwise stay invisible). Bail to the ref branch
-      // only when no `:shortcode` trigger is open.
-      const emojiCtx = detectEmojiContext(el.value, cursor);
-      if (emojiCtx) {
-        const key = `emoji:${emojiCtx.query}`;
-        if (key === lastQuery) return;
-        lastQuery = key;
-        const token = ++queryToken;
-        // `limit: 8` mirrors every other client's autocomplete cap so
-        // the chip strip doesn't overflow on long substring queries.
-        void searchEmojis(emojiCtx.query, 8).then((hits) => {
-          if (token !== queryToken) return;
-          if (hits.length === 0) {
-            setNativeSuggesterState(HIDE_MESSAGE);
-            return;
-          }
-          setNativeSuggesterState(buildEmojiShowMessage(hits));
-        });
-        return;
-      }
-      const ctx = detectRefContext(el.value, cursor);
-      // `page`/`tag` → every page (a tag *is* one); `mention` → persons.
-      // `((block` is not here: the bridge speaks `PageMeta` (issue #15).
-      if (!ctx || ctx.kind === "block") {
-        if (lastQuery !== null) {
-          setNativeSuggesterState(null);
-          lastQuery = null;
-        }
-        return;
-      }
-      const key = `${ctx.kind}:${ctx.query}`;
-      if (key === lastQuery) return;
-      lastQuery = key;
-      const token = ++queryToken;
-      const fetcher = ctx.kind === "mention" ? searchPersons : searchPages;
-      const mention = ctx.kind === "mention";
-      fetcher(ctx.query).then((items) => {
-        if (token !== queryToken) return;
-        // Create-new affordance for mentions — shared with desktop
-        // via `@outl/shared/autocomplete::withCreateNewPersonCandidate`.
-        const finalItems = mention
-          ? withCreateNewPersonCandidate(items, ctx.query)
-          : items;
-        if (finalItems.length === 0) {
-          setNativeSuggesterState(HIDE_MESSAGE);
-          return;
-        }
-        setNativeSuggesterState(buildShowMessage(finalItems, ctx));
-      });
-    });
-  }
 
   // ── Platform listeners (issue #265 phase 3) ─────────────────────
   //
@@ -936,13 +794,20 @@ export function Journal() {
     setPendingRangeDelete,
     commitEdit,
   });
-
-
-
-
-
-
-
+  // The chip strip, led by the `/` menu (`./Journal.slash`) ahead of emoji
+  // and ref; `/date` opens the calendar sheet (`./Journal.date-pick`).
+  const datePick = createDatePick({ view, setDraft, commitEdit, openAt: caretNav.openAt, setError: (m) => setError(m), closeCalendar: () => setCalendarOpen(false), todaySlug: dayNav.today });
+  const slashActions = buildSlashActionHandlers({
+    palette: () => paletteHandlers(), dayNav, nav, blockOps, view, toggleCollapse: handleToggleCollapse, zoomIn: handleFocusBlock, zoomOut: handleZoomOut,
+    undo: handleUndo, redo: handleRedo, runCode: handleRunCodeBlock, remind: remind.open, openProperties: (id) => setPropertiesTarget({ blockId: id, scope: "block" }),
+  });
+  createNativeSuggester({
+    activeTextarea: activeTextareaSignal, draft, editingId, setDraft,
+    leading: [createSlashBranch({
+      editingId, setDraft, commitEdit, pageId, applyView, withError, actions: slashActions, setError: (m) => setError(m),
+      attachFile: handleAttachFile, pluginReply: (r) => applyPluginReply(r, pluginSink), pickDate: (...a) => void datePick.begin(...a),
+    })],
+  });
 
   // ── Touch-native block range selection (RFC 0254 phase 3) ────────
   //
@@ -955,17 +820,6 @@ export function Journal() {
   // other block extends it, a floating toolbar (`<SelectionToolbar />`)
   // fires the same range ops the desktop's `>` / `<` / `⌘⇧↑↓` / `y` /
   // `d` chords do.
-
-
-
-
-
-
-
-
-
-
-
 
   /**
    * Revert the last committed block mutation on this page
@@ -1078,10 +932,6 @@ export function Journal() {
       setFocusBlockId(null);
     }
   }
-
-
-
-
 
   async function handleAttachFile(id: string) {
     const pid = pageId();
@@ -1351,7 +1201,6 @@ export function Journal() {
       setCaptureOpen(true);
     }
   }
-
 
   /**
    * Insert a snippet (or open/close pair) into the active textarea
@@ -1635,16 +1484,13 @@ export function Journal() {
       />
 
       <Calendar
-        open={calendarOpen()}
-        selectedSlug={
-          view()?.page.kind === "journal" ? (view()?.page.slug ?? null) : null
-        }
+        {...calendarRoute(datePick, {
+          open: calendarOpen,
+          close: () => setCalendarOpen(false),
+          pick: (slug) => { setCalendarOpen(false); void dayNav.pickDay(slug); },
+          selected: () => (view()?.page.kind === "journal" ? (view()?.page.slug ?? null) : null),
+        })}
         todaySlug={dayNav.today()}
-        onClose={() => setCalendarOpen(false)}
-        onPick={(slug) => {
-          setCalendarOpen(false);
-          void dayNav.pickDay(slug);
-        }}
       />
 
       <DevicesSheet open={devicesOpen()} onClose={() => setDevicesOpen(false)} />

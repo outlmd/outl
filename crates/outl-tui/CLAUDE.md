@@ -188,6 +188,26 @@ Six contracts, each of which was the alternative:
 
 Recorded as `Capability::Trash` → `Full` on the TUI column; mobile is the one client left without a surface.
 
+### Date picker (`/date`)
+
+`actions/date_picker/` owns the keys and the insert; `view/date_picker.rs` draws the grid.
+Keys for users: [`docs/tui-overlays.md`](../../docs/tui-overlays.md).
+
+- **`InsertTextCommand::needs_args()` is `needs_args() && !picks_date()`, never a `"date"` literal.**
+  Both slash paths read the trait, so the frozen `autocomplete.rs` and `actions/overlay.rs` did not change.
+  `execute` with empty args opens the picker in Insert; outside it (only `:date` reaches there) it falls through to `resolve` and prints `DATE_USAGE`.
+  Side effect: no ` …` suffix on `/date`.
+- **A `/` inside an open `[[` / `((` is part of the title, not a trigger.** `actions/slash_in_ref.rs` is the guard `detect_trigger` asks, mirroring `@outl/shared/autocomplete`'s `detectSlashContext`.
+- **The token is gone before the picker opens, and `Esc` / `q` leave it gone.**
+  Cancelling keeps Insert with the block as it was before the `/`.
+- **No commit while it is open.** The Insert buffer lives under `Overlay::DatePicker`; the picker owns the keyboard, never the text.
+- **The text is the catalog's.** Accept is `insert::resolve_named(command, journal_slug(cursor), now)`; moves are `outl_actions::date_picker::step`, the grid `month_grid`, today `clock::today()`.
+- **An accept with no Insert buffer inserts nothing.** `Ctrl+S` commits Insert under an open overlay; `Enter` then reports it and closes.
+- **`:` falls back to `Overlay::Command("date ")`**, so a typed offset (`+3d`) stays TUI-only and one keystroke away.
+
+Paste and mouse events bypass the overlay router and hit the buffer underneath, as with the `:` line.
+Net: `actions/date_picker/tests.rs`.
+
 ### Merge (`/merge <page>`)
 
 `actions/merge/` folds the open page into another and asks first; the merge itself is `outl_actions::merge_pages` (RFC 0557).

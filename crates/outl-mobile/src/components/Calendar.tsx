@@ -2,14 +2,12 @@ import { For, Show, createMemo, createResource, createSignal } from "solid-js";
 import {
   DAY_LABELS,
   MONTH_NAMES,
-  daysInMonth,
-  formatJournalSlug,
   nextMonth,
   parseJournalSlug,
   prevMonth,
-  weekStartIndex,
   type WeekStart,
 } from "@outl/shared/journal";
+import { monthGrid } from "@outl/shared/date-picker";
 import { workspaceStats } from "@outl/shared/api/commands";
 import { createSheetDrag } from "../lib/sheet-drag";
 
@@ -20,8 +18,13 @@ interface CalendarProps {
    *  "selected" in the grid. */
   selectedSlug: string | null;
   /** Today's slug, resolved by the parent so the header and calendar
-   *  can't disagree on what "today" means (midnight rollover). */
+   *  can't disagree on what "today" means (midnight rollover). The
+   *  only "today" this sheet knows: never the webview's `new Date()`,
+   *  whose zone is not the backend's `[calendar] timezone`. */
   todaySlug: string | null;
+  /** A heading for a sheet opened for something other than
+   *  navigation, e.g. the `/date` picker's "Insert a date". */
+  title?: string;
   onClose: () => void;
   /** User picked a date. `slug` is `YYYY-MM-DD`. The parent is
    *  responsible for opening the journal (creating it on demand if
@@ -41,14 +44,15 @@ interface CalendarProps {
  * `PageSwitcher` sheet so the two sheets feel like one family.
  */
 export function Calendar(props: CalendarProps) {
+  // Before `today_slug` resolves there is no month to show yet; the
+  // memo below the reopen one realigns once it does, unless the user
+  // already moved. 1970-01 is a placeholder, never "today".
   const initial =
     parseJournalSlug(props.selectedSlug) ?? parseJournalSlug(props.todaySlug);
-  const [year, setYear] = createSignal(
-    initial?.year ?? new Date().getFullYear(),
-  );
-  const [month, setMonth] = createSignal(
-    initial?.monthIndex ?? new Date().getMonth(),
-  );
+  const [year, setYear] = createSignal(initial?.year ?? 1970);
+  const [month, setMonth] = createSignal(initial?.monthIndex ?? 0);
+  /** The month shown came from a real day, or from the user's chevrons. */
+  let anchored = initial !== null;
 
   // Week layout owner: the global `[calendar] week_start` (issue #94).
   // Read when the sheet opens — the sheet is the only consumer, so a
@@ -74,6 +78,7 @@ export function Calendar(props: CalendarProps) {
       const next =
         parseJournalSlug(props.selectedSlug) ??
         parseJournalSlug(props.todaySlug);
+      anchored = next !== null;
       if (next) {
         setYear(next.year);
         setMonth(next.monthIndex);
@@ -82,21 +87,28 @@ export function Calendar(props: CalendarProps) {
     lastOpen = props.open;
   });
 
-  const days = createMemo(() => {
-    const firstDay = new Date(year(), month(), 1);
-    const lead = weekStartIndex(firstDay.getDay(), weekStart());
-    const total = daysInMonth(year(), month());
-    const cells: Array<{ day: number; slug: string } | null> = [];
-    for (let i = 0; i < lead; i += 1) cells.push(null);
-    for (let d = 1; d <= total; d += 1) {
-      cells.push({ day: d, slug: formatJournalSlug(year(), month(), d) });
-    }
-    // Pad to whole weeks so the grid stays rectangular.
-    while (cells.length % 7 !== 0) cells.push(null);
-    return cells;
+  // `today_slug` can resolve after the sheet opened on the placeholder
+  // (a failed first read retried on foreground): move to its month then,
+  // which the reopen memo above cannot, since the sheet did not reopen.
+  createMemo(() => {
+    const today = parseJournalSlug(props.todaySlug);
+    if (anchored || !today) return;
+    anchored = true;
+    setYear(today.year);
+    setMonth(today.monthIndex);
   });
 
+  // The grid is `@outl/shared/date-picker`'s `monthGrid`, the declared
+  // mirror of `outl_actions::date_picker::month_grid`, so this sheet lays
+  // out the weeks the TUI and the desktop's `/date` picker do.
+  const days = createMemo(() =>
+    monthGrid(year(), month(), weekStart())
+      .flat()
+      .map((slug) => (slug === null ? null : { day: Number(slug.slice(8)), slug })),
+  );
+
   function stepMonth(dir: -1 | 1) {
+    anchored = true;
     const next =
       dir === -1 ? prevMonth(year(), month()) : nextMonth(year(), month());
     setYear(next.year);
@@ -104,9 +116,10 @@ export function Calendar(props: CalendarProps) {
   }
 
   function jumpToTodayMonth() {
-    const now = new Date();
-    setYear(now.getFullYear());
-    setMonth(now.getMonth());
+    const today = parseJournalSlug(props.todaySlug);
+    if (!today) return;
+    setYear(today.year);
+    setMonth(today.monthIndex);
   }
 
   // Sheet drag-to-dismiss — same hook the PageSwitcher uses so the
@@ -148,6 +161,12 @@ export function Calendar(props: CalendarProps) {
             />
           </span>
         </header>
+
+        <Show when={props.title}>
+          <h2 class="px-5 pb-1 text-center text-[13px] font-medium text-(--color-outl-fg-dim)">
+            {props.title}
+          </h2>
+        </Show>
 
         <div class="flex items-center justify-between px-5 pb-3">
           <button

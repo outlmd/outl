@@ -15,6 +15,7 @@
  */
 
 import type { PairCompletion } from "./index";
+import { openRefAt } from "./open-ref";
 
 /** An active `/command` slash trigger inside a block's textarea. */
 export interface SlashContext {
@@ -53,6 +54,9 @@ const SLASH_NAME_CHAR = /[A-Za-z0-9_-]/;
  * that opened the menu in the terminal did nothing in a GUI block that
  * already had text.
  *
+ * Never inside an open `[[` / `((` (`openRefAt`), the same guard the
+ * TUI's `detect_trigger` asks through `actions/slash_in_ref.rs`.
+ *
  * Returns `null` when no trigger is active.
  */
 export function detectSlashContext(
@@ -69,6 +73,9 @@ export function detectSlashContext(
   open -= 1;
   if (open < 0 || value[open] !== "/") return null;
   if (open > 0 && !/\s/.test(value[open - 1])) return null;
+  // Inside an open `[[` / `((` the `/` belongs to the title being
+  // typed (`[[Read / Watch`), so the ref trigger answers there.
+  if (openRefAt(value, open)) return null;
   return {
     query: value.slice(open + 1, selection),
     openIndex: open,

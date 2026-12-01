@@ -271,13 +271,15 @@ In Insert mode, type `/`, filter, pick:
 - **`/date-yesterday`** → `[[2026-05-25]]` (also `/dy`)
 - **`/date-next-monday`** → next Monday's journal ref (also `/dnmon`, and one per weekday: `dntue`, `dnwed`, `dnthu`, `dnfri`, `dnsat`, `dnsun`)
 - **`/date-next-week`** / **`/date-last-week`** → today ±7 days (`/dnw`, `/dlw`)
-- **`/date +3d`** / **`/date -2w`** / **`/date +1m`** / **`/date 2026-06-15`** → flexible offset or absolute
+- **`/date`** → a month grid: `h`/`l` a day, `j`/`k` a week, `H`/`L` a month, `t` today, `Enter` inserts the day as `[[2026-06-15]]`
+- **`:date +3d`** / **`:date -2w`** / **`:date +1m`** / **`:date 2026-06-15`** → flexible offset or absolute, typed on the command line (or press `:` inside the grid)
 - **`/time-now`** → `14:32` (plain text, no brackets, for "I started at" notes)
 - **`/datetime-now`** → `[[2026-05-26]] 14:32` (stamp this moment)
 - **`/iso-date-today`** → `2026-05-26` without brackets, for property values like `due:: 2026-05-26`
 - **`/week-num`** → `#2026-W21` (ISO week as a tag, clusters weekly notes via the tag index)
 
 All of these write at the cursor without committing your in-flight edit, so type away.
+The desktop and the phone have the same `/` names and the same `/date` grid, minus the typed offset.
 
 ---
 

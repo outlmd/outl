@@ -134,13 +134,13 @@
 725 crates/outl-core/src/workspace/batch.rs
 712 crates/outl-core/tests/tree_unit.rs
 620 crates/outl-desktop/src-tauri/src/settings.rs
-840 crates/outl-frontend-shared/src/api/commands.ts
+839 crates/outl-frontend-shared/src/api/commands.ts
 707 crates/outl-frontend-shared/src/api/types.ts
 621 crates/outl-md/src/diff.rs
 657 crates/outl-md/src/matching.rs
 662 crates/outl-md/tests/inline.rs
 743 crates/outl-md/tests/mixed_version_sidecar.rs
-1800 crates/outl-mobile/src/components/Journal.tsx
+1646 crates/outl-mobile/src/components/Journal.tsx
 733 crates/outl-plugins/src/engine.rs
 636 crates/outl-plugins/src/host_tests.rs
 785 crates/outl-shortcuts/src/defaults.rs
@@ -152,7 +152,7 @@
 821 crates/outl-sync-iroh/tests/chaos.rs
 956 crates/outl-sync-iroh/tests/integration.rs
 1210 crates/outl-sync-iroh/tests/regression.rs
-738 crates/outl-tui/src/actions/autocomplete.rs
+737 crates/outl-tui/src/actions/autocomplete.rs
 627 crates/outl-tui/src/actions/overlay.rs
 985 crates/outl-tui/src/actions/plugins.rs
 612 crates/outl-tui/src/actions/properties.rs

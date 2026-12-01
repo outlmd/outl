@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
   HIDE_MESSAGE,
+  buildCommandShowMessage,
   buildShowMessage,
   getNativeSuggesterState,
+  parseCommandChip,
   setNativeSuggesterState,
 } from "./native-suggester";
 import type { PageMeta } from "@outl/shared/api/types";
@@ -114,6 +116,32 @@ describe("buildShowMessage", () => {
 
   it("emits an empty items array when no pages match", () => {
     expect(buildShowMessage([])).toEqual({ action: "show", items: [] });
+  });
+});
+
+describe("command chips (the `/` menu)", () => {
+  it("shows the typed name and carries both ids back", () => {
+    const msg = buildCommandShowMessage([
+      { plugin_id: "@outl/insert", command_id: "date", title: "Insert a date" },
+    ]);
+    expect(msg).toEqual({
+      action: "show",
+      items: [
+        { slug: '["@outl/insert","date"]', title: "/date", kind: "command" },
+      ],
+    });
+  });
+
+  it("round-trips a plugin id that holds a slash or quote", () => {
+    const cmd = { plugin_id: 'acme/x"y', command_id: "go", title: "Go" };
+    const slug = buildCommandShowMessage([cmd]).items[0].slug;
+    expect(parseCommandChip(slug)).toEqual(['acme/x"y', "go"]);
+  });
+
+  it("refuses a slug that is not a pair of strings", () => {
+    expect(parseCommandChip("date")).toBeNull();
+    expect(parseCommandChip('["only-one"]')).toBeNull();
+    expect(parseCommandChip("[1,2]")).toBeNull();
   });
 });
 

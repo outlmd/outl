@@ -152,6 +152,36 @@ describe("createCaretNav", () => {
     },
   );
 
+  it("openAt enters Insert on a block with the caret where it asked", () => {
+    const { calls, nav } = harness(page());
+    nav.openAt("b", "be [[2026-12-08]] here", 17);
+    // No commit: the caller already left Insert (the `/date` sheet
+    // commits before it opens), so `openAt` only re-enters.
+    expect(calls).toEqual(["startEdit:b:be [[2026-12-08]] here"]);
+
+    const ta = textarea("be [[2026-12-08]] here");
+    nav.applyPendingCaret(ta);
+    expect(ta.selectionStart).toBe(17);
+  });
+
+  it("openAt measures the caret in codepoints, not UTF-16 units", () => {
+    const { nav } = harness(page());
+    // 🎉 is one codepoint and two UTF-16 units, so codepoint 3 (after
+    // "🎉 x") is UTF-16 offset 4.
+    nav.openAt("a", "🎉 xy", 3);
+    const ta = textarea("🎉 xy");
+    nav.applyPendingCaret(ta);
+    expect(ta.selectionStart).toBe(4);
+  });
+
+  it("openAt at offset 0 still parks the caret at the start", () => {
+    const { nav } = harness(page());
+    nav.openAt("a", "first", 0);
+    const ta = textarea("first");
+    nav.applyPendingCaret(ta);
+    expect(ta.selectionStart).toBe(0);
+  });
+
   it("swallows a key repeat while a step is in flight", async () => {
     const { calls, nav, release } = harness(page());
     expect(nav.onCaretExit("b", up)).toBe(true);

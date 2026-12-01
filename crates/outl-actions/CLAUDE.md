@@ -257,7 +257,9 @@ Same shape as `outl_shortcuts::command_name`, one layer over: that one owns the 
 Three rules:
 
 - **A client renders the list and splices the answer.** It holds no date format of its own, and the `/date` usage line is the catalog's too, so a terminal and a webview refuse an unreadable argument in the same words.
-- **`needs_args` is a real filter, not a hint.** Only `/date` takes one, and a client whose `/` trigger closes on the first space (the desktop's) leaves it out rather than offering a command that can only fail.
+- **`needs_args` is a real filter, not a hint.** Only `/date` takes one, and `resolve` with an empty argument still refuses.
+  `picks_date` says a date picker can collect it, and every client has one, so a client offers the row when `!needs_args() || picks_date()` and opens its picker on accept.
+  The picked day goes back through `resolve` as a `YYYY-MM-DD` slug, so the `[[…]]` text keeps one owner; a typed offset (`+3d`, `-2w`) stays TUI-only, through its `:date` line.
 - **Aliases are part of the catalog.** The TUI's `:` palette has always taken `:dt` for `:date-today`; dropping them on the way through a shared catalog would be a silent regression in the client that had the feature.
 
 Surfaces: the TUI's `builtins/dates.rs` (wiring onto an `EditBuffer`), and `outl_tauri_shared::commands::insert` for both GUI clients.
@@ -534,6 +536,8 @@ What stayed on the Tauri side is the half that needs Tauri: the `AppHost` lookup
 
 - **UI state.**
   `nav_history::NavHistory<T>` (browser-style back / forward stacks, `DEFAULT_NAV_CAP` = 100) is the one UI-shaped type here, shared the way `HistoryStacks` is: the **type** is the rule, each client owns its **instance** (per-device trail, never in the op log) and its location type (`NavEntry` on the TUI, `NavLocation` in `@outl/shared`). The TS mirror `createNavHistory` is pinned by `tests/fixtures/nav_history_scenarios.json`, run by both languages. `BracketWalk::at` beside it decides what `[` / `]` walk (days on a journal with no zoom, history elsewhere), mirrored by `bracketWalk` and pinned by `tests/fixtures/bracket_walk_cases.json`.
+  `date_picker` is the same kind of rule: `step(cursor, PickMove, today)` moves the `/date` picker's cursor (days, months clamped to the month's last day, today) and `month_grid` lays out a month's weeks; each client owns the cursor and the keys.
+  The TS mirror in `@outl/shared/date-picker` runs `tests/fixtures/date_picker_cases.json` with it, because chrono clamps January 31st + 1 month where JavaScript's `Date` rolls into March.
   Selections, modes, keymaps, and the undo stack for **in-flight text editing** (per-keystroke history inside an uncommitted draft) live in the clients.
   Committed-mutation undo is different: the bounded snapshot stacks + `.md` restore live here in `history` so every GUI shares one engine.
 - **In-flight outline AST.**

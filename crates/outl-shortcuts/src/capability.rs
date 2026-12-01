@@ -190,6 +190,17 @@ pub enum Capability {
     /// [`crate::Action`] (`OpenCommandPalette`) and is tracked there —
     /// a second entry for one fact is the drift RFC 0253 prevents.
     SlashCommandMenu,
+    /// Picking a day on a month grid from the `/date` row of the `/`
+    /// menu, and getting `[[YYYY-MM-DD]]` at the caret with the caret
+    /// after it — the catalog's `date` insert command, fed the slug the
+    /// user picked rather than one they typed.
+    ///
+    /// Not navigation: that is [`Capability::Calendar`], which opens a
+    /// day, while this writes a link to one and leaves the user in the
+    /// block. And not the menu: that is [`Capability::SlashCommandMenu`],
+    /// which is whether `/` answers at all; this is whether the one row
+    /// that needs an argument can collect it without a typed offset.
+    SlashDatePicker,
     /// Turning crash reporting off.
     ///
     /// Reports are **on by default** (RFC 0377), so a client without
@@ -335,11 +346,12 @@ pub enum Capability {
     /// A capability and not an [`crate::Action`] because the catalog's
     /// `support()` match and `defaults.rs` both sit at their file-size
     /// baseline, so no chord can be declared for it yet — and a chord
-    /// is not what any client reaches it by today. The desktop's route
-    /// is the inline `/` menu, which takes rows that are not actions
-    /// (`/upload`, `/date-today`) by the same sentinel it uses here.
+    /// is not what any client reaches it by today. The desktop's and
+    /// mobile's route is the inline `/` menu, which takes rows that are
+    /// not actions (`/upload`, `/date-today`) by the same sentinel it
+    /// uses here.
     ///
-    /// The lesser states name the route that exists rather than
+    /// The lesser state names the route that exists rather than
     /// apologising: `> ` at the front of the block is still a quote on
     /// every client, and it is the same text this writes.
     BlockquoteToggle,
@@ -384,6 +396,7 @@ impl Capability {
         Capability::TaskList,
         Capability::DiagramRendering,
         Capability::SlashCommandMenu,
+        Capability::SlashDatePicker,
         Capability::CrashReportingOptOut,
         Capability::CrashReportingDisclosure,
         Capability::AboutAndSupport,
@@ -403,7 +416,7 @@ mod tests {
     /// what makes forgetting impossible: it will not compile once a
     /// new variant exists until this function's `match` grows an arm
     /// for it too.
-    const EXPECTED_28: usize = 28;
+    const EXPECTED_29: usize = 29;
 
     fn name(cap: Capability) -> &'static str {
         match cap {
@@ -427,6 +440,7 @@ mod tests {
             Capability::TaskList => "TaskList",
             Capability::DiagramRendering => "DiagramRendering",
             Capability::SlashCommandMenu => "SlashCommandMenu",
+            Capability::SlashDatePicker => "SlashDatePicker",
             Capability::CrashReportingOptOut => "CrashReportingOptOut",
             Capability::CrashReportingDisclosure => "CrashReportingDisclosure",
             Capability::AboutAndSupport => "AboutAndSupport",
@@ -451,9 +465,9 @@ mod tests {
         );
         assert_eq!(
             names.len(),
-            EXPECTED_28,
-            "Capability::ALL has {} entries but the enum has {EXPECTED_28} variants \
-             : add the new variant to Capability::ALL (and bump EXPECTED_28)",
+            EXPECTED_29,
+            "Capability::ALL has {} entries but the enum has {EXPECTED_29} variants \
+             : add the new variant to Capability::ALL (and bump EXPECTED_29)",
             names.len(),
         );
     }

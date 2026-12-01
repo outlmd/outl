@@ -528,11 +528,10 @@ pub(crate) fn detect_trigger(chars: &[char], cursor: usize) -> Option<(Autocompl
             return Some((AutocompleteKind::Tag, query));
         }
         if prev == '/' {
-            // Slash command — same word-initial rule as `#`. Lets us
-            // not fire on URLs (`http://...`) or paths (`a/b`).
-            let at_start = i == 1;
-            let preceded_by_space = i >= 2 && chars[i - 2].is_whitespace();
-            if !(at_start || preceded_by_space) {
+            // Slash command: word-initial like `#` (not `http://`, `a/b`), and never inside an open
+            // `[[` / `((`, where the `/` is part of the title being typed.
+            let word_initial = i == 1 || chars[i - 2].is_whitespace();
+            if !word_initial || super::slash_in_ref::inside_open_ref(&chars[..i - 1]) {
                 return None;
             }
             let query: String = chars[i..cursor].iter().collect();

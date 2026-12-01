@@ -201,6 +201,8 @@ pub(crate) enum Overlay {
     SyncPanel(crate::actions::sync_panel::SyncPanelState),
     /// What you have deleted, and the way back (`/trash`).
     Trash(crate::actions::trash::TrashState),
+    /// The `/date` month grid over a live Insert buffer.
+    DatePicker(crate::actions::date_picker::DatePickerState),
 }
 
 /// Which set of properties [`Overlay::Properties`] is editing.
@@ -616,9 +618,7 @@ pub(crate) struct App {
     /// in regular Normal/Insert mode.
     pub(crate) overlay: Option<Overlay>,
 
-    /// Inline autocomplete state inside Insert mode (triggered by `[[`
-    /// or `#`). Mutually exclusive with `overlay` because Insert mode
-    /// itself can't have overlays.
+    /// Insert-mode inline autocomplete (`[[`, `#`, `/`…); cleared before any overlay opens from Insert.
     pub(crate) autocomplete: Option<AutocompleteState>,
 
     /// Persisted last-search results so `n`/`N` can navigate hits

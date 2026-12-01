@@ -1,6 +1,6 @@
 # TUI overlays
 
-The popups that take over the keyboard: property editor, reminders, sync panel, trash and the error popup.
+The popups that take over the keyboard: property editor, reminders, sync panel, trash, the date picker and the error popup.
 The quick switcher, search, slash menu, command line and template picker are covered with the commands they belong to in the [TUI manual](tui.md) and [TUI commands](tui-commands.md).
 
 ## How overlays behave
@@ -90,6 +90,28 @@ Opening a page whose file went with the delete would revive it as a new page, an
 To revive a page deliberately, close the overlay and open it by name.
 Another device can trash the landing parent after the list was read, so `r` can refuse a row that looked fine.
 The sentence appears on the overlay's own status line and the list re-reads itself.
+
+## Date picker (`/date`)
+
+A month grid that writes a day's link into the block you are typing in.
+In Insert, type `/date` and accept it from the slash menu.
+The `/date` token is already gone when the grid opens, on today.
+
+| Key | What it does |
+|---|---|
+| `h` / `l` or `←` / `→` | One day back / forward |
+| `k` / `j` or `↑` / `↓` | One week back / forward |
+| `H` / `L` or `PgUp` / `PgDn` | One month back / forward. Jan 31 plus a month is Feb 28, or 29 in a leap year |
+| `t` | Today |
+| `Enter` | Insert `[[YYYY-MM-DD]]` at the caret, with the caret after it |
+| `:` | Switch to the command line with `date ` typed, to enter `+3d` or `2026-12-08` |
+| `Esc` or `q` | Close |
+
+Closing leaves you in Insert with the block as it was before the `/`.
+The grid starts on the day `[calendar] week_start` says.
+Keys the picker does not use do nothing, and a `Ctrl` or `Alt` chord on a letter does not move it.
+`:date` with no argument outside Insert opens nothing and prints the usage line (`usage: date +Nd | -Nw | +Nm | YYYY-MM-DD`).
+If the block stopped being edited while the grid was open (`Ctrl+S` saves underneath it), `Enter` inserts nothing and says so.
 
 ## Error popup
 
