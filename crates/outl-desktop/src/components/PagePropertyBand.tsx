@@ -1,0 +1,156 @@
+import { For, Show, createMemo, createSignal, type JSX } from "solid-js";
+
+import { propertyChips } from "@outl/shared/markdown";
+
+import {
+  pagePropertyBand,
+  pagePropertySummary,
+  type BandPreference,
+} from "../lib/page-property-band";
+import { PagePropertyRow } from "./PagePropertyRow";
+import { PropertyEditor } from "./PropertyEditor";
+
+/**
+ * The page's `key:: value` properties under the title.
+ *
+ * Collapsed (the default) it is **one line** — the values first, the
+ * key receding into the tooltip, the rest as `+N more` — so a page with
+ * a dozen properties does not push its outline down. Expanded it is the
+ * stacked form: one property per row, with the editor's own add / edit /
+ * delete.
+ *
+ * Opening and closing is a view preference on this device
+ * (`lib/page-property-band.ts`); it never calls `onCommit`, and nothing
+ * about it reaches the `.md`.
+ */
+export function PagePropertyBand(props: {
+  properties?: ReadonlyArray<readonly [string, string]>;
+  pageTitle: string;
+  onCommit: (key: string, value: string) => void | Promise<void>;
+  onError?: (message: string) => void;
+  chipClass?: string;
+  inputClass?: string;
+  /** Injected for tests; the window's own preference by default. */
+  preference?: BandPreference;
+}): JSX.Element {
+  const pref = () => props.preference ?? pagePropertyBand();
+  const [addOpen, setAddOpen] = createSignal(false);
+  const visible = createMemo(() => propertyChips(props.properties));
+  const summary = createMemo(() => pagePropertySummary(props.properties, props.pageTitle));
+
+  const editor = (stacked: boolean) => (
+    <PropertyEditor
+      properties={props.properties}
+      noun="page property"
+      addAffordance="always"
+      onCommit={props.onCommit}
+      onError={props.onError}
+      chipClass={props.chipClass}
+      inputClass={props.inputClass}
+      addOpen={addOpen()}
+      onAddOpenChange={setAddOpen}
+      layout={stacked ? "stacked" : "row"}
+      renderChip={
+        stacked
+          ? (chip, ctl) => <PagePropertyRow chip={chip} edit={ctl.edit} remove={ctl.remove} />
+          : undefined
+      }
+    />
+  );
+
+  const describe = () => {
+    const s = summary();
+    if (s.items.length === 0) {
+      const n = visible().length;
+      return `${n} ${n === 1 ? "property" : "properties"}`;
+    }
+    return s.items.map((i) => `${i.key}: ${i.label}`).join(", ") +
+      (s.overflow > 0 ? `, ${s.overflow} more` : "");
+  };
+
+  return (
+    <div class="outl-focus-hide" data-page-property-band>
+      <Show when={visible().length > 0} fallback={editor(false)}>
+        <Show
+          when={pref().expanded()}
+          fallback={
+            <div class="mt-1 flex items-center gap-2 text-[12.5px] leading-[1.35]">
+              <button
+                type="button"
+                data-outl-header-stop
+                data-page-property-summary
+                aria-expanded="false"
+                aria-label={`Page properties: ${describe()}. Show all`}
+                title="Show all page properties"
+                class="flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap text-left"
+                onClick={() => pref().set(true)}
+              >
+                <Show
+                  when={summary().items.length > 0}
+                  fallback={
+                    <span class="text-(--color-outl-fg-dim)">{describe()}</span>
+                  }
+                >
+                  <For each={summary().items}>
+                    {(item, i) => (
+                      <>
+                        <Show when={i() > 0}>
+                          <span class="text-(--color-outl-border)" aria-hidden="true">
+                            ·
+                          </span>
+                        </Show>
+                        <span
+                          class={`min-w-0 truncate text-(--color-outl-fg-dim) ${
+                            item.key.toLowerCase() === "url" ? "font-mono" : ""
+                          }`}
+                          title={item.key}
+                        >
+                          {item.label}
+                        </span>
+                      </>
+                    )}
+                  </For>
+                  <Show when={summary().overflow > 0}>
+                    <span class="text-(--color-outl-border)" aria-hidden="true">
+                      ·
+                    </span>
+                    <span class="shrink-0 text-(--color-outl-fg-dimmer)">
+                      +{summary().overflow} more
+                    </span>
+                  </Show>
+                </Show>
+              </button>
+              <button
+                type="button"
+                class="shrink-0 rounded px-1.5 py-0.5 text-xs leading-none opacity-40 hover:bg-(--color-outl-fg)/10 hover:opacity-100 focus:opacity-100"
+                aria-label="Add page property"
+                title="Add a page property"
+                onClick={() => {
+                  pref().set(true);
+                  setAddOpen(true);
+                }}
+              >
+                + prop
+              </button>
+            </div>
+          }
+        >
+          <div class="mt-1">
+            <button
+              type="button"
+              data-outl-header-stop
+              aria-expanded="true"
+              aria-label="Hide page properties"
+              title="Hide page properties"
+              class="text-[12.5px] leading-[1.35] text-(--color-outl-fg-dimmer) hover:text-(--color-outl-fg)"
+              onClick={() => pref().set(false)}
+            >
+              Properties ▾
+            </button>
+            {editor(true)}
+          </div>
+        </Show>
+      </Show>
+    </div>
+  );
+}

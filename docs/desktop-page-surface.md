@@ -194,7 +194,16 @@ The three verbs it owns are in [`docs/desktop-ux.md`](desktop-ux.md#properties-k
 The chord has no chip to click, so `AddProperty` writes `appState.addPropertyBlockId` and `<BlockRow />` opens a blank editor on that id.
 `OpenProperties` (the TUI's `g p`) resolves to the same handler: that overlay exists to *list* a block's properties, and the chip row is already that list permanently, so the only half it lacks is the blank pair.
 The editor calls `onAddOpenChange(false)` on close, which is what lets a second press re-open it on the same block.
-The page-property row is hidden while zoomed — the header is a *block* then, and page metadata under a block title reads as the block's.
+The page-property band is hidden while zoomed — the header is a *block* then, and page metadata under a block title reads as the block's.
+
+The page header mounts `components/PagePropertyBand.tsx` instead of a bare `PropertyEditor`: one summary line when collapsed, and `<PropertyEditor layout="stacked" renderChip={…} />` when expanded.
+Two props on the editor make that possible without a second editor: `layout` (`"row"` or `"stacked"`) and `renderChip(chip, { edit, remove })`, which replaces how a property *reads* while edit and delete still go through the editor's own draft and `write`, so the commit contract above is the same for both.
+`components/PagePropertyRow.tsx` is the stacked row, and `lib/page-property-band.ts` owns the pure part: what the summary says (`pagePropertySummary`, starting from `propertyChips`, so which keys are visible is still `@outl/shared`'s decision), the display hints, and the preference.
+`isTruthyValue` is a declared mirror of `outl_md::index::is_truthy`, and `splitTags` splits like `alias::` does, outside `[[…]]`.
+`components/property-value-suggest.ts` is the `[[page]]` completion moved out of the editor to keep it under the size ratchet.
+
+Expanded vs collapsed is a per-device `localStorage` preference (`outl.page-props-expanded`), not an `Op`: it is a view choice, like focus mode, and nothing about it needs to converge between devices (root `CLAUDE.md` invariant 7 is about state that does).
+Its home is the webview's storage: the window writes it, a test hands `createBandPreference` its own store, and nothing cleans it up because the value is one word.
 
 `propertyChips` stays in `@outl/shared/markdown` — wrapped, never reimplemented.
 Promoting `PropertyEditor` itself waits on mobile: its answer to the same issue is a sheet with tappable key chips, not an inline row, so promoting a desktop-shaped API first would freeze the wrong contract.

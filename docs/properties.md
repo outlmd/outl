@@ -66,7 +66,7 @@ See [Importing a graph](import.md).
 | Client | How |
 |---|---|
 | **TUI** | `g p` opens the property editor for the selected block: it lists what the block has and completes new keys from the keys already in your workspace. `/prop <key> <value>` sets one directly (an empty value deletes it), and `/prop-page <key> <value>` does the same on the page |
-| **Desktop** | Click a chip to edit it. `Cmd+Shift+P` (`Ctrl+Shift+P` on Linux and Windows) in view mode adds a property to the selected block |
+| **Desktop** | Under the page title the page properties are one summary line; click it (or reach it with the arrow keys and press `Enter`) to open one row per property, then click a value to edit it. Tags, `url` and `draft` get display hints only: the property is still the `key:: value` text. On a block, click a chip to edit it. `Cmd+Shift+P` (`Ctrl+Shift+P` on Linux and Windows) in view mode adds a property to the selected block |
 | **Mobile** | Tap a chip to edit it |
 | **Any editor** | Type the line. `key:: value` under a bullet is a block property, at the top of the file it is a page property |
 | **CLI** | `outl block prop set <block-id> key=value`, `outl page prop set <slug> key=value`, and `get`, `list`, `delete` beside them. See [CLI](cli.md) |

@@ -7,12 +7,12 @@ import { HistoryIcon, PageGlyph, PaperclipIcon } from "@outl/shared/icons";
 import { pageHeaderKeydown } from "../lib/keyboard-reach";
 import { appState, setAppState } from "../lib/store";
 import { PageTitleEditor } from "./PageTitleEditor";
-import { PropertyEditor } from "./PropertyEditor";
+import { PagePropertyBand } from "./PagePropertyBand";
 import { ZoomTitle } from "./ZoomTitle";
 
 /**
  * Everything above the outline: the eyebrow, the title, the two icon
- * buttons beside the slug, and the page's own `key:: value` chips.
+ * buttons beside the slug, and the page's own `key:: value` property band.
  *
  * Lifted out of `<OutlineView />` verbatim when the title became the
  * rename door — that file is frozen by the size ratchet
@@ -193,17 +193,16 @@ export function PageHeader(props: {
 
         {/*
          * The page's own `key:: value` properties (`icon::`,
-         * `type::`, …). Same editor as the block chips, because they
-         * are the same data — the desktop showed them nowhere until
-         * now, so `icon::` was TUI-or-`.md` only (issue #13). Hidden
+         * `type::`, …): one summary line, expandable to a stacked form
+         * over the same editor the block chips use, because they are
+         * the same data (issue #13). Hidden
          * while zoomed: the header is a *block* then, and page
          * metadata under a block title reads as the block's.
          */}
         <Show when={!props.focus() && appState.page}>
-          <PropertyEditor
+          <PagePropertyBand
             properties={appState.pageProperties}
-            noun="page property"
-            addAffordance="always"
+            pageTitle={appState.page?.title ?? ""}
             onCommit={props.onSetPageProperty}
             onError={(msg) => setAppState("lastError", msg)}
             chipClass="rounded bg-(--color-outl-fg)/8 px-1.5 py-0.5 text-xs opacity-70 hover:opacity-100"

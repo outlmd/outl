@@ -28,34 +28,14 @@
 
 import { For, Show, createEffect, createSignal, createMemo, on, type JSX } from "solid-js";
 
-import { propertyChips } from "@outl/shared/markdown";
-import { applySuggestion, detectRefContext } from "@outl/shared/autocomplete";
-import { searchPages } from "@outl/shared/api/commands";
-import type { PageMeta } from "@outl/shared/api/types";
+import { propertyChips, type PropertyChip } from "@outl/shared/markdown";
 
 import { knownPropertyKeys, type PropertyKey } from "../lib/api";
-import { isTabKey } from "../lib/key-normalize";
 import { handlePopupNav } from "../lib/popup-nav";
+import { createValueSuggest } from "./property-value-suggest";
 
 /** How many catalogue entries the key popup shows at once. */
 const MAX_SUGGESTIONS = 8;
-
-/**
- * A `[[page]]` suggestion open over a value field.
- *
- * Property *values* are overwhelmingly refs — measured at 87% of them
- * on a real graph (issue #13) — so a plain text field here means the
- * common case is typing a page name from memory with nothing checking
- * it. This reuses the same `detectRefContext` → `searchPages` →
- * `applySuggestion` chain the block editor uses, so the trigger, the
- * accept and the `[[…]]` wrapping cannot drift from it.
- */
-interface ValueSuggest {
-  /** Which field is open: the inline chip editor, or the add row. */
-  field: "edit" | "add";
-  hits: PageMeta[];
-  index: number;
-}
 
 export interface PropertyEditorProps {
   /** `(key, value)` pairs, alpha-sorted by the backend. */
@@ -92,6 +72,21 @@ export interface PropertyEditorProps {
   noun?: string;
   chipClass?: string;
   inputClass?: string;
+  /**
+   * `"row"` (default) wraps chips on one line; `"stacked"` puts one
+   * property per row, for the page header's expanded form.
+   */
+  layout?: "row" | "stacked";
+  /**
+   * Replace how a property reads (the chip and its `×`). Editing and
+   * deleting still go through this component's own draft and `write`,
+   * so the commit contract (Enter, Esc, blur) is the same for every
+   * renderer.
+   */
+  renderChip?: (
+    chip: PropertyChip,
+    ctl: { edit: () => void; remove: () => void },
+  ) => JSX.Element;
 }
 
 export function PropertyEditor(props: PropertyEditorProps): JSX.Element {
@@ -110,80 +105,13 @@ export function PropertyEditor(props: PropertyEditorProps): JSX.Element {
   const [suggestOpen, setSuggestOpen] = createSignal(false);
 
   // `[[page]]` completion over whichever value field is focused.
-  const [valueSuggest, setValueSuggest] = createSignal<ValueSuggest | null>(null);
-  let valueSearchToken = 0;
-
-  /** Run the ref-completion chain over a value field's current text.
-   *
-   *  Nothing opens unless the caret actually sits in a `[[…` — typing
-   *  a plain value never summons a popup. `((block))` and `@mention`
-   *  are ignored on purpose: a property value naming a block is not a
-   *  thing the dialect resolves, and `@` is sugar for a page ref the
-   *  `[[` path already covers. */
-  async function refreshValueSuggest(field: "edit" | "add", text: string, caret: number) {
-    // Bump first: leaving without it lets a search fired for an
-    // earlier `[[fo` resolve after the user deleted the brackets and
-    // reopen the popup over a field that no longer has a ref context.
-    const token = ++valueSearchToken;
-    const ctx = detectRefContext(text, caret);
-    if (!ctx || ctx.kind !== "page") {
-      setValueSuggest(null);
-      return;
-    }
-    try {
-      const hits = await searchPages(ctx.query);
-      // A newer keystroke already fired: its result is the current one.
-      if (token !== valueSearchToken) return;
-      setValueSuggest(hits.length > 0 ? { field, hits, index: 0 } : null);
-    } catch {
-      setValueSuggest(null);
-    }
-  }
-
-  /** Accept the highlighted page into the field, wrapped as `[[…]]`. */
-  function acceptValueSuggest(
-    field: "edit" | "add",
-    text: string,
-    caret: number,
-    input: HTMLInputElement | undefined,
-  ): boolean {
-    const sug = valueSuggest();
-    if (!sug || sug.field !== field) return false;
-    const ctx = detectRefContext(text, caret);
-    if (!ctx || ctx.kind !== "page") return false;
-    const hit = sug.hits[sug.index];
-    if (!hit) return false;
-    const { value, caret: nextCaret } = applySuggestion(text, ctx, hit.title);
-    if (field === "edit") setDraft(value);
-    else setNewValue(value);
-    setValueSuggest(null);
-    // Put the caret after the inserted `]]` rather than at the end:
-    // a value can hold more than one ref (`related:: [[a]] [[b]]`).
-    if (input) {
-      queueMicrotask(() => {
-        input.setSelectionRange(nextCaret, nextCaret);
-        input.focus();
-      });
-    }
-    return true;
-  }
-
-  /** Enter or Tab (any modifier, WebKitGTK's Shift+Tab shape included)
-   *  accepts the open value suggestion. Returns true when it did, and
-   *  only then takes the event. */
-  function acceptSuggestOnKey(
-    e: KeyboardEvent & { currentTarget: HTMLInputElement },
-    field: "edit" | "add",
-    input: HTMLInputElement | undefined,
-  ): boolean {
-    if (e.key !== "Enter" && !isTabKey(e)) return false;
-    const el = e.currentTarget;
-    const caret = el.selectionStart ?? el.value.length;
-    if (!acceptValueSuggest(field, el.value, caret, input)) return false;
-    e.preventDefault();
-    e.stopPropagation();
-    return true;
-  }
+  const {
+    valueSuggest,
+    setValueSuggest,
+    refreshValueSuggest,
+    acceptValueSuggest,
+    acceptSuggestOnKey,
+  } = createValueSuggest({ setDraft, setNewValue });
 
   /** The add-editor's value input, so accepting a key suggestion can
    *  hand the caret straight to the value — per instance, never a
@@ -252,6 +180,11 @@ export function PropertyEditor(props: PropertyEditorProps): JSX.Element {
       .catch((e) => props.onError?.(e instanceof Error ? e.message : String(e)));
   }
 
+  function startEdit(chip: PropertyChip) {
+    setDraft(chip.value);
+    setEditingKey(chip.key);
+  }
+
   function commitEdit(key: string) {
     // Read before clearing: the input is gone by the time an async
     // `onCommit` resolves.
@@ -272,7 +205,9 @@ export function PropertyEditor(props: PropertyEditorProps): JSX.Element {
 
   return (
     <div
-      class={`flex-wrap items-center gap-1 ${
+      class={`${
+        props.layout === "stacked" ? "flex-col items-stretch gap-0.5" : "flex-wrap items-center gap-1"
+      } ${
         chips().length > 0 || adding() || props.addAffordance === "always"
           ? "mt-0.5 flex"
           : // A hover affordance must not move the page: `hidden` ->
@@ -294,33 +229,39 @@ export function PropertyEditor(props: PropertyEditorProps): JSX.Element {
           <Show
             when={editingKey() === chip.key}
             fallback={
-              <span class="group/chip inline-flex items-center">
-                <button
-                  type="button"
-                  class={props.chipClass}
-                  title={`${chip.key}:: ${chip.value} — click to edit`}
-                  onClick={() => {
-                    setDraft(chip.value);
-                    setEditingKey(chip.key);
-                  }}
-                >
-                  {chip.icon
-                    ? `${chip.icon} ${chip.value}`
-                    : `${chip.key}: ${chip.value}`}
-                </button>
-                {/* Explicit delete. Emptying the value does the same
-                    thing and always has — but a gesture nobody can see
-                    is not an affordance. */}
-                <button
-                  type="button"
-                  class="ml-0.5 rounded px-1 text-xs leading-none opacity-50 hover:opacity-100 hover:bg-(--color-outl-fg)/10 focus:opacity-100"
-                  aria-label={`Delete ${noun()} ${chip.key}`}
-                  title={`Delete ${chip.key}::`}
-                  onClick={() => write(chip.key, "")}
-                >
-                  ×
-                </button>
-              </span>
+              props.renderChip ? (
+                props.renderChip(chip, {
+                  edit: () => startEdit(chip),
+                  remove: () => write(chip.key, ""),
+                })
+              ) : (
+                <span class="group/chip inline-flex items-center">
+                  <button
+                    type="button"
+                    class={props.chipClass}
+                    title={`${chip.key}:: ${chip.value} — click to edit`}
+                    onClick={() => {
+                      startEdit(chip);
+                    }}
+                  >
+                    {chip.icon
+                      ? `${chip.icon} ${chip.value}`
+                      : `${chip.key}: ${chip.value}`}
+                  </button>
+                  {/* Explicit delete. Emptying the value does the same
+                      thing and always has — but a gesture nobody can see
+                      is not an affordance. */}
+                  <button
+                    type="button"
+                    class="ml-0.5 rounded px-1 text-xs leading-none opacity-50 hover:opacity-100 hover:bg-(--color-outl-fg)/10 focus:opacity-100"
+                    aria-label={`Delete ${noun()} ${chip.key}`}
+                    title={`Delete ${chip.key}::`}
+                    onClick={() => write(chip.key, "")}
+                  >
+                    ×
+                  </button>
+                </span>
+              )
             }
           >
             <input
