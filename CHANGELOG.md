@@ -74,6 +74,10 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Fixed
 
+- **On the desktop, `j` / `k` scroll the page while the cursor is in the backlinks.**
+  The page followed the cursor through the outline, but once `j` crossed into the "Linked from" rows it stayed put and the cursor walked off the bottom of the window.
+  The backlinks cursor now scrolls the same way: only at the edge, never while the row is already on screen, and a backlinks refresh does not pull the view back to it.
+
 - **A `/` inside an unfinished `[[` or `((` no longer opens the `/` menu.**
   Typing `[[Read / Watch` used to swap the page suggestions for the command list at the `/`, on the desktop and in the TUI, and picking a command there ran it in the middle of a link.
   The slash now belongs to the title being typed: the desktop and the phone keep the page suggestions up, and the TUI, whose page popup already closes at a space, opens nothing.

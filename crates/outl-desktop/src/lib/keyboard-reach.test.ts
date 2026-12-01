@@ -333,4 +333,46 @@ describe("followSelection", () => {
     // defect this exists to catch.
     expect(calls).toHaveLength(2);
   });
+
+  it("follows a cursor whose rows are keyed by another attribute", async () => {
+    // The backlinks region: its rows carry `data-backlink-row` (a row
+    // key, not a block id), and `j` past the outline's last block moves
+    // that cursor while `selectedBlockId` goes null. Following only the
+    // outline's id left the page parked while the cursor walked down the
+    // backlinks below the fold.
+    html(
+      `<div data-backlink-row="r1"></div><div data-backlink-row="r2"></div>`,
+    );
+    const seen: Element[] = [];
+    Element.prototype.scrollIntoView = function (opts?) {
+      calls.push(opts);
+      seen.push(this);
+    };
+    const [key, setKey] = createSignal<string | null>(null);
+    dispose = createRoot((d) => {
+      followSelection(key, "data-backlink-row");
+      return d;
+    });
+
+    setKey("r2");
+    await flush();
+    expect(calls).toEqual([{ block: "nearest" }]);
+    expect(seen[0].getAttribute("data-backlink-row")).toBe("r2");
+  });
+
+  it("does not scroll again while the followed id stays the same", async () => {
+    // A cursor derived from several fields (the backlinks one reads the
+    // section's visibility and its row count too) re-evaluates on a
+    // refetch. Re-scrolling then would yank the view back to a row the
+    // user scrolled away from with the mouse.
+    html(`<div data-block-id="a"></div>`);
+    const [rows, setRows] = createSignal(1);
+    mount(() => (rows() > 0 ? "a" : null));
+    await flush();
+    calls = [];
+
+    setRows(2);
+    await flush();
+    expect(calls).toHaveLength(0);
+  });
 });

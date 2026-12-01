@@ -35,6 +35,7 @@ import type { DeepLinkNavigate } from "../lib/events";
 import { installShortcuts, type ActionHandlers } from "../lib/shortcuts";
 import { loadTransformers } from "@outl/shared/plugins/transformer-registry";
 import { buildHandlers } from "../lib/action-handlers";
+import { backlinkCursor } from "../lib/cursor-region";
 import { followSelection, installRegionKeys } from "../lib/keyboard-reach";
 import { isEditing } from "../lib/mode";
 import { resetForNavigation } from "../lib/page-change";
@@ -308,6 +309,7 @@ export function AppShell() {
   // F6 cycles sidebar / outline / chrome, Esc returns to the outline.
   onMount(() => onCleanup(installRegionKeys()));
   followSelection(() => appState.selectedBlockId);
+  followSelection(backlinkCursor, "data-backlink-row");
 
   /**
    * Which day it is, for a window that is open for days.

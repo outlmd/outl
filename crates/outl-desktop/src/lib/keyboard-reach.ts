@@ -14,7 +14,7 @@
  * Text fields are skipped on purpose: arrows there move the caret.
  */
 
-import { createEffect, type Resource } from "solid-js";
+import { createEffect, createMemo, type Resource } from "solid-js";
 
 const FOCUSABLE =
   'button:not([disabled]), a[href], [role="button"]:not([aria-disabled="true"]), [tabindex]:not([tabindex="-1"]), input, select, textarea';
@@ -208,14 +208,32 @@ export function focusFirstRowOnOpen<T>(
  * Keyed on the id rather than wired into the two movement handlers, so
  * every path that moves the cursor inherits it: `g g`, `G`, a search
  * hit, a jump out of a panel.
+ *
+ * `attr` names the row attribute the id is found under. The page has
+ * two cursors and each needs its own follower: the outline's rows carry
+ * `data-block-id`, the backlinks section's carry `data-backlink-row`
+ * (a row key, `lib/cursor-region.ts`). With only the outline followed,
+ * `j` past the last block put the cursor in the backlinks and the page
+ * stayed where it was while the cursor walked below the fold.
+ *
+ * The memo is what makes "follow the cursor" mean *the cursor moved*.
+ * `backlinkCursor()` also reads the section's visibility and row count,
+ * so without it a backlinks refetch would re-scroll, yanking the view
+ * back to a row the user had scrolled away from with the mouse.
  */
-export function followSelection(selected: () => string | null): void {
+export function followSelection(
+  selected: () => string | null,
+  attr: RowAttr = "data-block-id",
+): void {
+  const id = createMemo(selected);
   createEffect(() => {
-    const id = selected();
-    if (!id) return;
-    revealBlock(id);
+    const at = id();
+    if (!at) return;
+    reveal(attr, at, "nearest");
   });
 }
+
+type RowAttr = "data-block-id" | "data-backlink-row";
 
 /**
  * Scroll a block's row into view if it is not already. Split out of
@@ -231,9 +249,13 @@ export function revealBlock(
   id: string,
   block: ScrollLogicalPosition = "nearest",
 ): void {
+  reveal("data-block-id", id, block);
+}
+
+function reveal(attr: RowAttr, id: string, block: ScrollLogicalPosition): void {
   queueMicrotask(() => {
     document
-      .querySelector<HTMLElement>(`[data-block-id="${CSS.escape(id)}"]`)
+      .querySelector<HTMLElement>(`[${attr}="${CSS.escape(id)}"]`)
       ?.scrollIntoView({ block });
   });
 }

@@ -24,6 +24,8 @@ mod chrome;
 pub(crate) mod date_picker;
 mod edit_line;
 mod embed;
+#[cfg(test)]
+mod follow_cursor_tests;
 mod inline;
 mod namespace;
 pub(crate) mod outline;
