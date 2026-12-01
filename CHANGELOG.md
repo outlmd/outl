@@ -108,6 +108,12 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Fixed
 
+- **Two paired `outl serve` daemons rebuilt their transport every few seconds, and a new device could not finish its first sync** ([#630](https://github.com/outlmd/outl/issues/630)).
+  `outl serve` rebuilt its transport on every write to `.outl/peers.json`, and the transport writes there itself, to record the address a peer last connected from.
+  A rebuild binds a new port, the other daemon recorded it, and that write made it rebuild in turn, without end.
+  Each rebuild closes every connection, so a transfer to a third device on a slow link was cut before it completed.
+  The daemon now rebuilds only when a device is paired or removed.
+
 - **`o` on a reference in "Linked from" opens a new block under it, on every client.**
   It used to create an empty sibling on the page that cites yours, where no row shows it, so the key looked like it did nothing.
   Now `o` on a citing block adds its first child (unfolding the block if it was folded) and puts the cursor in it, inside the section.

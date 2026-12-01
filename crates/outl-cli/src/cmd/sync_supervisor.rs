@@ -37,7 +37,17 @@
 //! [`outl_sync_iroh::PeersStore`] is read once, at transport build. A device
 //! paired from the GUI after the supervisor started would otherwise never be
 //! synced with, while the daemon reported itself perfectly healthy. So the run
-//! loop watches the file's mtime and cycles the transport when it moves.
+//! loop watches the file's mtime and, when it moves, cycles the transport if
+//! the set of paired devices is no longer the one it was built with.
+//!
+//! **Only the set, not the file.** The transport rewrites `peers.json` itself:
+//! every inbound connection records the address the peer connected from
+//! (`refresh_peer_direct_addr`). Cycling on that write made two paired daemons
+//! chase each other forever (issue #630): a rebuild binds a new port, the peer
+//! records it, that write rebuilds the peer, whose new port we record in turn.
+//! Each rebuild drops every live connection, so a third device on a slow link
+//! never finished its first sync. An address needs no rebuild anyway: the
+//! catch-up loop reloads `peers.json` on every tick.
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -47,7 +57,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use outl_actions::SyncTransport;
 use outl_core::id::ActorId;
-use outl_sync_iroh::{LeaseDenied, TransportOutcome};
+use outl_sync_iroh::{LeaseDenied, PeerEntry, PeersStore, TransportOutcome};
 use tracing::{debug, error, info, warn};
 
 /// How long to wait before asking for the endpoint lease again.
@@ -136,8 +146,13 @@ pub fn run(
                     "holding the device endpoint; syncing with {} paired device(s)",
                     transport.peers().len()
                 );
+                // What this transport was built around. Read before `start`,
+                // so a device that pairs right after it is a change, not part
+                // of the baseline.
+                let paired = paired_ids(&transport.peers());
                 transport.start(workspace_root.to_path_buf(), actor, peer_ready.clone());
-                let reason = run_until_interrupted(&wake, &shutdown, &peers_file, peers_baseline);
+                let reason =
+                    run_until_interrupted(&wake, &shutdown, &peers_file, peers_baseline, &paired);
                 transport.shutdown();
                 match reason {
                     StopReason::Shutdown => return SupervisorExit::Stopped,
@@ -209,8 +224,8 @@ pub enum SupervisorExit {
 enum StopReason {
     /// A signal arrived; the supervisor should exit.
     Shutdown,
-    /// `peers.json` changed on disk, so the running transport's peer list is
-    /// stale and the transport has to be rebuilt around the new one.
+    /// A device was paired or removed, so the running transport's peer list
+    /// is stale and the transport has to be rebuilt around the new one.
     PeersChanged,
 }
 
@@ -232,12 +247,17 @@ fn announce_once(state: &mut Option<StandDown>, reason: StandDown, log: impl FnO
 }
 
 /// Block while the transport syncs, returning when a signal arrives or the
-/// peer store changes underneath us.
+/// set of paired devices stops being `paired`, the one the transport was built
+/// with.
+///
+/// A write that leaves that set alone (the transport recording a peer's new
+/// address) only moves the baseline: see the module doc, issue #630.
 fn run_until_interrupted(
     wake: &Receiver<()>,
     shutdown: &Arc<AtomicBool>,
     peers_file: &Path,
-    baseline: Option<SystemTime>,
+    mut baseline: Option<SystemTime>,
+    paired: &[String],
 ) -> StopReason {
     loop {
         match wake.recv_timeout(TICK) {
@@ -249,10 +269,33 @@ fn run_until_interrupted(
         if shutdown.load(Ordering::SeqCst) {
             return StopReason::Shutdown;
         }
-        if peers_mtime(peers_file) != baseline {
-            return StopReason::PeersChanged;
+        // The mtime is the cheap gate, read BEFORE the file: a write landing
+        // between the two leaves the baseline behind it and is looked at on
+        // the next pass, instead of being taken for already seen.
+        let mtime = peers_mtime(peers_file);
+        if mtime == baseline {
+            continue;
+        }
+        match PeersStore::load_or_default(peers_file) {
+            Ok(store) if paired_ids(store.list()) == paired => baseline = mtime,
+            Ok(_) => return StopReason::PeersChanged,
+            // Not a change, same as an unreadable mtime. The baseline stays
+            // put, so the next pass reads the file again.
+            Err(e) => debug!("peers.json unreadable ({e:#}); looking again next tick"),
         }
     }
+}
+
+/// The node ids of the paired devices, sorted: the part of `peers.json` a
+/// running transport cannot pick up on its own.
+///
+/// Sorted because the order of the file is not a fact about who is paired.
+/// A removed device leaves the list (its tombstone is not in it), so a removal
+/// changes the set like a pairing does.
+fn paired_ids(peers: &[PeerEntry]) -> Vec<String> {
+    let mut ids: Vec<String> = peers.iter().map(|p| p.node_id.clone()).collect();
+    ids.sort_unstable();
+    ids
 }
 
 /// Sleep up to `total`, returning `true` if a shutdown signal cut it short.
@@ -339,177 +382,5 @@ async fn wait_for_stop_signal() {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::sync::mpsc::channel;
-
-    /// A peer store that appears (first pairing) or disappears must cycle the
-    /// transport. `PeersStore` is read once at build, so a device paired from
-    /// the GUI after the daemon started is otherwise never synced with — while
-    /// the daemon goes on reporting itself perfectly healthy.
-    ///
-    /// Create/delete rather than a rewrite on purpose: it moves the mtime from
-    /// `None` to `Some` and back, which no filesystem timestamp resolution can
-    /// blur into "unchanged".
-    #[test]
-    fn a_peer_store_appearing_cycles_the_transport() {
-        let dir = tempfile::tempdir().unwrap();
-        let peers = dir.path().join("peers.json");
-        let (tx, rx) = channel();
-        let shutdown = Arc::new(AtomicBool::new(false));
-
-        // Baseline taken while absent, exactly as `run` takes it before the
-        // build. Create the file, then poke the loop so it evaluates on its
-        // first pass instead of waiting out a TICK.
-        let baseline = peers_mtime(&peers);
-        std::fs::write(&peers, "[]").unwrap();
-        tx.send(()).unwrap();
-
-        assert!(matches!(
-            run_until_interrupted(&rx, &shutdown, &peers, baseline),
-            StopReason::PeersChanged
-        ));
-    }
-
-    #[test]
-    fn a_peer_store_vanishing_cycles_the_transport() {
-        let dir = tempfile::tempdir().unwrap();
-        let peers = dir.path().join("peers.json");
-        std::fs::write(&peers, "[]").unwrap();
-        let (tx, rx) = channel();
-        let shutdown = Arc::new(AtomicBool::new(false));
-
-        let baseline = peers_mtime(&peers);
-        std::fs::remove_file(&peers).unwrap();
-        tx.send(()).unwrap();
-
-        assert!(matches!(
-            run_until_interrupted(&rx, &shutdown, &peers, baseline),
-            StopReason::PeersChanged
-        ));
-    }
-
-    /// A stop signal has to win over a steady peer store, or SIGTERM never
-    /// reaches `transport.shutdown()` and the endpoint lease outlives the
-    /// process that held it — locking every outl process on this device out of
-    /// an endpoint.
-    #[test]
-    fn a_stop_signal_ends_the_run_loop() {
-        let dir = tempfile::tempdir().unwrap();
-        let peers = dir.path().join("peers.json");
-        std::fs::write(&peers, "[]").unwrap();
-        let (tx, rx) = channel();
-        let shutdown = Arc::new(AtomicBool::new(true));
-        let baseline = peers_mtime(&peers);
-        tx.send(()).unwrap();
-
-        assert!(matches!(
-            run_until_interrupted(&rx, &shutdown, &peers, baseline),
-            StopReason::Shutdown
-        ));
-    }
-
-    /// The case the old polling loop covered by accident: the flag is already
-    /// set when the sleep starts, so the waker's send has come and gone. With
-    /// a bare `recv_timeout` and no up-front check this waits the full retry.
-    ///
-    /// `_tx` stays bound on purpose — dropping it would make the channel
-    /// disconnect and the test pass for the wrong reason.
-    #[test]
-    fn a_shutdown_already_set_is_not_slept_through() {
-        let (_tx, rx) = channel::<()>();
-        let shutdown = Arc::new(AtomicBool::new(true));
-
-        let started = Instant::now();
-        assert!(sleep_until_shutdown(
-            &rx,
-            &shutdown,
-            Duration::from_secs(30)
-        ));
-        assert!(
-            started.elapsed() < Duration::from_secs(1),
-            "an already-set flag must return at once, took {:?}",
-            started.elapsed()
-        );
-    }
-
-    /// A waker whose sender is gone must STOP the retry loop, not spin it.
-    ///
-    /// `recv_timeout` on a disconnected channel returns instantly and keeps
-    /// doing so, so a `sleep` that reports "no shutdown" here turns `run`'s
-    /// retry loop into a busy-loop re-opening and re-locking files at full
-    /// CPU. Reachable when `install_signal_handler` cannot build its runtime:
-    /// it logs, returns, and drops the sender without ever setting the flag.
-    #[test]
-    fn a_dead_waker_stops_the_loop_instead_of_spinning_it() {
-        let (tx, rx) = channel::<()>();
-        let shutdown = Arc::new(AtomicBool::new(false));
-        drop(tx);
-
-        assert!(
-            sleep_until_shutdown(&rx, &shutdown, Duration::from_secs(30)),
-            "a disconnected waker must end the retry loop, not report 'keep going'"
-        );
-    }
-
-    /// The lease retry must not sit out its full sleep after a signal: a
-    /// daemon that takes 30s to answer SIGTERM is a daemon `launchd` escalates
-    /// to SIGKILL, which is exactly the un-released lease above.
-    #[test]
-    fn the_lease_retry_gives_up_early_on_a_signal() {
-        let (tx, rx) = channel();
-        // FALSE at the start, on purpose. Setting it up front would return at
-        // the entry check and never reach `recv_timeout` — the test would pass
-        // with the whole body of that function deleted, and the path it claims
-        // to cover (a signal landing mid-sleep) would have zero coverage.
-        let shutdown = Arc::new(AtomicBool::new(false));
-        let flag = Arc::clone(&shutdown);
-        // Same order as `install_signal_handler`: set the flag, then wake.
-        std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(50));
-            flag.store(true, Ordering::SeqCst);
-            let _ = tx.send(());
-        });
-
-        let started = Instant::now();
-        assert!(sleep_until_shutdown(
-            &rx,
-            &shutdown,
-            Duration::from_secs(30)
-        ));
-        assert!(
-            started.elapsed() < Duration::from_secs(5),
-            "a signal must cut the retry sleep short, took {:?}",
-            started.elapsed()
-        );
-    }
-
-    /// Losing the endpoint to a GUI is a normal, possibly week-long state. It
-    /// gets one line, not one line per retry — a log that repeats itself twice
-    /// a minute is a log nobody reads, and the real events drown in it.
-    #[test]
-    fn each_stand_down_reason_is_announced_once() {
-        let mut state = None;
-        let mut logged = 0;
-
-        for _ in 0..5 {
-            announce_once(&mut state, StandDown::Held, || logged += 1);
-        }
-        assert_eq!(logged, 1, "the same reason must not repeat");
-
-        announce_once(&mut state, StandDown::NoPeers, || logged += 1);
-        assert_eq!(logged, 2, "a different reason must be announced");
-
-        announce_once(&mut state, StandDown::Held, || logged += 1);
-        assert_eq!(logged, 3, "returning to an earlier reason is news again");
-    }
-
-    /// Absent and unreadable collapse to the same answer on purpose: neither
-    /// is a *change*, and treating a transient read error as one would cycle
-    /// the transport — dropping every live peer connection — for nothing.
-    #[test]
-    fn an_absent_peer_store_reads_as_no_mtime() {
-        let dir = tempfile::tempdir().unwrap();
-        assert!(peers_mtime(&dir.path().join("peers.json")).is_none());
-    }
-}
+#[path = "sync_supervisor_tests.rs"]
+mod tests;

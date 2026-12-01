@@ -672,7 +672,8 @@ A desktop or TUI that already holds the endpoint keeps it, and the daemon takes 
 It does **not** hand the endpoint back: once the daemon holds it, a GUI started later loses and stays degraded (sync indicator never green, Refresh cannot force a pass) until the daemon stops.
 Deferring on the way in is not the same as yielding once held, and only the first is implemented.
 It also stands down entirely when no devices are paired, since holding the endpoint to sync with nobody only denies it to a GUI that could be using it to pair.
-It re-reads `.outl/peers.json` and rebuilds the transport when that file changes, so a device paired *after* the daemon started is actually synced with.
+It re-reads `.outl/peers.json` and rebuilds the transport when a device is paired or removed, so a device paired *after* the daemon started is actually synced with.
+A rebuild closes every open connection, so nothing else triggers one: a peer's address being refreshed in that file does not.
 
 **Which flag to run permanently.**
 The watcher emits ops, so it takes the exclusive per-actor write lock, and any process that loses the race for the device actor gets a fresh ephemeral actor and its own `ops-<ulid>.jsonl`.
