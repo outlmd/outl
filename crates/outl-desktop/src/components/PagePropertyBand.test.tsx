@@ -6,6 +6,7 @@
  * height.
  */
 
+import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -301,5 +302,104 @@ describe("pages with little to summarise", () => {
       host.remove();
     };
     expect(summary(host)!.textContent).toBe("1 property");
+  });
+});
+
+describe("state that has to outlive a re-render", () => {
+  function mountLive() {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const [props, setProps] = createSignal<ReadonlyArray<readonly [string, string]>>(BLOG);
+    const [title, setTitle] = createSignal(TITLE);
+    const pref = createBandPreference(memoryStore());
+    const d = render(
+      () => (
+        <PagePropertyBand
+          properties={props()}
+          pageTitle={title()}
+          onCommit={vi.fn()}
+          preference={pref}
+        />
+      ),
+      host,
+    );
+    dispose = () => {
+      d();
+      host.remove();
+    };
+    return { host, setProps, setTitle };
+  }
+
+  it("keeps `less` open when the page's properties are re-applied", () => {
+    const { host, setProps, setTitle } = mountLive();
+    summary(host)!.click();
+    byLabel(host, "Show more of description").click();
+    // What `applyPageState` does after every block commit: same values,
+    // new array, new tuples.
+    setProps(BLOG.map(([k, v]) => [k, v] as const));
+    expect(byLabel(host, "Show less of description")).not.toBeNull();
+    // Another page never inherits it.
+    setTitle("Another page");
+    expect(byLabel(host, "Show more of description")).not.toBeNull();
+  });
+
+  it("does not reopen an add row that was abandoned by collapsing", async () => {
+    const { host } = mountLive();
+    byLabel(host, "Add page property").click();
+    await Promise.resolve();
+    expect(host.querySelector("input")).not.toBeNull();
+    byLabel(host, "Hide page properties").click();
+    summary(host)!.click();
+    await Promise.resolve();
+    expect(host.querySelector("input")).toBeNull();
+  });
+
+  it("does not carry an open add row onto another page with properties", async () => {
+    const { host, setProps, setTitle } = mountLive();
+    byLabel(host, "Add page property").click();
+    await Promise.resolve();
+    expect(host.querySelector("input")).not.toBeNull();
+    setTitle("Another page");
+    setProps([["owner", "bob"]]);
+    await Promise.resolve();
+    expect(host.querySelector("input")).toBeNull();
+    expect(host.querySelector('[data-property-row="owner"]')).not.toBeNull();
+  });
+
+  it("does not carry an open add row onto a page with no properties", async () => {
+    const { host, setProps } = mountLive();
+    byLabel(host, "Add page property").click();
+    await Promise.resolve();
+    expect(host.querySelector("input")).not.toBeNull();
+    setProps([]);
+    await Promise.resolve();
+    expect(host.querySelector("input")).toBeNull();
+  });
+});
+
+describe("a pointer never parks focus in the band", () => {
+  it("releases a button the runtime focused on mousedown", async () => {
+    const { host } = mount();
+    summary(host)!.click();
+    const hide = byLabel(host, "Hide page properties");
+    // WebKitGTK / WebView2: the press focuses the button.
+    hide.focus();
+    hide.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, detail: 1 }));
+    expect(document.activeElement).not.toBe(hide);
+    hide.click();
+    expect(summary(host)).not.toBeNull();
+    // The refocus would run in a microtask; wait for it.
+    await Promise.resolve();
+    expect(document.activeElement).not.toBe(summary(host));
+  });
+
+  it("leaves focus that is not on the pressed button alone", () => {
+    const { host } = mount();
+    summary(host)!.click();
+    const hide = byLabel(host, "Hide page properties");
+    hide.focus();
+    const row = host.querySelector('[data-property-row="author"]') as HTMLElement;
+    row.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, detail: 1 }));
+    expect(document.activeElement).toBe(hide);
   });
 });

@@ -255,11 +255,12 @@ The sequence is `openBacklinkContext` in `lib/backlink-jump.ts`, and the unfold 
   A page with no properties shows only `+ prop`.
 - **Expanded** it is a stacked form, one property per row: the key, the value (click to edit), `×` to delete, and `+ prop` at the end.
   A value over 80 characters is cut to one line with a `more` / `less` control, and `tags` shows three values and a `+N` count.
+  Tags are separated by commas or spaces, so `tags:: #book #fiction` counts two; a `[[multi word]]` tag stays one.
   `url` is drawn in the mono font and a truthy `draft` in a heavier weight.
   These are display hints only: every property is still the `key:: value` string you wrote, and editing writes that string back.
 - **Open and close** by clicking the line, or with the arrow keys from the title and the icons beside it (the band is part of the header's arrow group) and `Enter` / `Space`.
   The `Properties ▾` button on the expanded form puts the line back.
-  `+ prop` on the collapsed line opens the form with the add row ready.
+  `+ prop` on the collapsed line opens the form with the add row ready; closing the form drops an add row you did not confirm, as `Esc` does.
 - **The choice is remembered on this device** (`outl.page-props-expanded` in `localStorage`, like focus mode) and applies to every page.
   It is not written to the `.md` or the op log.
 - **Focus mode** (`Cmd/Ctrl+Shift+F`) fades the band with the rest of the chrome; hovering or focusing it brings it back.

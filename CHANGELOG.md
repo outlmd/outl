@@ -81,6 +81,11 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Fixed
 
+- **On the desktop, clicking from one property value to another no longer overwrites the first.**
+  Editing `author`, typing `alice` and clicking the value of `status` used to write `status`'s value into `author::`, and the `status` editor closed.
+  Now `author::` gets `alice` and the `status` value stays open for editing.
+  It happened on block chips and on page properties alike.
+
 - **On the desktop, `j` / `k` scroll the page while the cursor is in the backlinks.**
   The page followed the cursor through the outline, but once `j` crossed into the "Linked from" rows it stayed put and the cursor walked off the bottom of the window.
   The backlinks cursor now scrolls the same way: only at the edge, never while the row is already on screen, and a backlinks refresh does not pull the view back to it.

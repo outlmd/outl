@@ -505,3 +505,38 @@ describe("layout and renderChip", () => {
     expect(onCommit).toHaveBeenCalledWith("priority", "");
   });
 });
+
+describe("an edit that loses focus to another value", () => {
+  it("writes the first row's text, not the second row's, and keeps the second open", async () => {
+    vi.useFakeTimers();
+    try {
+      const onCommit = vi.fn();
+      const host = mount(() => (
+        <PropertyEditor
+          properties={[
+            ["author", "bob"],
+            ["status", "draft"],
+          ]}
+          onCommit={onCommit}
+        />
+      ));
+      const chip = (key: string) =>
+        host.querySelector(`button[title^="${key}::"]`) as HTMLButtonElement;
+      chip("author").click();
+      const input = host.querySelector("input") as HTMLInputElement;
+      type(input, "alice");
+      // A normal click on another value: the press blurs the first input,
+      // the click starts the second edit, all inside the 120 ms.
+      input.dispatchEvent(new FocusEvent("blur"));
+      chip("status").click();
+      vi.advanceTimersByTime(150);
+      await vi.runAllTimersAsync();
+      expect(onCommit).toHaveBeenCalledTimes(1);
+      expect(onCommit).toHaveBeenCalledWith("author", "alice");
+      expect((host.querySelector("input") as HTMLInputElement).value).toBe("draft");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+

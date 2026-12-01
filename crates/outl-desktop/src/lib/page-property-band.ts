@@ -38,9 +38,14 @@ export function isTruthyValue(value: string): boolean {
 }
 
 /**
- * Split a `tags::` value on commas, outside `[[…]]` (a page name may
- * hold a comma), trimming and dropping empties. Same rule `alias::`
- * uses on the Rust side.
+ * Split a `tags::` value into its tags, for display only.
+ *
+ * A comma or whitespace separates, as in
+ * `outl_actions::merge_pages::props::tag_entries`: outl's own importers
+ * write `tags:: #book #fiction` (`outl_md::frontmatter`, the Logseq DB
+ * adapter), hand-written pages often use `a, b`. Unlike that reader,
+ * nothing inside `[[…]]` separates, so `[[Multi Word, Page]]` stays one
+ * tag. Trimmed, empties dropped.
  */
 export function splitTags(value: string): string[] {
   const out: string[] = [];
@@ -55,7 +60,7 @@ export function splitTags(value: string): string[] {
       depth--;
       current += "]]";
       i++;
-    } else if (value[i] === "," && depth === 0) {
+    } else if ((value[i] === "," || /\s/.test(value[i])) && depth === 0) {
       out.push(current);
       current = "";
     } else {
@@ -92,8 +97,9 @@ function summaryLabel(key: string, value: string): string {
  * The one-line readout: at most `limit` values, then a count of the rest.
  *
  * Omitted from the summary only — they still appear in the expanded
- * form — a `draft` that is not truthy and a `title` that merely copies
- * the page heading.
+ * form — a `draft` that is not truthy, a `title` that merely copies
+ * the page heading, and a bare `key::` (an empty value, or `tags::`
+ * holding no tag), which would read as a blank slot or `0 tags`.
  */
 export function pagePropertySummary(
   properties: ReadonlyArray<readonly [string, string]> | undefined,
@@ -103,6 +109,8 @@ export function pagePropertySummary(
   const heading = pageTitle.trim().toLowerCase();
   const shown = propertyChips(properties).filter((chip) => {
     const key = chip.key.toLowerCase();
+    if (key === "tags") return splitTags(chip.value).length > 0;
+    if (chip.value.trim() === "") return false;
     if (key === "draft") return isTruthyValue(chip.value);
     if (key === "title") return chip.value.trim().toLowerCase() !== heading;
     return true;

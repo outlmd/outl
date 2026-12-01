@@ -111,6 +111,40 @@ describe("splitTags", () => {
   it("is empty for an empty value", () => {
     expect(splitTags("  ")).toEqual([]);
   });
+
+  it("splits on whitespace, the shape outl's importers write", () => {
+    expect(splitTags("#book #fiction  #2024\t#todo")).toEqual(["#book", "#fiction", "#2024", "#todo"]);
+    expect(splitTags("a, b c")).toEqual(["a", "b", "c"]);
+  });
+
+  it("keeps a multi-word [[ref]] whole, with or without #", () => {
+    expect(splitTags("#rust [[local first]] #[[two words]]")).toEqual([
+      "#rust",
+      "[[local first]]",
+      "#[[two words]]",
+    ]);
+  });
+});
+
+describe("pagePropertySummary, empty and space-separated values", () => {
+  it("counts space-separated tags", () => {
+    const s = pagePropertySummary([["tags", "#book #fiction #2024 #todo"]], "X");
+    expect(s.items).toEqual([{ key: "tags", label: "4 tags" }]);
+  });
+
+  it("leaves a bare key:: out of the summary instead of a blank slot", () => {
+    const s = pagePropertySummary(
+      [
+        ["owner", "bob"],
+        ["status", ""],
+        ["tags", " "],
+        ["zeta", "z"],
+      ],
+      "X",
+    );
+    expect(s.items.map((i) => i.key)).toEqual(["owner", "zeta"]);
+    expect(s.overflow).toBe(0);
+  });
 });
 
 describe("isTruthyValue", () => {

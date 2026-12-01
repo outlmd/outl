@@ -1,4 +1,4 @@
-import { Show, createSignal, type JSX } from "solid-js";
+import { Show, type JSX } from "solid-js";
 
 import type { PropertyChip } from "@outl/shared/markdown";
 
@@ -14,16 +14,24 @@ export const VISIBLE_TAGS = 3;
  * One row of the expanded page property form: the key in a fixed column,
  * the value (click to edit), `more` / `less` when it is long, and `×`.
  *
- * Display hints only — `tags` splits on commas, `url` is mono, a truthy
- * `draft` is heavier. The value written back is always the original
- * string, because editing goes through `PropertyEditor`'s own input.
+ * Display hints only — `tags` splits on commas and spaces, `url` is
+ * mono, a truthy `draft` is heavier. The value written back is always
+ * the original string, because editing goes through `PropertyEditor`'s
+ * own input.
+ *
+ * `open` (more / less) is owned by the band, not by this row:
+ * `PropertyEditor`'s `<For>` rebuilds every row whenever the page's
+ * properties are re-applied, which happens after every block commit, so
+ * a row-local signal snapped back to `more` on an unrelated edit.
  */
 export function PagePropertyRow(props: {
   chip: PropertyChip;
+  open: boolean;
+  onToggle: () => void;
   edit: () => void;
   remove: () => void;
 }): JSX.Element {
-  const [open, setOpen] = createSignal(false);
+  const open = () => props.open;
   const hint = () => propertyHint(props.chip.key, props.chip.value);
   const tags = () => (hint() === "tags" ? splitTags(props.chip.value) : []);
   const isLong = () =>
@@ -70,7 +78,7 @@ export function PagePropertyRow(props: {
             class="shrink-0 rounded px-1 text-(--color-outl-fg-dimmer) hover:text-(--color-outl-fg)"
             aria-expanded={open()}
             aria-label={`${open() ? "Show less" : "Show more"} of ${props.chip.key}`}
-            onClick={() => setOpen(!open())}
+            onClick={props.onToggle}
           >
             {open() ? "less" : "more"}
           </button>

@@ -199,7 +199,7 @@ Any line of the form `key:: value` under a block is a property, drawn as a chip.
 `+ prop` at the end of the chip row (visible on hover), or `Cmd/Ctrl+Shift+P`, adds one.
 The key field completes from the keys your workspace already uses.
 `×` on a chip removes it.
-Page properties are the chip row under the page title.
+Page properties are one summary line under the page title; click it to open one row per property.
 
 ## Organise
 

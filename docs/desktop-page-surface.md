@@ -61,6 +61,7 @@ Journals are refused, and the body is the shared `outl_tauri_shared::commands::p
 **Rename has two doors and merge has one, and all of them share the same flow.**
 The page title itself is the rename door: `PageTitleEditor.tsx` turns the `<h1>` into an input on a click, prefilled and selected.
 It carries `PropertyEditor`'s commit contract (Enter / Escape / blur with a 120 ms grace) and `e.stopPropagation()` first, so the Normal-mode dispatcher never reads the keystrokes as chords.
+The blur reads the draft when it fires, not when the grace ends: a click on another value inside those 120 ms starts that row's edit and replaces `draft`, so the first row writes the text it had and the second stays open.
 The sidebar row's hover `✎` (rename) and `⇥` (merge into) sit beside the `×`; journals get none of the four, and the title carries no affordance while zoomed.
 The sidebar's two open `PageActionDialog.tsx` (a name field prefilled with the title, or a page search that leaves the source out), because the webview has no `window.prompt`.
 That dialog is mounted by `AppShell` off `appState.pageAction` rather than by the sidebar, since the sidebar opens closed and those two doors would otherwise not exist on a fresh launch.
@@ -199,7 +200,12 @@ The page-property band is hidden while zoomed — the header is a *block* then, 
 The page header mounts `components/PagePropertyBand.tsx` instead of a bare `PropertyEditor`: one summary line when collapsed, and `<PropertyEditor layout="stacked" renderChip={…} />` when expanded.
 Two props on the editor make that possible without a second editor: `layout` (`"row"` or `"stacked"`) and `renderChip(chip, { edit, remove })`, which replaces how a property *reads* while edit and delete still go through the editor's own draft and `write`, so the commit contract above is the same for both.
 `components/PagePropertyRow.tsx` is the stacked row, and `lib/page-property-band.ts` owns the pure part: what the summary says (`pagePropertySummary`, starting from `propertyChips`, so which keys are visible is still `@outl/shared`'s decision), the display hints, and the preference.
-`isTruthyValue` is a declared mirror of `outl_md::index::is_truthy`, and `splitTags` splits like `alias::` does, outside `[[…]]`.
+`isTruthyValue` is a declared mirror of `outl_md::index::is_truthy`.
+`splitTags` separates on a comma or whitespace like `outl_actions::merge_pages`'s tag reader, because outl's importers write `tags:: #a #b`, but never inside `[[…]]`.
+A bare `key::` (or a `tags::` with no tag) is left out of the summary rather than shown as a blank slot.
+Which rows show `less` lives in the band, keyed by property, because `PropertyEditor`'s `<For>` rebuilds every row each time `applyPageState` re-applies the page; it resets when the page changes.
+A mouse press releases the button it focused (WebKitGTK and WebView2 focus a clicked button, WKWebView does not), so focus never stays in the band after a click and `Enter` still edits the selected block.
+`PropertyEditor` tells its host the add row closed when it unmounts with one open, so a collapsed band or a page change cannot leave `addOpen` stuck.
 `components/property-value-suggest.ts` is the `[[page]]` completion moved out of the editor to keep it under the size ratchet.
 
 Expanded vs collapsed is a per-device `localStorage` preference (`outl.page-props-expanded`), not an `Op`: it is a view choice, like focus mode, and nothing about it needs to converge between devices (root `CLAUDE.md` invariant 7 is about state that does).

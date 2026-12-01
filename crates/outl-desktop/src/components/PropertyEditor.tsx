@@ -26,7 +26,7 @@
  * lib. See the note at the bottom of this file.
  */
 
-import { For, Show, createEffect, createSignal, createMemo, on, type JSX } from "solid-js";
+import { For, Show, createEffect, createSignal, createMemo, on, onCleanup, type JSX } from "solid-js";
 
 import { propertyChips, type PropertyChip } from "@outl/shared/markdown";
 
@@ -169,6 +169,13 @@ export function PropertyEditor(props: PropertyEditorProps): JSX.Element {
     ),
   );
 
+  // Unmounted with the add row open (the page band collapsed, the page
+  // changed): the host's `addOpen` would stay true and the next editor
+  // it mounts would open an add row nobody asked for. Dropped like Esc.
+  onCleanup(() => {
+    if (adding()) props.onAddOpenChange?.(false);
+  });
+
   /** Run a write, reporting failure. Shared by edit, delete and add so
    *  none of the three can quietly become the one that swallows. */
   function write(key: string, value: string) {
@@ -282,9 +289,18 @@ export function PropertyEditor(props: PropertyEditorProps): JSX.Element {
               onBlur={() => {
                 // Let a click on a suggestion land before the commit
                 // tears the popup down.
+                const atBlur = draft();
                 setTimeout(() => {
                   setValueSuggest(null);
-                  commitEdit(chip.key);
+                  if (editingKey() === chip.key) {
+                    commitEdit(chip.key);
+                  } else if (editingKey() !== null) {
+                    // A click on another value inside the 120 ms started
+                    // editing it, and `draft` is that row's now: write
+                    // this row's text as it was at blur, and leave the
+                    // other editor open.
+                    write(chip.key, atBlur);
+                  }
                 }, 120);
               }}
               onKeyDown={(e) => {
