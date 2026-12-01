@@ -796,7 +796,7 @@ export function Journal() {
   });
   // The chip strip, led by the `/` menu (`./Journal.slash`) ahead of emoji
   // and ref; `/date` opens the calendar sheet (`./Journal.date-pick`).
-  const datePick = createDatePick({ view, setDraft, commitEdit, openAt: caretNav.openAt, setError: (m) => setError(m), closeCalendar: () => setCalendarOpen(false), todaySlug: dayNav.today });
+  const datePick = createDatePick({ view, setDraft, commitEdit, openAt: caretNav.openAt, setError: (m) => setError(m), editingId, closeCalendar: () => setCalendarOpen(false), todaySlug: dayNav.today });
   const slashActions = buildSlashActionHandlers({
     palette: () => paletteHandlers(), dayNav, nav, blockOps, view, toggleCollapse: handleToggleCollapse, zoomIn: handleFocusBlock, zoomOut: handleZoomOut,
     undo: handleUndo, redo: handleRedo, runCode: handleRunCodeBlock, remind: remind.open, openProperties: (id) => setPropertiesTarget({ blockId: id, scope: "block" }),

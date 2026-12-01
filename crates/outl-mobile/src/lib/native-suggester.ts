@@ -110,15 +110,25 @@ export function buildEmojiShowMessage(hits: EmojiHit[]): SuggesterShowMessage {
  * as what the user types (`/date`); the slug carries both ids as a JSON
  * pair, because a plugin id may hold a `/` and a template name a space,
  * so no separator character is safe. {@link parseCommandChip} reads it.
+ *
+ * Two rows can share a command id (a template named `quote` beside the
+ * built-in `/quote`) and do different things, so a shared id also shows
+ * the row's title (`/quote · template: quote`). A unique id stays bare,
+ * which keeps the strip scannable.
  */
 export function buildCommandShowMessage(
   commands: PluginCommand[],
 ): SuggesterShowMessage {
+  const seen = new Map<string, number>();
+  for (const c of commands) seen.set(c.command_id, (seen.get(c.command_id) ?? 0) + 1);
   return {
     action: "show",
     items: commands.map((c) => ({
       slug: JSON.stringify([c.plugin_id, c.command_id]),
-      title: `/${c.command_id}`,
+      title:
+        (seen.get(c.command_id) ?? 0) > 1 && c.title
+          ? `/${c.command_id} · ${c.title}`
+          : `/${c.command_id}`,
       kind: "command" as const,
     })),
   };

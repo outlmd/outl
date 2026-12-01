@@ -4,6 +4,7 @@
  * block, so a press anywhere in the popup (not only on a day) that
  * blurs it drops the user out of Insert mid-pick.
  */
+import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -15,14 +16,14 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-function mount() {
+function mount(cursor: () => string = () => "2026-11-18") {
   const onPick = vi.fn();
   const host = document.createElement("div");
   document.body.appendChild(host);
   dispose = render(
     () => (
       <DatePickerPopup
-        cursor="2026-11-18"
+        cursor={cursor()}
         todaySlug="2026-11-18"
         weekStart="monday"
         onPick={onPick}
@@ -47,7 +48,7 @@ describe("DatePickerPopup", () => {
     const targets = [
       dialog, // the gap between cells and the padding land here
       dialog.firstElementChild!, // the month label
-      dialog.children[1]!.firstElementChild!, // a weekday header
+      dialog.children[2]!.firstElementChild!, // a weekday header
       blank!,
       dialog.lastElementChild!, // the key hints
       dialog.querySelector('[data-slug="2026-11-20"]')!,
@@ -55,6 +56,16 @@ describe("DatePickerPopup", () => {
     for (const el of targets) {
       expect(press(el).defaultPrevented, el.outerHTML.slice(0, 60)).toBe(true);
     }
+  });
+
+  it("announces the cursor's full date as it moves, focus staying in the textarea", () => {
+    const [cursor, setCursor] = createSignal("2026-11-18");
+    const { dialog } = mount(cursor);
+    const status = dialog.querySelector('[role="status"]')!;
+    expect(status.getAttribute("aria-live")).toBe("polite");
+    expect(status.textContent).toBe("Today, November 18, 2026");
+    setCursor("2026-11-25");
+    expect(status.textContent).toBe("Wednesday, November 25, 2026");
   });
 
   it("picks a day on click", () => {

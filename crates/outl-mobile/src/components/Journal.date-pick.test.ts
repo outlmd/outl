@@ -38,6 +38,7 @@ function harness(text: string, over: Partial<DatePickDeps> = {}) {
     commitEdit: vi.fn(async () => true),
     openAt: vi.fn(),
     setError: vi.fn(),
+    editingId: () => null,
     closeCalendar: vi.fn(),
     todaySlug: () => "2026-11-18",
     ...over,
@@ -191,6 +192,42 @@ describe("createDatePick — picking", () => {
     expect(keeper.releaseKeyboard).toHaveBeenCalled();
     expect(h.deps.setError).toHaveBeenCalledWith("bad date");
     expect(h.deps.openAt).not.toHaveBeenCalled();
+    h.dispose();
+  });
+
+  it("drops a pick whose resolve lands after the user entered another block", async () => {
+    // `openAt` is `startEdit`: running it now would replace the draft
+    // the user is typing in the other block.
+    let resolve!: (v: string) => void;
+    commands.resolveInsertCommand.mockReturnValue(new Promise((r) => (resolve = r)));
+    let editing: string | null = null;
+    const h = harness("", { editingId: () => editing });
+    const t = typed("/date");
+    await h.pick.begin("b1", t.el, t.ctx, "date");
+    h.persist("");
+    const done = h.pick.pick("2026-12-08");
+    editing = "b2";
+    resolve("[[2026-12-08]]");
+    await done;
+    expect(h.deps.openAt).not.toHaveBeenCalled();
+    expect(keeper.releaseKeyboard).toHaveBeenCalled();
+    h.dispose();
+  });
+
+  it("drops a pick whose resolve lands after a second /date began", async () => {
+    let resolve!: (v: string) => void;
+    commands.resolveInsertCommand.mockReturnValue(new Promise((r) => (resolve = r)));
+    const h = harness("");
+    const t = typed("/date");
+    await h.pick.begin("b1", t.el, t.ctx, "date");
+    h.persist("");
+    const done = h.pick.pick("2026-12-08");
+    const t2 = typed("/date");
+    await h.pick.begin("b1", t2.el, t2.ctx, "date");
+    resolve("[[2026-12-08]]");
+    await done;
+    expect(h.deps.openAt).not.toHaveBeenCalled();
+    expect(h.pick.open()).toBe(true);
     h.dispose();
   });
 

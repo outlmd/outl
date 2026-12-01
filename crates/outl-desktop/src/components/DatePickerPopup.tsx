@@ -4,6 +4,7 @@ import { monthGrid } from "@outl/shared/date-picker";
 import {
   DAY_LABELS_MONDAY_FIRST,
   MONTH_NAMES,
+  journalHeading,
   parseJournalSlug,
   type WeekStart,
 } from "@outl/shared/journal";
@@ -20,6 +21,10 @@ import {
  * a blank cell, the gap between cells, the key hints) would otherwise
  * blur the textarea, and its `onBlur` closes the picker, commits the
  * block and drops out of Insert. A day is then picked on `click`.
+ *
+ * Focus stays in the textarea, so moving the cursor changes nothing a
+ * screen reader follows; the `role="status"` line is what announces the
+ * day Enter would insert.
  *
  * Not shared with the sidebar's `Calendar()` (that one navigates and
  * marks days with a journal); folding the two together is a follow-up.
@@ -38,6 +43,10 @@ export function DatePickerPopup(props: {
   const rows = () => {
     const p = parts();
     return p ? monthGrid(p.year, p.monthIndex, props.weekStart) : [];
+  };
+  const cursorLabel = () => {
+    const h = journalHeading(props.cursor, props.todaySlug);
+    return h ? `${h.title}, ${h.date}` : props.cursor;
   };
   const dayLabels = (): string[] =>
     props.weekStart === "sunday"
@@ -63,6 +72,9 @@ export function DatePickerPopup(props: {
       class="absolute top-full left-0 z-30 mt-1 w-64 rounded-pop border border-(--color-outl-border)/60 bg-(--color-outl-bg-elev) p-2 text-[12px] shadow-pop"
     >
       <div class="mb-1 text-center font-medium text-(--color-outl-fg-dim)">{label()}</div>
+      <div role="status" aria-live="polite" class="sr-only">
+        {cursorLabel()}
+      </div>
       <div class="grid grid-cols-7 gap-[2px] text-center text-[9.5px] uppercase tracking-wider text-(--color-outl-fg-dimmer)">
         <For each={dayLabels()}>{(d) => <div class="py-[2px]">{d}</div>}</For>
       </div>

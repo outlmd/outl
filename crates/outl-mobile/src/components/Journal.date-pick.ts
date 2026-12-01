@@ -44,6 +44,10 @@ export interface DatePickDeps {
   /** Enter Insert on `id` seeded with `text`, caret at a codepoint. */
   openAt: (id: string, text: string, caretChars: number) => void;
   setError: (message: string) => void;
+  /** The block in Insert, or `null`. A pick whose resolve comes back
+   *  after the user entered another block is dropped, because `openAt`
+   *  would replace that block's unsaved draft. */
+  editingId: () => string | null;
   /** Close the navigation calendar, so only one sheet is up. */
   closeCalendar: () => void;
   /** The backend's journal day, `null` until it has answered. The
@@ -62,6 +66,9 @@ const codepoints = (s: string) => [...s].length;
 
 export function createDatePick(deps: DatePickDeps) {
   const [target, setTarget] = createSignal<Target | null>(null);
+  /** Bumped by every `begin`, so a resolve from an earlier pick that
+   *  lands after a new one started is recognised as stale. */
+  let generation = 0;
 
   /** The block's persisted text and the caret clamped into it. */
   function persisted(t: Target): { text: string; caret: number } | null {
@@ -80,6 +87,7 @@ export function createDatePick(deps: DatePickDeps) {
     const caret = utf16OffsetToCharOffset(el.value, ctx.openIndex);
     if (!(await commitLocked(el, deps.commitEdit))) return;
     deps.closeCalendar();
+    generation += 1;
     setTarget({ id, caret, command });
   }
 
@@ -89,12 +97,20 @@ export function createDatePick(deps: DatePickDeps) {
     if (!t) return;
     armKeyboard();
     setTarget(null);
+    const mine = generation;
     let link: string;
     try {
       link = await resolveInsertCommand(t.command, slug);
     } catch (e) {
       releaseKeyboard();
       deps.setError(e instanceof Error ? e.message : String(e));
+      return;
+    }
+    // The user moved on during the round-trip: into another block, or
+    // into a second `/date`. Reopening this block now would replace
+    // whatever they are typing, so the pick is dropped.
+    if (mine !== generation || deps.editingId() !== null) {
+      releaseKeyboard();
       return;
     }
     const base = persisted(t);
