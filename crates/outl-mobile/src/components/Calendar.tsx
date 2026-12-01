@@ -53,6 +53,10 @@ export function Calendar(props: CalendarProps) {
   const [month, setMonth] = createSignal(initial?.monthIndex ?? 0);
   /** The month shown came from a real day, or from the user's chevrons. */
   let anchored = initial !== null;
+  const showMonth = (p: { year: number; monthIndex: number }) => {
+    setYear(p.year);
+    setMonth(p.monthIndex);
+  };
 
   // Week layout owner: the global `[calendar] week_start` (issue #94).
   // Read when the sheet opens — the sheet is the only consumer, so a
@@ -80,8 +84,7 @@ export function Calendar(props: CalendarProps) {
         parseJournalSlug(props.todaySlug);
       anchored = next !== null;
       if (next) {
-        setYear(next.year);
-        setMonth(next.monthIndex);
+        showMonth(next);
       }
     }
     lastOpen = props.open;
@@ -94,8 +97,7 @@ export function Calendar(props: CalendarProps) {
     const today = parseJournalSlug(props.todaySlug);
     if (anchored || !today) return;
     anchored = true;
-    setYear(today.year);
-    setMonth(today.monthIndex);
+    showMonth(today);
   });
 
   // The grid is `@outl/shared/date-picker`'s `monthGrid`, the declared
@@ -111,15 +113,13 @@ export function Calendar(props: CalendarProps) {
     anchored = true;
     const next =
       dir === -1 ? prevMonth(year(), month()) : nextMonth(year(), month());
-    setYear(next.year);
-    setMonth(next.monthIndex);
+    showMonth(next);
   }
 
   function jumpToTodayMonth() {
     const today = parseJournalSlug(props.todaySlug);
     if (!today) return;
-    setYear(today.year);
-    setMonth(today.monthIndex);
+    showMonth(today);
   }
 
   // Sheet drag-to-dismiss — same hook the PageSwitcher uses so the

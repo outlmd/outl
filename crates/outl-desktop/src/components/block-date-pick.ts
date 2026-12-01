@@ -69,9 +69,7 @@ export function createBlockDatePick(deps: BlockDatePickDeps): BlockDatePick {
   const [cursor, setCursor] = createSignal("");
   let command = "";
 
-  function close() {
-    if (open()) setOpen(false);
-  }
+  const close = () => setOpen(false);
 
   /** Write `value` to both the draft and the textarea, caret included,
    *  in one frame (see `applyPaste` in `BlockEditor` for why both). */

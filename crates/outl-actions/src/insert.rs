@@ -55,7 +55,6 @@ enum Produces {
 }
 
 /// One text-inserting slash command.
-#[derive(Debug)]
 pub struct InsertCommand {
     /// What the user types after `/`.
     pub name: &'static str,

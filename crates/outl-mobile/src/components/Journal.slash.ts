@@ -40,7 +40,7 @@ import {
   pluginRun,
   resolveInsertCommand,
 } from "@outl/shared/api/commands";
-import type { InsertCommandDto } from "@outl/shared/api/commands";
+import type { Action, InsertCommandDto } from "@outl/shared/api/commands";
 import type { PageView, PluginCommand, PluginRunReply } from "@outl/shared/api/types";
 import {
   type SlashContext,
@@ -91,7 +91,7 @@ export interface JournalSlashDeps {
 interface Universe {
   rows: PluginCommand[];
   inserts: InsertCommandDto[];
-  actionKinds: Map<string, string>;
+  actionKinds: Map<string, Action["kind"]>;
   /** A source failed and listed nothing, so this one is not kept. */
   partial: boolean;
 }
@@ -201,8 +201,8 @@ export function createSlashBranch(deps: JournalSlashDeps): SuggesterBranch {
     if (!(await commitLocked(el, deps.commitEdit))) return;
 
     if (pluginId === NATIVE_ACTION_PLUGIN_ID) {
-      const kind = universe.actionKinds.get(commandId) as keyof SlashActionHandlers;
-      deps.actions[kind]?.(id);
+      const kind = universe.actionKinds.get(commandId);
+      if (kind) deps.actions[kind]?.(id);
       return;
     }
     const native = createNativeSlashOps({

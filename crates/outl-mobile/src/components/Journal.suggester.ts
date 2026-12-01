@@ -1,7 +1,7 @@
 /**
  * `createNativeSuggester(deps)` — the chip strip above the keyboard.
  *
- * Two halves, moved out of `Journal.tsx` unchanged:
+ * Two halves, moved out of `Journal.tsx` and split into branches:
  *
  * - **Publish.** An effect reads the active textarea and the draft,
  *   asks each branch in order whether the caret sits in its trigger,

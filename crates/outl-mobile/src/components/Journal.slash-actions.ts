@@ -64,7 +64,6 @@ export interface SlashActionDeps {
 
 export function buildSlashActionHandlers(d: SlashActionDeps): SlashActionHandlers {
   const pal = (a: MobileAction) => () => d.palette()[a]();
-  const block = (f: BlockHandler) => (id: string) => void f(id);
   const run = (f: () => unknown) => () => void f();
   return {
     OpenToday: pal("OpenToday"),
@@ -82,21 +81,21 @@ export function buildSlashActionHandlers(d: SlashActionDeps): SlashActionHandler
     NavigateForward: run(d.nav.forward),
     Undo: run(d.undo),
     Redo: run(d.redo),
-    ZoomIn: (id) => d.zoomIn(id),
+    ZoomIn: d.zoomIn,
     ZoomOut: () => d.zoomOut(),
-    IndentBlock: block(d.blockOps.indent),
-    OutdentBlock: block(d.blockOps.outdent),
-    MoveBlockUp: block(d.blockOps.moveUp),
-    MoveBlockDown: block(d.blockOps.moveDown),
-    DeleteBlock: block(d.blockOps.requestDelete),
-    ToggleTodo: block(d.blockOps.toggleTodo),
-    CopyBlockRef: block(d.blockOps.copyBlockRef),
-    CopyBlockEmbed: block(d.blockOps.copyBlockEmbed),
-    CopyBlock: block(d.blockOps.copyBlock),
-    PasteBlock: block(d.blockOps.pasteBlock),
-    RunCodeBlock: block(d.runCode),
-    OpenProperties: (id) => d.openProperties(id),
-    InsertRemind: block(d.remind),
+    IndentBlock: d.blockOps.indent,
+    OutdentBlock: d.blockOps.outdent,
+    MoveBlockUp: d.blockOps.moveUp,
+    MoveBlockDown: d.blockOps.moveDown,
+    DeleteBlock: d.blockOps.requestDelete,
+    ToggleTodo: d.blockOps.toggleTodo,
+    CopyBlockRef: d.blockOps.copyBlockRef,
+    CopyBlockEmbed: d.blockOps.copyBlockEmbed,
+    CopyBlock: d.blockOps.copyBlock,
+    PasteBlock: d.blockOps.pasteBlock,
+    RunCodeBlock: d.runCode,
+    OpenProperties: d.openProperties,
+    InsertRemind: d.remind,
     ToggleCollapsed: (id) => {
       const node = findBlock(d.view()?.outline ?? [], id);
       if (node) void d.toggleCollapse(id, !node.collapsed);

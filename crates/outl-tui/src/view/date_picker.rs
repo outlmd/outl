@@ -23,22 +23,11 @@ const HINTS: &str = " h/l day · j/k week · H/L month · t today · : type ";
 
 /// Two-letter weekday labels, starting on `first`.
 fn header(first: Weekday) -> String {
-    let mut day = first;
-    let mut out = Vec::with_capacity(7);
-    for _ in 0..7 {
-        let label = match day {
-            Weekday::Mon => "Mo",
-            Weekday::Tue => "Tu",
-            Weekday::Wed => "We",
-            Weekday::Thu => "Th",
-            Weekday::Fri => "Fr",
-            Weekday::Sat => "Sa",
-            Weekday::Sun => "Su",
-        };
-        out.push(label);
-        day = day.succ();
-    }
-    out.join(" ")
+    std::iter::successors(Some(first), |d| Some(d.succ()))
+        .take(7)
+        .map(|d| d.to_string()[..2].to_owned())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// The popup body: month title, weekday header, one line per week.

@@ -4,7 +4,6 @@ import type { PageMeta, PluginCommand } from "@outl/shared/api/types";
 import {
   type BlockHit,
   type EmojiHit,
-  type InsertCommandDto,
   listInsertCommands,
   listTemplates,
   resolveInsertCommand,
@@ -154,7 +153,6 @@ export function createBlockSuggest(deps: BlockSuggestDeps): BlockSuggest {
   // first `/`). The order and the projection are `buildSlashUniverse`'s;
   // `inserts` is kept raw because `isDatePickRow` asks it at accept time.
   let fetched: Omit<SlashUniverseInput, "actions"> | null = null;
-  const fetchedInserts = (): InsertCommandDto[] => fetched?.inserts ?? [];
   async function ensureSlashCommands(): Promise<PluginCommand[]> {
     if (!fetched) {
       const [plugins, templates, inserts] = await Promise.all([
@@ -391,9 +389,19 @@ export function createBlockSuggest(deps: BlockSuggestDeps): BlockSuggest {
       });
     }
     const completion = applySuggestion(ta.value, ctx, replacement);
+    finish(ta, completion);
+  }
+
+  /** Write a completion into the block and the live textarea, caret at its end. */
+  function land(ta: HTMLTextAreaElement, completion: { value: string; caret: number }) {
     deps.setText(completion.value);
     ta.value = completion.value;
     ta.setSelectionRange(completion.caret, completion.caret);
+  }
+
+  /** `land`, then close the popup and keep typing in the block. */
+  function finish(ta: HTMLTextAreaElement, completion: { value: string; caret: number }) {
+    land(ta, completion);
     closeSuggest();
     ta.focus();
   }
@@ -408,11 +416,7 @@ export function createBlockSuggest(deps: BlockSuggestDeps): BlockSuggest {
     const ctx = detectRefContext(ta.value, ta.selectionStart ?? 0);
     if (!ctx || ctx.kind !== "block") return closeSuggest();
     const completion = applySuggestion(ta.value, ctx, hit.handle);
-    deps.setText(completion.value);
-    ta.value = completion.value;
-    ta.setSelectionRange(completion.caret, completion.caret);
-    closeSuggest();
-    ta.focus();
+    finish(ta, completion);
   }
 
   /** Accept `hit`: replace the `:shortcode` trigger with the canonical
@@ -424,11 +428,7 @@ export function createBlockSuggest(deps: BlockSuggestDeps): BlockSuggest {
     const ctx = detectEmojiContext(ta.value, ta.selectionStart ?? 0);
     if (!ctx) return closeSuggest();
     const completion = applyEmojiSuggestion(ta.value, ctx, hit.shortcode);
-    deps.setText(completion.value);
-    ta.value = completion.value;
-    ta.setSelectionRange(completion.caret, completion.caret);
-    closeSuggest();
-    ta.focus();
+    finish(ta, completion);
   }
 
   /** Resolve a text-inserting command and splice its answer over the
@@ -455,11 +455,7 @@ export function createBlockSuggest(deps: BlockSuggestDeps): BlockSuggest {
     const ctx = detectSlashContext(ta.value, ta.selectionStart ?? 0);
     if (!ctx) return closeSuggest();
     const completion = applySlashContext(ta.value, ctx, text);
-    deps.setText(completion.value);
-    ta.value = completion.value;
-    ta.setSelectionRange(completion.caret, completion.caret);
-    closeSuggest();
-    ta.focus();
+    finish(ta, completion);
   }
 
   /** Accept a slash command.
@@ -474,7 +470,7 @@ export function createBlockSuggest(deps: BlockSuggestDeps): BlockSuggest {
    *  `picks_date` row (`/date`) is neither until a day is picked. */
   function acceptSlashCommand(cmd: PluginCommand) {
     // A command needing a day opens the picker instead of resolving.
-    if (isDatePickRow(cmd, fetchedInserts())) {
+    if (isDatePickRow(cmd, fetched?.inserts ?? [])) {
       const ta = deps.textarea();
       const ctx = ta ? detectSlashContext(ta.value, ta.selectionStart ?? 0) : null;
       closeSuggest();
@@ -490,9 +486,7 @@ export function createBlockSuggest(deps: BlockSuggestDeps): BlockSuggest {
     const ctx = detectSlashContext(ta.value, ta.selectionStart ?? 0);
     if (!ctx) return closeSuggest();
     const completion = applySlashContext(ta.value, ctx);
-    deps.setText(completion.value);
-    ta.value = completion.value;
-    ta.setSelectionRange(completion.caret, completion.caret);
+    land(ta, completion);
     closeSuggest();
     // Persist the now-cleaned block (drops the `/stats` literal), then
     // run. `commit` is a no-op round-trip when the text is unchanged

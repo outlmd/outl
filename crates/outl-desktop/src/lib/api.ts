@@ -191,7 +191,6 @@ export const MOD_META = 0b1000;
 import type { Chord, ShortcutMode } from "@outl/shared/api/commands";
 export type {
   Action,
-  ActionSupport,
   Binding,
   Chord,
   Key,

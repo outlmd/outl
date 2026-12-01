@@ -59,12 +59,6 @@ impl App {
         }));
     }
 
-    fn step_date_picker(&mut self, mv: PickMove) {
-        if let Some(Overlay::DatePicker(p)) = self.overlay.as_mut() {
-            p.cursor = step(p.cursor, mv, p.today);
-        }
-    }
-
     /// `Enter`: insert the highlighted day at the caret and close.
     pub(crate) fn accept_date_picker(&mut self) {
         let Some(Overlay::DatePicker(state)) = self.overlay.take() else {
@@ -127,7 +121,9 @@ pub(crate) fn handle_key(app: &mut App, key: KeyEvent) -> anyhow::Result<bool> {
         KeyCode::Char('t') => PickMove::Today,
         _ => return Ok(false),
     };
-    app.step_date_picker(mv);
+    if let Some(Overlay::DatePicker(p)) = app.overlay.as_mut() {
+        p.cursor = step(p.cursor, mv, p.today);
+    }
     Ok(false)
 }
 
