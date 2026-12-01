@@ -86,8 +86,11 @@ crates/outl-desktop/
 │   │                         #     CodeFenceView / SuggestPopups, BacklinksPanel, Picker,
 │   │                         #   SettingsModal, ChromeToggleBar, SyncIndicator,
 │   │                         #   PropertyEditor (key:: value chips + create/delete),
+│   │                         #   PagePropertyBand / PagePropertyRow (page header:
+│   │                         #     summary line, stacked form),
 │   │                         #   Onboarding, WorkspacePicker
 │   └── lib/                   # api.ts (desktop-only cmds), code-block.ts, events.ts,
+│                             #   page-property-band.ts (property summary + hints),
 │                             #   shortcuts.ts, mode.ts (detectMode), store.ts,
 │                             #   backlinks-fetch.ts (the one owner of the backlinks
 │                             #     fetch: when it is asked, how often, which answer),

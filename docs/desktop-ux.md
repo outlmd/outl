@@ -247,8 +247,24 @@ The sequence is `openBacklinkContext` in `lib/backlink-jump.ts`, and the unfold 
   Fetched on each open and never cached: the backend answer is a map scan, and a cached list is wrong the first time the user adds a key.
   Navigation goes through `handlePopupNav`, the same contract the `[[` and `/` popups use.
 
-**Page properties** use the same component under the page title (`OutlineView.tsx`), fed by `appState.pageProperties` ← `PageView.page_properties` and written through `set_page_property`.
-It passes `addAffordance="always"` there, because the header has one row and hiding its `+` behind hover would reintroduce the undiscoverable gesture.
+**Page properties** sit under the page title as a band (`components/PagePropertyBand.tsx`, mounted by `PageHeader.tsx`), fed by `appState.pageProperties` ← `PageView.page_properties` and written through `set_page_property`.
+
+- **Collapsed (the default)** it is one quiet line: the values first, the key in the tooltip, at most three of them, then `+N more`.
+  A blog page with `date`, `url`, eight tags and three other keys reads `2026-11-28 · https://outl.app/blog/… · 8 tags · +3 more`.
+  The summary leaves out a `draft` that is not truthy (`true`, `yes`, `1`, `on`) and a `title` that only copies the page heading; both are still in the expanded form.
+  A page with no properties shows only `+ prop`.
+- **Expanded** it is a stacked form, one property per row: the key, the value (click to edit), `×` to delete, and `+ prop` at the end.
+  A value over 80 characters is cut to one line with a `more` / `less` control, and `tags` shows three values and a `+N` count.
+  Tags are separated by commas or spaces, so `tags:: #book #fiction` counts two; a `[[multi word]]` tag stays one.
+  `url` is drawn in the mono font and a truthy `draft` in a heavier weight.
+  These are display hints only: every property is still the `key:: value` string you wrote, and editing writes that string back.
+- **Open and close** by clicking the line, or with the arrow keys from the title and the icons beside it (the band is part of the header's arrow group) and `Enter` / `Space`.
+  The `Properties ▾` button on the expanded form puts the line back.
+  `+ prop` on the collapsed line opens the form with the add row ready; closing the form drops an add row you did not confirm, as `Esc` does.
+- **The choice is remembered on this device** (`outl.page-props-expanded` in `localStorage`, like focus mode) and applies to every page.
+  It is not written to the `.md` or the op log.
+- **Focus mode** (`Cmd/Ctrl+Shift+F`) fades the band with the rest of the chrome; hovering or focusing it brings it back.
+- The band is hidden while zoomed, as before.
 
 Full cross-client table: [`shortcuts.md` → Properties](shortcuts.md#properties-key-value).
 

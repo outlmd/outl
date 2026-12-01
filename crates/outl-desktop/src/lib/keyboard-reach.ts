@@ -121,11 +121,12 @@ export function rovingKeydown(
 
 /**
  * Marks a page-header control as one of the header's arrow stops: the
- * title's rename affordance, Attach file, Page history.
+ * title's rename affordance, Attach file, Page history, and the page
+ * property band's open / close toggle.
  *
  * A selector and not a component, because the stops do not share a
- * parent — the title is the `<h1>`, the other two are in the eyebrow
- * row above it — and "which of my descendants is a stop" is the
+ * parent — the title is the `<h1>`, two are in the eyebrow row above
+ * it, the band sits below it — and "which of my descendants is a stop" is the
  * container's question to answer ({@link rovingKeydown}'s `items`).
  */
 export const PAGE_HEADER_STOP = "[data-outl-header-stop]";

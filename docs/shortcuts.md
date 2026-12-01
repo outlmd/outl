@@ -344,7 +344,7 @@ Creating the **first** property on a block used to be impossible in either GUI c
 | Add a property to the selected block | `o` inside `g p`, or `/prop <key> <value>` | `Cmd+Shift+P` / `Ctrl+Shift+P` in Normal, or the `+ prop` button at the end of the chip row (visible on block hover) | `+ Add property` at the top of the sheet |
 | Edit a property's value | `Enter` inside `g p`, or `/prop <key> <value>` | click the chip | tap the chip |
 | Delete a property | `d d` inside `g p`, or `/prop <key>` (empty value) | the `×` on the chip | swipe the row left, or Delete inside the editor |
-| Add / edit a **page** property | `p` inside `g p` flips to page scope, or `/prop-page <key> <value>` | the chip row under the page title (always visible) | **long-press the title**, the Block ⇄ Page switch in the sheet, or the Properties button on an empty page |
+| Add / edit a **page** property | `p` inside `g p` flips to page scope, or `/prop-page <key> <value>` | the property line under the page title: click it to open one row per property, then click a value | **long-press the title**, the Block ⇄ Page switch in the sheet, or the Properties button on an empty page |
 | Complete the key from the workspace catalogue | `Tab` in the key field | typeahead on the key field | the most-used keys as tappable chips, plus **Other…** for the keyboard |
 | Pick a `[[page]]` as the value | `[[` / `#` in the value field | `[[` in the value field opens the page list (↑/↓, Enter or click) | the `[[` picker |
 | Close the editor | `Esc` / `q` | `Esc` | swipe the sheet down, or ✕ |

@@ -48,6 +48,13 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Changed
 
+- **On the desktop, a page's properties are one quiet line under the title.**
+  A page with a date, a url, eight tags and a few more keys used to wrap into a block of chips that pushed the outline down.
+  It now reads `2026-11-28 · https://outl.app/blog/… · 8 tags · +3 more`, and clicking it opens one row per property, with long values cut behind `more` and tags shown three at a time with a count.
+  The line leaves out a `draft:: false` and a `title::` that only repeats the page name; the open form still lists them.
+  Your choice of open or closed is remembered on that device, and focus mode fades the line with the rest of the chrome.
+  Nothing about the `.md` changes: every property is still a plain `key:: value` ([Desktop](docs/desktop-ux.md#properties-key-value-chip-row), [Properties](docs/properties.md#edit-a-property)).
+
 - **On a page or a zoomed block, `[` / `]` now go back / forward through the places you visited.**
   On a journal with no zoom they still step days, as before.
   Everywhere else they used to step a day too (from today on a page), and now take you back to where you came from.
@@ -73,6 +80,11 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
   Peers in `peers.json` still name the old relay, so dialing a peer stored on it adds `relay.outl.app` next to it, which reaches a peer on either build; a peer stored on a self-hosted relay is dialed on that relay only ([Relay & NAT traversal](docs/relay.md#before-relayoutlapp-the-hosted-relay)).
 
 ### Fixed
+
+- **On the desktop, clicking from one property value to another no longer overwrites the first.**
+  Editing `author`, typing `alice` and clicking the value of `status` used to write `status`'s value into `author::`, and the `status` editor closed.
+  Now `author::` gets `alice` and the `status` value stays open for editing.
+  It happened on block chips and on page properties alike.
 
 - **On the desktop, `j` / `k` scroll the page while the cursor is in the backlinks.**
   The page followed the cursor through the outline, but once `j` crossed into the "Linked from" rows it stayed put and the cursor walked off the bottom of the window.
