@@ -58,6 +58,32 @@ export function PagePropertyBand(props: {
     />
   );
 
+  let summaryToggle: HTMLButtonElement | undefined;
+  let hideToggle: HTMLButtonElement | undefined;
+
+  /** Open or close the form. The toggle that was pressed unmounts, so
+   *  when it held focus the caret moves to its replacement; dropped on
+   *  `<body>`, the next arrow would leave the header's group and move
+   *  the outline selection. The microtask lets the `<Show>` swap first,
+   *  as `PageTitleEditor`'s `restoreFocus` does. */
+  const setExpanded = (open: boolean, e: { currentTarget: HTMLElement }) => {
+    const hadFocus = document.activeElement === e.currentTarget;
+    pref().set(open);
+    if (hadFocus) queueMicrotask(() => (open ? hideToggle : summaryToggle)?.focus());
+  };
+
+  /** Enter / Space on one of the band's buttons is the button's own
+   *  activation. The band sits inside the outline region, so without
+   *  this the Normal-mode dispatcher reads the key as a chord, prevents
+   *  the click and edits the selected block instead. Propagation only:
+   *  the native activation still runs. */
+  const keepActivationKeys = (e: KeyboardEvent) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    if (!(e.target instanceof HTMLButtonElement)) return;
+    e.stopPropagation();
+  };
+
   const describe = () => {
     const s = summary();
     if (s.items.length === 0) {
@@ -69,13 +95,14 @@ export function PagePropertyBand(props: {
   };
 
   return (
-    <div class="outl-focus-hide" data-page-property-band>
+    <div class="outl-focus-hide" data-page-property-band onKeyDown={keepActivationKeys}>
       <Show when={visible().length > 0} fallback={editor(false)}>
         <Show
           when={pref().expanded()}
           fallback={
             <div class="mt-1 flex items-center gap-2 text-[12.5px] leading-[1.35]">
               <button
+                ref={summaryToggle}
                 type="button"
                 data-outl-header-stop
                 data-page-property-summary
@@ -83,7 +110,7 @@ export function PagePropertyBand(props: {
                 aria-label={`Page properties: ${describe()}. Show all`}
                 title="Show all page properties"
                 class="flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap text-left"
-                onClick={() => pref().set(true)}
+                onClick={(e) => setExpanded(true, e)}
               >
                 <Show
                   when={summary().items.length > 0}
@@ -137,13 +164,14 @@ export function PagePropertyBand(props: {
         >
           <div class="mt-1">
             <button
+              ref={hideToggle}
               type="button"
               data-outl-header-stop
               aria-expanded="true"
               aria-label="Hide page properties"
               title="Hide page properties"
               class="text-[12.5px] leading-[1.35] text-(--color-outl-fg-dimmer) hover:text-(--color-outl-fg)"
-              onClick={() => pref().set(false)}
+              onClick={(e) => setExpanded(false, e)}
             >
               Properties ▾
             </button>

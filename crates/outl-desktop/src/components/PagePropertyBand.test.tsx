@@ -141,6 +141,34 @@ describe("expanded", () => {
     expect(row.textContent).toContain("solid");
   });
 
+  it("offers `more` on a long value of three tags or fewer", () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const pref = createBandPreference(memoryStore());
+    pref.set(true);
+    const long = "a-very-long-tag-name-that-does-not-fit-in-one-line, another-equally-long-tag-name-here";
+    const d = render(
+      () => (
+        <PagePropertyBand
+          properties={[["tags", long]]}
+          pageTitle={TITLE}
+          onCommit={vi.fn()}
+          preference={pref}
+        />
+      ),
+      host,
+    );
+    dispose = () => {
+      d();
+      host.remove();
+    };
+    expect(long.length).toBeGreaterThan(80);
+    const more = byLabel(host, "Show more of tags");
+    expect(more).not.toBeNull();
+    more.click();
+    expect(byLabel(host, "Show less of tags").getAttribute("aria-expanded")).toBe("true");
+  });
+
   it("renders a url in mono", () => {
     const { host } = mount();
     summary(host)!.click();
@@ -154,6 +182,46 @@ describe("expanded", () => {
     byLabel(host, "Hide page properties").click();
     expect(summary(host)).not.toBeNull();
     expect(rows(host)).toHaveLength(0);
+  });
+});
+
+describe("the keyboard", () => {
+  /** The band sits inside the outline region: Enter on one of its
+   *  buttons is the button's activation, never a Normal-mode chord. */
+  it("keeps Enter and Space on its buttons away from the Normal-mode dispatcher", () => {
+    const seen = vi.fn((e: KeyboardEvent) => e.preventDefault());
+    window.addEventListener("keydown", seen);
+    try {
+      const { host } = mount();
+      for (const key of ["Enter", " "]) {
+        const e = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+        summary(host)!.dispatchEvent(e);
+        expect(e.defaultPrevented).toBe(false);
+      }
+      summary(host)!.click();
+      const more = byLabel(host, "Show more of description");
+      more.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      expect(seen).not.toHaveBeenCalled();
+
+      // A modified Enter is still a chord.
+      more.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true }));
+      expect(seen).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener("keydown", seen);
+    }
+  });
+
+  /** The pressed toggle unmounts; focus follows it to its replacement
+   *  so the header's arrow group still owns the next key. */
+  it("moves focus to the other toggle across both transitions", async () => {
+    const { host } = mount();
+    summary(host)!.focus();
+    summary(host)!.click();
+    await Promise.resolve();
+    expect(document.activeElement).toBe(byLabel(host, "Hide page properties"));
+    byLabel(host, "Hide page properties").click();
+    await Promise.resolve();
+    expect(document.activeElement).toBe(summary(host));
   });
 });
 

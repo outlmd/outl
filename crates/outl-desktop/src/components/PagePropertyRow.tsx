@@ -27,9 +27,8 @@ export function PagePropertyRow(props: {
   const hint = () => propertyHint(props.chip.key, props.chip.value);
   const tags = () => (hint() === "tags" ? splitTags(props.chip.value) : []);
   const isLong = () =>
-    hint() === "tags"
-      ? tags().length > VISIBLE_TAGS
-      : props.chip.value.length > LONG_VALUE_CHARS;
+    props.chip.value.length > LONG_VALUE_CHARS ||
+    (hint() === "tags" && tags().length > VISIBLE_TAGS);
 
   const valueText = (): string => {
     if (hint() !== "tags") return props.chip.value;
