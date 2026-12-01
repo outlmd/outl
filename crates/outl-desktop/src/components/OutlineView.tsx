@@ -29,7 +29,7 @@ import {
   rawTextWithTodo,
   visualRangeSet,
 } from "@outl/shared/outline";
-import { createNativeSlashOps } from "./outline-native-slash";
+import { createNativeSlashOps } from "@outl/shared/slash";
 import { playPluginViews } from "../lib/plugin-views";
 import {
   appendMarkdownToBlock,
@@ -206,7 +206,7 @@ export function OutlineView() {
 
   /** `/template`, `/upload` and `/quote` — the slash rows that are
    *  this client's own rather than a plugin's. See
-   *  `./outline-native-slash`. */
+   *  `@outl/shared/slash`. */
   const nativeSlashOps = createNativeSlashOps({
     pageId: () => appState.page?.id,
     selectedBlockId: () => appState.selectedBlockId,
@@ -236,7 +236,7 @@ export function OutlineView() {
     onRunPluginCommand: async (pluginId, commandId) => {
       // This client's own rows (`/template`, `/upload`, `/quote`) ride
       // the plugin popup under a reserved sentinel `plugin_id`. See
-      // `./outline-native-slash`.
+      // `@outl/shared/slash`.
       if (await nativeSlashOps.run(pluginId, commandId)) return;
       // Same dispatch the `⧉` PluginPalette runs: surface the command's
       // notifications / errors on the status line, re-render from the

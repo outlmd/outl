@@ -26,11 +26,19 @@ Android components and why they need no "a capture arrived" notification: [`docs
 
 ## `Journal.tsx` is being broken up
 
-1,804 lines in one component, still 3x the `file-size-guard.sh` ceiling.
+1,646 lines in one component, still well past the `file-size-guard.sh` ceiling.
 The chrome came out first (`JournalChrome.tsx`), then the delete prompts (`JournalDeleteDialogs.tsx`) and the toolbar dispatch (`Journal.toolbar-dispatch.ts`); [issue 265](https://github.com/outlmd/outl/issues/265) phases 1-3 took the block ops, the selection state machine and the platform listeners out.
 Day navigation and wake-to-today live in `Journal.day-nav.ts` (the wake *rule* is `@outl/shared/journal`'s `shouldWakeToToday`, shared with the desktop's day clock; this file owns the navigation around it), back / forward history (the header chevrons, never days) in `Journal.nav.ts`, quick capture in `Journal.capture.ts` (`outl://capture` opens its sheet through `openCapture` in `Journal.listeners.ts`), and the empty states and zoom bar in `JournalEmpty.tsx` and `JournalZoomBar.tsx`.
 The foreground pull and the capture inbox drain come from `@outl/shared/capture` (`installForegroundRefresh`), which the desktop uses too.
 The two workspace-open paths came out last, into `Journal.boot.ts`, together with every ticker in `Journal.polls.ts` — they went together because both open paths hold a user-visible gate (`loaded` gates the skeleton, `syncing` gates both refresh affordances), and a gate set on one path and cleared on another is how a stall becomes permanent.
+The chip strip above the keyboard (publish on keystroke, splice on tap) is `Journal.suggester.ts`'s `createNativeSuggester`, branches tried in order: `leading`, then emoji, then ref.
+**It must be called synchronously in the component owner**: created after an `await`, its effect never tracks and the strip publishes once.
+A new trigger is a new branch in `leading`, not a third `if` in the effect.
+The `/` menu is that branch (`Journal.slash.ts`): the rows and their order are `@outl/shared/slash`'s, the chips are `kind: "command"` (OutlKit's `ChipItem.Kind` has the same case, or iOS hands the tap to the ref branch), and every pick but text-at-caret commits the block first and runs against the id it captured.
+`/date` opens the already-mounted `<Calendar>` through `Journal.date-pick.ts`'s `calendarRoute`; a tap on a day arms the keyboard before its first await and comes back through `caretNav.openAt`.
+The phone's own actions in that menu are `Journal.slash-actions.ts`: a row needs `mobile: full` **and** a handler, and its test holds every handler to the generated `docs/client-parity.md`.
+A plugin reply is told to the user once, by `lib/plugin-reply.ts`, for the sheet, the header button and the menu alike.
+Backlink rows have no chip strip, so no `/` menu either, which is why `SlashCommandMenu` and `SlashDatePicker` are `Partial` on mobile (`capability_parity.rs` pins it).
 The remaining seams are in that issue, and the props rule an extraction must not break is in `outl-frontend-shared/CLAUDE.md`.
 
 ## Layering

@@ -1,4 +1,4 @@
-import { createEffect, onMount } from "solid-js";
+import { Show, createEffect, onMount } from "solid-js";
 
 import { autoDeletePair, autoPairBracket } from "@outl/shared/autocomplete";
 import { caretExit, caretNavKey } from "@outl/shared/caret-nav";
@@ -17,7 +17,9 @@ import { readOsClipboard } from "../lib/os-clipboard";
 import { insertMoveFor } from "../lib/shortcuts";
 import { appState, setAppState } from "../lib/store";
 import type { EditorCallbacks } from "./block-callbacks";
+import { createBlockDatePick } from "./block-date-pick";
 import { createBlockSuggest } from "./block-suggest";
+import { DatePickerPopup } from "./DatePickerPopup";
 import {
   BlockSuggestPopup,
   EmojiSuggestPopup,
@@ -64,12 +66,20 @@ export function BlockEditor(props: {
 }) {
   let textareaRef: HTMLTextAreaElement | undefined;
 
+  const datePick = createBlockDatePick({
+    textarea: () => textareaRef,
+    setText: (value) => props.setText(value),
+    todaySlug: () => appState.todaySlug,
+    onError: (message) => setAppState("lastError", message),
+  });
+
   const suggest = createBlockSuggest({
     textarea: () => textareaRef,
     setText: (value) => props.setText(value),
     commit: () => commit(),
     runPluginCommand: (pluginId, commandId) =>
       props.cb.onRunPluginCommand(pluginId, commandId),
+    pickDate: (ctx, commandId) => datePick.begin(ctx, commandId),
   });
 
   /**
@@ -154,6 +164,9 @@ export function BlockEditor(props: {
   }
 
   async function handleKeydown(e: KeyboardEvent) {
+    // An open `/date` picker owns its keys ahead of every chord below,
+    // the paste and move chords included; anything else closes it.
+    if (datePick.handleKey(e)) return;
     // Cmd/Ctrl+Shift+V — paste WITHOUT formatting: read the clipboard
     // and splice it raw at the caret, no outline / paragraph conversion.
     // (Plain Cmd+V is the native paste event → `handlePaste`, which
@@ -521,7 +534,10 @@ export function BlockEditor(props: {
           suggest.refresh();
         }}
         onSelect={() => suggest.refresh()}
-        onBlur={() => void commit()}
+        onBlur={() => {
+          datePick.close();
+          void commit();
+        }}
         onKeyDown={handleKeydown}
         onBeforeInput={handleBeforeInput}
         onPaste={handlePaste}
@@ -550,6 +566,14 @@ export function BlockEditor(props: {
         onHover={suggest.setSlashIndex}
         onPick={suggest.acceptSlashCommand}
       />
+      <Show when={datePick.open()}>
+        <DatePickerPopup
+          cursor={datePick.cursor()}
+          todaySlug={appState.todaySlug}
+          weekStart={appState.workspace?.week_start ?? "monday"}
+          onPick={(slug) => void datePick.pick(slug)}
+        />
+      </Show>
     </div>
   );
 }

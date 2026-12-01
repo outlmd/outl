@@ -49,8 +49,10 @@ pub use reader::{
 /// else was not merely unpinned — it was **invisible**, and the
 /// coverage report counted a universe that excluded it. `BlockHit`,
 /// `EmojiHit`, `ImportedAsset`, the whole shortcut catalog
-/// (`Chord` / `Key` / `Action` / `Binding` / `SupportDto`) and both
-/// event payloads were in that blind spot.
+/// (`Chord` / `Key` / `Action` / `Binding` / `SupportDto`, now in
+/// `commands-shortcuts.ts`) and both event payloads were in that blind
+/// spot. A re-export is not a declaration, so the file that declares a
+/// mirror is the one listed here.
 ///
 /// A client-local mirror of a shape already declared in `@outl/shared`
 /// does not belong here: `outl-mobile`'s private `DeepLinkNavigate` in
@@ -72,6 +74,7 @@ pub const MIRROR_FILES: &[&str] = &[
     "../outl-frontend-shared/src/api/page-merge.ts",
     "../outl-frontend-shared/src/api/backlinks.ts",
     "../outl-frontend-shared/src/api/commands-reminders.ts",
+    "../outl-frontend-shared/src/api/commands-shortcuts.ts",
     "../outl-desktop/src/lib/api.ts",
     "../outl-desktop/src/lib/events.ts",
 ];

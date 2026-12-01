@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Pins for `scripts/pin_workspace_deps.py`.
 
-The release job rewrites `version = "0.13.0"` to the beta string and then
+The release job rewrites `version = "<base>"` to the beta string and then
 calls this script. A caret left on that beta matches the stable release,
 which is what made `cargo publish` verify `outl-actions` against
 `outl-md` 0.13.0. These cases fail if the pin misses a path dep, touches
@@ -74,9 +74,16 @@ class PinWorkspaceDeps(unittest.TestCase):
     def test_real_workspace_manifest(self):
         with open(os.path.join(ROOT, "Cargo.toml"), encoding="utf-8") as fh:
             original = fh.read()
-        # Same replacement the publish job's sed does, against today's base.
+        # Same replacement the publish job's sed does, against today's
+        # base. BASE is read the way `prepare` reads it (the first
+        # `version = ` line), so a workspace bump cannot break the test.
+        base = next(
+            line.split('"')[1]
+            for line in original.splitlines()
+            if line.startswith("version = ")
+        )
         rewritten = original.replace(
-            'version = "0.13.0"', 'version = "0.13.0-beta.999"'
+            f'version = "{base}"', 'version = "0.13.0-beta.999"'
         )
         self.assertNotEqual(rewritten, original)
         updated = pin.pin_manifest(rewritten, VERSION)

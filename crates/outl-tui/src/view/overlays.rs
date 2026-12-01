@@ -1099,7 +1099,7 @@ fn help_tab_body(tab: usize, theme: &Theme, icons: &crate::icons::IconSet) -> Ve
             Line::from("  /date-today          [[YYYY-MM-DD]]  (also /dt, /dtm, /dy)"),
             Line::from("  /date-next-monday    next Monday's journal ref"),
             Line::from("                       (one alias per weekday)"),
-            Line::from("  /date +3d            offset: +Nd, -Nw, +Nm  or absolute YYYY-MM-DD"),
+            Line::from("  /date                pick a day (h/l j/k H/L t); `:date +3d` / YYYY-MM-DD types it"),
             Line::from("  /time-now            HH:MM, plain (no brackets)"),
             Line::from("  /datetime-now        [[YYYY-MM-DD]] HH:MM  (alias /stamp)"),
             Line::from("  /iso-date-today      YYYY-MM-DD, no brackets (for `due::` etc)"),

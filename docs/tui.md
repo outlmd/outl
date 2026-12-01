@@ -418,7 +418,7 @@ The most used ones:
 | `search` | Fuzzy search over every block |
 | `rename <name>` and `merge <page>` | Rename the open page and respell every link, or fold it into another page |
 | `prop <key> <value>` | Set a `key:: value` property on the block |
-| `date-today`, `date <arg>`, `time-now` and friends | Insert dates and times while typing |
+| `date-today`, `date`, `time-now` and friends | Insert dates and times while typing. `date` alone opens a date picker, `date +3d` types the offset |
 | `upload` | Attach a file and insert its link |
 | `template` | Insert or run a template |
 | `trash` and `sync` | Open the trash or the sync panel |
@@ -429,7 +429,7 @@ The complete list, with aliases, arguments, date inserters, plugin commands and 
 
 An overlay takes the keyboard until you close it.
 `Esc` always closes it and `Ctrl+C` still quits.
-Beyond the quick switcher, search and slash menu described above, there are four more:
+Beyond the quick switcher, search and slash menu described above, there are five more:
 
 | Overlay | Open it | What it is for |
 |---|---|---|
@@ -437,6 +437,7 @@ Beyond the quick switcher, search and slash menu described above, there are four
 | Reminders | `g n` | Every `remind::` rule, with snooze |
 | Sync panel | `:sync` | What each paired device is waiting for, and merged edits you can undo |
 | Trash | `:trash` | Everything you deleted, and the way back |
+| Date picker | `/date` in Insert | Pick a day on a month grid and insert its `[[YYYY-MM-DD]]` |
 
 Keys and behaviour of each: [TUI overlays](tui-overlays.md).
 

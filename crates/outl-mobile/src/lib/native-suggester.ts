@@ -22,7 +22,7 @@
  */
 import { createSignal } from "solid-js";
 import type { EmojiHit } from "@outl/shared/api/commands";
-import type { PageMeta } from "@outl/shared/api/types";
+import type { PageMeta, PluginCommand } from "@outl/shared/api/types";
 import { refReplacement } from "@outl/shared/autocomplete";
 import type { RefContext } from "@outl/shared/autocomplete";
 
@@ -36,13 +36,16 @@ interface WindowWithBridge extends Window {
  *
  *  `kind: "emoji"` chips carry the shortcode in `slug` and the unicode
  *  glyph in `title` — UIKit renders the glyph as the chip label, and
- *  the picked callback receives the shortcode for the insertion. */
+ *  the picked callback receives the shortcode for the insertion.
+ *  `kind: "command"` chips are the `/` menu (`buildCommandShowMessage`);
+ *  OutlKit's `ChipItem.Kind` has the same four cases, because an unknown
+ *  kind falls back to `"page"` there and would be spliced as a link. */
 export interface SuggesterShowMessage {
   action: "show";
   items: Array<{
     slug: string;
     title: string;
-    kind: "page" | "journal" | "emoji";
+    kind: "page" | "journal" | "emoji" | "command";
   }>;
 }
 
@@ -100,6 +103,53 @@ export function buildEmojiShowMessage(hits: EmojiHit[]): SuggesterShowMessage {
       kind: "emoji" as const,
     })),
   };
+}
+
+/**
+ * Build a `SuggesterShowMessage` for the inline `/` menu. The chip reads
+ * as what the user types (`/date`); the slug carries both ids as a JSON
+ * pair, because a plugin id may hold a `/` and a template name a space,
+ * so no separator character is safe. {@link parseCommandChip} reads it.
+ *
+ * Two rows can share a command id (a template named `quote` beside the
+ * built-in `/quote`) and do different things, so a shared id also shows
+ * the row's title (`/quote · template: quote`). A unique id stays bare,
+ * which keeps the strip scannable.
+ */
+export function buildCommandShowMessage(
+  commands: PluginCommand[],
+): SuggesterShowMessage {
+  const seen = new Map<string, number>();
+  for (const c of commands) seen.set(c.command_id, (seen.get(c.command_id) ?? 0) + 1);
+  return {
+    action: "show",
+    items: commands.map((c) => ({
+      slug: JSON.stringify([c.plugin_id, c.command_id]),
+      title:
+        (seen.get(c.command_id) ?? 0) > 1 && c.title
+          ? `/${c.command_id} · ${c.title}`
+          : `/${c.command_id}`,
+      kind: "command" as const,
+    })),
+  };
+}
+
+/** `[plugin_id, command_id]` from a command chip's slug, or `null`. */
+export function parseCommandChip(slug: string): [string, string] | null {
+  try {
+    const v: unknown = JSON.parse(slug);
+    if (
+      Array.isArray(v) &&
+      v.length === 2 &&
+      typeof v[0] === "string" &&
+      typeof v[1] === "string"
+    ) {
+      return [v[0], v[1]];
+    }
+  } catch {
+    // Not JSON: not a chip this module wrote.
+  }
+  return null;
 }
 
 export const HIDE_MESSAGE: SuggesterHideMessage = { action: "hide" };

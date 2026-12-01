@@ -302,22 +302,29 @@ pub fn capability_support(cap: Capability) -> ClientSupport {
             desktop: Full,
             mobile: Full,
         },
-        // The TUI's Insert-mode `/` (`detect_trigger` →
-        // `candidates_for_slash`) and the desktop's inline popup
-        // (`block-suggest.ts`) both answer the key: word-initial `/`,
-        // this client's own commands plus every plugin's, filtered as
-        // you type. Mobile has the *commands* — `PluginSheet`'s
-        // Commands tab, `TemplateSheet` — and no `/` in the editor, so
-        // the verdict is about the trigger, not about reach.
-        //
-        // `Missing`, not `NotApplicable`: a soft keyboard types `/`
-        // perfectly well, so this is a surface nobody built rather
-        // than a question the input device makes meaningless (the
-        // distinction `NO_SOFT_KEYBOARD_BAR` draws).
+        // Every client answers `/` in the editor: the TUI's Insert-mode
+        // `detect_trigger` → `candidates_for_slash`, the desktop's
+        // `block-suggest.ts` popup, and mobile's chip strip above the
+        // keyboard (`Journal.slash.ts`, the first branch of
+        // `createNativeSuggester`). The two GUI clients list and rank
+        // through the same `@outl/shared/slash` functions. Mobile's strip
+        // is mounted by the page's own blocks only, so a "Linked from"
+        // row edited in place has no menu.
         Capability::SlashCommandMenu => ClientSupport {
             tui: Full,
             desktop: Full,
-            mobile: Missing(why::NO_SLASH_MENU_ON_THE_PHONE),
+            mobile: Partial(why::MOBILE_SLASH_MENU_NOT_IN_LINKED_ROWS),
+        },
+        // `/date` opens a grid on all three: the TUI's
+        // `Overlay::DatePicker`, the desktop's `DatePickerPopup` under
+        // the textarea, and mobile's `<Calendar>` sheet routed by
+        // `calendarRoute`. Each pick goes through `resolve_insert_command`
+        // with the slug, so the link text is the catalog's everywhere.
+        // Mobile inherits the menu's gap on "Linked from" rows.
+        Capability::SlashDatePicker => ClientSupport {
+            tui: Full,
+            desktop: Full,
+            mobile: Partial(why::MOBILE_DATE_PICKER_NOT_IN_LINKED_ROWS),
         },
         Capability::ToolbarOrderLock => ClientSupport {
             tui: NotApplicable(why::NO_SOFT_KEYBOARD_BAR),
@@ -462,11 +469,10 @@ pub fn capability_support(cap: Capability) -> ClientSupport {
             mobile: Full,
         },
 
-        // The desktop's `/quote` row in the inline slash menu, which
-        // calls the `toggle_quote` command every Tauri client already
-        // registers. The TUI and mobile register or reach nothing: the
-        // terminal has no caller at all, and mobile's long-press sheet
-        // draws no quote row.
+        // The `/quote` row of the inline slash menu on both GUI clients,
+        // which `@outl/shared/slash`'s `createNativeSlashOps` routes to
+        // the `toggle_quote` command every Tauri client registers. The
+        // TUI has no caller at all.
         //
         // This row is the one the catalog could not hold until a client
         // reached it. `toggle_quote`'s body, its wrapper and its
@@ -484,16 +490,16 @@ pub fn capability_support(cap: Capability) -> ClientSupport {
         // tool that toggles a quote either, so the row would have been a
         // false reason rather than a recorded gap.
         //
-        // The lesser states are `Missing`, not `NotApplicable`: a
-        // terminal and a phone can both hold a quoted block and both
-        // render one, so the question is not meaningless there the way
+        // The lesser state is `Missing`, not `NotApplicable`: a
+        // terminal can hold a quoted block and render one, so the
+        // question is not meaningless there the way
         // `ToolbarOrderLock` is on a client with no soft keyboard. What
         // is absent is the gesture, and `why::TYPE_THE_QUOTE_MARKER`
         // names the two characters that stand in for it.
         Capability::BlockquoteToggle => ClientSupport {
             tui: Missing(why::TYPE_THE_QUOTE_MARKER),
             desktop: Full,
-            mobile: Missing(why::TYPE_THE_QUOTE_MARKER),
+            mobile: Full,
         },
 
         // A paste gesture, not `Action::InsertLink`: all three clients

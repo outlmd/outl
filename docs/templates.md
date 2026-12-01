@@ -103,7 +103,7 @@ The template blocks land as children of the selected block.
 ### Desktop and mobile
 
 On desktop, type `/` at the start of a block and pick a `template: <name>` row.
-On mobile, long-press the block you want the template under and pick **Insert template**; the sheet lists the workspace's templates.
+On mobile, type `/` in the block and tap a `template: <name>` chip, or long-press the block and pick **Insert template** to choose from a sheet.
 Both put the blocks under the block you chose, and both ask the same backend the TUI does, so a template behaves the same on all three.
 
 ### CLI

@@ -38,8 +38,11 @@ impl SlashCommand for InsertTextCommand {
         self.0.aliases
     }
 
+    /// A command whose argument is a day is collected by the picker
+    /// here, so the slash paths dispatch it straight away instead of
+    /// opening the `:` line. `:date +3d` still types one.
     fn needs_args(&self) -> bool {
-        self.0.needs_args()
+        self.0.needs_args() && !self.0.picks_date()
     }
 
     /// The slash dispatcher reads this to skip `commit_insert()` — the
@@ -49,6 +52,14 @@ impl SlashCommand for InsertTextCommand {
     }
 
     fn execute(&self, app: &mut App, args: &str) -> Result<bool> {
+        // Outside Insert there is no caret for a picked day, so an empty
+        // `:date` falls through to `resolve` and gets the usage line,
+        // which teaches the `+3d` / `YYYY-MM-DD` forms that do work there.
+        let in_insert = matches!(app.mode, Mode::Insert { .. });
+        if self.0.picks_date() && args.trim().is_empty() && in_insert {
+            app.open_date_picker(self.0.name);
+            return Ok(false);
+        }
         match insert::resolve(self.0, args, clock::now_local()) {
             Ok(text) => {
                 // Only Insert mode has a cursor to splice into. Outside

@@ -26,6 +26,7 @@
 pub(crate) mod autocomplete;
 pub(crate) mod block;
 pub(crate) mod collapsed;
+pub(crate) mod date_picker;
 pub(crate) mod exec;
 pub(crate) mod history;
 pub(crate) mod lifecycle;
@@ -45,6 +46,7 @@ pub(crate) mod properties;
 pub(crate) mod property_write;
 pub(crate) mod reminders;
 pub(crate) mod sidebar;
+pub(crate) mod slash_in_ref;
 pub(crate) mod sync_panel;
 pub(crate) mod text_ops;
 pub(crate) mod toast;

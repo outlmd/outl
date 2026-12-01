@@ -34,6 +34,7 @@ export {
   detectSlashContext,
   type SlashContext,
 } from "./slash";
+import { openRefAt } from "./open-ref";
 
 export interface PairCompletion {
   /** Full textarea value after the completion. */
@@ -291,33 +292,6 @@ function isTagChar(ch: string): boolean {
   return (
     /[\p{Alphabetic}\p{N}]/u.test(ch) || ch === "-" || ch === "_" || ch === "/"
   );
-}
-
-/**
- * The `[[` / `((` ref the caret sits inside, or `null`.
- *
- * One owner for "is the caret inside a bracketed ref", because three
- * callers ask it: the page/block context below, and each of the two
- * openerless pre-passes (`#`, `@`) deciding whether to stand down.
- *
- * A bracketed ref outranks both of those. `#` inside `[[Issue #42` is
- * part of a page title, and a tag pre-pass that claimed it spliced
- * from the `#` instead of the `[[` — turning `[[Issue #42` into
- * `[[Issue #deep-work]]` and making any page whose title holds a `#`
- * after a space impossible to complete.
- */
-function openRefAt(
-  value: string,
-  selection: number,
-): { kind: "page" | "block"; openIndex: number } | null {
-  for (let i = selection - 1; i >= 1; i -= 1) {
-    const pair = value.slice(i - 1, i + 1);
-    if (pair === "]]" || pair === "))") return null;
-    if (value[i] === "\n") return null;
-    if (pair === "[[") return { kind: "page", openIndex: i - 1 };
-    if (pair === "((") return { kind: "block", openIndex: i - 1 };
-  }
-  return null;
 }
 
 export function detectRefContext(

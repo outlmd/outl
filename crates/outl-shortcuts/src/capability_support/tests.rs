@@ -39,30 +39,45 @@ fn backlink_inline_edit_is_full_on_every_client_and_opening_the_source_is_its_ow
 }
 
 #[test]
-fn only_the_desktop_toggles_a_blockquote_and_the_others_name_the_marker() {
+fn only_the_tui_lacks_a_blockquote_gesture_and_it_names_the_marker() {
     let s = capability_support(Capability::BlockquoteToggle);
+    // Both GUI clients reach `toggle_quote` through `/quote`, which
+    // `@outl/shared/slash`'s `createNativeSlashOps` owns for the two.
     assert!(matches!(s.desktop, Full));
-    // Both lesser states carry the *same* string, deliberately: the
-    // route out is a markdown convention rather than a surface, so two
-    // sentences would be two copies of one fact.
-    for client in [Client::Tui, Client::Mobile] {
-        let Support::Missing(why) = s.get(client) else {
-            panic!("{client:?} reaches no quote gesture — the row has to say so");
+    assert!(matches!(s.mobile, Full));
+    let Support::Missing(why) = s.tui else {
+        panic!("the TUI reaches no quote gesture — the row has to say so");
+    };
+    assert!(
+        why.contains("> "),
+        "the nudge has to name the marker a user can type instead: {why:?}",
+    );
+}
+
+#[test]
+fn the_slash_menu_and_its_date_picker_reach_every_client() {
+    for cap in [Capability::SlashCommandMenu, Capability::SlashDatePicker] {
+        let s = capability_support(cap);
+        assert!(matches!(s.tui, Full), "{cap:?} on the TUI");
+        assert!(matches!(s.desktop, Full), "{cap:?} on the desktop");
+        // The phone answers `/` in a page's own blocks and not in a
+        // "Linked from" row, which the desktop and the TUI both edit
+        // with the menu. That difference has to reach the user.
+        let Support::Partial(why) = s.mobile else {
+            panic!("{cap:?} on mobile: a linked row has no `/` menu, so it is not `Full`");
         };
         assert!(
-            why.contains("> "),
-            "the nudge has to name the marker a user can type instead: {why:?}",
+            why.contains("Linked from"),
+            "the nudge has to name where the menu is missing: {why:?}",
         );
     }
-    assert_eq!(
-        s.tui.nudge(),
-        s.mobile.nudge(),
-        "one route, one sentence — a per-client copy is what drifts",
-    );
-    // `Missing`, not `NotApplicable`: both clients render a quote, so
-    // the question is answerable there and only the gesture is absent.
-    assert!(!matches!(s.tui, NotApplicable(_)));
-    assert!(!matches!(s.mobile, NotApplicable(_)));
+    // Inserting a date is not navigating to one: the TUI's picker
+    // writes `[[YYYY-MM-DD]]` and opens nothing, so `Calendar` keeps its
+    // own verdict rather than borrowing this row's.
+    assert!(matches!(
+        capability_support(Capability::Calendar).tui,
+        Partial(_)
+    ));
 }
 
 #[test]
@@ -86,7 +101,7 @@ fn every_client_declares_support_for_every_capability() {
             let _ = s.get(client);
         }
     }
-    assert_eq!(Capability::ALL.len(), 28, "Capability::ALL changed size");
+    assert_eq!(Capability::ALL.len(), 29, "Capability::ALL changed size");
 }
 
 #[test]

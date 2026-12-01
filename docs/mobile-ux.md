@@ -83,6 +83,46 @@ The chip still shows the human title.
 `((` is deliberately absent from this trigger.
 The native bridge speaks `PageMeta`, and a block hit is a handle plus a snippet, which is a different shape ([#15](https://github.com/outlmd/outl/issues/15)).
 
+## Slash menu
+
+Typing `/` at the start of a word in a block fills the same chip strip with commands, one chip per row, shown as `/name`.
+Word-initial is `detectSlashContext`'s rule, the one the desktop and the TUI use, so `nota /` opens the menu and the `/` inside `[[foo/bar` stays a ref.
+The `/` branch is asked before emoji and ref, the desktop's order.
+
+What is listed is not decided in this client.
+`buildSlashUniverse` and `rankSlashCommands` (`@outl/shared/slash`) build and rank the rows, so the phone lists the desktop's rows under the desktop's names.
+Those are the date and time inserters, `/upload`, `/quote`, each `template: <name>`, every plugin command, and the phone's own actions.
+An action row is listed only when the catalog says the phone does it in full **and** `Journal.slash-actions.ts` has a handler for it.
+The list is fetched once per edit session, not per keystroke, so coming back into a block sees a template made in between.
+A source that fails (the plugin host, say) drops its own rows and leaves the rest, and that list is not kept: the next `/` asks again.
+A `/` inside an open `[[` or `((` is part of the title, so `[[Read /` keeps the page chips.
+A pick that commits first (`/quote`, a template, a plugin) makes the field read-only while it saves, so a letter typed then is refused rather than lost.
+
+What a tap does depends on the row:
+
+| Row | What happens |
+|---|---|
+| A text inserter (`/date-today`, `/time-now`, …) | The catalog's text replaces the `/token` at the caret. No commit, so the keyboard stays up. |
+| `/date` | The date sheet below. |
+| `/quote`, `/upload`, a template, a plugin, an action | The token is removed, the block is committed, then the row runs on that block. |
+
+The block id is captured before the commit, because the commit leaves Insert and there is no block left to ask.
+A commit that fails runs nothing.
+
+**`/date` reuses the calendar sheet**, titled "Insert a date" and opened on today.
+Before the app knows which day today is, `/date` refuses with a message instead of opening on a guessed month, the same as the desktop.
+The sheet's grid is `@outl/shared/date-picker`'s `monthGrid`, the one the desktop and the TUI draw.
+The block is committed before the sheet opens, explicitly: on iOS a sheet over the page does not blur the textarea.
+A tap on a day raises the keyboard inside the tap (`armKeyboard`, before the first await), asks the catalog for the day's text (`resolveInsertCommand`), and reopens the block with `[[YYYY-MM-DD]]` where the token was and the caret after it.
+Anything typed during that round-trip lands after the link.
+The backdrop or a drag down cancels: the block reopens at the caret with the token gone.
+If the block is gone or the catalog refuses, the keyboard is released and the error goes on the status line.
+A typed offset (`+3d`) is TUI-only.
+
+**Backlink rows have no `/` menu.**
+Their editor has no suggester, so `[[`, `#`, `:` and `/` open nothing there.
+The catalog records it: `SlashCommandMenu` and `SlashDatePicker` are `Partial` on mobile, with the sentence in [`client-parity.md`](client-parity.md).
+
 ## Search sheet — what one box lists, and when it asks the backend
 
 Pages, Tasks, Blocks and Actions in one pass, ordered by `@outl/shared/palette`; a leading `>` narrows to Actions.
@@ -249,10 +289,10 @@ The outline bullet and `<CollapseTriangle />` stay outside the quote chrome; a n
 Detection is `splitQuote` + `stripQuoteFromTokens` (`@outl/shared/markdown`, mirror of `outl_actions::quote::split_quote`) so the `> ` isn't rendered twice; it composes with the task checkbox.
 The checkbox has three filled states: DONE is a solid accent circle with a tick, **DOING is an accent ring with a small filled centre**, TODO is a neutral empty ring.
 One tap walks one stop of `TODO → DOING → DONE → none`.
-**Nothing in this client toggles it**: a quote is authored by typing `> ` at the front of the block, and the long-press sheet has no quote row.
-The route is wired and this client is not on it: `toggleQuote` (`@outl/shared/api/commands`) → the registered `toggle_quote` command → `outl_actions::block::toggle_quote`, which the desktop reaches through `/quote`.
-So adding a sheet row is a caller rather than a feature, and it needs no TS string surgery when it lands.
-Recorded as `Capability::BlockquoteToggle` → `❌` on mobile in [`client-parity.md`](client-parity.md); the nudge names the marker to type instead.
+**`/quote` toggles it**, from the [slash menu](#slash-menu), on the block the slash was typed in.
+The route is `createNativeSlashOps` (`@outl/shared/slash`) → `toggleQuote` → the registered `toggle_quote` command → `outl_actions::block::toggle_quote`, the same one the desktop runs.
+Typing `> ` at the front of the block still works, and the long-press sheet has no quote row.
+Recorded as `Capability::BlockquoteToggle` in [`client-parity.md`](client-parity.md).
 Convention (three-surface parity): [`docs/client-editing.md` → Blockquote convention](client-editing.md#blockquote-convention).
 
 **Tap the breadcrumb above a row to open its page at the parent block.**
@@ -453,4 +493,5 @@ Flow + runtime-catalog rationale: [`docs/client-editing.md` → Running code blo
 ## Insert template (structural templates)
 
 The block long-press menu's "Insert template" action opens `TemplateSheet` (bottom sheet listing `listTemplates()`); picking one calls `instantiateTemplateAt(name, blockId)` and applies the returned `PageView`.
+The [`/` menu](#slash-menu) lists the same templates as `template: <name>` rows and runs them on the block the slash was typed in.
 Wire commands are the shared `list_templates_cmd` / `instantiate_template_at` bodies — no mobile logic; contract in [`docs/client-editing.md` → Structural templates](client-editing.md#structural-templates).

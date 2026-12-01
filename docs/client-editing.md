@@ -63,6 +63,7 @@ Client affordances (chrome per-client, one backend):
   Picking one instantiates under the selected block; `OutlineView`'s `onRunPluginCommand` intercepts the sentinel and calls `instantiateTemplateAt` instead of `pluginRun`.
 - **Mobile** — the block long-press menu has an "Insert template" action that opens `TemplateSheet` (a bottom sheet listing templates).
   Picking a template instantiates it under the long-pressed block and applies the returned `PageView`.
+  The `/` menu lists the same `template: <name>` rows as the desktop, built by `templateSlashCommands` (`@outl/shared/slash`), and runs them through the shared `createNativeSlashOps` after committing the block.
 
 ## Copy and paste
 
@@ -171,9 +172,9 @@ Composition with TODO/DONE follows a canonical order: `"TODO > body"` (task stat
 Both `toggle_quote` and `cycle_todo` peel both prefixes off and re-emit in canonical order, so an externally authored `"> TODO foo"` is normalised rather than compounded into a double marker.
 A `cycle_todo` reaches canonical order on the first toggle: `"> TODO foo"` becomes `"DOING > foo"`, the task state advanced as usual.
 **A todo toggle is the route every client has**, and it is the one most users reach it by: `"> ship it"` toggled becomes `"TODO > ship it"`.
-`toggle_quote` has exactly one caller — the desktop's `/quote` slash row.
-It is not an `Action`, so no chord reaches it anywhere, and on the TUI and mobile a quote is authored by typing `> `.
-The per-client verdict is `Capability::BlockquoteToggle`, and the sentence those two clients show is the catalog's `TYPE_THE_QUOTE_MARKER`, never written in a client.
+`toggle_quote` has two callers, the desktop's and the phone's `/quote` slash rows, both through `createNativeSlashOps` in `@outl/shared/slash`.
+It is not an `Action`, so no chord reaches it anywhere, and on the TUI a quote is authored by typing `> `.
+The per-client verdict is `Capability::BlockquoteToggle`, and the sentence the TUI shows is the catalog's `TYPE_THE_QUOTE_MARKER`, never written in a client.
 One thing the two toggles do not share: `toggle_quote` flips the marker, so reaching canonical order from `"> TODO foo"` takes two of them — the first strips the quote and leaves `"TODO foo"`.
 Multi-line quote bodies keep the `> ` on every continuation line so the `.md` stays a valid CommonMark blockquote.
 Children of a quoted block are **not** implicitly quoted — the marker lives on the block, not on its subtree.

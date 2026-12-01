@@ -1,47 +1,39 @@
 /**
- * The inline `/` menu rows that are **this client's own**, not a
- * plugin's: `/template <name>`, `/upload` and `/quote`.
+ * The inline `/` menu rows that are **the core's own**, not a plugin's:
+ * `/template <name>`, `/upload` and `/quote`.
  *
- * They arrive through `onRunPluginCommand` because they reuse the
- * plugin popup, and each is tagged with a reserved sentinel
- * `plugin_id` (`../lib/slash-commands`) that no loadable plugin
- * directory can claim. `run` takes the ones it owns and answers
- * `false` for everything else, so the caller falls through to
- * `pluginRun` rather than swallowing a pick.
+ * They reuse the plugin row shape, and each is tagged with a reserved
+ * sentinel `plugin_id` (`./catalog`) that no loadable plugin directory
+ * can claim. `run` takes the ones it owns and answers `false` for
+ * everything else, so the caller falls through to `pluginRun` rather
+ * than swallowing a pick.
  *
- * Its own module for the reason `./outline-structure` is one: the
- * branching is worth a test, and `<OutlineView />` mounts the whole
- * 3-pane shell, which is not where that test can live. Extracting it
- * is also what paid for `/quote` — `OutlineView.tsx` sits on the
- * 780-line ratchet in `.github/file-size-baseline.txt`, and a row
- * whose only cost was two lines is not a reason to raise a ceiling.
+ * Shared because both GUI clients run these rows with the same
+ * commands; what differs is injected. The file picker is the client's
+ * (`attachFile`), and so is "which block was the slash typed in": the
+ * desktop's selection cursor, the phone's captured editing id.
  *
- * `/quote` is the row with no chord and no `Action` behind it.
- * `outl_shortcuts`' `support()` match and `defaults.rs` are both at
- * their own baseline, so a `ToggleQuote` action cannot be declared
- * yet; `Capability::BlockquoteToggle` carries the per-client verdict
- * instead, and `docs/client-parity.md` is where it reads. The
- * `toggle_quote` command it calls has been registered on both GUI
- * clients for releases with nothing calling it.
+ * `/quote` is the row with no chord and no `Action` behind it;
+ * `Capability::BlockquoteToggle` carries the per-client verdict, and
+ * `docs/client-parity.md` is where it reads.
  *
  * Deps are accessors, never values: Solid's reactivity rides the
  * getter, and a snapshot taken here would freeze at first render.
  */
 
-import type { PageView } from "@outl/shared/api/types";
-import { instantiateTemplateAt, toggleQuote } from "@outl/shared/api/commands";
+import { instantiateTemplateAt, toggleQuote } from "../api/commands";
+import type { PageView } from "../api/types";
 
 import {
   NATIVE_ASSET_PLUGIN_ID,
   NATIVE_BLOCK_PLUGIN_ID,
   NATIVE_TEMPLATE_PLUGIN_ID,
-} from "../lib/slash-commands";
+} from "./catalog";
 
 export interface NativeSlashOpsDeps {
   /** The open page's id, or `undefined` before the first view lands. */
   pageId: () => string | undefined;
-  /** The block the slash was typed in — `onStartEdit` keeps the
-   *  selection cursor on it, so this is the editing block. */
+  /** The block the slash was typed in. */
   selectedBlockId: () => string | null;
   /** Fold a fresh view into the store. */
   applyView: (view: PageView) => void;
@@ -50,7 +42,7 @@ export interface NativeSlashOpsDeps {
   /** Put a sentence on the status line. */
   setLastError: (message: string) => void;
   /** Open the OS file picker and attach what comes back — the same
-   *  flow the 📎 button runs. */
+   *  flow the client's attach button runs. */
   attachFile: () => Promise<void>;
 }
 

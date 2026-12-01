@@ -162,8 +162,21 @@ Both apply the next time the keyboard opens and are per device.
 
 Missing on purpose: strikethrough and a link button.
 Type `~~text~~` and `[label](url)` by hand.
-Typing `/` does not open a command menu either.
-Plugin commands are behind the four-squares button, and templates are in the long-press menu.
+
+### The `/` menu
+
+Type `/` at the start of a word and the strip above the keyboard lists commands.
+Keep typing to filter, tap one to run it.
+The names are the desktop's and the TUI's: `/date-today`, `/time-now`, `/quote`, `/upload`, `template: <name>`, plugin commands, and actions like `/today` or `/indent`.
+
+- A date or time inserter writes its text where you were typing, and the keyboard stays up.
+- `/date` opens the calendar titled "Insert a date".
+  Tap a day and the block gets `[[2026-12-08]]` where you typed `/date`, with the keyboard back and the cursor after the link.
+  Swipe the sheet down to cancel.
+- Everything else saves the block first, then runs on it.
+
+The `/` menu works in your blocks, not in backlink rows.
+Plugin commands are also behind the four-squares button, and templates are also in the long-press menu.
 
 ### Tasks
 
@@ -404,7 +417,8 @@ A `mermaid` fence renders as a diagram unless you turned **Diagrams** off.
 Open the four-squares button.
 **Browse** lists the official registry and installs with one tap.
 **Commands** lists what installed plugins contribute and runs them.
-Mobile has no slash menu and no chords, so those two contribution types of a plugin never appear.
+The same commands also show up in the [`/` menu](#the--menu).
+Mobile has no chords, so a plugin's keybindings never apply.
 Plugins you install by hand, outside the registry, need the CLI.
 How to write one: [plugins.md](plugins.md).
 
@@ -429,12 +443,12 @@ The folder layout and the file format are the same everywhere: [markdown-format.
 | Layout | One pane. Search replaces the sidebar. | Sidebar, tabs, panels. |
 | Keys | Touch. A keyboard toolbar instead of chords. | Chords and vim modes. |
 | Selecting blocks | Long press, **Select blocks**, tap to stretch. | `v` and `j`/`k`. |
-| Slash menu | None. | `/`. |
+| Slash menu | `/` in a block, as chips above the keyboard. | `/`. |
 | Deleted blocks | Trash sheet, from Settings or the palette. | Trash panel. |
 | Automatic backups | No. Another device you sync with takes them. | Yes. |
 | Open a file from the OS in outl | Not yet. | Yes. |
 | About screen with the version | Not yet. See the build in the App Store, TestFlight or Android Settings. | Yes. |
-| Quote toggle | Type `> ` at the start of a block. | One gesture. |
+| Quote toggle | `/quote`, or type `> ` at the start of a block. | `/quote`. |
 | Mark done in one tap | Tap the checkbox through to DONE. | Yes. |
 
 ---

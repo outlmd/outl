@@ -15,13 +15,13 @@
 //!
 //! **What this does not catch:** a command dropped from `lib.rs`'s
 //! `generate_handler!` list while its function stays defined, for every
-//! row above except the three backlink commands, whose registration is
-//! read out of `lib.rs` itself. The function-item reference only
-//! proves the item still exists in source.
+//! row above except the backlink and `/` menu commands, whose
+//! registration is read out of `lib.rs` itself. The function-item
+//! reference only proves the item still exists in source.
 //!
-//! The `BacklinkInlineEdit` row asserts on what the client *calls*,
-//! not on names that exist: it reads the frontend source (comments
-//! stripped) and fails if a backlink row reaches an outline command.
+//! The `BacklinkInlineEdit`, `SlashCommandMenu`, `SlashDatePicker` and
+//! `BlockquoteToggle` rows assert on what the client *calls*, not on
+//! names that exist: they read the frontend source (comments stripped).
 //!
 //! Test-only — there is nothing here for the running app to call.
 
@@ -195,6 +195,103 @@ mod tests {
         );
     }
 
+    /// The `/` menu, its `/date` picker and the `/quote` row it reaches.
+    /// All three were `Missing` on mobile until the chip strip grew a
+    /// slash branch, so each verdict is pinned to the call that earns it:
+    /// a module that exists but is never mounted is still a phone where
+    /// `/` types a slash. The two slash rows are `Partial` because a
+    /// "Linked from" row has no strip.
+    #[test]
+    fn mobile_slash_menu_rows_are_backed_by_real_calls() {
+        let _ = crate::commands::list_insert_commands;
+        let _ = crate::commands::resolve_insert_command;
+        let _ = crate::commands::toggle_quote;
+        let _ = crate::commands::plugin_run;
+        let _ = crate::commands::list_action_support;
+        registered(&[
+            "list_insert_commands",
+            "resolve_insert_command",
+            "toggle_quote",
+            "plugin_run",
+            "list_action_support",
+        ]);
+
+        let journal = strip_comments(JOURNAL);
+        let slash = strip_comments(SLASH);
+        let date_pick = strip_comments(DATE_PICK);
+        let native_ops = strip_comments(NATIVE_OPS);
+        for (file, src, name) in [
+            ("Journal.tsx", journal.as_str(), "createSlashBranch"),
+            ("Journal.tsx", &journal, "createDatePick"),
+            ("Journal.tsx", &journal, "calendarRoute"),
+            ("Journal.slash.ts", &slash, "detectSlashContext"),
+            ("Journal.slash.ts", &slash, "buildSlashUniverse"),
+            ("Journal.slash.ts", &slash, "createNativeSlashOps"),
+            ("Journal.slash.ts", &slash, "resolveInsertCommand"),
+            ("Journal.slash.ts", &slash, "pluginRun"),
+            ("Journal.slash.ts", &slash, "listInsertCommands"),
+            ("Journal.slash.ts", &slash, "listActionSupport"),
+            ("Journal.date-pick.ts", &date_pick, "resolveInsertCommand"),
+        ] {
+            assert!(
+                calls(src, name),
+                "{file} no longer calls {name}: the mobile `/` menu verdicts \
+                 (SlashCommandMenu, SlashDatePicker, BlockquoteToggle) stand on it",
+            );
+        }
+        // Handed to `onSelectedBlock` as a value, so it is never
+        // `toggleQuote(`: the import is one mention, the hand-off the second.
+        assert!(
+            mentions(&native_ops, "toggleQuote") >= 2,
+            "@outl/shared's slash/native-ops.ts no longer hands `/quote` to \
+             toggleQuote: BlockquoteToggle is `Full` on mobile only through it",
+        );
+        assert!(
+            slash.contains("datePicker: true"),
+            "Journal.slash.ts builds its universe without `datePicker: true`, so \
+             `/date` is not listed and SlashDatePicker cannot be `Full` here",
+        );
+
+        assert_eq!(
+            capability_support(Capability::BlockquoteToggle).mobile,
+            Support::Full,
+            "outl-mobile toggles a quote through `/quote` — the catalog's \
+             BlockquoteToggle verdict for mobile must track that",
+        );
+        // `Partial`, not `Full`: the strip is mounted by the page's own
+        // blocks, and a "Linked from" row edited in place has none.
+        for cap in [Capability::SlashCommandMenu, Capability::SlashDatePicker] {
+            assert!(
+                matches!(capability_support(cap).mobile, Support::Partial(_)),
+                "outl-mobile answers `/` with a chip strip (Journal.slash.ts) and picks \
+                 `/date` on the Calendar sheet (Journal.date-pick.ts) in a page's own \
+                 blocks, never in a backlink row — the catalog's {cap:?} verdict for \
+                 mobile must say so",
+            );
+        }
+    }
+
+    const JOURNAL: &str = include_str!("../../src/components/Journal.tsx");
+    const SLASH: &str = include_str!("../../src/components/Journal.slash.ts");
+    const DATE_PICK: &str = include_str!("../../src/components/Journal.date-pick.ts");
+    const NATIVE_OPS: &str = include_str!("../../../outl-frontend-shared/src/slash/native-ops.ts");
+
+    /// Fails unless every `command` is in `lib.rs`'s `generate_handler!`:
+    /// a command defined but dropped from that list is a button that
+    /// does nothing.
+    fn registered(commands: &[&str]) {
+        let lib = strip_comments(LIB);
+        let handlers = &lib[lib
+            .find("generate_handler!")
+            .expect("lib.rs registers its commands through generate_handler!")..];
+        for command in commands {
+            assert!(
+                handlers.contains(&format!("{command},")),
+                "lib.rs's generate_handler! no longer registers {command}",
+            );
+        }
+    }
+
     const ROW_OPS: &str = include_str!("../../src/components/BacklinksSection.row-ops.ts");
     const SECTION: &str = include_str!("../../src/components/BacklinksSection.tsx");
     const ROW_EDITOR: &str = include_str!("../../src/components/BacklinkRowEditor.tsx");
@@ -261,6 +358,16 @@ mod tests {
             .any(|(i, _)| !src[..i].chars().next_back().is_some_and(is_ident))
     }
 
+    /// How many times `name` occurs as a whole identifier.
+    fn mentions(src: &str, name: &str) -> usize {
+        src.match_indices(name)
+            .filter(|(i, _)| {
+                !src[..*i].chars().next_back().is_some_and(is_ident)
+                    && !src[i + name.len()..].chars().next().is_some_and(is_ident)
+            })
+            .count()
+    }
+
     /// Names imported from `@outl/shared/api/commands`, if the file has
     /// such an import.
     fn commands_imports(src: &str) -> String {
@@ -299,21 +406,10 @@ mod tests {
             }
         }
 
-        // A command defined but dropped from the handler list is a
-        // button that does nothing.
-        let lib = strip_comments(LIB);
-        let handlers = &lib[lib
-            .find("generate_handler!")
-            .expect("lib.rs registers its commands through generate_handler!")..];
-        for command in [
+        registered(&[
             "edit_backlink_block",
             "backlink_row_op",
             "create_backlink_sibling",
-        ] {
-            assert!(
-                handlers.contains(&format!("{command},")),
-                "lib.rs's generate_handler! no longer registers {command}",
-            );
-        }
+        ]);
     }
 }

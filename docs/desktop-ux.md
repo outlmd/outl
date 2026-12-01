@@ -289,13 +289,14 @@ A `"> "`-prefixed block renders with a left border and a ~6% tint, right-rounded
 Detection is `splitQuote` plus `stripQuoteFromTokens`.
 
 **`/quote` toggles it**, in the inline slash menu, on the block the slash was typed in.
-The route is `blockSlashCommands` (`lib/slash-commands.ts`) → `createNativeSlashOps` (`components/outline-native-slash.ts`) → `toggleQuote` → the registered `toggle_quote` command → `outl_actions::block::toggle_quote`.
-Typing `> ` at the front of the block still works and is the only route on the other two clients.
+The route is `blockSlashCommands` → `createNativeSlashOps` (both `@outl/shared/slash`) → `toggleQuote` → the registered `toggle_quote` command → `outl_actions::block::toggle_quote`.
+The phone runs the same route from its own `/` menu.
+Typing `> ` at the front of the block still works, and it is the only route on the TUI.
 
 The row rides a reserved sentinel `plugin_id` (`@outl/block`), the same escape hatch `/upload` and `/date-today` use for a core feature with no chord.
 **There is no chord and cannot be one yet**: that needs a `ToggleQuote` `Action` in `outl-shortcuts`, whose `support()` match and `defaults.rs` are both at their recorded file-size baseline.
 Same reason the trash and page-history panels have none.
-So the per-client reach is `Capability::BlockquoteToggle` in [`client-parity.md`](client-parity.md), where the TUI and mobile read `❌` with the marker to type instead.
+So the per-client reach is `Capability::BlockquoteToggle` in [`client-parity.md`](client-parity.md), where the TUI reads `❌` with the marker to type instead.
 Convention: [`client-editing.md` → Blockquote convention](client-editing.md#blockquote-convention).
 
 ## Zoom / focus on a block
@@ -369,14 +370,39 @@ One shared limit: a *line* is a logical `\n` line, never a soft-wrapped visual o
 | `[[…]]` | `RefSuggestPopup` | `search_pages`, the same command the `Cmd+P` picker calls | the page title, or the ISO slug for a journal |
 | `((…))` | `BlockSuggestPopup` | `search_blocks`, from disk, debounced ~150 ms | the ref handle `((blk-XXXXXX))` |
 | `#…` (word-initial, one word) | `RefSuggestPopup` | `search_pages` — a tag *is* a page | the page **slug**, never the title: `#` has no closer, so the first space would end the tag and leave the rest as prose |
-| word-initial `/` | slash menu | this client's own actions (`actionSlashCommands`, from the `Cmd+K` palette's list), the text inserters (`insertSlashCommands`, from `outl_actions::insert`), plus `/upload`, the workspace's templates and every plugin command — all in `lib/slash-commands.ts` | a text inserter splices its answer over the `/token` and stays in the block; everything else runs the row: a native one through the dispatcher's handler, `instantiateTemplateAt` for `template: <name>`, the file picker for `upload`, else `pluginRun` |
+| word-initial `/` | slash menu | this client's own actions (`actionSlashCommands`, from the `Cmd+K` palette's list), the text inserters (`insertSlashCommands`, from `outl_actions::insert`), plus `/upload`, `/quote`, the workspace's templates and every plugin command, in the order `buildSlashUniverse` (`@outl/shared/slash`) gives, ranked by `rankSlashCommands` | a text inserter splices its answer over the `/token` and stays in the block; `/date` opens the date picker; everything else runs the row: a native one through the dispatcher's handler, `instantiateTemplateAt` for `template: <name>`, the file picker for `upload`, else `pluginRun` |
 
 **`/date-today` writes a date into the block; `/today` opens a journal.**
 The first family is `outl_actions::insert` ([`docs/tui-commands.md`](tui-commands.md#date-and-time-inserters) owns the table), and accepting one splices its text over the `/token` without leaving the block or committing it.
-`/date` is the one entry the desktop leaves out: the `/` trigger closes on the first space, so there is no way to type its argument here.
+`/date` ranks first for the query `date`, because an exact id beats every prefix match.
 
-**A slash command is called the same thing here and in the TUI.**
-The name comes from `outl_shortcuts::command_name`, which both clients read — `/today`, `/help`, `/run`, `/pin`, `/refer`, `/open`, `/quit`.
+**`/date` opens a date picker instead of taking an argument.**
+The `/` trigger closes on the first space, so there is no way to type `+3d` here.
+The picker is how this client collects the day.
+Accepting the row removes the `/date` token and opens a month grid under the textarea, on the backend's today (`appState.todaySlug`, never `new Date()`).
+The row is told apart by `isDatePickRow` (the catalog's `picks_date`), never by comparing against the string `"date"`.
+
+| Key | Does |
+|---|---|
+| `←` / `→` | One day back / forward |
+| `↑` / `↓` | One week back / forward |
+| `PgUp` / `PgDn` | One month back / forward, the day clamped to the month's length |
+| `t` | Today |
+| `Enter` | Insert the highlighted day |
+| `Esc` | Close the picker only |
+
+A pick inserts `resolveInsertCommand("date", slug)` at the caret, and the caret lands after the link.
+That is where the token was unless you clicked elsewhere in the text while the picker was open, and anything typed before the link arrives stays after it.
+Clicking a day does the same, and a press anywhere in the picker keeps the textarea focused, so it never blurs.
+The block is not committed while the picker is open, and `Esc` leaves you in the block with the text as it was before the `/`.
+Any other key closes the picker and then does what it always does, so a typed letter is never swallowed.
+A modified key (`Cmd+→`, `Shift+t`) counts as another key.
+Backlink rows get the picker too, because their editor is the same `BlockEditor`.
+The state is `components/block-date-pick.ts`, the grid `components/DatePickerPopup.tsx`, and the arithmetic `stepSlug` / `monthGrid` (`@outl/shared/date-picker`, a declared mirror of `outl_actions::date_picker`).
+A typed offset (`:date +3d`) is TUI-only.
+
+**A slash command is called the same thing here, in the TUI and on the phone.**
+The name comes from `outl_shortcuts::command_name`, which every client reads — `/today`, `/help`, `/run`, `/pin`, `/refer`, `/open`, `/quit`.
 It used to be derived per client: the desktop kebab-cased the `Action` variant, the TUI carried a literal per built-in.
 Of 31 TUI built-ins and 66 desktop action rows exactly two names coincided, so `/today` in the terminal was `/open-today` here.
 An action the catalog does not name is left out of the menu rather than named locally.

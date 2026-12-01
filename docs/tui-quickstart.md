@@ -140,6 +140,6 @@ The copied blocks land after the selected one, hierarchy intact.
 Next:
 
 - [TUI manual](tui.md) for every key and screen.
-- [TUI commands](tui-commands.md) for the `/` and `:` list, including the date inserters (`/date +3d`).
+- [TUI commands](tui-commands.md) for the `/` and `:` list, including the date inserters (`/date` picks a day, `:date +3d` types one).
 - [TUI troubleshooting](tui-troubleshooting.md) if something behaves oddly.
 - [Your first week with outl](tutorial.md) for the ideas behind tags, journals and links.

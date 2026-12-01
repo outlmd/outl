@@ -217,18 +217,14 @@ export function listTemplates(): Promise<TemplateDto[]> {
   return invoke<TemplateDto[]>("list_templates_cmd");
 }
 
-/**
- * One text-inserting slash command (`/date-today`, `/time-now`,
- * `/week-num`), mirroring `InsertCommandDto`. Names, descriptions and
- * the strings produced are `outl_actions::insert`'s — a client renders
- * the list and splices the answer, holding no date format of its own.
- * `needs_args` is the filter a client with no argument prompt applies.
- */
+/** Mirror of `InsertCommandDto`: `outl_actions::insert` owns names and text. A
+ *  `needs_args` row is offered only when `picks_date` and the client has a picker. */
 export interface InsertCommandDto {
   name: string;
   description: string;
   aliases: string[];
   needs_args: boolean;
+  picks_date: boolean;
 }
 
 /** Every text-inserting slash command, in menu order. */
@@ -739,6 +735,9 @@ export {
   snoozePresets,
   snoozeReminder,
 } from "./commands-reminders";
+// Shortcut catalog + per-client action support: `commands-shortcuts.ts`.
+export type { Action, ActionSupport, Binding, Chord, Key, ShortcutMode, SupportDto } from "./commands-shortcuts";
+export { listActionSupport, listShortcutBindings } from "./commands-shortcuts";
 
 /**
  * Set — or clear, with an empty `value` — any `key:: value` property

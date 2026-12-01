@@ -6,6 +6,11 @@
 //! owner of both the names and the strings they produce, so a GUI
 //! renders the list and splices the answer rather than holding
 //! nineteen date formats of its own.
+//!
+//! `/date` takes an argument, and a GUI collects it with a date picker:
+//! `picks_date` marks the row, the picker hands its day back as a
+//! `YYYY-MM-DD` slug, and [`resolve_insert_command`] turns that into the
+//! `[[…]]` text like a typed argument.
 
 use outl_actions::{clock, insert};
 
@@ -21,9 +26,12 @@ pub struct InsertCommandDto {
     /// Whether the command needs an argument to answer.
     ///
     /// A client whose `/` trigger closes on the first space cannot
-    /// collect one, and should leave those rows out rather than offer
-    /// a command that can only fail.
+    /// type one, so it offers such a row only when `picks_date` says a
+    /// picker can collect it, and only if it has a picker.
     pub needs_args: bool,
+    /// Whether the argument is a day a date picker collects. The picked
+    /// slug goes back through [`resolve_insert_command`] as `args`.
+    pub picks_date: bool,
 }
 
 /// Every text-inserting command, in menu order.
@@ -35,6 +43,7 @@ pub fn list_insert_commands() -> Vec<InsertCommandDto> {
             description: c.description,
             aliases: c.aliases,
             needs_args: c.needs_args(),
+            picks_date: c.picks_date(),
         })
         .collect()
 }

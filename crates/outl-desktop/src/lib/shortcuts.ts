@@ -39,7 +39,7 @@ import { detectMode } from "./mode";
 import { editorOwnsHold, setEditorOwnsHold } from "./move-gate";
 import { paletteActions } from "./palette-results";
 import { playPluginViews } from "./plugin-views";
-import { actionSlashCommands } from "./slash-commands";
+import { actionSlashCommands } from "@outl/shared/slash";
 import { appState, setAppState, setOutline } from "./store";
 import { createYankEcho } from "./yank-echo";
 

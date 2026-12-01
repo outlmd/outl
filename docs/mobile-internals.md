@@ -226,6 +226,8 @@ The stacked-squares header glyph opens `components/PluginSheet.tsx` — a bottom
 Toolbar buttons are inline header glyphs.
 `Journal.tsx` loads `pluginToolbar()` in `onMount` into a `toolbarButtons()` signal and renders one `<button>` per entry next to the sheet glyph.
 `runToolbarButton` → `pluginRun(...)` reuses the sheet's toast / `showPluginViews` / `applyView` path.
+The same commands are also rows of the inline [`/` menu](mobile-ux.md#slash-menu), which commits the block, then runs `pluginRun`.
+All three surfaces hand the reply to `applyPluginReply` (`lib/plugin-reply.ts`), so a notification or an error reads the same from each.
 
 ### `ui-render` views (the confetti path)
 

@@ -68,11 +68,19 @@ pub struct InsertCommand {
 impl InsertCommand {
     /// Whether [`resolve`] needs a non-empty `args` to answer.
     ///
-    /// Only `/date` does. A client with no way to collect an argument
-    /// (the desktop's inline menu closes its trigger on the first
-    /// space) should leave those rows out rather than offer a command
-    /// that can only fail.
+    /// Only `/date` does, and an empty argument still refuses. A client
+    /// offers a row when `!needs_args() || picks_date()` **and it has a
+    /// picker**; one that can neither prompt nor pick leaves the row out
+    /// rather than offer a command that can only fail.
     pub fn needs_args(&self) -> bool {
+        self.produces == Produces::JournalRefFromArg
+    }
+
+    /// Whether the argument [`resolve`] needs is a day a date picker can
+    /// collect. The picker hands back a `YYYY-MM-DD` slug, which
+    /// `resolve` reads like a typed one; the picker's cursor arithmetic
+    /// is [`crate::date_picker`].
+    pub fn picks_date(&self) -> bool {
         self.produces == Produces::JournalRefFromArg
     }
 }
@@ -438,6 +446,44 @@ mod tests {
             .map(|c| c.name)
             .collect();
         assert_eq!(needing, vec!["date"]);
+    }
+
+    /// A client hides a `needs_args` row it cannot collect an argument
+    /// for, and every client has a date picker. So an argument-taking
+    /// command without a picker is a row some client offers for nothing.
+    #[test]
+    fn every_command_needing_an_argument_can_collect_it_with_a_picker() {
+        for command in ALL {
+            assert!(
+                !command.needs_args() || command.picks_date(),
+                "/{} needs an argument no picker collects",
+                command.name
+            );
+        }
+    }
+
+    /// A picker hands the catalog a bare slug, so the slug path of
+    /// `parse_date_arg` is the one every GUI pick takes.
+    #[test]
+    fn a_picked_day_resolves_to_its_journal_ref() {
+        for (y, m, d) in [(2026, 12, 8), (2028, 2, 29), (2026, 1, 1)] {
+            let day = NaiveDate::from_ymd_opt(y, m, d).expect("a real day");
+            let slug = dates::journal_slug(day);
+            assert_eq!(
+                resolve_named("date", &slug, at(9, 0)),
+                Ok(format!("[[{slug}]]"))
+            );
+        }
+    }
+
+    /// `picks_date` did not make the argument optional: a client that
+    /// calls `resolve` with nothing picked still gets the usage line.
+    #[test]
+    fn an_empty_date_still_refuses() {
+        assert_eq!(
+            resolve_named("date", "", at(9, 0)),
+            Err(InsertError::BadDateArg(DATE_USAGE))
+        );
     }
 
     #[test]

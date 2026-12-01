@@ -15,6 +15,7 @@ import {
 import type { PluginCommand, RegistryItem } from "@outl/shared/api/types";
 import { PluginSettings } from "@outl/shared/plugins";
 import { haptic } from "../lib/haptics";
+import { applyPluginReply } from "../lib/plugin-reply";
 import { createSheetDrag } from "../lib/sheet-drag";
 
 /**
@@ -29,8 +30,8 @@ import { createSheetDrag } from "../lib/sheet-drag";
  *   (official, human-reviewed) plugins install here; an unlisted plugin
  *   installs via the CLI.
  * - **Commands** — the commands installed plugins contribute, tap-to-run
- *   (`plugin_run`). Mobile has no `/` slash surface, so this is how a
- *   command is invoked.
+ *   (`plugin_run`). The same commands are also chips in the inline `/`
+ *   menu (`Journal.slash.ts`); this tab is the way in without a block.
  *
  * The Boa host lives on a dedicated thread (`!Send`); this sheet only talks
  * to it through those Tauri commands.
@@ -126,10 +127,11 @@ export function PluginSheet(props: {
     haptic("light");
     try {
       const reply = await pluginRun(cmd.plugin_id, cmd.command_id, props.pageId);
-      for (const note of reply.notifications) props.onMessage(note);
-      for (const err of reply.errors) props.onMessage(`plugin: ${err}`);
-      if (reply.views.length > 0) props.onViews(reply.views);
-      if (reply.view) props.onView(reply.view);
+      applyPluginReply(reply, {
+        message: props.onMessage,
+        views: props.onViews,
+        view: props.onView,
+      });
       props.onClose();
     } catch (e) {
       props.onMessage(e instanceof Error ? e.message : String(e));

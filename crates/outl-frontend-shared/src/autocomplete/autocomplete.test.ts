@@ -466,6 +466,20 @@ describe("detectSlashContext", () => {
     });
   });
 
+  it("stands down inside an open ref, so the ref trigger answers", () => {
+    // `[[Read / Watch` is a page title; a slash menu over it would run a
+    // command where the user meant to pick a page.
+    expect(detectSlashContext("[[Read /", 8)).toBeNull();
+    expect(detectSlashContext("[[Read /W", 9)).toBeNull();
+    expect(detectSlashContext("see ((abc /", 11)).toBeNull();
+    expect(detectRefContext("[[Read /W", 9)).toMatchObject({ kind: "page", query: "Read /W" });
+  });
+
+  it("triggers again once the ref is closed or the line ends", () => {
+    expect(detectSlashContext("[[Read]] /da", 12)?.query).toBe("da");
+    expect(detectSlashContext("[[Read\n/da", 10)?.query).toBe("da");
+  });
+
   it("does NOT trigger on a mid-text slash (path / URL)", () => {
     expect(detectSlashContext("see docs/api", 12)).toBeNull();
     expect(detectSlashContext("a/b", 3)).toBeNull();

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { PageView } from "@outl/shared/api/types";
+import type { PageView } from "../api/types";
 
 /**
  * The inline `/` menu's own rows, and above all `/quote` — the first
@@ -19,22 +19,19 @@ import type { PageView } from "@outl/shared/api/types";
  * `"> TODO foo"` normalisation, which `outl-actions`' own tests cover.
  */
 
-vi.mock("@outl/shared/api/commands", () => ({
+vi.mock("../api/commands", () => ({
   instantiateTemplateAt: vi.fn(),
   toggleQuote: vi.fn(),
 }));
 
-import { instantiateTemplateAt, toggleQuote } from "@outl/shared/api/commands";
+import { instantiateTemplateAt, toggleQuote } from "../api/commands";
 
 import {
   NATIVE_ASSET_PLUGIN_ID,
   NATIVE_BLOCK_PLUGIN_ID,
   NATIVE_TEMPLATE_PLUGIN_ID,
-} from "../lib/slash-commands";
-import {
-  createNativeSlashOps,
-  type NativeSlashOpsDeps,
-} from "./outline-native-slash";
+} from "./catalog";
+import { createNativeSlashOps, type NativeSlashOpsDeps } from "./native-ops";
 
 function makeView(): PageView {
   return {

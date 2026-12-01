@@ -10,7 +10,10 @@
  * desktop's `outline-caret-nav.ts` is the same wrapper over the same
  * pair, which is what stops the two from drifting.
  *
- * **Only a hardware keyboard reaches this** — an iPad with a keyboard,
+ * `openAt` reuses the same pending caret for a non-arrow entry into
+ * Insert at a chosen offset (the `/date` sheet's return to the block).
+ *
+ * **Only a hardware keyboard reaches the arrow step** — an iPad with a keyboard,
  * or an Android phone with one attached. The soft keyboard has no arrow
  * keys, so on a bare phone this code never runs.
  *
@@ -104,6 +107,20 @@ export function createCaretNav(deps: CaretNavDeps) {
   }
 
   /**
+   * Enter Insert on `id`, seeded with `text`, with the caret at
+   * codepoint `caretChars` once the textarea mounts.
+   *
+   * For a caller that has already left Insert and wants back in at a
+   * spot other than the end, e.g. the `/date` sheet after splicing a
+   * link. It does not commit: running it while another block is in
+   * Insert would drop that block's draft, so the caller commits first.
+   */
+  function openAt(id: string, text: string, caretChars: number) {
+    setPending(caretChars);
+    deps.startEdit(id, text);
+  }
+
+  /**
    * Open `el`'s caret where the last step asked, if one did. Every
    * other entry into Insert leaves the textarea's own "end of the text"
    * alone, because a tap into a block means "type here".
@@ -121,5 +138,5 @@ export function createCaretNav(deps: CaretNavDeps) {
     parkCaret(el, charOffsetToUtf16Offset(el.value, caret));
   }
 
-  return { onCaretExit, applyPendingCaret };
+  return { onCaretExit, openAt, applyPendingCaret };
 }

@@ -112,7 +112,7 @@ Writing templates: [templates.md](templates.md).
 These write text at the caret, so they need Insert mode.
 From Normal they say `/date-today only works in Insert mode (would insert [[2026-11-25]])` and change nothing.
 Type `/` at the start of a word inside a block to use them.
-The names and the text they produce are shared with the desktop app, so `/date-today` writes the same string in both.
+The names and the text they produce are shared with the desktop and mobile apps, so `/date-today` writes the same string in all three.
 
 | Command | Aliases | Inserts |
 |---|---|---|
@@ -122,7 +122,7 @@ The names and the text they produce are shared with the desktop app, so `/date-t
 | `date-next-week` | `dnw` | `[[YYYY-MM-DD]]`, today + 7 |
 | `date-last-week` | `dlw` | `[[YYYY-MM-DD]]`, today − 7 |
 | `date-next-monday` ... `date-next-sunday` | `dnmon` `dntue` `dnwed` `dnthu` `dnfri` `dnsat` `dnsun` | The next such weekday as a journal ref |
-| `date <arg>` | | Flexible, see below |
+| `date` | | Opens the [date picker](tui-overlays.md#date-picker-date). With an argument on the `:` line, see below |
 | `iso-date-today` | `isod` | `YYYY-MM-DD` with no brackets, for `due::` and friends |
 | `iso-date-tomorrow` | `isodtm` | `YYYY-MM-DD` |
 | `iso-date-yesterday` | `isody` | `YYYY-MM-DD` |
@@ -134,7 +134,12 @@ The names and the text they produce are shared with the desktop app, so `/date-t
 Run on a Monday, `date-next-monday` gives next Monday, seven days out, not today.
 `week-num` uses the ISO week-year, so 2025-12-31 is `#2026-W01`.
 
-| `/date …` | Resolves to |
+`/date` with nothing after it opens the [date picker](tui-overlays.md#date-picker-date), in Insert only.
+The slash menu does not take an argument, so an argument goes on the command line: `:date +3d`, or `:` from inside the picker.
+That typed form is TUI-only, since the desktop and the phone have no command line to type it on.
+Every client inserts the same text for the same day, because they all ask the same catalog.
+
+| `:date …` | Resolves to |
 |---|---|
 | `+3d` | Today plus 3 days |
 | `-2w` | Today minus 2 weeks |
@@ -143,7 +148,7 @@ Run on a Monday, `date-next-monday` gives next Monday, seven days out, not today
 | `2026-06-15` | That date |
 | `April 22nd, 2026` | Any spelling the shared date parser accepts: `2026/04/22`, `22/04/2026`, `Sept 3rd, 2025`, `22 April 2026` |
 
-Anything else (`/date nope`, `/date +3x`, an impossible date) shows `usage: date +Nd | -Nw | +Nm | YYYY-MM-DD`.
+Anything else (`:date nope`, `:date +3x`, an impossible date) shows `usage: date +Nd | -Nw | +Nm | YYYY-MM-DD`.
 
 ## Plugin commands
 

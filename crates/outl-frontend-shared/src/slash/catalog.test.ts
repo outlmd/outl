@@ -1,15 +1,21 @@
 import { describe, expect, it } from "vitest";
 
+import type { InsertCommandDto } from "../api/commands";
+import type { PluginCommand, TemplateDto } from "../api/types";
+import type { PaletteActionRow } from "../palette";
 import {
   NATIVE_ACTION_PLUGIN_ID,
+  NATIVE_ASSET_PLUGIN_ID,
   NATIVE_BLOCK_PLUGIN_ID,
+  NATIVE_INSERT_PLUGIN_ID,
+  NATIVE_TEMPLATE_PLUGIN_ID,
   actionSlashCommands,
   blockSlashCommands,
+  buildSlashUniverse,
+  insertSlashCommands,
+  isDatePickRow,
   rankSlashCommands,
-} from "./slash-commands";
-import type { PluginCommand } from "@outl/shared/api/types";
-import type { Chord } from "./api";
-import type { PaletteActionRow } from "./palette-results";
+} from "./catalog";
 
 const cmd = (command_id: string, title: string): PluginCommand => ({
   plugin_id: `app.outl.examples.${command_id}`,
@@ -54,6 +60,126 @@ describe("rankSlashCommands", () => {
     const out = rankSlashCommands(ALL, "gree");
     expect(out[0].command_id).toBe("greet");
   });
+
+  it("the exact name beats every prefix match", () => {
+    // `/date` sits after `/date-today` in the catalog, and both start
+    // with "date"; without its own tier the exact row came second, so
+    // Enter on `/date` ran `/date-today`.
+    const out = rankSlashCommands(
+      [cmd("date-today", "Insert today"), cmd("dates", "x"), cmd("date", "Pick a day")],
+      "date",
+    );
+    expect(out.map((c) => c.command_id)).toEqual(["date", "date-today", "dates"]);
+  });
+
+  it("matches the exact name regardless of case", () => {
+    const out = rankSlashCommands([cmd("date-today", "x"), cmd("date", "y")], "DATE");
+    expect(out[0].command_id).toBe("date");
+  });
+});
+
+const insert = (
+  name: string,
+  needs_args: boolean,
+  picks_date: boolean,
+): InsertCommandDto => ({
+  name,
+  description: `${name}: does a thing`,
+  aliases: [],
+  needs_args,
+  picks_date,
+});
+
+const INSERTS: InsertCommandDto[] = [
+  insert("date-today", false, false),
+  insert("time-now", false, false),
+  insert("date", true, true),
+];
+
+describe("insertSlashCommands", () => {
+  it("leaves the picker row out unless the client has a picker", () => {
+    // A client that has not wired the picker yet must not show a row
+    // that can only fail: the `/` trigger closes on the first space,
+    // so the argument is unreachable from the menu.
+    const ids = insertSlashCommands(INSERTS).map((c) => c.command_id);
+    expect(ids).toEqual(["date-today", "time-now"]);
+  });
+
+  it("offers the picker row when the client says it has one", () => {
+    const rows = insertSlashCommands(INSERTS, { datePicker: true });
+    expect(rows.map((c) => c.command_id)).toEqual(["date-today", "time-now", "date"]);
+    expect(rows.every((r) => r.plugin_id === NATIVE_INSERT_PLUGIN_ID)).toBe(true);
+  });
+
+  it("still leaves out an argument the picker cannot collect", () => {
+    const rows = insertSlashCommands([insert("repeat", true, false)], {
+      datePicker: true,
+    });
+    expect(rows).toEqual([]);
+  });
+});
+
+describe("isDatePickRow", () => {
+  const [, , date] = insertSlashCommands(INSERTS, { datePicker: true });
+
+  it("is true for the row the catalog says picks a date", () => {
+    expect(isDatePickRow(date, INSERTS)).toBe(true);
+  });
+
+  it("is false for a plain insert", () => {
+    const [today] = insertSlashCommands(INSERTS);
+    expect(isDatePickRow(today, INSERTS)).toBe(false);
+  });
+
+  it("asks the catalog, not the name", () => {
+    // A plugin may well name a command `date`; only the insert
+    // sentinel's row, flagged by the catalog, opens the picker.
+    expect(isDatePickRow({ ...date, plugin_id: "@acme/cal" }, INSERTS)).toBe(false);
+    const renamed = INSERTS.map((c) => ({ ...c, picks_date: false }));
+    expect(isDatePickRow(date, renamed)).toBe(false);
+  });
+});
+
+describe("buildSlashUniverse", () => {
+  const templates: TemplateDto[] = [
+    { name: "meeting", slug: "templates-meeting", duplicate: false },
+  ];
+  const plugin = cmd("stats", "Workspace statistics");
+  const action: PluginCommand = {
+    plugin_id: NATIVE_ACTION_PLUGIN_ID,
+    command_id: "today",
+    title: "Open today's journal",
+  };
+
+  it("lists every contributor in the menu's order", () => {
+    const all = buildSlashUniverse({
+      inserts: INSERTS,
+      templates,
+      plugins: [plugin],
+      actions: [action],
+      datePicker: true,
+    });
+    expect(all.map((c) => [c.plugin_id, c.command_id])).toEqual([
+      [NATIVE_ASSET_PLUGIN_ID, "upload"],
+      [NATIVE_BLOCK_PLUGIN_ID, "quote"],
+      [NATIVE_INSERT_PLUGIN_ID, "date-today"],
+      [NATIVE_INSERT_PLUGIN_ID, "time-now"],
+      [NATIVE_INSERT_PLUGIN_ID, "date"],
+      [NATIVE_TEMPLATE_PLUGIN_ID, "meeting"],
+      [plugin.plugin_id, "stats"],
+      [NATIVE_ACTION_PLUGIN_ID, "today"],
+    ]);
+  });
+
+  it("passes the picker flag through to the inserts", () => {
+    const all = buildSlashUniverse({
+      inserts: INSERTS,
+      templates: [],
+      plugins: [],
+      actions: [],
+    });
+    expect(all.some((c) => c.command_id === "date")).toBe(false);
+  });
 });
 
 /**
@@ -70,9 +196,9 @@ describe("actionSlashCommands", () => {
     action: string,
     name: string,
     label: string,
-  ): PaletteActionRow<Chord> & { name: string } => ({
+  ): PaletteActionRow<unknown> & { name: string } => ({
     kind: "action",
-    action: action as PaletteActionRow<Chord>["action"],
+    action,
     label,
     chord: null,
     name,

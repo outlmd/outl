@@ -5,9 +5,13 @@
 //! every `src/wrappers/*.rs` rather than `catalog.rs` alone, so a
 //! client dropping this module fails the build.
 //!
-//! **Both** GUI clients register it. Mobile has no `/` menu yet, and
-//! that difference is a surface, not a command — registering one is
-//! not shipping a feature (see [`super`]).
+//! **Both** GUI clients register it, and both call it from their
+//! inline `/` menu: the desktop's `block-suggest.ts` and mobile's
+//! `Journal.slash.ts` list the catalog, and a `picks_date` row
+//! (`/date`) comes back through `resolve_insert_command` with the
+//! picked day's `YYYY-MM-DD` slug as `args` (`block-date-pick.ts`,
+//! `Journal.date-pick.ts`). Dropping this module from either client
+//! takes that client's `/` menu and its date picker with it.
 
 /// `list_insert_commands` / `resolve_insert_command`: the catalog, and
 /// the text one entry produces. Pure — no workspace, no host.

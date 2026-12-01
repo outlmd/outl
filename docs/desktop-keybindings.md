@@ -182,8 +182,15 @@ Load-bearing notes a contributor needs:
   An action the catalog did not name is **dropped** rather than named locally — the variant is not typeable after a `/`, so a fallback row would be visible and unreachable.
   **A native pick runs through `runNativeSlashCommand` (`lib/shortcuts.ts`), never a dispatcher of its own**, so a command cannot mean one thing from a chord and another from the menu.
   `installShortcuts` publishes that list and drops it on teardown, for the reason `loadPluginBindings` is not module-cached: a workspace swap brings a new handler map.
-  Only the plugin / template half is cached in `block-suggest.ts` — an empty native list cached before the dispatcher installed would leave the menu short forever.
+  Only the backend half (plugins, templates, inserts) is cached in `block-suggest.ts` — an empty native list cached before the dispatcher installed would leave the menu short forever.
   Net: `BlockRow.slash-menu.test.tsx`, a real `<BlockRow />` against a real dispatcher.
+- **The `/date` picker takes the keyboard before anything else in `BlockEditor`.**
+  `datePick.handleKey(e)` is the first line of `handleKeydown`, ahead of `Cmd+Shift+V` and the move-block chord.
+  The keys it owns (`←`/`→`/`↑`/`↓`, `PgUp`/`PgDn`, `t`, `Enter`, `Esc`, all unmodified) get `preventDefault` plus `stopImmediatePropagation`, so the `window` dispatcher never also reads the arrow.
+  Any other key, a modified one included, closes the picker and falls through.
+  A bare modifier press and IME composition leave it open.
+  The key map is chrome, so it lives in `components/block-date-pick.ts`, never in `@outl/shared/date-picker`.
+  What each key does: [`docs/desktop-ux.md`](desktop-ux.md#inline-autocomplete-popups).
 
 ### Vim parity (Normal + Visual)
 

@@ -187,14 +187,15 @@ the drift this RFC exists to prevent.
 | `CaptureOutsideTheApp` | ⚠️ A line captured with `outl capture` lands the next time you start outl here — the desktop and phone apps pick one up while they're running. | ⚠️ Capturing from outside the app runs `outl capture "your line"` — wire it to a Shortcut, a macOS Service or a hotkey and it lands here on the next window focus. | ✅ |
 | `TaskList` | ❌ There's no task list here yet. Add a `query` code block with `status: open` to any page and it lists every open task in the workspace. | ✅ | ✅ |
 | `DiagramRendering` | ❌ The terminal keeps a mermaid fence as source. Open the page in the desktop or mobile app to see the diagram. | ✅ | ✅ |
-| `SlashCommandMenu` | ✅ | ✅ | ❌ Typing `/` doesn't open a command list on the phone yet — plugin commands are behind the plugins button in the top bar, and templates are under "Insert template" when you long-press a block. |
+| `SlashCommandMenu` | ✅ | ✅ | ⚠️ The `/` menu opens in a page's own blocks. In a block you edit from "Linked from", it isn't there yet — open the block's page to use `/` on it. |
+| `SlashDatePicker` | ✅ | ✅ | ⚠️ `/date` opens the calendar in a page's own blocks. In a block you edit from "Linked from", open the block's page first, or type the day as `[[YYYY-MM-DD]]`. |
 | `CrashReportingOptOut` | ❌ Crash reporting is switched from the terminal here — run `outl telemetry off` to stop sending reports, or `outl telemetry status` to see where it stands. | ✅ | ✅ |
 | `CrashReportingDisclosure` | ❌ Crash reporting is on, and the terminal does not announce it the way the apps do — run `outl telemetry status` to see where it stands, or read the full list of what a report carries at outl.app/privacy. | ✅ | ✅ |
 | `AboutAndSupport` | ❌ The terminal has no About screen. Run `outl --version` for the build you are running, and the project, its issue tracker and its sponsor page are at github.com/outlmd/outl. | ✅ | ❌ The phone app doesn't show its version or link out yet. Check the build in the App Store or TestFlight, and open github.com/outlmd/outl in a browser to report something or support the project. |
 | `PageEmbed` | ✅ | ✅ | ✅ |
 | `BacklinkInlineEdit` | ✅ | ✅ | ✅ |
 | `BacklinkOpenContext` | ✅ | ✅ | ✅ |
-| `BlockquoteToggle` | ❌ There's no one-gesture blockquote here yet. Type `> ` at the front of a block to quote it, and delete those two characters to unquote it. On a task block it goes after the marker rather than before it, which is what keeps the checkbox. | ✅ | ❌ There's no one-gesture blockquote here yet. Type `> ` at the front of a block to quote it, and delete those two characters to unquote it. On a task block it goes after the marker rather than before it, which is what keeps the checkbox. |
+| `BlockquoteToggle` | ❌ There's no one-gesture blockquote here yet. Type `> ` at the front of a block to quote it, and delete those two characters to unquote it. On a task block it goes after the marker rather than before it, which is what keeps the checkbox. | ✅ | ✅ |
 | `PasteUrlOverSelection` | ✅ | ✅ | ✅ |
 <!-- END GENERATED: capability-parity -->
 
