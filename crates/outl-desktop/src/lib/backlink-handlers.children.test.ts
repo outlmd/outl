@@ -258,12 +258,73 @@ describe("acting on a backlink row that is a descendant", () => {
 
     await handlers().NewBlockBelow?.();
 
-    expect(createBacklinkSibling).toHaveBeenCalledWith("pg-source", "c1", "below");
+    expect(createBacklinkSibling).toHaveBeenCalledWith(
+      "pg-source",
+      "c1",
+      "below",
+      1,
+    );
     expect(appState.editingBacklink).toEqual({
       pageId: "pg-source",
       blockId: "n1",
       key: "blk-a>n1",
     });
+    expect(appState.notice).toBeNull();
+  });
+
+  // The owner's bug: `o` on a reference made a block nobody drew, so the
+  // user had to open the source page to type in it. Below a citing row
+  // the block is now its first child (Rust's `RowLanding`), the refetch
+  // draws it under the reference, and Insert opens on it in the section.
+  it("o on a citing row opens Insert on its new first child, in the section, no notice", async () => {
+    // Cursor on the citing row itself (depth 0), from `beforeEach`.
+    vi.mocked(pageBacklinks).mockResolvedValue(
+      reply([
+        link(
+          block("blk-a", [block("n1"), block("c1", [block("gc1")]), block("c2")]),
+        ),
+        link(block("blk-b")),
+      ]),
+    );
+
+    await handlers().NewBlockBelow?.();
+
+    expect(createBacklinkSibling).toHaveBeenCalledWith(
+      "pg-source",
+      "blk-a",
+      "below",
+      0,
+    );
+    expect(appState.editingBacklink).toEqual({
+      pageId: "pg-source",
+      blockId: "n1",
+      key: "blk-a>n1",
+    });
+    expect(appState.selectedBacklinkBlockId).toBe("blk-a>n1");
+    expect(isEditing()).toBe(true);
+    // Not the outline's editor: the block lives on another page.
+    expect(appState.editingBlockId).toBeNull();
+    expect(appState.notice).toBeNull();
+  });
+
+  it("o on a page citing itself still opens the child in the section", async () => {
+    // The source page is the one on screen, so the block is in the
+    // outline too; the key was pressed in the section, which keeps the
+    // caret, as on the TUI and the phone. `O`, which no row draws, is the
+    // case that goes to the outline (`backlink-handlers.test.ts`).
+    setAppState("page", { ...SOURCE });
+    vi.mocked(pageBacklinks).mockResolvedValue(
+      reply([link(block("blk-a", [block("n1"), block("c1")])), link(block("blk-b"))]),
+    );
+
+    await handlers().NewBlockBelow?.();
+
+    expect(appState.editingBacklink).toEqual({
+      pageId: "pg-source",
+      blockId: "n1",
+      key: "blk-a>n1",
+    });
+    expect(appState.editingBlockId).toBeNull();
     expect(appState.notice).toBeNull();
   });
 

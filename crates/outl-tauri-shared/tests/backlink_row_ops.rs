@@ -50,6 +50,7 @@ use outl_exec::RuntimeRegistry;
 use outl_tauri_shared::commands::backlink_edit::{
     backlink_row_op, create_backlink_sibling, BacklinkRowOp, BacklinkSide,
 };
+use outl_tauri_shared::helpers::parse_node_id;
 use outl_tauri_shared::host::AppHost;
 use outl_tauri_shared::surface::SURFACE;
 use parking_lot::Mutex;
@@ -177,7 +178,7 @@ fn creating_a_sibling_beside_a_stale_row_is_refused_rather_than_appended() {
     let before_ops = op_count(&host);
 
     for side in EVERY_SIDE {
-        let err = create_backlink_sibling(&host, page.to_string(), doomed.to_string(), *side)
+        let err = create_backlink_sibling(&host, page.to_string(), doomed.to_string(), *side, 0)
             .expect_err(
                 "a stale backlink id must not be re-targeted — the append lands at the \
                  end of a page the user is not looking at",
@@ -264,7 +265,7 @@ fn a_transient_row_id_is_not_called_deleted() {
         );
     }
     for side in EVERY_SIDE {
-        let err = create_backlink_sibling(&host, page.to_string(), transient.to_string(), *side)
+        let err = create_backlink_sibling(&host, page.to_string(), transient.to_string(), *side, 0)
             .expect_err("a transient id names no block to create beside");
         assert_eq!(
             err,
@@ -295,7 +296,7 @@ fn no_chord_refusal_claims_the_users_text_was_lost() {
         assert!(err.ends_with("nothing changed."), "{op:?}: {err:?}");
     }
     for side in EVERY_SIDE {
-        let err = create_backlink_sibling(&host, page.to_string(), doomed.to_string(), *side)
+        let err = create_backlink_sibling(&host, page.to_string(), doomed.to_string(), *side, 0)
             .unwrap_err();
         assert!(!err.contains("text"), "{side:?}: {err:?}");
     }
@@ -326,27 +327,54 @@ fn a_live_row_still_performs_every_gesture() {
         view.outline.iter().map(|n| &n.text).collect::<Vec<_>>()
     );
 
+    // `o` on the citing row (depth 0) is the citing block's first child:
+    // the one place a backlink row draws, so the user types where they
+    // pressed the key instead of on a page they are not reading.
     let reply = create_backlink_sibling(
         &host,
         page.to_string(),
         cited.to_string(),
         BacklinkSide::Below,
+        0,
     )
-    .expect("a live row takes a sibling");
-    let texts = page_texts(&host, page);
+    .expect("a live citing row takes a child");
     assert_eq!(
-        texts,
-        vec![
-            "TODO cites [[target]]".to_string(),
-            String::new(),
-            "tail".to_string()
-        ],
-        "the new block lands immediately after the citing block, not at the page end"
+        page_texts(&host, page),
+        vec!["TODO cites [[target]]".to_string(), "tail".to_string()],
+        "nothing lands on the page itself: not beside the citing block, not at the page end"
     );
-    assert!(
-        !reply.new_id.is_empty(),
-        "the reply carries the new block's id so a self-citing page can focus it"
+    let first = parse_node_id(&reply.new_id).expect("the reply carries the new block's id");
+    assert_eq!(
+        child_ids(&host, cited),
+        vec![first],
+        "the new block is the citing block's first child"
     );
+
+    // On a descendant row (depth > 0) `o` stays the outline's sibling,
+    // which is already inside the drawn subtree.
+    let reply = create_backlink_sibling(
+        &host,
+        page.to_string(),
+        first.to_string(),
+        BacklinkSide::Below,
+        1,
+    )
+    .expect("a live descendant row takes a sibling");
+    let second = parse_node_id(&reply.new_id).expect("the reply carries the new block's id");
+    assert_eq!(
+        child_ids(&host, cited),
+        vec![first, second],
+        "below a child row is the sibling right after it, under the same citing block"
+    );
+}
+
+fn child_ids(state: &TestHost, parent: NodeId) -> Vec<NodeId> {
+    let workspace = state.workspace_arc();
+    let guard = workspace.lock();
+    outl_actions::children_of(guard.as_ref().unwrap(), parent)
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect()
 }
 
 /// Parity with `block.rs`: a block with nowhere to indent into is a

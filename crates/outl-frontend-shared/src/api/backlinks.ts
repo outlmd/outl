@@ -132,28 +132,35 @@ export function backlinkRowOp(
 }
 
 /**
- * Create an empty sibling beside a backlink row's block, on its own
- * page.
+ * Create an empty block for `o` / `O` on a backlink row, on its own
+ * page. `rowDepth` is the row's depth in the drawn subtree (0 for the
+ * citing block).
+ *
+ * Where it lands is decided in Rust
+ * (`outl_actions::backlinks_create::RowLanding::for_row`), never here:
+ * below a citing row it is the citing block's **first child**, so the
+ * next `pageBacklinks` draws it under the reference; everywhere else it
+ * is the outline's sibling. The one case no row draws is the sibling
+ * above a citing row, and `backlinkCreatedElsewhere` is what tells the
+ * user where that one went.
  *
  * Not `createBlock` with the source page's id: `create_block` recovers
  * from a stale anchor by **appending at the end of the page**, which is
  * documented for the open page and is a silent move to a page the user
  * is not looking at from here. This one refuses, in the same sentence
  * every other cross-page gesture uses.
- *
- * The new block cites nothing, so it is a backlink of no page and no
- * row will render it — `backlinkCreatedElsewhere` is what tells the
- * user where it went.
  */
 export function createBacklinkSibling(
   pageId: string,
   id: string,
   side: BacklinkSide,
+  rowDepth: number,
 ): Promise<CreateBlockReply> {
   return invoke<CreateBlockReply>("create_backlink_sibling", {
     pageId,
     id,
     side,
+    rowDepth,
   });
 }
 

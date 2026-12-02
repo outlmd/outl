@@ -184,7 +184,10 @@ The **card header** is what still opens the source page.
 
 A **long press** opens the same `<BlockContextMenu>` the outline raises, with task state, indent, outdent, move up / down, create below / above, and delete.
 Seven of those rows take their label and glyph from one shared table, so an action cannot look like two things depending on which sheet you are in.
-Create below / above is the one pair that does **not** raise the keyboard: the new block cites nothing, so no row here will ever render it and there would be no textarea to focus — you are told which page it landed on instead.
+New block below on a citing block adds its first child, which is drawn as a row under it (a folded block is unfolded).
+New block above adds the sibling before the reference: nothing here draws it, so you are told which page it landed on.
+New block below opens the row editor on the new block once the backlinks refetch, and the menu arms the keyboard for it in the tap itself (`armsKeyboard`), because a `.focus()` outside the tap's gesture window would raise it over nothing.
+New block above on a citing block does not arm it, since no editor opens.
 Delete asks when the block has children, in the same prompt the outline uses; a citing block's children are drawn under it, so the count is real.
 Each child is its own tap and long-press target (44 pt minimum) with its own sheet.
 
@@ -383,6 +386,7 @@ Which paths arm it, and which do not need to:
 |---|---|---|
 | "+" on today's journal, "Add a block", "Tap to start writing", "Start writing" in the first-run tips | down | yes, in `appendBlock` |
 | Long-press → "New block above" | down | yes — the menu arms it synchronously via `armsKeyboard` on the action, because `BlockContextMenu` defers `onSelect` past the gesture |
+| Long-press on a backlink row → "New block below", or either create on a child row | down | yes, through the same `armsKeyboard`; set only when `backlinkCreatedElsewhere` is `null`, i.e. when a row will draw the block and the row editor opens on it |
 | "+" anywhere else → `<CaptureSheet />` | down | yes, before the sheet opens (the sheet's own focus is one frame later, already outside the gesture) |
 | Return inside a block, the accessory bar's "New line" (`handleCreateAfter`) | up | no — `armKeyboard()` would be a no-op anyway, and stealing focus from the open textarea would commit its draft |
 | Tapping a block to edit it | down | no — that path mounts and focuses in the same task as the tap, which is why it always worked |

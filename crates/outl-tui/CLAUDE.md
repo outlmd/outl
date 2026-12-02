@@ -707,18 +707,23 @@ They come from `App::backlink_subtree` (`actions/nav/backlink_nodes.rs`), which 
 A block that cites the page and sits under another citing block is drawn twice and has two stops; `idx` bounds and `count_for_page` stay one per citing block.
 `idx` is positional, so a stale one reads as "nothing focused" rather than as a different row (`actions/block/backlink_target.rs`).
 
-**`o` / `O` on the citing block create the block and do not enter Insert, and `Enter` from Insert inherits that.**
-On a **child** the new sibling lands inside the subtree the panel draws, so Insert opens on it.
-`Focus::Backlink { idx, node }` names a *backlink row*; a brand-new sibling cites nothing, so it is not a row — `view/backlinks.rs` paints the edit buffer on the row whose `idx` matches, and there is none to paint on.
+**`o` / `O` land where the panel draws the new block, and Insert opens there.**
+Where it lands is `outl_actions::create_from_backlink_row`'s answer, shared with both GUIs, never this crate's: `o` on the **citing** block makes its **first child** (the row drawn directly under it), and on a **descendant** both chords make the sibling, which is inside the drawn subtree already.
+`create_beside_a_backlink` hands it the row depth (`App::focused_backlink_row_depth`, read before the in-flight commit re-clamps the cursor).
+`o` used to make a sibling of the citing block, which cites nothing and so had no row: the user got an empty block on a page they were not reading and a sentence telling them to go there.
+Everything done in a backlink has to be doable from the backlink.
+After the commit's refetch the new block is a stop of its row (`backlink_focus_of`), so the cursor moves onto it and Insert opens in the panel.
+**The panel wins over the outline**, also on a self-citing page whose outline holds the same block: the user pressed `o` in the panel and keeps typing there.
+**`O` on the citing block is the one gesture no row draws**, because there is nothing above a reference inside its own subtree.
+On a self-citing page the commit's reload has put the sibling in `App.page`, so `outline_row_of` finds it, `Focus` goes back to `Outline` and Insert opens on it.
+Anywhere else the block is created, Insert is not entered, and the status line names the page plus the limit (`not editable from the panel`).
 Entering Insert anyway is what the `.md`-first route did, and it put the caret back on the **citing** block, so the next keystroke edited text the user had not aimed at.
-So the block is created on the source page, Insert is not entered, and the status line names the page plus the limit (`not editable from the panel`).
-**A self-citing page is the exception and it does finish**: the commit's reload has already put the new block in `App.page`,
-so `outline_row_of` finds its row, `Focus` goes back to `Outline` and Insert opens on it —
-the same thing the desktop does, and the alternative was telling a user looking straight at the block that it is not editable.
-`Enter` *from Insert* inherits whichever of the two applies; on a cross-page row that means it commits and drops to Normal rather than splitting.
-Closing that for the cross-page case needs `outl_actions::split_block` plus a focus model that can name a block the panel has no row for, which is a feature rather than a fix.
-Net: `opening_a_block_from_the_backlinks_panel_does_not_enter_insert`, `opening_a_block_above_a_backlink_row_does_not_enter_insert_either`,
-`opening_a_block_from_the_backlinks_panel_still_creates_it_on_the_source_page`, `opening_a_block_on_a_self_citing_page_lands_the_caret_in_it`.
+`Enter` *from Insert* goes through the same function: on a citing block it commits the buffer and reopens Insert on the new first child.
+It does not split the text at the caret on a cross-page row; that needs `outl_actions::split_block` on this path, which is a feature rather than a fix.
+The panel ignores folds, but `create_from_backlink_row` unfolds a folded citing block anyway, because the GUIs honour the fold on a backlink row.
+Net: `opening_a_block_from_the_backlinks_panel_enters_insert_on_its_first_child`, `opening_a_block_from_the_backlinks_panel_still_creates_it_on_the_source_page`,
+`opening_a_block_on_a_self_citing_page_stays_in_the_panel`, `opening_a_block_above_on_a_self_citing_page_lands_the_caret_in_it`, `opening_a_block_above_a_backlink_row_does_not_enter_insert`,
+and in `backlink_children_tests.rs` the first-child, leaf, `Enter` and `O` cases.
 
 **A refusal in this panel is `outl_actions::refusal`'s sentence, never one written here.**
 `stale_backlink_block_unchanged_refusal` is the half that fits a chord — nothing was typed, so nothing was lost —

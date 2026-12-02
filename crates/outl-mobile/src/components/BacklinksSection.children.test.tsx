@@ -180,7 +180,7 @@ describe("backlink subtree rows", () => {
     await longPress(byKey(h.host, "a>c1"));
     await tapMenu("New block below");
 
-    expect(commands.createBacklinkSibling).toHaveBeenCalledWith("p1", "c1", "below");
+    expect(commands.createBacklinkSibling).toHaveBeenCalledWith("p1", "c1", "below", 1);
     expect(h.onEditCommitted.mock.calls[0][0].created.depth).toBe(1);
   });
 

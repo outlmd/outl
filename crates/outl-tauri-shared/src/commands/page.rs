@@ -229,7 +229,8 @@ pub async fn page_backlinks<S: AppHost>(state: &S, slug: String) -> Result<Backl
     let root = state.storage_root()?;
     let workspace = state.workspace_arc();
     let index = state.backlink_index();
-    compute_backlinks_offloaded(workspace, index, root, slug).await
+    let barrier = state.projection_writer().map(|w| w.barrier());
+    compute_backlinks_offloaded(workspace, index, barrier, root, slug).await
 }
 
 /// Persist the backlinks-list direction (`[display] backlinks_order`,
@@ -257,7 +258,8 @@ pub async fn set_backlinks_order<S: AppHost>(
     let root = state.storage_root()?;
     let workspace = state.workspace_arc();
     let index = state.backlink_index();
-    compute_backlinks_offloaded(workspace, index, root, slug).await
+    let barrier = state.projection_writer().map(|w| w.barrier());
+    compute_backlinks_offloaded(workspace, index, barrier, root, slug).await
 }
 
 /// Resolve a batch of block ids to the distinct page/journal slugs they

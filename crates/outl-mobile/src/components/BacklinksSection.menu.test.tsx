@@ -1,3 +1,4 @@
+import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -115,7 +116,8 @@ function heldRefresh() {
  * care about that gap hand in their own deferred resolver.
  */
 function mount(
-  backlinks: Backlink[],
+  /** An accessor when the test swaps the rows, as the host's re-ask does. */
+  backlinks: Backlink[] | (() => Backlink[]),
   onEditCommitted: CommitSpy = commitSpy(),
 ): Harness {
   const onJump = vi.fn();
@@ -126,7 +128,7 @@ function mount(
   dispose = render(
     () => (
       <BacklinksSection
-        backlinks={backlinks}
+        backlinks={typeof backlinks === "function" ? backlinks() : backlinks}
         onJump={onJump}
         order="newest"
         onToggleOrder={onToggleOrder}
@@ -264,12 +266,68 @@ describe("the backlink row's long press", () => {
       "p1",
       "b1",
       "below",
+      0,
     );
     // `createBlock` appends at the end of the page when its anchor is
     // stale, so this reported "Added an empty block after this
     // reference" about a block that went somewhere else entirely — and
     // one junk block per repeat while the row was held.
     expect(commands.createBlock).not.toHaveBeenCalled();
+  });
+
+  it("New block below opens the editor on the citing block's new child, in place", async () => {
+    commands.createBacklinkSibling.mockResolvedValue({
+      view: sourceView(),
+      new_id: "fresh",
+    });
+    const before = backlink();
+    const [rows, setRows] = createSignal<Backlink[]>([before]);
+    // The host's re-ask: the reply now draws the new block as the citing
+    // block's first child, which is where Rust's `RowLanding` put it.
+    const h = mount(
+      rows,
+      commitSpy().mockImplementation(async () => {
+        // Typed during the round-trip, into the keeper the sheet armed
+        // inside the tap (`lib/keyboard-keeper.ts`).
+        (document.activeElement as HTMLTextAreaElement).value = "typed early";
+        setRows([
+          {
+            ...before,
+            source_block: {
+              ...before.source_block,
+              children: [
+                { ...before.source_block, id: "fresh", text: "", tokens: [], children: [] },
+              ],
+            },
+          },
+        ]);
+      }),
+    );
+
+    await longPress(row(h.host));
+    await tapMenu("New block below");
+    await tick();
+
+    expect(commands.createBacklinkSibling).toHaveBeenCalledWith(
+      "p1",
+      "b1",
+      "below",
+      0,
+    );
+    // Insert opens on the new row, inside the section: the user never
+    // has to leave this page to type in what they just created.
+    const child = h.host.querySelector('[data-backlink-depth="1"]');
+    const editor = child?.querySelector("textarea");
+    expect(editor).not.toBeNull();
+    expect(h.host.querySelectorAll("textarea")).toHaveLength(1);
+    // The handoff window costs no keystrokes: they seed the draft.
+    expect(editor?.value).toBe("typed early");
+    // Drawn here, so there is nowhere else to point the user at.
+    expect(h.onError).not.toHaveBeenCalled();
+    expect(h.onEditCommitted.mock.calls[0][0].created).toMatchObject({
+      side: "below",
+      depth: 0,
+    });
   });
 
   it("offers nothing on an orphan backlink", async () => {

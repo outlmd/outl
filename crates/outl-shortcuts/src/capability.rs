@@ -281,7 +281,9 @@ pub enum Capability {
     /// claim about **nine** operations plus a way to the source page,
     /// rather than about one surface. The nine: the text edit, task
     /// state, delete, indent, outdent, move up / down, and creating a
-    /// sibling below / above. Each acts on the referencing block on its
+    /// block below / above (below a citing block is its first child, above
+    /// is the sibling before it; `outl_actions::backlinks_create` owns that
+    /// rule). Each acts on the referencing block on its
     /// *own* page, and all three clients perform every one of them,
     /// which is why `outl-mobile`'s `capability_parity.rs` names every
     /// command behind this row — creation was the one that went

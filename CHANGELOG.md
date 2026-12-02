@@ -108,6 +108,13 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Fixed
 
+- **`o` on a reference in "Linked from" opens a new block under it, on every client.**
+  It used to create an empty sibling on the page that cites yours, where no row shows it, so the key looked like it did nothing.
+  Now `o` on a citing block adds its first child (unfolding the block if it was folded) and puts the cursor in it, inside the section.
+  `o` on a child row still adds a sibling below it.
+  `O` still adds the block above the reference, which nothing in the section can draw, and says which page it went to.
+  Also fixed: on the desktop and the phone a block created or edited from a backlink row could fail to show, because the backlinks were rebuilt from a page file the app had not finished writing and that stale result was kept; the rebuild now waits for pending writes ([Creating a block from a row](docs/client-backlinks.md#creating-a-block-from-a-row)).
+
 - **In the TUI, a search hit inside a folded block lands on a row you can see.**
   `Enter` on a `/search` hit, and `n` / `N` after it, used to select a block hidden under a fold, so the cursor vanished.
   The blocks above the hit are unfolded first now.

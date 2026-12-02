@@ -223,10 +223,38 @@ fn o_on_a_child_opens_insert_on_the_new_sibling() {
     assert!(matches!(&app.focus, Focus::Backlink { node: Some(n), .. } if n == block));
 }
 
+/// The new block and the `EditTarget` block Insert opened on, which
+/// must be the same, plus the cursor naming it inside row `row`.
+fn editing_in_the_panel(app: &App, row: usize) -> NodeId {
+    let Mode::Insert { target, .. } = &app.mode else {
+        panic!(
+            "`o` on a citing block opens Insert in the panel, got {:?} status {:?}",
+            app.mode, app.status
+        );
+    };
+    let crate::state::EditTarget::SourcePage { block, .. } = target else {
+        panic!("the edit targets the source page, got {target:?}");
+    };
+    assert_eq!(
+        app.focus,
+        Focus::Backlink {
+            idx: row,
+            node: Some(*block)
+        },
+        "the cursor names the new block inside the row it was made from"
+    );
+    *block
+}
+
+/// **`o` on a citing block lands where the panel draws it**: its first
+/// child, so the user keeps typing under the reference instead of
+/// being sent to a page they are not reading. A citing block that
+/// already has children takes the new one **first**, right under it.
 #[test]
-fn o_on_a_citing_block_still_declines_insert() {
+fn o_on_a_citing_block_with_children_opens_insert_on_a_new_first_child() {
     let (mut app, _d) = workspace_with_two_backlinks();
-    let (row, _) = row_with_a_child(&app);
+    let (row, old_child) = row_with_a_child(&app);
+    let citing = node_id(&app.backlinks_for_current()[row].block_id).unwrap();
     app.focus = Focus::Backlink {
         idx: row,
         node: None,
@@ -234,9 +262,87 @@ fn o_on_a_citing_block_still_declines_insert() {
 
     app.create_block_below();
 
+    let block = editing_in_the_panel(&app, row);
+    let kids: Vec<NodeId> = outl_actions::children_of(&app.workspace, citing)
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect();
+    assert_eq!(
+        kids,
+        vec![block, old_child],
+        "the new block is the citing block's first child, above the old one"
+    );
+}
+
+#[test]
+fn o_on_a_leaf_citing_block_opens_insert_on_its_only_child() {
+    let (mut app, _d) = workspace_with_two_backlinks();
+    let row = app
+        .backlinks_for_current()
+        .iter()
+        .position(|bl| bl.block_text.contains("second"))
+        .expect("setup: the second citing block has no children");
+    let citing = node_id(&app.backlinks_for_current()[row].block_id).unwrap();
+    app.focus = Focus::Backlink {
+        idx: row,
+        node: None,
+    };
+
+    app.create_block_below();
+
+    let block = editing_in_the_panel(&app, row);
+    assert_eq!(
+        app.workspace.tree().parent(block),
+        Some(citing),
+        "the new block hangs under the citing block, not beside it"
+    );
+}
+
+/// `Enter` while editing a citing block goes through the same rule:
+/// the text lands and Insert reopens on the new first child, in the
+/// panel, instead of dropping to Normal with a block nobody can see.
+#[test]
+fn enter_while_editing_a_citing_block_opens_insert_on_its_first_child() {
+    let (mut app, _d) = workspace_with_two_backlinks();
+    let (row, _) = row_with_a_child(&app);
+    let citing = node_id(&app.backlinks_for_current()[row].block_id).unwrap();
+    app.focus = Focus::Backlink {
+        idx: row,
+        node: None,
+    };
+    app.enter_insert(InsertCursor::Start);
+    let Mode::Insert { buffer, .. } = &mut app.mode else {
+        panic!("`i` on a citing block must enter Insert");
+    };
+    *buffer = EditBuffer::from_text("mentions [[target]] and more");
+
+    app.create_block_below();
+
+    assert_eq!(
+        app.workspace.block_text(citing).as_deref(),
+        Some("mentions [[target]] and more"),
+        "the typed text landed before the new block was made"
+    );
+    let block = editing_in_the_panel(&app, row);
+    assert_eq!(app.workspace.tree().parent(block), Some(citing));
+}
+
+/// `O` on a citing block is the one gesture whose block no row draws:
+/// there is nothing above a reference inside its own subtree.
+#[test]
+fn big_o_on_a_citing_block_still_declines_insert() {
+    let (mut app, _d) = workspace_with_two_backlinks();
+    let (row, _) = row_with_a_child(&app);
+    app.focus = Focus::Backlink {
+        idx: row,
+        node: None,
+    };
+
+    app.create_block_above();
+
     assert!(
         matches!(app.mode, Mode::Normal),
-        "a sibling of the citing block cites nothing"
+        "a sibling above the citing block cites nothing"
     );
     assert!(
         app.status.contains("not editable from the panel"),

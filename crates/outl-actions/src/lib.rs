@@ -53,6 +53,7 @@ pub mod activity;
 pub mod alias_conflicts;
 pub mod asset;
 pub mod backlinks;
+pub mod backlinks_create;
 pub mod backlinks_crumbs;
 pub mod backlinks_index;
 mod backlinks_keys;
@@ -114,6 +115,7 @@ pub use activity::{device_activity, ActorActivity, DeviceActivity};
 pub use alias_conflicts::{alias_conflicts, AliasConflict, ConflictingPage};
 pub use asset::{assets_dir, import_asset, import_asset_bytes, resolve_asset_path, ImportedAsset};
 pub use backlinks::{backlinks_for_page, backlinks_for_target, extract_refs, Backlink};
+pub use backlinks_create::{create_from_backlink_row, RowLanding, RowSide};
 pub use backlinks_crumbs::BacklinkCrumb;
 pub use backlinks_index::{
     build_backlink_index, build_backlink_index_from_disk, BacklinkIndex, SplitBacklinks,
@@ -122,9 +124,9 @@ pub use backlinks_sort::sort_backlinks;
 pub use backlinks_write::CrossPageWrite;
 pub use block::{
     append_block, append_forest, append_tree, create_after, create_after_or_append, create_before,
-    create_before_or_append, create_under, delete, edit_text, indent, mark_done, move_after,
-    move_down, move_under, move_up, outdent, split_block, toggle_quote, toggle_todo,
-    BlockTreeOutcome, BlockTreeSpec,
+    create_before_or_append, create_first_child, create_under, delete, edit_text, indent,
+    mark_done, move_after, move_down, move_under, move_up, outdent, split_block, toggle_quote,
+    toggle_todo, BlockTreeOutcome, BlockTreeSpec,
 };
 pub use clipboard::{copy_markdown, copy_markdown_nodes};
 pub use collapsed::{set_block_collapsed, toggle_block_collapsed, unfold_ancestors};

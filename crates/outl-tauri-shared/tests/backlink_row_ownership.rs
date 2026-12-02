@@ -144,7 +144,7 @@ fn a_block_moved_to_another_page_is_refused_by_every_row_gesture() {
         );
     }
     for side in EVERY_SIDE {
-        let err = create_backlink_sibling(&host, notes.to_string(), child.to_string(), *side)
+        let err = create_backlink_sibling(&host, notes.to_string(), child.to_string(), *side, 1)
             .expect_err("a sibling beside a block of another page is refused");
         assert_eq!(
             err, "That block could not be found, so nothing changed.",
@@ -167,7 +167,10 @@ fn a_block_moved_to_another_page_is_refused_by_every_row_gesture() {
 fn a_child_and_a_deep_child_of_the_right_page_still_commit() {
     let (_tmp, host, notes, _elsewhere, _citing, child, deep) = host_with_children_on_two_pages();
 
-    for node in [child, deep] {
+    // Depths in the drawn subtree: `child` is 1, `deep` is 3 (citing →
+    // child → grandchild → great-grandchild), so `o` on either is the
+    // outline's sibling.
+    for (node, depth) in [(child, 1), (deep, 3)] {
         let before = op_count(&host);
         backlink_row_op(
             &host,
@@ -184,6 +187,7 @@ fn a_child_and_a_deep_child_of_the_right_page_still_commit() {
             notes.to_string(),
             node.to_string(),
             BacklinkSide::Below,
+            depth,
         )
         .expect("and a sibling");
         assert!(op_count(&host) > before, "the sibling must land an op");

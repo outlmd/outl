@@ -277,12 +277,12 @@ describe("acting on a focused backlink row", () => {
   // is `backlink-commands.test.ts`'s. What is left here is where the
   // cursor and the notice end up.
 
-  it("says where the new block went, and moves nothing on screen", async () => {
-    await handlers().NewBlockBelow?.();
+  it("O on a citing row says where the new block went, and moves nothing on screen", async () => {
+    await handlers().NewBlockAbove?.();
 
     expect(applyView).not.toHaveBeenCalled();
-    // The new block cites nothing, so no row here renders it and there
-    // is nowhere to put the cursor. Saying so is the behaviour.
+    // The sibling above cites nothing, so no row here renders it and
+    // there is nowhere to put the cursor. Saying so is the behaviour.
     expect(appState.notice?.join(" ")).toContain("Source");
     expect(appState.editingBlockId).toBeNull();
     expect(appState.selectedBacklinkBlockId).toBe("blk-a");
@@ -300,13 +300,14 @@ describe("acting on a focused backlink row", () => {
     expect(applyView).toHaveBeenCalledTimes(1);
   });
 
-  it("edits the new block when the source page is the page on screen", async () => {
+  it("O on a page citing itself edits the new block in the outline", async () => {
     setAppState("page", { ...SOURCE });
 
-    await handlers().NewBlockBelow?.();
+    await handlers().NewBlockAbove?.();
 
-    // It *is* drawn here, so parking the editor on it is honest and the
-    // "you cannot see it" notice would be a lie.
+    // No row draws a sibling above a reference, but the outline on screen
+    // does, so parking the editor there is honest and the "you cannot see
+    // it" notice would be a lie.
     expect(appState.editingBlockId).toBe("blk-new");
     expect(appState.selectedBlockId).toBe("blk-new");
     expect(appState.selectedBacklinkBlockId).toBeNull();

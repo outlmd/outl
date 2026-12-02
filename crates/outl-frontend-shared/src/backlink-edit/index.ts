@@ -150,10 +150,17 @@ export function backlinkCommitPlan(args: {
 }
 
 /**
- * What the user is told when a sibling lands on a page they are not
- * looking at — the honest answer, not a nudge.
+ * What the user is told when `O` on a citing row puts a sibling on a
+ * page they are not looking at — the honest answer, not a nudge.
  *
- * The new block references nothing, so it is not a backlink of the open
+ * **`o` never reaches the sentence.** Below a citing row the block is
+ * the citing block's first child (Rust owns that rule,
+ * `outl_actions::backlinks_create::RowLanding`), so the next refetch
+ * draws it under the reference and the client opens it there. The
+ * check below is the declared mirror of `RowLanding::is_drawn`: only
+ * `"above"` at depth 0 is off screen.
+ *
+ * The sibling above references nothing, so it is not a backlink of the open
  * page and no row will ever render it. There is therefore nowhere to
  * put the cursor and no editor to open, which is the same wall the
  * TUI's `o` / `O` hit from the other side. Saying where it went, and
@@ -201,7 +208,6 @@ export function backlinkCreatedElsewhere(
   rowDepth = 0,
 ): string | null {
   if (page.id === openPageId) return null;
-  if (rowDepth > 0) return null;
-  const where = side === "below" ? "after" : "before";
-  return `Added an empty block ${where} this reference, on ${page.title}. It does not reference this page, so no row here shows it — open ${page.title} to type in it.`;
+  if (rowDepth > 0 || side === "below") return null;
+  return `Added an empty block before this reference, on ${page.title}. It does not reference this page, so no row here shows it — open ${page.title} to type in it.`;
 }

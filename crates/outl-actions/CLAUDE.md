@@ -407,6 +407,23 @@ Both were answered in the clients, more than once each.
   `ensure_live`'s own doc already carried the argument from the last time this walk had two copies: *"Two copies of one walk where only one is safe is how the unbounded one ends up on the hottest path."*
   `block::tests::the_bool_and_the_result_cannot_disagree_about_live` asserts the two shapes together rather than each against its own expectation, because the defect is not a wrong answer but two answers.
 
+## Where `o` / `O` on a backlink row lands
+
+`backlinks_create.rs` is the single owner, and the rule is one table: `o` on a citing row (depth 0) makes the citing block's **first child**, every other case is the outline's sibling.
+A sibling of a citing block cites nothing, so no row could draw it, and the old behaviour left an empty block on a page the user was not reading.
+`RowLanding::for_row` decides, `RowLanding::is_drawn` says whether a row will show the result (false only for `O` on a citing row), and `create_from_backlink_row` runs it.
+
+Three rules:
+
+- **The first child unfolds a folded citing block in the same batch.**
+  The GUIs hide the children of a folded citing block, so the block the user is about to type in would be invisible.
+  An open block gets no `SetCollapsed` op: the gesture must not grow every device's log with a fold write that changed nothing.
+- **Liveness is the caller's gate** (`row_is_live_on` on the Tauri side); the primitives still refuse a block that is not live.
+- **`backlinkCreatedElsewhere` in `@outl/shared/backlink-edit` is the declared mirror of `is_drawn`.**
+  A change to the rule changes both, and the sentence is the only client-side half.
+
+Contract and per-client behaviour: [`docs/client-backlinks.md`](../../docs/client-backlinks.md#creating-a-block-from-a-row).
+
 ## Merging and renaming pages
 
 Single owners, [RFC 0557](../../docs/rfcs/0557-page-merge-and-rename.md):

@@ -9,12 +9,13 @@
 //!   the selection" through the `*_or_append` pair so the fallback
 //!   cannot drift between them.
 
+use outl_core::fractional::Fractional;
 use outl_core::hlc::HlcGenerator;
 use outl_core::id::NodeId;
 use outl_core::workspace::Workspace;
 
 use crate::error::ActionError;
-use crate::tree::position_before;
+use crate::tree::{interior_between, position_before};
 
 use super::create::{append_block, create_with_position};
 use super::ensure_live;
@@ -168,6 +169,44 @@ pub fn create_before_or_append(
     match create_before(workspace, hlc, before, text) {
         Err(ActionError::NotInTree(_)) => append_in_page(workspace, hlc, page, text),
         other => other,
+    }
+}
+
+/// Insert a new block as the **first** child of `parent`.
+///
+/// The counterpart of [`super::create_under`], which appends as the last
+/// child. A first child is the row drawn directly under its parent, so it
+/// is where "a new block below this one" lands when the only place the
+/// user can see is the parent's own subtree (a backlink row).
+///
+/// Refuses a `parent` that is not live, which `create_under` does not:
+/// `create_with_explicit_id` applies the `Op::Create` unconditionally, and
+/// a block minted under a trashed parent is a block nobody can see.
+///
+/// One [`crate::tree::children_of`] scan, the right cost for a single
+/// keystroke. The scan already holds the first child's position, so the
+/// key below it is asked of `tree::interior_between` directly, the same
+/// question [`crate::tree::position_before`] asks. Only when that gap has
+/// no interior (a first child on the floor key) does it go through
+/// [`create_before`], whose `vacate` is the one owner of freeing a
+/// neighbour's key: this function never moves an existing sibling itself.
+/// Without children it is the floor key, as for any first block.
+pub fn create_first_child(
+    workspace: &mut Workspace,
+    hlc: &HlcGenerator,
+    parent: NodeId,
+    text: Option<&str>,
+) -> Result<NodeId, ActionError> {
+    ensure_live(workspace, parent)?;
+    let Some((first, first_pos)) = crate::tree::children_of(workspace, parent)
+        .into_iter()
+        .next()
+    else {
+        return create_with_position(workspace, hlc, parent, Fractional::first(), text);
+    };
+    match interior_between(None, Some(&first_pos)) {
+        Some(position) => create_with_position(workspace, hlc, parent, position, text),
+        None => create_before(workspace, hlc, first, text),
     }
 }
 

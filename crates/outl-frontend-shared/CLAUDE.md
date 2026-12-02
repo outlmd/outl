@@ -42,7 +42,7 @@ crates/outl-frontend-shared/
     │   ├── page-merge.ts   # rename / merge DTOs + renamePage / mergePages (own file: commands.ts and types.ts are at the ratchet)
     │   └── backlinks.ts    # pageBacklinks / setBacklinksOrder + the cross-page mutation family (editBacklinkBlock / backlinkRowOp / createBacklinkSibling) + `unfoldAncestors` (the breadcrumb arrival's fold opener) — the panel's commands, same move for the same reason. In ts_parser::MIRROR_FILES since it gained BacklinkRowOp / BacklinkSide
     ├── backlink-edit/
-    │   ├── index.ts        # backlinkEditTarget / backlinkCommitPlan / backlinkCreatedElsewhere — what a gesture on a backlink row targets, what its reply may touch, and what to say when a create lands elsewhere
+    │   ├── index.ts        # backlinkEditTarget / backlinkCommitPlan / backlinkCreatedElsewhere — what a gesture on a backlink row targets, what its reply may touch, and what to say when a create lands elsewhere (declared mirror of `outl_actions::RowLanding::is_drawn`: `null` for `o`, which makes a first child, and for a descendant row)
     │   └── backlink-edit.test.ts
     ├── pages/
     │   ├── rename-merge.ts # renameOrMerge / mergeInto flow + the rename and merge wording

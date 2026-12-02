@@ -236,10 +236,13 @@ describe("which command a backlink row's gesture reaches", () => {
     const h = handlers();
     await h[action as keyof typeof h]?.();
 
+    // `0`: the cursor is on the citing row itself, which is what tells
+    // Rust that `o` here means the citing block's first child.
     expect(createBacklinkSibling).toHaveBeenCalledWith(
       "pg-source",
       "blk-a",
       side,
+      0,
     );
     // The one that mattered: `createBlock` resolves its anchor through
     // `create_after_or_append`, so a stale id lands an empty block at

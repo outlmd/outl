@@ -26,7 +26,7 @@ use outl_actions::refusal::{
     ahead_of_log_notice, stale_backlink_block_refusal, stale_backlink_block_unchanged_refusal,
 };
 use outl_actions::{
-    create_after, create_before, edit_text, enclosing_page_id, is_live, ActionError,
+    create_from_backlink_row, edit_text, enclosing_page_id, is_live, ActionError, RowSide,
 };
 use outl_core::id::NodeId;
 use outl_core::workspace::Workspace;
@@ -129,7 +129,8 @@ pub fn edit_backlink_block<S: AppHost>(
     .map_err(|e| gone.map_or(e, str::to_string))
 }
 
-/// Which side of the citing block a new sibling lands on.
+/// Which chord made the block: `o` (below) or `O` (above). Where it
+/// lands also depends on the row's depth, see [`create_backlink_sibling`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum BacklinkSide {
@@ -274,8 +275,16 @@ fn fold_row<S: AppHost>(
     })
 }
 
-/// Create an empty sibling beside the block a backlink row shows, on
-/// **its own** page.
+/// Create an empty block for `o` / `O` on a backlink row, on the row's
+/// **own** page, somewhere the backlinks section draws it.
+///
+/// `row_depth` is the row's depth in the drawn subtree (0 for the citing
+/// block). Where the block lands is
+/// [`outl_actions::backlinks_create::RowLanding::for_row`]'s decision, not
+/// this command's: below a citing row it is the citing block's **first
+/// child** (a sibling there cites nothing, so no row could show it), and
+/// everywhere else the outline's sibling. The name predates the child
+/// case; the wire name stays so no client has to move with it.
 ///
 /// `create_after` / `create_before`, never the `*_or_append` pair
 /// [`super::block::create_block`] routes through. That pair's append
@@ -297,6 +306,7 @@ pub fn create_backlink_sibling<S: AppHost>(
     page_id: String,
     id: String,
     side: BacklinkSide,
+    row_depth: u32,
 ) -> Result<CreateBlockReply, String> {
     let page = parse_node_id(&page_id)?;
     let node = parse_node_id(&id)?;
@@ -314,10 +324,11 @@ pub fn create_backlink_sibling<S: AppHost>(
             refused = Some(words);
             return Err(ActionError::NotInTree(node.to_string()));
         }
-        match side {
-            BacklinkSide::Below => create_after(ws, state.hlc(), node, Some("")),
-            BacklinkSide::Above => create_before(ws, state.hlc(), node, Some("")),
-        }
+        let side = match side {
+            BacklinkSide::Below => RowSide::Below,
+            BacklinkSide::Above => RowSide::Above,
+        };
+        create_from_backlink_row(ws, state.hlc(), node, side, row_depth as usize)
     })
     .map_err(|e| refused.map_or(e, str::to_string))?;
     Ok(CreateBlockReply {

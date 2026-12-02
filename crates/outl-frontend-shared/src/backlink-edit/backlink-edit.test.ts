@@ -101,13 +101,13 @@ describe("backlinkCommitPlan", () => {
 
     expect(backlinkCreatedElsewhere(src, "below", "page-a")).toBeNull();
     expect(backlinkCreatedElsewhere(src, "above", "page-a")).toBeNull();
-    expect(backlinkCreatedElsewhere(src, "below", "page-b")).toContain("on Src");
+    expect(backlinkCreatedElsewhere(src, "above", "page-b")).toContain("on Src");
   });
 
   it("speaks when no page is open, because nothing on screen can hold the block", () => {
     const src = { id: "page-a", title: "Src" } as PageMeta;
 
-    expect(backlinkCreatedElsewhere(src, "below", undefined)).toContain("on Src");
+    expect(backlinkCreatedElsewhere(src, "above", undefined)).toContain("on Src");
   });
 });
 
@@ -120,24 +120,26 @@ describe("backlinkCreatedElsewhere", () => {
   const page = (title: string) => ({ id: "p1", title }) as PageMeta;
 
   it("names the page and the route back to it", () => {
-    const text = backlinkCreatedElsewhere(page("Monday"), "below", "other");
-
-    expect(text).toContain("after this reference");
-    expect(text).toContain("Monday");
-    expect(text).toContain("to type in it");
-  });
-
-  it("says before for a block created above", () => {
     const text = backlinkCreatedElsewhere(page("Monday"), "above", "other");
 
-    expect(text).toContain("before this reference");
-    expect(text).not.toContain("after this reference");
+    expect(text).toBe(
+      "Added an empty block before this reference, on Monday. It does not reference this page, so no row here shows it — open Monday to type in it.",
+    );
+  });
+
+  // `o` below a citing row makes its first child (Rust's
+  // `RowLanding::for_row`), which the refetch draws under the reference,
+  // so there is nothing to explain: the client opens it in place.
+  it("says nothing for below, at any depth: the first child is drawn", () => {
+    expect(backlinkCreatedElsewhere(page("Monday"), "below", "other")).toBeNull();
+    expect(backlinkCreatedElsewhere(page("Monday"), "below", "other", 0)).toBeNull();
+    expect(backlinkCreatedElsewhere(page("Monday"), "below", undefined)).toBeNull();
   });
 
   it("says why no row appears for it, which is the part a user cannot infer", () => {
     // The new block references nothing, so it is a backlink of no page.
     // Without this clause the message reads as a bug report.
-    expect(backlinkCreatedElsewhere(page("Monday"), "below", "other")).toContain(
+    expect(backlinkCreatedElsewhere(page("Monday"), "above", "other")).toContain(
       "does not reference this page",
     );
   });
@@ -146,7 +148,7 @@ describe("backlinkCreatedElsewhere", () => {
     // The desktop opens the page from a *group* header and the phone
     // from a *card* header. A shared sentence naming either is wrong on
     // one of them.
-    const text = backlinkCreatedElsewhere(page("Monday"), "below", "other");
+    const text = backlinkCreatedElsewhere(page("Monday"), "above", "other");
 
     expect(text).not.toMatch(/group header/i);
     expect(text).not.toMatch(/card header/i);
@@ -166,7 +168,7 @@ describe("backlinkCreatedElsewhere", () => {
     // is what this file controls, so that is what is bounded; a long
     // title legitimately wraps, and both toasts render multiple lines.
     const title = "Engineering / Platform / Mobile / Release Readiness";
-    const text = backlinkCreatedElsewhere(page(title), "below", "other");
+    const text = backlinkCreatedElsewhere(page(title), "above", "other");
 
     expect(text).toContain(title);
     // 127 today. The slack is deliberately thin: a rewrite that needs
@@ -178,7 +180,7 @@ describe("backlinkCreatedElsewhere", () => {
   it("names the page exactly twice, which is what the budget assumes", () => {
     // If a rewrite drops or adds a mention, the budget above silently
     // stops measuring the thing it claims to.
-    const text = backlinkCreatedElsewhere(page("Monday"), "below", "other");
+    const text = backlinkCreatedElsewhere(page("Monday"), "above", "other");
 
     expect(text!.split("Monday").length - 1).toBe(2);
   });
@@ -260,9 +262,9 @@ describe("flattenBacklinkRows", () => {
 describe("backlinkCreatedElsewhere and subtree rows", () => {
   const page = { id: "p1", title: "Journal" } as PageMeta;
 
-  it("still says where a sibling of the citing block went", () => {
-    expect(backlinkCreatedElsewhere(page, "below", "other")).toContain("Journal");
-    expect(backlinkCreatedElsewhere(page, "below", "other", 0)).toContain("Journal");
+  it("still says where the sibling above the citing block went", () => {
+    expect(backlinkCreatedElsewhere(page, "above", "other")).toContain("Journal");
+    expect(backlinkCreatedElsewhere(page, "above", "other", 0)).toContain("Journal");
   });
 
   it("says nothing for a sibling of a child: it lands inside the drawn subtree", () => {

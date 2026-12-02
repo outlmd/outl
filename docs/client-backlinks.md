@@ -15,10 +15,12 @@ A backlink row shows a block that lives on **another** page.
 It used to be a destination: you acted on it by leaving, and the page that assembled the references was gone.
 It is a place you can work now, on every client.
 
-A row is the citing block **and its children**: the panel draws the direct children of every citing block, capped at four levels, always expanded and ignoring the fold the source page keeps (the same cap an embed uses).
+A row is the citing block **and its children**: the panel draws the direct children of every citing block, capped at four levels (the same cap an embed uses).
+The GUI clients honour the fold the source page keeps: a folded citing block shows its own row and hides its children (see [A fold from a row](#a-row-is-drawn-by-the-outlines-renderer)).
 Those children are rows too, on all three clients: you move onto them, edit them and act on them exactly as on the citing block.
 
-Ten operations reach a row, and each lands on the block the row draws, on **its own** page: the text edit, task state, mark done (`g D`), delete, indent, outdent, move up, move down, and create a sibling below and above.
+Ten operations reach a row, and each lands on the block the row draws, on **its own** page: the text edit, task state, mark done (`g D`), delete, indent, outdent, move up, move down, and create a block below and above.
+`o` below a citing block opens a **first child** of it, so the new block is a row you can type in; the rule is in [Creating a block from a row](#creating-a-block-from-a-row).
 Mobile's long-press sheet has no mark-done row today (`Action::MarkDone` is `Missing` there in [`client-parity.md`](client-parity.md)), so it offers nine.
 `Capability::BacklinkInlineEdit` covers exactly those nine, leaving mark done to the action row that owns it rather than claiming an operation one client has nowhere.
 Opening the source page is its own capability, `Capability::BacklinkOpenContext`: the breadcrumb above a row opens the page at the block the trail ends on (see [Backlink breadcrumbs](#backlink-breadcrumbs)), and `Full` on all three clients.
@@ -39,13 +41,13 @@ Four rules hold across all three, and each was the alternative:
 - **A cross-page write refuses rather than re-targets — all ten of them, not just the text edit.**
   A backlink's `block_id` can be a transient `NodeId` — the index is built from the `.md` on disk, and a page whose sidecar is absent or misaligned mints one per uncovered block — so the id may name no node in the tree.
   The ordinary `block.rs` commands tolerate that, because they act on the page you are reading: `edit_block` and `create_block` append at the page's end, which keeps the result where you can still see it there and moves it to a page you are not looking at here.
-  So the GUI clients call the cross-page family instead — `edit_backlink_block`, `backlink_row_op`, `create_backlink_sibling` — which refuse, and the refusal reaches you.
+  So the GUI clients call the cross-page family instead — `edit_backlink_block`, `backlink_row_op`, `create_backlink_sibling` (named for its first use; below a citing block it makes a child) — which refuse, and the refusal reaches you.
   A source page that has stopped syncing is refused **before** anything is written too, and **which gestures ask is decided per operation, not per client**.
   The criterion is whether the operation's result is computed from text the draft or the row showed — never whether it is "structural".
   Two shapes answer yes.
   A **text edit** on the desktop and mobile, because both seed the draft from the backlink row, which is built from the `.md` on disk: on a frozen page the user types over bytes the op log does not hold.
   And **task state / mark done on every client**, because both read the block's logged text, move a marker and write the result back, while the row the user acted on was rendered from that same stale `.md`.
-  Everything else names a node by id — delete, indent, outdent, both moves, create a sibling — reads no text, and converges through the op log whatever the local `.md` says.
+  Everything else names a node by id — delete, indent, outdent, both moves, create a block — reads no text, and converges through the op log whatever the local `.md` says.
   **The TUI's text edit is the one place the answer differs between clients, and the reason is where the draft comes from.** `enter_insert_backlink` seeds its buffer from the op log, so there the logged text *is* what the user edited and the question has nothing to protect.
   Gating it anyway cost the one unrecoverable thing in this feature: the Insert buffer is consumed before the commit runs, so the refusal dropped the keystrokes while the status line described a *file* and told the user to run a command.
   **What is left is a notice gap, not a capability one.**
@@ -80,21 +82,42 @@ Three limits are deliberate, and written down rather than discovered:
   Its siblings are not drawn and the effect lands on a page you are not looking at.
   Shipping them anyway is a decision taken against declaring them `Partial`, and it is **not** what the TUI's `Partial` records — that one is the missing way to the source page, and nothing else.
   On a child row the result is visible, because the parent and the siblings are drawn.
-- **Creating a sibling of the citing block does not put the cursor in it.**
-  The new block cites nothing, so it is a backlink of no page and no row will ever render it, which leaves nothing on screen to aim an editor at — so you are told which page it landed on instead.
-  **The two chord clients make one exception, and mobile does not**, because a page can cite itself and the new block is then in the outline in front of you.
-  The TUI drops out of the panel and opens Insert on it; the desktop writes it to `editingBlockId`.
-  Mobile applies the view and says nothing at all — there is no cursor to place and the keyboard deliberately stays down, since a `.focus()` outside the tap's gesture window raises it over nothing.
-  That asymmetry is the right behaviour on each, not a gap: the notice would be a lie on a page you are looking straight at, which is why it is skipped on all three.
-- **A sibling of a child lands inside the drawn subtree**, so there is nothing to announce: `backlinkCreatedElsewhere` returns `null` for `rowDepth > 0`.
-  On the TUI, `o` / `O` on a child opens Insert on the new sibling, while a sibling of the citing block itself still gets the "not editable from the panel" notice.
-  Known limit: a citing block that is *also* inside another citing block gets the "added elsewhere" toast after create-sibling on a GUI, although the sibling lands inside the ancestor's subtree, because `rowDepth` 0 cannot tell the two apart.
+- **`O` above a citing block is the one create that is not drawn.**
+  There is no row above a reference inside its own subtree, so the new sibling cites nothing and no row here will ever render it.
+  The client says where it went: "Added an empty block before this reference, on <page>".
+  A page can cite itself, and then the block is in the outline in front of you, so the sentence is skipped and the cursor goes there.
+  `backlinkCreatedElsewhere` returns `null` for `o` at any depth and for `O` on a descendant row, because both land inside the drawn subtree.
+  Known limit: a citing block that is *also* inside another citing block gets the sentence after `O` on a GUI, although the sibling lands inside the ancestor's subtree, because `rowDepth` 0 cannot tell the two apart.
+
+### Creating a block from a row
+
+`o` and `O` on a row go through one rule, owned by `outl_actions::backlinks_create` (`RowSide`, `RowLanding::for_row`, `create_from_backlink_row`):
+
+| Chord | On a citing row (depth 0) | On a descendant row (depth > 0) |
+|---|---|---|
+| `o` | the citing block's **first child**; a folded citing block is unfolded in the same batch | the sibling below |
+| `O` | the sibling above (not drawn, so the client says where it went) | the sibling above |
+
+A sibling of a citing block cites nothing, so no row could ever draw it, and `o` used to leave an empty block on a page you were not reading.
+The first child is the row directly under the reference, so Insert opens on it inside the section, on all three clients.
+The unfold matters because the GUIs hide the children of a folded citing block: without it the block you are about to type in would be invisible.
+An open citing block gets no fold write.
+
+The TUI calls `create_from_backlink_row` directly, and both GUIs reach it through `create_backlink_sibling(pageId, id, side, rowDepth)`, which takes the row's depth because the rule needs it.
+`RowLanding::is_drawn` is the Rust half of "will a row draw this"; `backlinkCreatedElsewhere` in `@outl/shared/backlink-edit` is its declared mirror.
+
+**The GUIs' refetch has to see a block whose `.md` is still being written.**
+The backlinks index is built from the `.md` on disk, both GUIs write that `.md` on a background thread, and the client asks for the backlinks the moment the create replies.
+So `compute_backlinks_offloaded` waits for every projection queued before it (`ProjectionWriter::barrier`) before it reads the disk, off the IPC thread, and caches a build only when the op log did not move while it ran; a build that raced an op is served to the caller that asked but not kept.
+Without either half, a build that read the old `.md` was cached and every later ask was served from it, so the new child never showed and nothing said why.
+`tests/backlink_create_first_child.rs` holds the writer back to make the refetch provably arrive first.
+A self-citing page is the same rule: `o` opens the child in the section, because that is where the key was pressed; only `O`, which no row draws, opens it in the outline.
 
 A mobile delete on a citing block that has children asks first, in the prompt the outline uses.
 Before the children were drawn the count was always zero, so it never asked.
 
 On the desktop, `Enter`, `Tab`, `Shift+Tab` and the move chords (`Cmd/Ctrl+Shift+↑/↓`, `Alt+↑/↓`) inside the textarea only finish the edit, on the citing block and a child alike, and the plain arrow keys stay in the textarea.
-Indent, move and create-sibling work from the focused row: `Esc`, then `Tab` / `o` / `Alt+Up`.
+Indent, move and create work from the focused row: `Esc`, then `Tab` / `o` / `Alt+Up`.
 
 **Namespace-mention rows stay shallow and read-only.**
 That list is capped and answers a different question, so it is a different surface, and its hits go through `Backlink::into_shallow`.
@@ -255,6 +278,10 @@ The index is a **dirty-flag cache, never a sync surface** — it is dropped (set
 - a local mutation (`App::invalidate_backlinks_cache` on the TUI, `finish_in_page*` on desktop/mobile),
 - a peer or workspace reload,
 - a plugin run that applied ops.
+
+On the GUI clients a rebuild runs off the lock, so a mutation can land while one is in flight.
+The finished index is installed only if the op log did not move meanwhile (its length and last timestamp are compared before and after), otherwise it is dropped and the next read rebuilds.
+Installing it anyway left a block created by one chord invisible to the next, when chords were chained.
 
 The index stores each referencing block as a **shallow leaf** — body, tokens, `ancestors`, no subtree — and keeps the block's children **beside** it, in a side table (`IndexedEntry.subtree: Option<Arc<[OutlineNode]>>`, capped at `outl_actions::SUBTREE_MAX_DEPTH`).
 Only the from-disk builder fills it (`capped_subtree`); the workspace builder passes `None`, which is why the CLI and MCP stay shallow.

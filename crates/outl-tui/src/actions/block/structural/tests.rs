@@ -126,55 +126,108 @@ fn a_structural_op_on_a_self_citing_page_survives_the_next_persist() {
     );
 }
 
-/// **`o` must not land the caret on a block the user did not aim at.**
+/// **`o` on a citing block lands under it, and Insert opens there.**
 ///
-/// The cursor in this panel is `Focus::Backlink { idx }`, which names a
-/// *backlink row*; a brand-new sibling cites nothing, so it is not a
-/// row and the focus model cannot point at it. The re-entry used that
-/// focus anyway and so put the caret back on the **citing** block,
-/// where the next keystroke edited text the user had not aimed at.
+/// It used to make a sibling, which cites nothing and so had no row:
+/// the block went to a page the user was not reading and the status
+/// line told them to go there. The first child is drawn directly under
+/// the reference, so the user keeps typing in the panel.
 #[test]
-fn opening_a_block_from_the_backlinks_panel_does_not_enter_insert() {
+fn opening_a_block_from_the_backlinks_panel_enters_insert_on_its_first_child() {
     let (mut app, _d, _source) = workspace_with_a_backlink();
+    let citing = app
+        .focused_backlink_target()
+        .expect("a healthy backlink row resolves")
+        .block;
 
     app.create_block_below();
 
-    assert!(
-        matches!(app.mode, Mode::Normal),
-        "`o` on a backlink row entered Insert on a block it cannot name, got {:?}",
-        app.mode
+    let Mode::Insert {
+        target: EditTarget::SourcePage { block, .. },
+        ..
+    } = &app.mode
+    else {
+        panic!(
+            "`o` on a backlink row has to open Insert on the new block, got {:?}",
+            app.mode
+        );
+    };
+    assert_eq!(
+        parent_of(&app, *block),
+        Some(citing),
+        "the new block is the citing block's child"
     );
     assert!(
-        app.status.contains("source") && app.status.contains("not editable"),
-        "a gesture that declines to start editing has to name the page the \
-         block went to and say so, got {:?}",
-        app.status
+        matches!(app.focus, Focus::Backlink { node: Some(n), .. } if n == *block),
+        "the cursor names the new block in the panel, got {:?}",
+        app.focus
     );
 }
 
 #[test]
 fn opening_a_block_from_the_backlinks_panel_still_creates_it_on_the_source_page() {
     let (mut app, _d, _source) = workspace_with_a_backlink();
+    let citing = app
+        .focused_backlink_target()
+        .expect("a healthy backlink row resolves")
+        .block;
     let before = top_level_count(&app, "source");
 
     app.create_block_below();
 
     assert_eq!(
+        outl_actions::children_of(&app.workspace, citing).len(),
+        1,
+        "the block was not created under the citing block"
+    );
+    assert_eq!(
         top_level_count(&app, "source"),
-        before + 1,
-        "the block was not created on the source page"
+        before,
+        "and not beside it either"
     );
 }
 
-/// **The case that can finish.** A page can cite itself, and the
-/// commit's reload has already put the new block in `App.page` — so
-/// `o` does what it does anywhere else rather than telling a user
-/// looking straight at the block that it is not editable.
+/// On a self-citing page the new child is in the outline too, and the
+/// panel wins: the user pressed `o` in the panel and keeps typing
+/// there.
 #[test]
-fn opening_a_block_on_a_self_citing_page_lands_the_caret_in_it() {
+fn opening_a_block_on_a_self_citing_page_stays_in_the_panel() {
     let (mut app, _d, _open) = workspace_with_a_self_backlink();
 
     app.create_block_below();
+
+    assert!(
+        matches!(
+            &app.mode,
+            Mode::Insert {
+                target: EditTarget::SourcePage { .. },
+                ..
+            }
+        ),
+        "the new child is drawn in the panel, so Insert opens there; got {:?}",
+        app.mode
+    );
+    assert!(
+        matches!(app.focus, Focus::Backlink { node: Some(_), .. }),
+        "the cursor stays in the panel, on the new block; got {:?}",
+        app.focus
+    );
+    assert_eq!(
+        app.current_block_text(),
+        "",
+        "the caret landed on an existing block instead of the new one"
+    );
+}
+
+/// **The `O` case that can finish.** A page can cite itself, and the
+/// commit's reload has already put the new sibling in `App.page` — so
+/// `O` does what it does anywhere else rather than telling a user
+/// looking straight at the block that it is not editable.
+#[test]
+fn opening_a_block_above_on_a_self_citing_page_lands_the_caret_in_it() {
+    let (mut app, _d, _open) = workspace_with_a_self_backlink();
+
+    app.create_block_above();
 
     assert!(
         matches!(
@@ -184,7 +237,7 @@ fn opening_a_block_on_a_self_citing_page_lands_the_caret_in_it() {
                 ..
             }
         ),
-        "the new block is on the page on screen, so `o` can finish there; got {:?}",
+        "the new block is on the page on screen, so `O` can finish there; got {:?}",
         app.mode
     );
     assert_eq!(
@@ -199,8 +252,12 @@ fn opening_a_block_on_a_self_citing_page_lands_the_caret_in_it() {
     );
 }
 
+/// `O` on a citing block is the one gesture no row draws: there is
+/// nothing above a reference inside its own subtree. It must not land
+/// the caret on a block the user did not aim at, so it declines Insert
+/// and names the page the block went to.
 #[test]
-fn opening_a_block_above_a_backlink_row_does_not_enter_insert_either() {
+fn opening_a_block_above_a_backlink_row_does_not_enter_insert() {
     let (mut app, _d, _source) = workspace_with_a_backlink();
 
     app.create_block_above();
@@ -209,6 +266,12 @@ fn opening_a_block_above_a_backlink_row_does_not_enter_insert_either() {
         matches!(app.mode, Mode::Normal),
         "`O` on a backlink row entered Insert on a block it cannot name, got {:?}",
         app.mode
+    );
+    assert!(
+        app.status.contains("source") && app.status.contains("not editable"),
+        "a gesture that declines to start editing has to name the page the \
+         block went to and say so, got {:?}",
+        app.status
     );
     assert_eq!(
         top_level_count(&app, "source"),

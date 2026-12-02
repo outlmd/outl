@@ -219,7 +219,9 @@ Every structural chord lands on that block on **its own** page: `Cmd+T` / `g D`,
 A commit writes to a page you are not looking at, so nothing moves in the outline to confirm it: the row keeps its place and shows the committed text (backlink rows carry no saved mark, which is an outline-row affordance).
 
 The row used to **navigate** instead, and the source page is still one click away: the group header is the page's title, and it is a `<button>`, so `F6` and the arrows reach it without a chord to memorise.
-`o` / `O` creates the sibling on the source page and says so, because the new block cites nothing and no row here will ever show it — unless the page cites *itself*, in which case the block is in the outline on screen and the cursor lands in it.
+`o` on a citing block opens a new first child under it (unfolding it if folded), drawn as a row in this section with the editor on it.
+`O` adds the sibling above on the source page and says so, because no row here shows a block above a reference — unless the page cites *itself*, in which case the block is in the outline on screen and the cursor lands in it.
+On a child row both are siblings, inside the drawn children.
 A row whose citing block lives outside any page is inert: there is nothing to write to and nothing to open.
 
 Contract, including why a cross-page edit **refuses** where an ordinary one re-targets: [`client-backlinks.md` → Editing a backlink where it is cited](client-backlinks.md#editing-a-backlink-where-it-is-cited).

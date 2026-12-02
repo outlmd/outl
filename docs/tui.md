@@ -144,9 +144,10 @@ The edit lands as one op on that block, and the source page's `.md` is rewritten
 `Ctrl+T`, `g D`, `d d`, `Tab`, `Shift+Tab` and the move chords act on that same block.
 The per-chord meaning is in [shortcuts.md → On a backlink row](shortcuts.md#on-a-backlink-row).
 A row whose block was deleted on another device refuses before the edit starts: `That block was deleted, so nothing changed.`
-`Enter` while editing a backlink commits and leaves Insert, instead of splitting the block, because there is nowhere on this page for a new sibling's caret to go.
+`Enter` while editing a backlink commits and leaves Insert, instead of splitting the block, because there is nowhere on this page for a split block's caret to go.
+`o` on the citing block creates its first child (unfolding it if folded) and opens Insert on it, inside the section.
 `o` and `O` on a child row create a sibling and open Insert on it.
-On the citing block itself they create the sibling on the source page, say `not editable from the panel`, and keep you where you were.
+`O` on the citing block creates the sibling above it on the source page, says `not editable from the panel`, and keeps you where you were, because no row can draw a block above a reference.
 A page that cites itself is the exception, since the new block is in the outline you are already reading.
 
 What the TUI cannot do here is open the page a backlink lives on from the row.

@@ -287,7 +287,7 @@ You do not have to leave to act on a citing block:
   `Esc` saves.
 - Click the checkbox glyph to cycle its task state.
 - Press `j` at the last block of the outline to step into the list.
-  `i` or `Enter` edits, `dd` deletes, `Tab` and `Alt+Up/Down` restructure.
+  `i` or `Enter` edits, `dd` deletes, `Tab` and `Alt+Up/Down` restructure, `o` adds a block under it.
   Each acts on the block **on its own page**.
 - Click the group's page title to go there.
   The title is a button, so it is also a keyboard stop.

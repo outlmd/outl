@@ -50,6 +50,16 @@
  * which is why `Capability::BacklinkInlineEdit` reads `Full` on every
  * client. The two messages below are for the cases where there is no
  * block to act on at all.
+ *
+ * **Creating is where a block can land out of sight, so it is the one
+ * gesture that may say so.** `o` on a citing row makes the citing
+ * block's **first child** (unfolding it), which the refetch draws under
+ * the reference, so Insert opens on it right here: the user never has
+ * to leave the backlink to type. `O` on a citing row still makes the
+ * sibling above, which cites nothing and has no row, and that one case
+ * gets `backlinkCreatedElsewhere`'s sentence. Where each lands is
+ * `outl_actions::backlinks_create::RowLanding`'s decision, not this
+ * module's.
  */
 
 import {
@@ -125,10 +135,16 @@ export interface BacklinkRowOps {
   fold(): Promise<boolean>;
   /** Delete it, and step the cursor off the row that is about to vanish. */
   del(): Promise<boolean>;
-  /** Create an empty sibling beside it, on its own page. Its own method
-   *  rather than a `run`, because the reply carries `new_id` — and its
-   *  own *command*, because `createBlock`'s stale-anchor fallback
-   *  appends at the end of the page it is given. */
+  /** `o` / `O` on the row, on its own page. Below a citing row (depth 0)
+   *  the new block is the citing block's first child and Insert opens on
+   *  it in the section; above a citing row it is a sibling no row draws,
+   *  so the user is told where it went; on a descendant row both are
+   *  siblings inside the drawn subtree. Rust decides which
+   *  (`RowLanding::for_row`), from the `depth` sent along.
+   *
+   *  Its own method rather than a `run`, because the reply carries
+   *  `new_id` — and its own *command*, because `createBlock`'s
+   *  stale-anchor fallback appends at the end of the page it is given. */
   createSibling(side: "below" | "above"): Promise<boolean>;
 }
 
@@ -314,27 +330,17 @@ export function backlinkRowOps(ctx: HandlerCtx): BacklinkRowOps {
     createSibling: (side) =>
       onRow(async ({ depth, target, page }) => {
         const reply = await safeCall(
-          createBacklinkSibling(target.pageId, target.blockId, side),
+          createBacklinkSibling(target.pageId, target.blockId, side, depth),
         );
         if (!reply) return;
         const { plan, refetched } = settle(target.pageId, reply.view);
-        if (plan.applyView) {
-          // The source page *is* the page on screen, so the new block is
-          // in the outline the user is reading: do what `o` does there,
-          // and say nothing — `backlinkCreatedElsewhere` is `null` here too.
-          setAppState({
-            selectedBacklinkBlockId: null,
-            selectedBlockId: reply.new_id,
-            editingBlockId: reply.new_id,
-          });
-          return;
-        }
-        // A sibling of a **shown descendant** is itself inside the drawn
-        // subtree, so once the refetch lands it has a row: park Insert
-        // there, as `o` does in the outline. One that is not on screen
-        // (a sibling of a citing block, which cites nothing) falls
-        // through to the catalog's sentence, which is `null` for a
-        // descendant row (`depth`) and owns that decision.
+        // Every landing but one is inside a drawn subtree: `o` on a
+        // citing row makes its first child (depth 1), and a sibling of a
+        // shown descendant sits beside it. Once the refetch lands it has
+        // a row, so park Insert there, as `o` does in the outline. That
+        // holds on a page citing itself too, where the block is also in
+        // the outline: the user pressed the key in the section, so the
+        // section keeps the caret, as it does on the TUI and the phone.
         await refetched;
         const created = backlinkRowIds()
           .map((k) => backlinkRowByKey(k))
@@ -346,6 +352,21 @@ export function backlinkRowOps(ctx: HandlerCtx): BacklinkRowOps {
             return;
           }
         }
+        if (plan.applyView) {
+          // Not drawn in the section (`O` on a citing row), but the source
+          // page *is* the page on screen, so the block is in the outline:
+          // do what `O` does there, and say nothing —
+          // `backlinkCreatedElsewhere` is `null` here too.
+          setAppState({
+            selectedBacklinkBlockId: null,
+            selectedBlockId: reply.new_id,
+            editingBlockId: reply.new_id,
+          });
+          return;
+        }
+        // The one landing not on screen (`O` on a citing row: a sibling
+        // that cites nothing) gets the catalog's sentence, which owns
+        // that decision and is `null` for every drawn landing.
         const notice = backlinkCreatedElsewhere(
           page,
           side,

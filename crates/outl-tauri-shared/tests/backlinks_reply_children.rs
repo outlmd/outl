@@ -315,7 +315,9 @@ fn a_subtree_is_copied_once_and_only_after_the_locks_drop() {
     );
     assert_eq!(
         count(src, "look_up("),
-        1 /* the definition */ + 3, /* the three phase-3 call sites */
+        // the no-slot build, the cached lookup, the build served uncached
+        // because an op landed while it ran, and the fallback one-shot
+        1 /* the definition */ + 4,
         "every phase-3 branch goes through the one lookup"
     );
 }

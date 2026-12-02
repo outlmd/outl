@@ -265,7 +265,7 @@ describe("buildBacklinkContextActions", () => {
   it("a backlink row's context actions target the source page", () => {
     const h = backlinkHandlers();
     const l = link();
-    const actions = buildBacklinkContextActions(l, l.source_block, h);
+    const actions = buildBacklinkContextActions(l, l.source_block, 0, h);
 
     // Every row hands the whole `Backlink` back, which is what carries
     // `source_page.id`. An action that took a bare block id would have
@@ -282,7 +282,7 @@ describe("buildBacklinkContextActions", () => {
   });
 
   it("offers every operation the row supports, text aside", () => {
-    const actions = buildBacklinkContextActions(link(), link().source_block, backlinkHandlers());
+    const actions = buildBacklinkContextActions(link(), link().source_block, 0, backlinkHandlers());
 
     // Parity with the TUI's `Focus::Backlink` chords and the desktop's
     // `BacklinkRowOps` — the text edit is missing because the tap is
@@ -303,6 +303,7 @@ describe("buildBacklinkContextActions", () => {
     const actions = buildBacklinkContextActions(
       link({ source_page: null }),
       link().source_block,
+      0,
       backlinkHandlers(),
     );
 
@@ -310,13 +311,13 @@ describe("buildBacklinkContextActions", () => {
   });
 
   it("returns nothing with no row long-pressed (menu closed)", () => {
-    expect(buildBacklinkContextActions(null, null, backlinkHandlers())).toEqual([]);
+    expect(buildBacklinkContextActions(null, null, 0, backlinkHandlers())).toEqual([]);
   });
 
   it("creates on the source page, below and above", () => {
     const h = backlinkHandlers();
     const l = link();
-    const actions = buildBacklinkContextActions(l, l.source_block, h);
+    const actions = buildBacklinkContextActions(l, l.source_block, 0, h);
 
     actions.find((a) => a.id === "newBlockBelow")!.onSelect();
     expect(h.createBelow).toHaveBeenCalledWith(l, l.source_block);
@@ -326,21 +327,25 @@ describe("buildBacklinkContextActions", () => {
     expect(h.createAbove).toHaveBeenCalledWith(l, l.source_block);
   });
 
-  it("no row arms the keyboard, the create rows included", () => {
-    const actions = buildBacklinkContextActions(link(), link().source_block, backlinkHandlers());
+  it("arms the keyboard only for a create the card will draw", () => {
+    const armed = (depth: number) =>
+      buildBacklinkContextActions(link(), link().source_block, depth, backlinkHandlers())
+        .filter((a) => a.armsKeyboard)
+        .map((a) => a.id);
 
     // `armsKeyboard` is the outline's contract for an action that ends
-    // with a caret in a textarea. A block created here cites nothing,
-    // so it is a backlink of no page, appears in no row on this screen
-    // and has no editor to focus — arming the keyboard would raise it
-    // over nothing. The block is still created, and the user is told
-    // where it went (`backlinkCreatedElsewhere`): a declared limit
-    // beats a wrong target, which is the TUI's answer to the same wall.
-    expect(actions.some((a) => a.armsKeyboard)).toBe(false);
+    // with a caret in a textarea, and the card opens the new row's
+    // editor in place. On a citing row "below" is its first child,
+    // drawn under the reference; "above" is a sibling that cites
+    // nothing and appears in no row, so arming would raise the
+    // keyboard over nothing.
+    expect(armed(0)).toEqual(["newBlockBelow"]);
+    // Beside a child both stay inside the drawn subtree.
+    expect(armed(2)).toEqual(["newBlockBelow", "newBlockAbove"]);
   });
 
   it("keeps both moves offered, since a flat row has no sibling list", () => {
-    const actions = buildBacklinkContextActions(link(), link().source_block, backlinkHandlers());
+    const actions = buildBacklinkContextActions(link(), link().source_block, 0, backlinkHandlers());
 
     for (const id of ["moveUp", "moveDown"]) {
       const action = actions.find((a) => a.id === id)!;
@@ -349,7 +354,7 @@ describe("buildBacklinkContextActions", () => {
   });
 
   it("marks only delete destructive, as the outline's menu does", () => {
-    const actions = buildBacklinkContextActions(link(), link().source_block, backlinkHandlers());
+    const actions = buildBacklinkContextActions(link(), link().source_block, 0, backlinkHandlers());
 
     expect(actions.filter((a) => a.destructive).map((a) => a.id)).toEqual([
       "delete",
@@ -358,7 +363,7 @@ describe("buildBacklinkContextActions", () => {
 
   it("draws each action with the glyph the outline's menu uses", () => {
     const outline = buildContextActions(BLOCK_ID, pageView([block()]), handlers());
-    const rows = buildBacklinkContextActions(link(), link().source_block, backlinkHandlers());
+    const rows = buildBacklinkContextActions(link(), link().source_block, 0, backlinkHandlers());
 
     // One action, one glyph, whichever sheet it was reached from — two
     // icon literals for "Indent" is how the same action comes to look

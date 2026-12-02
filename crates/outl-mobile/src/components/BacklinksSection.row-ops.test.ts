@@ -50,6 +50,9 @@ const commands = vi.hoisted(() => ({
 }));
 vi.mock("@outl/shared/api/commands", () => commands);
 vi.mock("../lib/haptics", () => ({ haptic: vi.fn() }));
+/** Opening the drawn row is `BacklinksSection.menu.test.tsx`'s. */
+const keeper = vi.hoisted(() => ({ releaseKeyboard: vi.fn(), takeArmedText: () => "" }));
+vi.mock("../lib/keyboard-keeper", () => keeper);
 
 function backlink(over: Partial<Backlink> = {}): Backlink {
   return {
@@ -113,7 +116,10 @@ type CommitSpy = ReturnType<
 const commitSpy = (): CommitSpy =>
   vi.fn<(commit: BacklinkCommit) => void | Promise<void>>();
 
-function ops(onEditCommitted: CommitSpy = commitSpy()) {
+function ops(
+  onEditCommitted: CommitSpy = commitSpy(),
+  rows: () => readonly BacklinkRow[] = () => [],
+) {
   const onError = vi.fn();
   return {
     // Wrapped, not passed through: a bare `vi.fn()` has no call
@@ -122,6 +128,7 @@ function ops(onEditCommitted: CommitSpy = commitSpy()) {
     api: createBacklinkRowOps({
       onEditCommitted: (commit) => onEditCommitted(commit),
       onError: (message) => onError(message),
+      rows,
     }),
     onEditCommitted,
     onError,
@@ -221,6 +228,7 @@ describe("every op is addressed to the citing block's own page", () => {
       "p1",
       "b1",
       "below",
+      0,
     );
     expect(commands.createBlock).not.toHaveBeenCalled();
     // `created` is what lets the host say where the block went — and
@@ -246,8 +254,24 @@ describe("every op is addressed to the citing block's own page", () => {
       "p1",
       "b1",
       "above",
+      0,
     );
     expect(commands.createBlock).not.toHaveBeenCalled();
+  });
+
+  it("gives the keyboard back when no row draws the new block", async () => {
+    commands.createBacklinkSibling.mockResolvedValue({
+      view: sourceView(),
+      new_id: "fresh",
+    });
+    const o = ops();
+
+    await o.api.createAbove(R(backlink()));
+
+    // The sibling above a citing row cites nothing: no row, no editor,
+    // and a keyboard left up would sit over nothing.
+    expect(o.api.editing()).toBeNull();
+    expect(keeper.releaseKeyboard).toHaveBeenCalled();
   });
 
   it("creates nothing on an orphan backlink", async () => {

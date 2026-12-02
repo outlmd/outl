@@ -27,6 +27,7 @@ use crate::outline_ops::{
     insert_sibling_after_with_text, insert_sibling_before, outdent_at_path, path_for_index,
 };
 use crate::state::{App, EditTarget, Focus, Mode};
+use outl_actions::RowSide;
 use outl_core::id::NodeId;
 use outl_core::workspace::Workspace;
 
@@ -107,13 +108,6 @@ fn can_outdent(workspace: &Workspace, node: NodeId, page: NodeId) -> bool {
     )
 }
 
-/// Which side of the citing block `o` / `O` put the new sibling on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Side {
-    Above,
-    Below,
-}
-
 /// Which structural chord is acting on the citing block: `Tab` /
 /// `Shift+Tab` re-parent it, the move chords reorder it among its
 /// siblings.
@@ -176,52 +170,56 @@ impl App {
         }
     }
 
-    /// Create a sibling of the citing block on its own page.
+    /// Create a block for `o` / `O` on a backlink row, on the row
+    /// block's own page, and open Insert on it where it is drawn.
     ///
-    /// **Insert is deliberately not re-entered.** `o` / `O` land the
-    /// caret in the new block everywhere else, and here they cannot:
-    /// the cursor in this panel is `Focus::Backlink { idx }`, which
-    /// names a *backlink row*, and a brand-new sibling cites nothing —
-    /// so it is not a row and the focus model has nothing to point at.
-    /// The re-entry this replaced used that focus anyway and put the
-    /// caret back on the **citing** block, where the next keystroke
-    /// edited text the user had not aimed at.
+    /// **Where it lands is `outl_actions::create_from_backlink_row`'s
+    /// answer, not this client's.** `o` on the citing block makes its
+    /// first child, which is the row drawn directly under it; on a
+    /// descendant both chords make the sibling, which is inside the
+    /// drawn subtree already. A sibling of the citing block cited
+    /// nothing and so had no row: the user got an empty block on a page
+    /// they were not reading and a sentence telling them to go there.
     ///
-    /// A declared limit beats a wrong target, so the block is created
-    /// and the status line names the page it landed on. Nor is the new
-    /// block invisible-and-unmentioned: it is not in the panel (it
-    /// cites nothing), and that sentence is the only thing that says
-    /// where to find it.
+    /// **The panel wins over the outline.** After the commit's refetch
+    /// the new block is a stop of its row (`backlink_focus_of`), so the
+    /// cursor moves onto it and Insert opens there, also on a
+    /// self-citing page whose outline holds the same block: the user
+    /// pressed `o` in the panel and keeps typing in the panel.
     ///
-    /// **A sibling made inside a shown subtree also finishes**: after the
-    /// refetch the new block is a stop of its row (`backlink_focus_of`),
-    /// so the cursor moves onto it and Insert opens there. Only a
-    /// sibling of the citing block itself has no row.
-    ///
-    /// **The other case that *can* finish is a self-citing page**, where
-    /// the commit's reload has already put the new block in `App.page`.
-    /// There `o` does what it does anywhere else: the cursor leaves the
-    /// panel for the outline and Insert opens on the new block, which is
-    /// the same thing the desktop does. Declining it would have told a
-    /// user looking straight at the block that it is "not editable from
-    /// the panel".
-    fn create_beside_a_backlink(&mut self, side: Side) {
+    /// **`O` on the citing block is the one case no row draws**, because
+    /// there is nothing above a reference inside its own subtree. On a
+    /// self-citing page the commit's reload has put the block in
+    /// `App.page`, so the cursor leaves for the outline and Insert opens
+    /// there. Anywhere else the block is created and the status line
+    /// names the page it landed on. Entering Insert anyway is what the
+    /// `.md`-first route did, and it put the caret back on the **citing**
+    /// block, where the next keystroke edited text the user had not
+    /// aimed at.
+    fn create_beside_a_backlink(&mut self, side: RowSide) {
         let Some(target) = self.focused_backlink_target_or_report() else {
             return;
         };
+        // Read before anything commits: the in-flight commit re-clamps
+        // the cursor, and the depth is a fact about the row aimed at.
+        let row_depth = self.focused_backlink_row_depth();
         let page = target.page;
         self.commit_in_flight_source_edit();
         let mut created = None;
         let landed =
             self.commit_backlink_mutation(target, BacklinkGesture::Structural, |ws, hlc, node| {
-                let block = match side {
-                    Side::Below => outl_actions::create_after(ws, hlc, node, None),
-                    Side::Above => outl_actions::create_before(ws, hlc, node, None),
-                }?;
-                created = Some(block);
+                created = Some(outl_actions::create_from_backlink_row(
+                    ws, hlc, node, side, row_depth,
+                )?);
                 Ok(())
             });
         if !landed {
+            return;
+        }
+        if let Some(focus) = created.and_then(|block| self.backlink_focus_of(block)) {
+            self.focus = focus;
+            self.cursor_col = 0;
+            self.enter_insert(InsertCursor::Start);
             return;
         }
         // `id_by_flat` is rebuilt by the reload `commit_backlink_mutation`
@@ -230,15 +228,6 @@ impl App {
         if let Some(row) = created.and_then(|block| self.outline_row_of(block)) {
             self.focus = Focus::Outline;
             self.selected = row;
-            self.cursor_col = 0;
-            self.enter_insert(InsertCursor::Start);
-            return;
-        }
-        // A sibling made inside a shown subtree has a row in the panel
-        // after the refetch, so Insert opens on it there. A sibling of
-        // the citing block itself cites nothing and has none.
-        if let Some(focus) = created.and_then(|block| self.backlink_focus_of(block)) {
-            self.focus = focus;
             self.cursor_col = 0;
             self.enter_insert(InsertCursor::Start);
             return;
@@ -307,11 +296,11 @@ impl App {
     /// then enter Insert. Used by `o` (Normal) and Enter (Insert).
     pub(crate) fn create_block_below(&mut self) {
         // Cross-page route: focus on a backlink row, or an in-flight
-        // Insert on a source page. The sibling is created on that page
-        // through the op log; see `create_beside_a_backlink` for why
-        // Insert is not re-entered there.
+        // Insert on a source page. The block is created on that page
+        // through the op log; see `create_beside_a_backlink` for where
+        // it lands and where Insert opens.
         if on_a_backlink_or_mid_source_edit(self) {
-            self.create_beside_a_backlink(Side::Below);
+            self.create_beside_a_backlink(RowSide::Below);
             return;
         }
 
@@ -362,7 +351,7 @@ impl App {
     /// Create a new block above the current selection, then enter Insert.
     pub(crate) fn create_block_above(&mut self) {
         if matches!(self.focus, Focus::Backlink { .. }) {
-            self.create_beside_a_backlink(Side::Above);
+            self.create_beside_a_backlink(RowSide::Above);
             return;
         }
         let path = path_for_index(&self.page.blocks, self.selected).unwrap_or_else(|| vec![0]);

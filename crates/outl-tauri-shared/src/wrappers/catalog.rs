@@ -85,13 +85,16 @@ macro_rules! block_commands {
             ) -> ::std::result::Result<$crate::state::PageView, String>
                 => $crate::commands::backlink_edit::backlink_row_op;
 
-            /// Create an empty sibling beside a backlink row's block, on
-            /// its own page. Never `create_block`, whose append fallback
-            /// is documented for the open page only.
+            /// Create an empty block for `o` / `O` on a backlink row, on
+            /// its own page: the citing block's first child below a
+            /// citing row, the sibling everywhere else. Never
+            /// `create_block`, whose append fallback is documented for
+            /// the open page only.
             fn create_backlink_sibling(
                 page_id: String,
                 id: String,
                 side: $crate::commands::backlink_edit::BacklinkSide,
+                row_depth: u32,
             ) -> ::std::result::Result<$crate::state::CreateBlockReply, String>
                 => $crate::commands::backlink_edit::create_backlink_sibling;
 

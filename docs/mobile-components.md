@@ -136,11 +136,13 @@ That opener is `openView` (`Journal.navigation.ts`), not `applyView` — see tha
   - **Indent / outdent / move ship with no nudge and no `enabled` guard.**
     On the citing block's row they have no visible result (its siblings are not drawn), which was weighed and accepted; on a child row they do — the capability row says `Full` for this client, and the TUI's `Partial` on it is about a missing source-page gesture rather than about these three.
     The outline's builder hides a move at the ends by resolving a sibling index, and a backlink row has no sibling list on screen, so guessing that position is worse than offering both.
-  - **Create below / above ship, and give up only the keyboard.**
-    A new sibling cites nothing, so it is a backlink of no page, appears in no row here,
-    and has no editor to focus — so these two rows are the only ones that omit `armsKeyboard`, which would otherwise raise the keyboard over a textarea that never mounts.
-    The block is created anyway and the user is told where it went, because a declared limit beats a wrong target: the TUI hit the same wall from the other side and its re-entry parked the caret on the *citing* block.
-    The sentence is `@outl/shared/backlink-edit`'s `backlinkCreatedElsewhere` and `Journal.backlinks.ts` passes it the open page id, because it returns `null` when the source page *is* the one on screen.
+  - **Create below / above ship, with the row editor on the new block.**
+    Below a citing block is its first child (`outl_actions::backlinks_create`), so the row appears once the backlinks refetch and `createBeside` opens the `BacklinkRowEditor` on it.
+    Those rows set `armsKeyboard`, so the keyboard is raised inside the tap, where iOS allows it.
+    Above a citing block is a sibling that cites nothing and no row draws, so the user is told where it went; that row alone omits `armsKeyboard`, which would raise the keyboard over a textarea that never mounts.
+    The verdict is `backlinkCreatedElsewhere(...) === null`, the same function that words the notice, so the two cannot disagree.
+    `createBacklinkSibling` is passed the row's depth, because the rule needs it.
+    The sentence is `@outl/shared/backlink-edit`'s `backlinkCreatedElsewhere`, which is `null` for below at any depth and for a descendant row, and `Journal.backlinks.ts` passes it the open page id, because it returns `null` when the source page *is* the one on screen.
   - **Delete asks when the block has children**, through `<BlockDeleteConfirm />` — the same prompt and wording the outline raises (`JournalDeleteDialogs.tsx` owns both).
     The citing block's children are drawn under it now, so the count is real, where it used to be always zero and the prompt never appeared.
 

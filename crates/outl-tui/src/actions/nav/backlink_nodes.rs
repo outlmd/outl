@@ -105,6 +105,40 @@ impl App {
         })
     }
 
+    /// How deep under its citing block the cursor sits: `0` on the
+    /// citing block, `1` on a child, and so on. `0` outside the panel.
+    ///
+    /// Read off the workspace tree rather than the row's subtree,
+    /// because the tree is what the op `o` / `O` write is computed
+    /// against. A descendant whose ancestors no longer reach the citing
+    /// block answers `1`: it is still a descendant row, and the only
+    /// question `outl_actions::RowLanding` asks is "the citing block or
+    /// not".
+    pub(crate) fn focused_backlink_row_depth(&self) -> usize {
+        let Focus::Backlink {
+            idx,
+            node: Some(node),
+        } = self.focus
+        else {
+            return 0;
+        };
+        let citing = self
+            .backlinks_for_current()
+            .get(idx)
+            .and_then(|bl| node_id(&bl.block_id));
+        let tree = self.workspace.tree();
+        let mut depth = 1;
+        let mut at = node;
+        while let Some(parent) = tree.parent(at) {
+            if Some(parent) == citing {
+                return depth;
+            }
+            depth += 1;
+            at = parent;
+        }
+        1
+    }
+
     /// One `j` inside the panel: next stop of this row, else the next
     /// row. `false` at the end of the list.
     pub(super) fn backlink_step_forward(&mut self, idx: usize, node: Option<NodeId>) -> bool {

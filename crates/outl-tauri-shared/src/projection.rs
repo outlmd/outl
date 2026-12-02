@@ -64,6 +64,11 @@ enum Msg {
     /// written. `std::sync::mpsc` preserves per-sender FIFO order, so a
     /// `Flush` queued after a `Page` is guaranteed to drain behind it.
     Flush(Sender<Result<(), String>>),
+    /// Acked like `Flush`, once every `Page` queued before it is written,
+    /// but **without** taking the failure a `Flush` reports. A reader that
+    /// only needs the disk to have caught up must not swallow the error an
+    /// undo's `flush` is waiting to surface.
+    Barrier(Sender<()>),
 }
 
 /// Handle to the background projection worker. Cheap to hold in
@@ -101,6 +106,7 @@ impl ProjectionWriter {
                 while let Ok(first) = rx.recv() {
                     let mut dirty: HashSet<NodeId> = HashSet::new();
                     let mut pending_acks: Vec<Sender<Result<(), String>>> = Vec::new();
+                    let mut pending_barriers: Vec<Sender<()>> = Vec::new();
                     let drain_until_flush = match first {
                         Msg::Page(id) => {
                             dirty.insert(id);
@@ -108,6 +114,10 @@ impl ProjectionWriter {
                         }
                         Msg::Flush(ack) => {
                             pending_acks.push(ack);
+                            false
+                        }
+                        Msg::Barrier(ack) => {
+                            pending_barriers.push(ack);
                             false
                         }
                     };
@@ -121,10 +131,23 @@ impl ProjectionWriter {
                                     pending_acks.push(ack);
                                     break;
                                 }
+                                Msg::Barrier(ack) => {
+                                    pending_barriers.push(ack);
+                                    break;
+                                }
                             }
                         }
                     }
-                    if let Some(root) = root.current() {
+                    // A batch of nothing but acks writes nothing, so it
+                    // does not ask for the root: on desktop that is a lock
+                    // a workspace switch holds, and a barrier must not
+                    // wait on it for no write.
+                    let storage = if dirty.is_empty() {
+                        None
+                    } else {
+                        root.current()
+                    };
+                    if let Some(root) = storage {
                         for page in dirty {
                             // Lock per page and drop between writes so a
                             // synchronous command isn't starved during a
@@ -171,6 +194,9 @@ impl ProjectionWriter {
                             let _ = ack.send(result.clone());
                         }
                     }
+                    for ack in pending_barriers {
+                        let _ = ack.send(());
+                    }
                 }
             })
             .expect("spawning the projection writer thread should not fail");
@@ -193,6 +219,20 @@ impl ProjectionWriter {
         let _ = self.tx.send(Msg::Page(page));
     }
 
+    /// A handle another thread can wait on until the disk has caught up
+    /// with what was queued, without borrowing the writer.
+    ///
+    /// For readers of the `.md` projection that run off the command
+    /// thread: `page_backlinks` rebuilds its index from disk, and a build
+    /// that reads a page whose write is still queued installs an index
+    /// missing the block the user just made (see
+    /// `commands::page_backlinks`).
+    pub fn barrier(&self) -> ProjectionBarrier {
+        ProjectionBarrier {
+            tx: self.tx.clone(),
+        }
+    }
+
     /// Block until every page queued **before** this call has been
     /// written to disk.
     ///
@@ -211,5 +251,24 @@ impl ProjectionWriter {
         ack_rx
             .recv()
             .map_err(|_| "projection writer stopped during flush".to_string())?
+    }
+}
+
+/// See [`ProjectionWriter::barrier`].
+#[derive(Clone)]
+pub struct ProjectionBarrier {
+    tx: Sender<Msg>,
+}
+
+impl ProjectionBarrier {
+    /// Block until every page queued before this call is written (or its
+    /// write was refused). Never reports a write failure, which belongs to
+    /// [`ProjectionWriter::flush`]'s caller. A stopped worker returns at
+    /// once: there is nothing left to wait for.
+    pub fn wait(&self) {
+        let (ack_tx, ack_rx) = mpsc::channel::<()>();
+        if self.tx.send(Msg::Barrier(ack_tx)).is_ok() {
+            let _ = ack_rx.recv();
+        }
     }
 }

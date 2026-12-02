@@ -211,13 +211,14 @@ The chords are the ones the tables above already carry, this says what each of t
 | Delete block (`d d`) | deletes it, and its subtree (its children are drawn below the citing block, down to four levels) |
 | Indent / outdent | reparents it among its own page's blocks |
 | Move block up / down | reorders it among its own page's siblings |
-| New block below / above (`o` / `O`) | creates the sibling **on the cited block's page** |
+| New block below / above (`o` / `O`) | `o` on the citing block opens a **new first child** under it (unfolding it if folded) and Insert on it; `O` adds the sibling above it, on the cited block's page, and says so. On a child row both are siblings, inside the drawn subtree |
 | Open the source page at its context (`g o`) | opens the page the citing block lives on, with the block above it selected and its folds opened (`Action::OpenBacklinkContext`; desktop and TUI, and on mobile you tap the breadcrumb) |
 | Undo (`u`) | nothing here, the entry belongs to the page that changed, so open that page first |
 
 Three of those have no visible result **on the citing block**, deliberately: indent, outdent and move reparent or reorder it among siblings the panel does not draw.
 On a child row they do show, because its parent and siblings are on screen.
-`o` / `O` on the citing block does not put the cursor in the new block either (on a child row it does, since the sibling lands inside the drawn children), because a brand-new sibling cites nothing and so is a backlink of no page, except when the page cites *itself*, where the block really is in the outline on screen.
+`O` on the citing block does not put the cursor in the new block either, because a sibling above a reference cites nothing and so no row draws it, except when the page cites *itself*, where the block really is in the outline on screen.
+`o` has no such gap: the new block is the citing block's first child, which is drawn.
 The full reasoning, and why a cross-page edit **refuses** where an ordinary one re-targets: [`client-backlinks.md` → Editing a backlink where it is cited](client-backlinks.md#editing-a-backlink-where-it-is-cited).
 
 On mobile there is no chord surface at all, so these arrive as a tap plus a long-press sheet: [`mobile-ux.md`](mobile-ux.md#backlink-rows--a-place-you-can-work).

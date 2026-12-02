@@ -17,7 +17,7 @@ import {
   QuoteWrap,
   isBlockQuoted,
 } from "@outl/shared/markdown";
-import { rawTextWithTodo, sameCrumbTrail } from "@outl/shared/outline";
+import { sameCrumbTrail } from "@outl/shared/outline";
 import { PageGlyph } from "@outl/shared/icons";
 import { createLongPress } from "../lib/long-press";
 import { BacklinkRowEditor } from "./BacklinkRowEditor";
@@ -105,17 +105,17 @@ interface BacklinksSectionProps {
  * other until they happen to land on one that already has refs.
  */
 export function BacklinksSection(props: BacklinksSectionProps): JSX.Element {
-  // Every write, every piece of state and the one-write-at-a-time rule
-  // live in the sibling module — see `./BacklinksSection.row-ops`.
-  // Nothing about *which* block on *which* page is decided here.
+  // Every write, all state and the one-write rule live in `./BacklinksSection.row-ops`;
+  // nothing about *which* block on *which* page is decided here.
   const ops = createBacklinkRowOps({
     onEditCommitted: (commit) => props.onEditCommitted(commit),
     onError: (message) => props.onError(message),
+    rows: () => allRows(),
   });
 
   // One flattening per fetch, never per render (invariant 15). `byLink`
-  // hands each card entry its own rows; `allRows` is what the delete
-  // confirmation resolves against, across subtrees.
+  // hands each card entry its own rows; `allRows` is what a delete
+  // confirmation and a create's editor resolve against, across subtrees.
   const byLink = createMemo(() => {
     const m = new Map<Backlink, BacklinkRow[]>();
     for (const l of props.backlinks) m.set(l, flattenBacklinkRows([l]));
@@ -292,7 +292,7 @@ export function BacklinksSection(props: BacklinksSectionProps): JSX.Element {
             <BlockContextMenu
               open
               onClose={ops.closeMenu}
-              actions={buildBacklinkContextActions(row.link, row.node, {
+              actions={buildBacklinkContextActions(row.link, row.node, row.depth, {
                 toggleTodo: () => void ops.toggleRowTodo(row),
                 createBelow: () => void ops.createBelow(row),
                 createAbove: () => void ops.createAbove(row),
@@ -504,7 +504,7 @@ function BacklinkRowView(props: {
           }
         >
           <BacklinkRowEditor
-            text={rawTextWithTodo(props.row.node)}
+            text={props.ops.editorText(props.row)}
             onCommit={(text) => void props.ops.commitRow(props.row, text)}
           />
         </Show>

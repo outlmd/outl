@@ -161,18 +161,19 @@ describe("what a cross-page reply is allowed to touch", () => {
 });
 
 /**
- * A block created through a backlink row cites nothing, so it is a
+ * The sibling created *above* a citing row cites nothing, so it is a
  * backlink of no page and no row here will ever render it. Saying where
  * it went is the whole affordance — but only when it went somewhere
  * else, which is why the sentence is composed here rather than in the
- * section: this is the only place that knows both page ids.
+ * section: this is the only place that knows both page ids. "Below"
+ * makes the citing block's first child, which the re-ask draws.
  */
 describe("saying where a created block landed", () => {
   const created = (sourcePageId: string) => ({
     ...commit(sourcePageId),
     created: {
       page: { id: sourcePageId, title: "Monday" } as PageMeta,
-      side: "below" as const,
+      side: "above" as const,
       depth: 0,
     },
   });
@@ -201,6 +202,22 @@ describe("saying where a created block landed", () => {
     // type in it" would be a lie — the user is already there.
     expect(c.onNotice).not.toHaveBeenCalled();
     expect(c.applyView).toHaveBeenCalled();
+  });
+
+  it("says nothing for a block created below, which the re-ask draws", async () => {
+    commands.pageBacklinks.mockResolvedValue(reply);
+    const c = card({ openPageId: "open-page" });
+    const below = created("p1");
+
+    await c.api.committed({
+      ...below,
+      created: { ...below.created, side: "below" },
+    });
+
+    // `o` on a citing row makes its first child, drawn under the
+    // reference with its editor open: "no row here shows it" would be
+    // false about the row the user is typing in.
+    expect(c.onNotice).not.toHaveBeenCalled();
   });
 
   it("stays quiet for a mutation that created nothing", async () => {
@@ -250,7 +267,7 @@ describe("the notice survives the channel it shares with refusals", () => {
     view: {} as unknown as PageView,
     created: {
       page: { id: "p1", title: "Monday" } as PageMeta,
-      side: "below" as const,
+      side: "above" as const,
       depth: 0,
     },
   };

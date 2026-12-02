@@ -230,7 +230,7 @@ Moving your finger more than a few points cancels it.
 | Indent, Outdent, Move up, Move down | Structure. Move rows hide at the ends of the list. |
 | Delete | Removes the block and asks first if it has children. |
 
-Long press a block in a **Linked from** section for a shorter menu: **Toggle TODO**, **New block below**, **New block above**, **Indent**, **Outdent**, **Move up**, **Move down** and **Delete**.
+Long press a block in a **Linked from** section for a shorter menu: **Toggle TODO**, **New block below** (a first child, when the block is the one citing the page), **New block above**, **Indent**, **Outdent**, **Move up**, **Move down** and **Delete**.
 
 > Cut moves a copy: the block gets a new id, so any `((blk-…))` that pointed at the original goes stale.
 > Copy the block ref first if something else cites it.

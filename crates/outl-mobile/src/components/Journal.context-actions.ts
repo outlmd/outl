@@ -13,7 +13,10 @@
  * the whole component; the export is now honest about where it lives.
  */
 import type { Backlink, BlockNode } from "@outl/shared/api/types";
-import { backlinkEditTargetFor } from "@outl/shared/backlink-edit";
+import {
+  backlinkCreatedElsewhere,
+  backlinkEditTargetFor,
+} from "@outl/shared/backlink-edit";
 import { detectFence } from "@outl/shared/highlight";
 import { findBlock } from "@outl/shared/outline";
 import type { BlockContextAction } from "./BlockContextMenu";
@@ -361,15 +364,16 @@ export function buildContextActions(
  *   resolves no sibling index for a backlink row (the citing block's
  *   siblings are not on screen), so that position does not exist here.
  *   Offering both is the honest answer.
- * - **A create row arms no keyboard**, and that is the only thing the
- *   create rows give up. A new sibling cites nothing, so it is a
- *   backlink of no page, appears in no row on this screen, and has no
- *   editor to focus — `armsKeyboard` would raise the keyboard over
- *   nothing. The block is still created and the user is told where it
- *   landed (`backlinkCreatedElsewhere`, called by the host, which
- *   knows the open page and gets `null` back when it is the source).
- *   A declared limit beats a wrong target: the TUI hit the same wall
- *   from the other side and reached the same answer.
+ * - **A create row arms the keyboard only when the new block will be
+ *   drawn on this card**, because the card then opens its editor in
+ *   place (`BacklinksSection.row-ops.ts`). "New block below" makes the
+ *   citing block's first child, and either create beside a child stays
+ *   in the drawn subtree; only "New block above" on a citing row
+ *   (`depth` 0) makes a sibling that cites nothing and appears in no
+ *   row, where arming would raise the keyboard over nothing. Whether a
+ *   row is drawn is asked of `backlinkCreatedElsewhere` (the declared
+ *   mirror of Rust's `RowLanding::is_drawn`) with no open page, so its
+ *   only `null` is "drawn here" — never a third copy of the rule.
  *
  * Editing the row's **text** is not here either, because the tap is the
  * gesture for it (`BacklinksSection`).
@@ -382,6 +386,8 @@ export function buildContextActions(
 export function buildBacklinkContextActions(
   link: Backlink | null,
   node: BlockNode | null,
+  /** The row's depth in the drawn subtree, 0 for the citing block. */
+  depth: number,
   handlers: {
     toggleTodo: (link: Backlink, node: BlockNode) => void;
     createBelow: (link: Backlink, node: BlockNode) => void;
@@ -393,19 +399,28 @@ export function buildBacklinkContextActions(
     delete: (link: Backlink, node: BlockNode) => void;
   },
 ): BlockContextAction[] {
-  if (!link || !node || !backlinkEditTargetFor(link, node)) return [];
+  const page = link?.source_page;
+  if (!link || !node || !page || !backlinkEditTargetFor(link, node)) return [];
   const row = (
     id: SharedRowId,
     run: (l: Backlink, n: BlockNode) => void,
-  ) => ({
+  ): BlockContextAction => ({
     id,
     ...SHARED_ROWS[id],
     onSelect: () => run(link, node),
   });
+  const create = (
+    id: SharedRowId,
+    side: "below" | "above",
+    run: (l: Backlink, n: BlockNode) => void,
+  ): BlockContextAction => ({
+    ...row(id, run),
+    armsKeyboard: backlinkCreatedElsewhere(page, side, undefined, depth) === null,
+  });
   return [
     row("toggleTodo", handlers.toggleTodo),
-    row("newBlockBelow", handlers.createBelow),
-    row("newBlockAbove", handlers.createAbove),
+    create("newBlockBelow", "below", handlers.createBelow),
+    create("newBlockAbove", "above", handlers.createAbove),
     row("indent", handlers.indent),
     row("outdent", handlers.outdent),
     row("moveUp", handlers.moveUp),

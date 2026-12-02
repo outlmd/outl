@@ -146,8 +146,11 @@ export function createBacklinkCard(deps: BacklinkCardDeps) {
       const refreshed = plan.refetchBacklinks
         ? await reload(pageBacklinks)
         : true;
-      // A created block cites nothing, so no row here will render it,
-      // and this sentence is the entire affordance.
+      // The sibling above a citing row cites nothing, so no row here
+      // will render it, and this sentence is the entire affordance.
+      // Every other create is drawn by the re-ask above and its editor
+      // opens in place (`BacklinksSection.row-ops.ts`), so the owner
+      // answers `null` for it.
       //
       // **It has to be said last.** `onNotice` and `onError` land in
       // one signal on this client (`Journal.tsx` wires both to

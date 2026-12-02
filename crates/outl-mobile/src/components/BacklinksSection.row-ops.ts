@@ -65,6 +65,7 @@ import { countDescendants, rawTextWithTodo } from "@outl/shared/outline";
 import { createSignal } from "solid-js";
 
 import { haptic } from "../lib/haptics";
+import { releaseKeyboard, takeArmedText } from "../lib/keyboard-keeper";
 import type { PendingBlockDelete } from "./JournalDeleteDialogs";
 
 /** A mutation through a backlink row landed. */
@@ -78,9 +79,11 @@ export interface BacklinkCommit {
    */
   view: PageView;
   /**
-   * Set when the mutation **created** a block, which is the one case
-   * the user has to be told about: the new block cites nothing, so it
-   * is a backlink of no page and no row here will ever render it.
+   * Set when the mutation **created** a block. Most creates are drawn
+   * on this card (below a citing row the block is its first child;
+   * beside a child it is a sibling inside the drawn subtree), but the
+   * sibling *above* a citing row cites nothing, so no row here will
+   * ever render it and the user has to be told where it went.
    *
    * The sentence is not composed here on purpose. It is only true when
    * the block landed on a page the user is *not* looking at, and the
@@ -107,6 +110,12 @@ export interface BacklinkRowOpsDeps {
    * the same id cannot succeed, so this is a message, never a Retry.
    */
   onError: (message: string) => void;
+  /**
+   * The rows on screen **right now**, read after the re-ask lands, so
+   * a create can open its editor on the row the fresh reply drew.
+   * Accessor, never a value: a destructured dep freezes in Solid.
+   */
+  rows: () => readonly BacklinkRow[];
 }
 
 export function createBacklinkRowOps(deps: BacklinkRowOpsDeps) {
@@ -125,6 +134,14 @@ export function createBacklinkRowOps(deps: BacklinkRowOpsDeps) {
    * replaced it.
    */
   const busy = () => pending() !== null || reordering();
+  /**
+   * What the editor opened by a create starts with: whatever the user
+   * typed into the keyboard keeper while the create was in flight.
+   * Keyed by row so a later tap on another row starts from its own text.
+   */
+  const [seed, setSeed] = createSignal<{ key: string; text: string } | null>(
+    null,
+  );
   /** Row whose long-press sheet is open, `null` when none is. */
   const [menuRow, setMenuRow] = createSignal<BacklinkRow | null>(null);
   /** A delete awaiting confirmation, and the row it would take. */
@@ -193,27 +210,37 @@ export function createBacklinkRowOps(deps: BacklinkRowOpsDeps) {
     };
 
   /**
-   * Create an empty sibling of the citing block, on its own page.
+   * `o` / `O` on a row: create an empty block on the row's page and,
+   * when this card draws it, open its editor in place.
    *
-   * **Insert is deliberately not entered**, and nothing here arms the
-   * keyboard. The new block cites nothing, so it is a backlink of no
-   * page and no row on this screen will ever render it — there is no
-   * textarea to focus, and arming the keyboard for one that never
-   * mounts raises it over nothing. The user is told where the block
-   * went instead, which the host words.
+   * **Where it lands is Rust's** (`RowLanding::for_row`, behind
+   * `createBacklinkSibling`): below a citing row it is the citing
+   * block's first child, unfolded, so the re-ask draws it under the
+   * reference; beside a child it is that child's sibling, inside the
+   * drawn subtree. Only the sibling *above* a citing row cites nothing
+   * and is drawn nowhere here, which is the one case the host words a
+   * notice for (`backlinkCreatedElsewhere`).
    *
-   * The reply is a `CreateBlockReply`; `new_id` is dropped because this
-   * client has nothing to point at it with. That is the declared limit,
-   * not an oversight — the TUI reached the same answer from the other
-   * side after its re-entry parked the caret on the *citing* block.
+   * **The row is found, not predicted.** After the re-ask the editor
+   * opens on the row of the same citing block whose node is `new_id`.
+   * Rebuilding its key here would be a second opinion about
+   * `flattenBacklinkRows`' key scheme; asking the fresh rows cannot
+   * drift. No row means the block landed out of sight (the `O` case, or
+   * a re-ask that refused), and the keyboard goes back.
+   *
+   * The keyboard is armed by the sheet, synchronously, before the
+   * deferred `onSelect` reaches here (`armsKeyboard` on the create
+   * rows, `Journal.context-actions.ts`): this is two awaits deep, and
+   * iOS raises no keyboard for a focus that late. Anything typed during
+   * the round-trip is carried into the new row's draft and reaches the
+   * op log through the ordinary commit, as an edit against the id the
+   * backend issued.
    *
    * `createBacklinkSibling`, never `createBlock`: that one recovers
    * from a stale anchor by appending at the end of the page it is
    * given, so `o` on a row whose block a peer trashed left an empty
-   * junk block at the end of a page nothing on screen showed — and then
-   * said *"Added an empty block after this reference"*, which is false
-   * about the one thing the sentence exists to say. Held down, one per
-   * repeat.
+   * junk block at the end of a page nothing on screen showed. Held
+   * down, one per repeat.
    */
   async function createBeside(
     row: BacklinkRow,
@@ -224,18 +251,49 @@ export function createBacklinkRowOps(deps: BacklinkRowOpsDeps) {
     // and resolving it inside the sentence would mean a fallback that
     // can never fire.
     const page = row.link.source_page;
-    if (!page) return;
+    if (!page) {
+      releaseKeyboard();
+      return;
+    }
     haptic("light");
-    await runOnSource(
+    let newId: string | null = null;
+    const written = await runOnSource(
       row,
       async (t) => {
-        const reply = await createBacklinkSibling(t.pageId, t.blockId, side);
+        const reply = await createBacklinkSibling(
+          t.pageId,
+          t.blockId,
+          side,
+          row.depth,
+        );
+        newId = reply.new_id;
         return reply.view;
       },
-      // `depth` lets the host stay quiet for a child: its sibling is
-      // born inside the subtree drawn on this card.
+      // `depth` lets the host stay quiet when the block is drawn here.
       { page, side, depth: row.depth },
     );
+    const drawn = written ? createdRow(row, newId) : undefined;
+    if (!drawn) {
+      // Nothing on screen to type into, so an armed keyboard would
+      // raise over nothing.
+      releaseKeyboard();
+      return;
+    }
+    setSeed({ key: drawn.key, text: takeArmedText() });
+    setEditing(drawn.key);
+  }
+
+  /** The fresh row drawing `newId` under the same citing block as `row`. */
+  function createdRow(
+    row: BacklinkRow,
+    newId: string | null,
+  ): BacklinkRow | undefined {
+    if (newId === null) return undefined;
+    return deps
+      .rows()
+      .find(
+        (r) => r.node.id === newId && r.link.block_id === row.link.block_id,
+      );
   }
 
   async function performDelete(row: BacklinkRow): Promise<void> {
@@ -262,6 +320,15 @@ export function createBacklinkRowOps(deps: BacklinkRowOpsDeps) {
     },
 
     /**
+     * The text a row's editor opens with: the block's own, or what the
+     * user typed while the create that opened it was in flight.
+     */
+    editorText(row: BacklinkRow): string {
+      const s = seed();
+      return s && s.key === row.key ? s.text : rawTextWithTodo(row.node);
+    },
+
+    /**
      * Tap a row. An orphan backlink is simply inert: there is no page
      * to edit it on and none to navigate to either, so it opens
      * nothing rather than pretending to jump.
@@ -269,6 +336,7 @@ export function createBacklinkRowOps(deps: BacklinkRowOpsDeps) {
     openEditor(row: BacklinkRow) {
       if (!backlinkEditTargetFor(row.link, row.node) || busy()) return;
       haptic("light");
+      setSeed(null);
       setEditing(row.key);
     },
 
@@ -279,6 +347,7 @@ export function createBacklinkRowOps(deps: BacklinkRowOpsDeps) {
       // `TODO buy milk` on a tap in and out, and buy an O(blocks)
       // rescan for it. Same guard `commitEdit` carries in `Journal.tsx`.
       if (text === rawTextWithTodo(row.node)) {
+        setSeed(null);
         setEditing(null);
         return;
       }
@@ -293,7 +362,10 @@ export function createBacklinkRowOps(deps: BacklinkRowOpsDeps) {
       // A refusal keeps the editor up on its draft instead: nothing was
       // written, so closing it would drop text the user can no longer
       // see.
-      if (written) setEditing(null);
+      if (written) {
+        setSeed(null);
+        setEditing(null);
+      }
     },
 
     async toggleRowTodo(row: BacklinkRow) {

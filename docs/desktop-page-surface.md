@@ -154,7 +154,7 @@ So `block-handlers.ts` consults this module **first** and falls through on `fals
 Five rules a contributor will trip on:
 
 - **Never a `block.rs` command, for any of the ten gestures.**
-  The cross-page family is `editBacklinkBlock` (text), `backlinkRowOp` (the seven chords) and `createBacklinkSibling` (`o` / `O`).
+  The cross-page family is `editBacklinkBlock` (text), `backlinkRowOp` (the seven chords) and `createBacklinkSibling(pageId, id, side, rowDepth)` (`o` / `O`; `o` on a citing row makes a first child, the rule is `outl_actions::backlinks_create`).
   A `block.rs` body acts on the page the user is looking at, so it may *tolerate* a stale id — three different ways, each of which reached the user from a row.
   `createBlock` appended an empty block at the source page's end and answered `Ok`.
   Six printed `ActionError`'s `Display`, a ULID, while the catalog's own sentence went uncalled (invariant 12).
@@ -175,7 +175,7 @@ Five rules a contributor will trip on:
 - **A citing block's children are rows, drawn by `components/BacklinkRow.tsx`.**
   `j` / `k` walk them like any other row, and editing one goes through the same cross-page family.
   Inside the textarea `Enter`, `Tab`, `Shift+Tab` and the move chords only finish the edit, on the citing block and a child alike, and the plain arrow keys do not leave it.
-  Indent, move and create-sibling work from the focused row: `Esc`, then `Tab` / `o` / `Alt+Up`.
+  Indent, move and create work from the focused row: `Esc`, then `Tab` / `o` / `Alt+Up`.
 - **Nothing here nudges.**
   Indent, outdent and move have no visible result on the citing block's own row (its siblings are not drawn; on a child row they are), and shipping them anyway is a recorded decision rather than a `Partial`, which is why `Capability::BacklinkInlineEdit` reads `Full` here and on mobile.
   The TUI's `Partial` on that row is a different gap: it has no gesture at all that opens a cited block's page, where this client's group header is a `<button>` that does.
@@ -183,7 +183,10 @@ Five rules a contributor will trip on:
 
 **`o` / `O` on a row used to append a block to the page being read.**
 `NewBlockBelow` / `NewBlockAbove` read `appState.page?.id` and had no backlink branch, so a gesture aimed at another page's block created an empty block at the end of the open one.
-The branch comes **before** the `pageId` read now, and the new sibling is created on the source page; a self-citing page is the one case where it also enters Insert, because the block really is in the outline on screen.
+The branch comes **before** the `pageId` read now, and passes the row's depth.
+`o` on a citing row creates the first child and enters Insert on it in the section (a row draws it once the backlinks refetch).
+`O` on a citing row creates the sibling above on the source page and says so; a self-citing page is the one case where it enters Insert in the outline instead, because the block really is on screen there and no row draws it.
+On a self-citing page `o` still opens the child in the section, as on the TUI and the phone: the key was pressed there.
 Aiming it at the right page was only half of it: through `createBlock` a stale row id still appended at that page's end, which is the same defect one door along and why the first rule above exists.
 
 ## Properties (`key:: value`) — `PropertyEditor.tsx`

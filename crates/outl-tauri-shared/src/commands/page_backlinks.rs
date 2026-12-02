@@ -24,6 +24,7 @@ use parking_lot::Mutex;
 
 use crate::helpers::parse_node_id;
 use crate::offload;
+use crate::projection::ProjectionBarrier;
 use crate::state::{BacklinksReply, ERR_LOADING};
 
 /// Resolve a page's backlinks off the Tauri IPC/main thread, from the
@@ -44,6 +45,7 @@ use crate::state::{BacklinksReply, ERR_LOADING};
 pub(crate) async fn compute_backlinks_offloaded(
     workspace: Arc<Mutex<Option<Workspace>>>,
     index: Option<Arc<Mutex<Option<BacklinkIndex>>>>,
+    barrier: Option<ProjectionBarrier>,
     root: PathBuf,
     slug: String,
 ) -> Result<BacklinksReply, String> {
@@ -70,6 +72,7 @@ pub(crate) async fn compute_backlinks_offloaded(
             Some(i) => i,
             None => {
                 // Host without a cached slot: one-shot from-disk build.
+                wait_for_queued_projections(barrier.as_ref());
                 let idx = build_backlink_index_from_disk(&metas, &root);
                 let looked = {
                     let guard = workspace.lock();
@@ -111,9 +114,42 @@ pub(crate) async fn compute_backlinks_offloaded(
         // the slot again. That is a retry, never a panic: a panic in this
         // blocking task surfaces as a join error the frontend ignores, and
         // the panel silently stops refreshing.
+        //
+        // **A build is cached only when it read what the op log held.** The
+        // build reads the `.md` projection, and two things can put the log
+        // ahead of that disk, each of which once installed an index that
+        // every later ask was served from. `o` on a backlink row then made
+        // a block no refetch could show, with no notice either, because the
+        // client only speaks when it knows the block is off screen:
+        //
+        // - **A projection still queued.** Both GUI hosts write the `.md`
+        //   on a background thread, and the client refetches the moment
+        //   the commit replies. So the build first waits for every
+        //   projection queued before it (`wait_for_queued_projections`),
+        //   which costs this background thread a wait and the IPC thread
+        //   nothing.
+        // - **An op landing mid-build.** The generation is read *before*
+        //   that wait: an op it counts was queued before the barrier, so
+        //   its page is on disk; an op after it moves the generation, and
+        //   the build is served to this caller (it asked before that op)
+        //   but not cached, so the next ask builds again. Asked of the op
+        //   log rather than a counter on the slot, because a `PatchPage`
+        //   commit never empties the slot and can land mid-build too.
         for _ in 0..3 {
             if index.lock().is_none() {
+                let started = {
+                    let guard = workspace.lock();
+                    generation_of(guard.as_ref().ok_or_else(|| ERR_LOADING.to_string())?)
+                };
+                wait_for_queued_projections(barrier.as_ref());
                 let fresh = build_backlink_index_from_disk(&metas, &root);
+                let guard = workspace.lock();
+                let ws = guard.as_ref().ok_or_else(|| ERR_LOADING.to_string())?;
+                if generation_of(ws) != started {
+                    let looked = look_up(&fresh, ws, &meta);
+                    drop(guard);
+                    return Ok(shape_reply(looked, &meta, &metas, backlinks_order));
+                }
                 let mut g = index.lock();
                 if g.is_none() {
                     *g = Some(fresh);
@@ -135,6 +171,7 @@ pub(crate) async fn compute_backlinks_offloaded(
         // Commits are invalidating faster than the cache refills; serve a
         // one-shot from-disk build directly, same as the host-without-a-slot
         // path above (marginally stale is fine, the next refresh re-caches).
+        wait_for_queued_projections(barrier.as_ref());
         let idx = build_backlink_index_from_disk(&metas, &root);
         let looked = {
             let guard = workspace.lock();
@@ -144,6 +181,24 @@ pub(crate) async fn compute_backlinks_offloaded(
         Ok(shape_reply(looked, &meta, &metas, backlinks_order))
     })
     .await
+}
+
+/// Block until the host's background `.md` writer has written everything
+/// queued so far, so a from-disk build reads what the op log holds. A
+/// host with no writer projects inline and has nothing to wait for.
+fn wait_for_queued_projections(barrier: Option<&ProjectionBarrier>) {
+    if let Some(barrier) = barrier {
+        barrier.wait();
+    }
+}
+
+/// Where the op log stands: its length and its newest op's clock. Any
+/// mutation moves at least one of the two (a rolled-back op and its
+/// replacement share a length, never an HLC).
+type LogGeneration = (usize, Option<outl_core::hlc::Hlc>);
+
+fn generation_of(ws: &Workspace) -> LogGeneration {
+    (ws.log().len(), ws.log().last().map(|op| op.ts))
 }
 
 /// How many namespace-only backlinks ride the wire per page.
@@ -374,5 +429,33 @@ mod tests {
         assert!(b.admit(4));
         assert!(!b.admit(7), "does not fit");
         assert!(!b.admit(1), "and a smaller one behind it is not let past");
+    }
+
+    /// The install guard is only as good as this answer: a commit that
+    /// left the generation where it was would let a pre-commit build be
+    /// installed. Every gesture a backlink row makes is asked, the fold
+    /// included, because a fold writes one op and no block.
+    #[test]
+    fn every_committed_op_moves_the_log_generation() {
+        use outl_actions::{append_block, open_or_create_page, set_block_collapsed, PageKind};
+        use outl_core::hlc::HlcGenerator;
+        use outl_core::id::ActorId;
+
+        let actor = ActorId::new();
+        let hlc = HlcGenerator::new(actor);
+        let mut ws = Workspace::open_in_memory(actor).expect("in-memory workspace");
+        let page =
+            open_or_create_page(&mut ws, &hlc, "notes", "Notes", PageKind::Page).expect("a page");
+
+        let before = generation_of(&ws);
+        assert_eq!(generation_of(&ws), before, "asking twice moves nothing");
+
+        let block =
+            append_block(&mut ws, &hlc, Some(page), Some("cites [[target]]")).expect("a block");
+        let after_create = generation_of(&ws);
+        assert_ne!(after_create, before, "a create moves it");
+
+        set_block_collapsed(&mut ws, &hlc, block, true).expect("a fold");
+        assert_ne!(generation_of(&ws), after_create, "and so does a fold");
     }
 }
