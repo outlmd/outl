@@ -21,7 +21,6 @@
  */
 import type { BlockNode } from "../api/types";
 import { rawTextWithTodo } from "../outline";
-import { charOffsetToUtf16Offset } from "../paste";
 
 /** A half-open `[start, end)` range of code points. */
 export type CharRange = [number, number];
@@ -190,32 +189,52 @@ export interface NodeSpan {
  * A start on a node boundary lands at the start of the next node and an
  * end at the end of the previous one, so a range never begins or ends
  * in a node it covers none of.
+ *
+ * Linear in the text plus the ranges when `ranges` is ordered, which
+ * `findInText`'s answer is: each node's code point → UTF-16 table is
+ * built once, and the node search resumes where the last range started.
+ * One long node with thousands of one-letter hits must not cost a walk
+ * from the node's start per endpoint.
  */
 export function segmentsToRanges(texts: readonly string[], ranges: readonly CharRange[]): NodeSpan[] {
-  // Code point start of each node, and each node's chars.
-  const chars = texts.map((t) => Array.from(t));
+  // Code point start of each node, and each node's code point → UTF-16
+  // offset table (one entry per code point, plus the end).
+  const units: number[][] = [];
   const starts: number[] = [];
   let total = 0;
-  for (const c of chars) {
+  for (const t of texts) {
+    const table = [0];
+    for (const c of t) table.push(table[table.length - 1] + c.length);
     starts.push(total);
-    total += c.length;
+    units.push(table);
+    total += table.length - 1;
   }
-  const locate = (cp: number, isEnd: boolean): [number, number] | null => {
-    for (let k = 0; k < chars.length; k++) {
+  const locate = (cp: number, isEnd: boolean, from: number): number => {
+    for (let k = from; k < units.length; k++) {
       const s = starts[k];
-      const e = s + chars[k].length;
-      const inside = isEnd ? cp > s && cp <= e : cp >= s && cp < e;
-      if (inside) return [k, charOffsetToUtf16Offset(texts[k], cp - s)];
+      const e = s + units[k].length - 1;
+      if (isEnd ? cp > s && cp <= e : cp >= s && cp < e) return k;
     }
-    return null;
+    return -1;
   };
   const out: NodeSpan[] = [];
+  let hintNode = 0;
+  let hintCp = 0;
   for (const [s, e] of ranges) {
     if (e <= s || e > total) continue;
-    const a = locate(s, false);
-    const b = locate(e, true);
-    if (!a || !b) continue;
-    out.push({ startNode: a[0], startOffset: a[1], endNode: b[0], endOffset: b[1] });
+    const a = locate(s, false, s >= hintCp ? hintNode : 0);
+    if (a < 0) continue;
+    hintNode = a;
+    hintCp = s;
+    // `e > s` puts the end in the start's node or a later one.
+    const b = locate(e, true, a);
+    if (b < 0) continue;
+    out.push({
+      startNode: a,
+      startOffset: units[a][s - starts[a]],
+      endNode: b,
+      endOffset: units[b][e - starts[b]],
+    });
   }
   return out;
 }

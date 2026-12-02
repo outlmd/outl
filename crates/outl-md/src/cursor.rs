@@ -128,6 +128,14 @@ pub fn ref_at_cursor(text: &str, char_index: usize) -> Option<RefTarget> {
 pub fn link_at_cursor(text: &str, char_index: usize) -> Option<&str> {
     let cursor_byte = byte_index_for_char(text, char_index);
 
+    // The tokenizer's typed URL first: a `[label](url)` it swallowed into
+    // a URL is not a link, and the bracket scan below would open it.
+    if text.contains("://") {
+        if let Some(url) = autolink_at(text, &tokenize(text), cursor_byte) {
+            return Some(url);
+        }
+    }
+
     let mut search = 0usize;
     while let Some(rel_open) = text[search..].find('[') {
         let abs_open = search + rel_open;
@@ -145,11 +153,7 @@ pub fn link_at_cursor(text: &str, char_index: usize) -> Option<&str> {
             _ => search = abs_open + 1,
         }
     }
-
-    if !text.contains("://") {
-        return None;
-    }
-    autolink_at(text, &tokenize(text), cursor_byte)
+    None
 }
 
 /// The typed URL (`InlineTok::Autolink`) whose span holds `cursor_byte`.

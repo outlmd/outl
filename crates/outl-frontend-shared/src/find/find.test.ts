@@ -113,6 +113,17 @@ describe("segmentsToRanges", () => {
     ]);
   });
 
+  it("maps many ranges, in order or not, across nodes and surrogate pairs", () => {
+    const texts = ["😀a", "", "b😀c", "d"];
+    const spans = [
+      { startNode: 0, startOffset: 2, endNode: 0, endOffset: 3 },
+      { startNode: 2, startOffset: 0, endNode: 2, endOffset: 1 },
+      { startNode: 2, startOffset: 3, endNode: 3, endOffset: 1 },
+    ];
+    expect(segmentsToRanges(texts, [[1, 2], [2, 3], [4, 6]])).toEqual(spans);
+    expect(segmentsToRanges(texts, [[4, 6], [1, 2]])).toEqual([spans[2], spans[0]]);
+  });
+
   it("drops a range past the end", () => {
     expect(segmentsToRanges(["ab"], [[1, 5]])).toEqual([]);
   });

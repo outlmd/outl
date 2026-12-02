@@ -114,3 +114,10 @@ fn a_markdown_link_still_answers_with_its_target() {
         Some("https://b.com")
     );
 }
+
+#[test]
+fn a_link_inside_a_typed_url_opens_the_url_it_renders_as() {
+    let text = "https://example.com/?q=[label](https://other.example)";
+    let label = text.find("label").expect("label is in the text");
+    assert_eq!(link_at_cursor(text, label), Some(text));
+}
