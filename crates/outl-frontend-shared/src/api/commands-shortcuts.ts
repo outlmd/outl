@@ -105,6 +105,7 @@ export type Action =
   | { kind: "CenterViewport" }
   | { kind: "SearchWordForward" }
   | { kind: "SearchWordBackward" }
+  | { kind: "FindInPage" }
   | { kind: "ReselectLastVisual" }
   | { kind: "IndentVisualRange" }
   | { kind: "OutdentVisualRange" }

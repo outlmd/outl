@@ -82,6 +82,19 @@ pub enum InlineTok<'a> {
         /// URL target.
         url: &'a str,
     },
+    /// `https://x.com` typed as plain text, or `<https://x.com>`.
+    ///
+    /// Any `scheme://…` counts. The `.md` keeps exactly what the user
+    /// typed: [`crate::inline::inline_to_source`] re-emits `url`, with
+    /// the brackets when `angled`. The detection rules (start boundary,
+    /// trailing punctuation, balanced parens) are pinned by
+    /// `tests/bare-url-cases.json`.
+    Autolink {
+        /// The URL, also the text shown to the user.
+        url: &'a str,
+        /// `true` for the `<url>` spelling.
+        angled: bool,
+    },
     /// `![alt](url)` — markdown image / embedded asset.
     ///
     /// Mirrors [`InlineTok::Link`] with a leading `!`. `url` is either a
@@ -216,7 +229,8 @@ pub enum InlineToken {
         /// Inner text between the backticks.
         value: String,
     },
-    /// `[text](url)` link.
+    /// `[text](url)` link. A typed URL (`InlineTok::Autolink`) arrives
+    /// here too, with `value == href`.
     Link {
         /// Anchor text shown to the user.
         value: String,
@@ -306,6 +320,14 @@ impl InlineToken {
             },
             InlineTok::Link { text, url } => InlineToken::Link {
                 value: (*text).to_owned(),
+                href: (*url).to_owned(),
+            },
+            // On the wire an autolink *is* a link whose text is its URL.
+            // One `link` case in every client means a click on a typed
+            // URL cannot behave differently from a click on `[t](url)`.
+            // The `angled` spelling is a source detail no renderer needs.
+            InlineTok::Autolink { url, .. } => InlineToken::Link {
+                value: (*url).to_owned(),
                 href: (*url).to_owned(),
             },
             InlineTok::Image { alt, url } => InlineToken::Image {

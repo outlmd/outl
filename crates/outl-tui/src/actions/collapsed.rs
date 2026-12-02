@@ -34,6 +34,51 @@ impl App {
         self.hidden_by_collapse = hidden;
     }
 
+    /// Re-read every row's fold flag from the tree, then rebuild
+    /// `hidden_by_collapse`. For after ops the optimistic mirror did
+    /// not predict.
+    pub(crate) fn sync_collapsed_from_tree(&mut self) {
+        self.collapsed.clear();
+        for &id in &self.id_by_flat {
+            if self.workspace.tree().is_collapsed(id) {
+                self.collapsed.insert(id);
+            }
+        }
+        self.recompute_hidden_by_collapse();
+    }
+
+    /// Select outline row `flat`, unfolding the blocks above it first
+    /// when it is hidden. Returns `false`, with the reason in `status`,
+    /// when it cannot be shown; the selection is then left alone.
+    ///
+    /// The unfold is `outl_actions::unfold_ancestors`, a synced
+    /// `SetCollapsed` per folded ancestor, so call this on a decision
+    /// (Enter, `n`, a search hit), never per keystroke. A visible row
+    /// writes nothing.
+    pub(crate) fn reveal_row(&mut self, flat: usize) -> bool {
+        if !self.hidden_by_collapse.get(flat).copied().unwrap_or(false) {
+            self.selected = flat.min(self.flat_len.saturating_sub(1));
+            return true;
+        }
+        // The id list is only trustworthy once a pending edit is on disk.
+        self.flush_pending_save();
+        let Some(&id) = self.id_by_flat.get(flat) else {
+            self.status = "that block is folded and not saved yet: unfold it with zR".into();
+            return false;
+        };
+        if let Err(e) = outl_actions::unfold_ancestors(&mut self.workspace, &self.hlc, id) {
+            self.status = format!("could not unfold the blocks above it: {e}");
+            return false;
+        }
+        self.sync_collapsed_from_tree();
+        self.selected = self
+            .id_by_flat
+            .iter()
+            .position(|x| *x == id)
+            .unwrap_or(flat);
+        true
+    }
+
     /// Toggle the collapsed flag on the currently selected outline
     /// block. No-op when the cursor is in Insert / Visual or focused
     /// on the backlinks pane.
@@ -152,14 +197,7 @@ impl App {
                 Err(_) => errors += 1,
             }
         }
-        // Resync the mirror from the authoritative tree state.
-        self.collapsed.clear();
-        for &id in &self.id_by_flat {
-            if self.workspace.tree().is_collapsed(id) {
-                self.collapsed.insert(id);
-            }
-        }
-        self.recompute_hidden_by_collapse();
+        self.sync_collapsed_from_tree();
         self.status = if errors > 0 {
             format!("{success_msg} ({changed} ok, {errors} failed)")
         } else {

@@ -6,9 +6,8 @@
 //! `accept_*` commits the selection.
 
 use crate::state::{
-    hit_count, App, CommandState, ErrorState, LastSearch, Overlay, QuickSwitchState, SearchHit,
-    SearchState, SlashCommand, SlashOrigin, SlashState, SwitchCandidate, SwitchKind,
-    TemplatePickerState, View,
+    App, CommandState, ErrorState, LastSearch, Overlay, QuickSwitchState, SearchHit, SearchState,
+    SlashCommand, SlashOrigin, SlashState, SwitchCandidate, SwitchKind, TemplatePickerState, View,
 };
 use anyhow::Result;
 use std::path::{Path, PathBuf};
@@ -96,7 +95,7 @@ impl App {
     pub(crate) fn open_quick_switch(&mut self) {
         let candidates = self.collect_switch_candidates();
         self.overlay = Some(Overlay::QuickSwitch(QuickSwitchState {
-            query: String::new(),
+            query: Default::default(),
             all_candidates: candidates.clone(),
             candidates,
             selected: 0,
@@ -106,17 +105,17 @@ impl App {
 
     pub(crate) fn refresh_quick_switch(&mut self) {
         if let Some(Overlay::QuickSwitch(ref mut qs)) = self.overlay {
-            // Score every candidate by the current query; drop misses.
-            // Always filter from the full, immutable `all_candidates`
-            // set — never from the already-narrowed `candidates`, or
-            // deleting query characters could never restore items that
-            // an earlier, longer query had dropped.
+            // Filter from the immutable `all_candidates`, never from the
+            // narrowed `candidates`, or deleting query characters could
+            // not restore what a longer query dropped. One `String` per
+            // keystroke, not one per candidate (invariant 15).
+            let query = qs.query.as_string();
             let mut filtered: Vec<SwitchCandidate> = qs
                 .all_candidates
                 .iter()
                 .filter_map(|c| {
-                    let primary = crate::fuzzy::fuzzy_score(&qs.query, &c.label);
-                    let secondary = crate::fuzzy::fuzzy_score(&qs.query, &c.key);
+                    let primary = crate::fuzzy::fuzzy_score(&query, &c.label);
+                    let secondary = crate::fuzzy::fuzzy_score(&query, &c.key);
                     let best = match (primary, secondary) {
                         (Some(a), Some(b)) => Some(a.max(b)),
                         (a, b) => a.or(b),
@@ -162,7 +161,7 @@ impl App {
 
     pub(crate) fn open_search(&mut self) {
         self.overlay = Some(Overlay::Search(SearchState {
-            query: String::new(),
+            query: Default::default(),
             hits: Vec::new(),
             selected: 0,
         }));
@@ -187,7 +186,7 @@ impl App {
         let Some(Overlay::Search(ref state)) = self.overlay else {
             return;
         };
-        let query = state.query.clone();
+        let query = state.query.as_string();
         if query.trim().is_empty() {
             if let Some(Overlay::Search(ref mut s)) = self.overlay {
                 s.hits.clear();
@@ -237,78 +236,14 @@ impl App {
             return Ok(());
         };
         self.overlay = None;
-        self.last_search = Some(LastSearch {
+        self.last_search = Some(LastSearch::Workspace {
             hits: hits.clone(),
             cursor: selected,
         });
         let Some(h) = hits.get(selected).cloned() else {
             return Ok(());
         };
-        self.jump_to_search_hit(&h)
-    }
-
-    /// Move to the n-th hit in the persisted last-search list.
-    fn jump_to_search_hit(&mut self, h: &SearchHit) -> Result<()> {
-        if h.md_path.starts_with(self.workspace_root.join("journals")) {
-            if let Some(stem) = h.md_path.file_stem().and_then(|s| s.to_str()) {
-                if let Ok(date) = chrono::NaiveDate::parse_from_str(stem, "%Y-%m-%d") {
-                    self.view = View::Journal(date);
-                }
-            }
-        } else {
-            self.view = View::Page(h.md_path.clone());
-        }
-        self.cursor_col = 0;
-        self.ensure_view_file_exists()?;
-        self.load_current();
-        // Resolved *after* the load: the path is only meaningful
-        // against the page now in memory, and a flat index captured at
-        // search time goes stale when the page changed in between.
-        self.selected = outl_md::outline_ops::index_for_path(&self.page.blocks, &h.block_path)
-            .unwrap_or(0)
-            .min(self.flat_len.saturating_sub(1));
-        Ok(())
-    }
-
-    /// Jump to the next hit in the last `/` search. No-op if there's
-    /// no saved search or the cursor is at the end.
-    pub(crate) fn search_next(&mut self) -> Result<()> {
-        let Some(ref ls) = self.last_search else {
-            self.status = "no previous search".into();
-            return Ok(());
-        };
-        if ls.hits.is_empty() {
-            return Ok(());
-        }
-        let next = (ls.cursor + 1) % ls.hits.len();
-        let hit = ls.hits[next].clone();
-        if let Some(ls_mut) = self.last_search.as_mut() {
-            ls_mut.cursor = next;
-        }
-        self.status = format!("hit {}/{}", next + 1, hit_count(&self.last_search));
-        self.jump_to_search_hit(&hit)
-    }
-
-    /// Jump to the previous hit. Wraps to the last on underflow.
-    pub(crate) fn search_prev(&mut self) -> Result<()> {
-        let Some(ref ls) = self.last_search else {
-            self.status = "no previous search".into();
-            return Ok(());
-        };
-        if ls.hits.is_empty() {
-            return Ok(());
-        }
-        let prev = if ls.cursor == 0 {
-            ls.hits.len() - 1
-        } else {
-            ls.cursor - 1
-        };
-        let hit = ls.hits[prev].clone();
-        if let Some(ls_mut) = self.last_search.as_mut() {
-            ls_mut.cursor = prev;
-        }
-        self.status = format!("hit {}/{}", prev + 1, hit_count(&self.last_search));
-        self.jump_to_search_hit(&hit)
+        self.jump_to_search_hit(&h).map(|_| ())
     }
 
     /// Pop a modal error/warning over everything. Use for failures
@@ -339,7 +274,7 @@ impl App {
             .next()
             .unwrap_or(0);
         self.overlay = Some(Overlay::Slash(SlashState {
-            query: String::new(),
+            query: Default::default(),
             candidates,
             selected: first_visual,
         }));
@@ -416,7 +351,7 @@ impl App {
         let Some(Overlay::Slash(ref state)) = self.overlay else {
             return;
         };
-        let query = state.query.clone();
+        let query = state.query.as_string();
         let mut filtered: Vec<(i32, SlashCommand)> = self
             .slash_candidates()
             .into_iter()
@@ -511,7 +446,7 @@ impl App {
             SlashOrigin::Builtin => {
                 if cmd.needs_args {
                     self.overlay = Some(Overlay::Command(CommandState {
-                        buffer: format!("{} ", cmd.name),
+                        buffer: format!("{} ", cmd.name).into(),
                     }));
                     return Ok(false);
                 }
@@ -523,7 +458,7 @@ impl App {
 
     pub(crate) fn open_command(&mut self) {
         self.overlay = Some(Overlay::Command(CommandState {
-            buffer: String::new(),
+            buffer: Default::default(),
         }));
     }
 
@@ -537,7 +472,7 @@ impl App {
         let all = outl_actions::list_templates(&self.workspace);
         let filtered: Vec<usize> = (0..all.len()).collect();
         self.overlay = Some(Overlay::TemplatePicker(TemplatePickerState {
-            query: String::new(),
+            query: Default::default(),
             all,
             filtered,
             selected: 0,
@@ -549,7 +484,7 @@ impl App {
         let Some(Overlay::TemplatePicker(ref mut tp)) = self.overlay else {
             return;
         };
-        let q = tp.query.to_lowercase();
+        let q = tp.query.as_string().to_lowercase();
         if q.is_empty() {
             tp.filtered = (0..tp.all.len()).collect();
         } else {
@@ -585,7 +520,7 @@ impl App {
             self.instantiate_template_at_cursor(&tpl.name);
         } else {
             self.overlay = Some(Overlay::Command(CommandState {
-                buffer: format!("template {} ", tpl.name),
+                buffer: format!("template {} ", tpl.name).into(),
             }));
         }
         Ok(false)

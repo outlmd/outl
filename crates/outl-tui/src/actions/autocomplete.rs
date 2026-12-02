@@ -422,7 +422,7 @@ impl App {
         }
         if cmd.needs_args() {
             self.overlay = Some(Overlay::Command(CommandState {
-                buffer: format!("{choice} "),
+                buffer: format!("{choice} ").into(),
             }));
             return;
         }

@@ -95,12 +95,17 @@ Press `i` on the backlink row to edit that block from here.
 
 ## 7. Find a note
 
-Press `/`, type `search`, press `Enter`.
+On the page you are reading, press `/` (or `Ctrl+F`) and type a word.
+The selection jumps to the first match as you type, and every match is highlighted.
+`Enter` stays there, `Esc` goes back to where you were.
+After `Enter`, `n` and `N` step through the matches, and `Esc` clears the highlight.
+
+To look across every page instead, press `\`, type `search`, press `Enter`.
 Type a few letters of something you wrote, such as `dent`.
 Matching blocks appear with their page names.
 `↓` to choose, `Enter` to jump.
 
-Afterwards `n` and `N` walk through the other matches.
+Afterwards `n` and `N` walk through the other matches: they always repeat the last search you ran, on the page or across the workspace.
 
 Closer than a search: put the cursor on a word and press `*` to search the whole workspace for it.
 
@@ -130,7 +135,8 @@ The copied blocks land after the selected one, hierarchy intact.
 | Press | To |
 |---|---|
 | `?` | Open the help popup, with tabs for each mode |
-| `/` | See every command with its description |
+| `\` | See every command with its description |
+| `/` or `Ctrl+F` | Find text in the page you are on |
 | `g p` | Edit a block's properties (`due::`, `type::`, anything) without remembering key names |
 | `g r` | Add a reminder to a block |
 | `V` then `j` | Select several blocks, then `Tab`, `d` or `y` acts on all of them |

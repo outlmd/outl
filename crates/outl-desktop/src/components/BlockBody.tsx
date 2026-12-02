@@ -120,6 +120,7 @@ export function BlockBody(props: {
       <div
         class="cursor-text whitespace-pre-wrap break-words"
         onClick={props.onStartEdit}
+        data-find-body={props.block.id}
       >
         <Show
           when={renderedTokens && renderedTokens.length > 0}

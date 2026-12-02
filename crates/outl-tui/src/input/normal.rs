@@ -479,6 +479,7 @@ pub(crate) fn handle_normal_key(app: &mut App, key: KeyEvent) -> Result<bool> {
             app.pending_input_op = Some(PendingInputOp::ReplaceChar);
             app.status = "r… (replace)".into();
         }
+        KeyCode::Char('f') if key.modifiers.contains(KeyModifiers::CONTROL) => app.open_find(),
         KeyCode::Char('f') if key.modifiers.is_empty() => {
             app.pending_input_op = Some(PendingInputOp::FindCharForward);
             app.status = "f… (find →)".into();
@@ -565,19 +566,23 @@ pub(crate) fn handle_normal_key(app: &mut App, key: KeyEvent) -> Result<bool> {
             app.open_quick_switch();
             app.refresh_quick_switch();
         }
-        // `/` opens the Notion-style slash command menu. Workspace
-        // search lives there too (`/search`) — one extra keystroke,
-        // full discoverability, future plugin commands appear
-        // automatically.
-        KeyCode::Char('/') => {
+        // `/` is vim's search key: find in this page, `Ctrl+F`'s alias
+        // (the catalog's `Normal` row in `defaults/find.rs`).
+        KeyCode::Char('/') => app.open_find(),
+        // `\` (vim's leader) opens the Notion-style slash command menu,
+        // which `/` used to. `:` runs the same registry but lists
+        // nothing, so the menu keeps a door of its own. Inside a block a
+        // `/` at a word start is still the inline menu.
+        KeyCode::Char('\\') => {
             app.open_slash();
             app.refresh_slash();
         }
         KeyCode::Char(':') => app.open_command(),
-        // Walk through the last `/` search results without reopening
-        // the overlay. `n` next, `N` previous (vim convention).
+        // Repeat the last search, page (`Ctrl+F`) or workspace (`*`,
+        // `/search`): `n` next, `N` previous (vim convention).
         KeyCode::Char('n') => app.search_next()?,
         KeyCode::Char('N') => app.search_prev()?,
+        KeyCode::Esc => app.clear_find_highlight(),
         // Enter Visual mode (vim-style: V selects entire blocks).
         KeyCode::Char('V') => app.enter_visual(),
         _ => {}

@@ -214,9 +214,8 @@ const KNOWN_DIVERGENCES: &[Divergence] = &[
         chord: "Esc",
         mode: Mode::Normal,
         catalog: Action::ExitInsert,
-        tui_does: "nothing — Normal mode has no `Esc` arm outside the sidebar and \
-              pending-op intercepts",
-        harm: Harm::Dead,
+        tui_does: "clears the find-in-page highlight (`n` turns it back on)",
+        harm: Harm::Different,
         note: "The catalog's row is \"cancel pending cut\", and the TUI has no \
               pending-cut state to cancel.",
     },
@@ -297,6 +296,10 @@ const AGREED: &[(&str, Mode, Action)] = &[
     ("Ctrl+c", Mode::Global, Action::Quit),
     ("Ctrl+Enter", Mode::Normal, Action::ToggleTodo),
     ("Ctrl+t", Mode::Normal, Action::ToggleTodo),
+    ("Ctrl+f", Mode::Global, Action::FindInPage),
+    // `/` is vim's search key on both: the TUI's Normal arm opens the
+    // find bar, the slash menu it used to open moved to `\`.
+    ("/", Mode::Normal, Action::FindInPage),
     ("Ctrl+Shift+Up", Mode::Normal, Action::MoveBlockUp),
     ("Ctrl+Shift+Down", Mode::Normal, Action::MoveBlockDown),
     ("Alt+Up", Mode::Normal, Action::MoveBlockUp),

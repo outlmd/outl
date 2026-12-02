@@ -866,7 +866,7 @@ mod tests {
         // command in the filtered list (and, keyed by id, rank it on top —
         // not off-screen below the date built-ins).
         if let Some(crate::state::Overlay::Slash(s)) = &mut app.overlay {
-            s.query = "sta".to_string();
+            s.query = "sta".to_string().into();
         }
         app.refresh_slash();
         let top = match &app.overlay {

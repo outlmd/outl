@@ -156,13 +156,14 @@ The TUI is vim-style by definition.
 | Reselect last Visual range (chord) | `g v` | `g v` | none |
 | Search workspace for word / block text, forward | `*` | `*` *(seeds picker)* | page switcher "Blocks" tab *(no hit-stepping)* |
 | Search workspace for word / block text, backward | `#` | `#` *(seeds picker)* | page switcher "Blocks" tab *(no hit-stepping)* |
+| Find text in the open page: matches highlighted, folded ones counted, `Enter` unfolds and lands, `n` / `N` repeat it, `Esc` in Normal clears the highlight (an all-lowercase query ignores case) | `/` · `Ctrl+F` / `/find-in-page` | `/` (Normal) · `Cmd+F` · `Ctrl+F` / `/find-in-page`, the two chords from inside a block too (`↓` / `↑` step, `Enter` lands, `Esc` goes back; `n` / `N` and the kept highlight are TUI-only) | none *(the Search tab finds blocks across every page)* |
 | Undo last committed block mutation | `u` | `u` / `Cmd/Ctrl+Z` | keyboard toolbar |
 | Redo | `Ctrl+R` | `Ctrl+R` / `Cmd/Ctrl+Shift+Z` | keyboard toolbar |
 | Yank block ref → clipboard | `y r` / `/refer` | right-click the bullet → "Copy block ref" | long-press → "Copy block ref" |
 | Yank block **embed** → clipboard | `/refer-embed` _(no chord)_ | right-click the bullet → "Copy block embed" | long-press → "Copy block embed" |
 | Enter Visual | `V` _(the catalog spells this `v`; the TUI binds `V` only, [known divergence](../crates/outl-shortcuts/tests/tui_catalog_divergence.rs))_ | `v` | none |
 | Open command palette | `:` | `:` / `Cmd/Ctrl+K` _(the quick switcher opened on `>`: actions with their chords)_ | none |
-| Open slash menu | `/` _(overlay)_ | none _(the desktop's slash menu is inline, inside a block, see Insert mode below)_ | none _(inline too, as chips above the keyboard, see Insert mode below)_ |
+| Open slash menu | `\` _(overlay; `/` is find in page)_ | none _(the desktop's slash menu is inline, inside a block, see Insert mode below)_ | none _(inline too, as chips above the keyboard, see Insert mode below)_ |
 
 > **About `a` / `*` / `#` on the desktop.** The desktop's Normal mode has only a selected block id, no character cursor inside the block. So `a` collapses to `i` (the textarea's own caret takes over), and `*` / `#` seed the picker with the first few words of the selected block's text instead of doing a word-under-cursor search. The catalog still ships these chords so muscle memory from the TUI carries over.
 
@@ -406,8 +407,8 @@ All are Normal mode unless noted.
 | `Ctrl+D` / `Ctrl+U` | Half page down / up |
 | `PageDown` / `PageUp` | Page down / up |
 | `P` | Paste the OS clipboard without formatting |
-| `/` | Open the slash menu |
-| `n` / `N` | Next / previous search hit after `*` or `#` |
+| `\` | Open the slash menu (`/` is find in page, a catalog row) |
+| `n` / `N` | Next / previous match of the last search: the page after `Ctrl+F`, the workspace after `*`, `#` or `/search` |
 | `V` | Enter Visual mode |
 | `Ctrl+B` | Toggle the inline backlinks panel |
 | `Ctrl+E` | Toggle the sidebar |

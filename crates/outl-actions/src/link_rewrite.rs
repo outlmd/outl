@@ -361,6 +361,7 @@ fn collect(toks: &[InlineTok<'_>], ctx: &mut Ctx<'_>) {
             InlineTok::Plain(_)
             | InlineTok::Code { .. }
             | InlineTok::Link { .. }
+            | InlineTok::Autolink { .. }
             | InlineTok::Image { .. }
             | InlineTok::BlockRef { .. }
             | InlineTok::Embed { .. }

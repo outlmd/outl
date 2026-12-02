@@ -88,6 +88,16 @@ The id goes through a memo before the effect, so a backlinks refetch (which re-e
 
 Desktop-specific: `Cmd/Ctrl+Shift+X` runs the focused / selected code block, since plain `Cmd/Ctrl+X` is OS cut / view-mode block cut.
 
+`Cmd+F` / `Ctrl+F` open find in page (`FindInPage` → `openFind` in `lib/chrome-handlers.ts`); the bar's keys and behaviour are [`desktop-ux.md` → Find in page](desktop-ux.md#find-in-page).
+Both rows are `Global`, so the chord fires from inside a block too.
+A plain `/` with nothing focused (Normal) opens the same bar, vim's search key, through the catalog's `Normal` row like any other chord.
+Inside a block `/` is text, and at the start of a word the inline slash menu: the dispatcher never resolves a plain char in Insert.
+`Ctrl+F` is `Global` because on Windows a `Ctrl+F` nobody `preventDefault`s opens WebView2's own find box, and a `Normal`-only row would leave every block's editor opening the browser's search instead of ours.
+The cost is macOS forward-char (`Ctrl+F` in a textarea), the same trade `Ctrl+P` makes with previous-line.
+While a modal is up (the picker, Settings, a panel, quick capture, a confirm dialog) `openFind` does nothing: the dispatcher still prevents the default, and a bar opened under the modal's backdrop would take its focus.
+Inside the bar every key is `stopPropagation`ed before the window dispatcher sees it (the `<ConfirmDialog />` pattern), so `↓` does not also move the selection.
+That also keeps the dispatcher from preventing the default, so a second `Cmd/Ctrl+F` in the bar is kept from WebView2 by the bar's own `preventDefault`, and it selects the query instead.
+
 ### Undo / redo (Normal mode — fire when no textarea is focused)
 
 Deliberately **Normal**, not Global: with a textarea focused the chord falls through to the webview (the in-flight draft is the textarea's own undo domain), and a Global binding would `preventDefault` it away.

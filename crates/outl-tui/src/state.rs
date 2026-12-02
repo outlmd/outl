@@ -9,6 +9,7 @@
 //! Visibility is `pub(crate)` because every other module in this crate
 //! reads or writes these types, but nothing outside `outl-tui` should.
 
+pub(crate) use crate::actions::nav::search::LastSearch;
 use crate::edit_buffer::EditBuffer;
 use crate::pending_page_action::PendingPageAction;
 use crate::theme::Theme;
@@ -203,6 +204,8 @@ pub(crate) enum Overlay {
     Trash(crate::actions::trash::TrashState),
     /// The `/date` month grid over a live Insert buffer.
     DatePicker(crate::actions::date_picker::DatePickerState),
+    /// The find-in-page bar (`Ctrl+F`, `/find-in-page`).
+    Find(crate::actions::find::FindState),
 }
 
 /// Which set of properties [`Overlay::Properties`] is editing.
@@ -359,7 +362,7 @@ pub(crate) enum SlashOrigin {
 /// State of the template picker overlay.
 #[derive(Debug)]
 pub(crate) struct TemplatePickerState {
-    pub(crate) query: String,
+    pub(crate) query: EditBuffer,
     /// All templates in the workspace, fetched once on open.
     pub(crate) all: Vec<outl_actions::TemplateEntry>,
     /// Indices into `all` matching the current query.
@@ -371,7 +374,7 @@ pub(crate) struct TemplatePickerState {
 /// State of the slash overlay.
 #[derive(Debug)]
 pub(crate) struct SlashState {
-    pub(crate) query: String,
+    pub(crate) query: EditBuffer,
     /// Available commands. Filtered by fuzzy match against `query`.
     pub(crate) candidates: Vec<SlashCommand>,
     /// Index of the highlighted candidate.
@@ -408,7 +411,7 @@ pub(crate) enum SwitchKind {
 
 #[derive(Debug)]
 pub(crate) struct QuickSwitchState {
-    pub(crate) query: String,
+    pub(crate) query: EditBuffer,
     /// The full candidate set captured when the switcher opens.
     /// Treated as read-only after `open_quick_switch` populates it:
     /// `refresh_quick_switch` always filters *from here* into
@@ -451,7 +454,7 @@ pub(crate) struct SearchHit {
 
 #[derive(Debug)]
 pub(crate) struct SearchState {
-    pub(crate) query: String,
+    pub(crate) query: EditBuffer,
     pub(crate) hits: Vec<SearchHit>,
     pub(crate) selected: usize,
 }
@@ -459,19 +462,7 @@ pub(crate) struct SearchState {
 #[derive(Debug)]
 pub(crate) struct CommandState {
     /// Current command buffer (without the leading `:`).
-    pub(crate) buffer: String,
-}
-
-/// Persisted search-result navigation after the search overlay closes.
-#[derive(Debug, Clone)]
-pub(crate) struct LastSearch {
-    pub(crate) hits: Vec<SearchHit>,
-    /// Index of the most recently shown hit. `n` advances, `N` retreats.
-    pub(crate) cursor: usize,
-}
-
-pub(crate) fn hit_count(ls: &Option<LastSearch>) -> usize {
-    ls.as_ref().map(|x| x.hits.len()).unwrap_or(0)
+    pub(crate) buffer: EditBuffer,
 }
 
 /// Inline autocomplete trigger.

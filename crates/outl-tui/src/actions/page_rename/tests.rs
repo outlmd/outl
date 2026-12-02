@@ -287,7 +287,7 @@ fn the_rename_repoints_a_persisted_search_hit() {
     let (mut app, _dir) = fresh_app();
     seed(&mut app);
     let old = app.workspace_root.join("pages/alpha.md");
-    app.last_search = Some(LastSearch {
+    app.last_search = Some(LastSearch::Workspace {
         hits: vec![SearchHit {
             page_label: "Alpha".into(),
             page_icon: None,
@@ -301,7 +301,9 @@ fn the_rename_repoints_a_persisted_search_hit() {
 
     app.rename_current_page("Gamma").unwrap();
 
-    let hits = &app.last_search.as_ref().expect("the hit survives").hits;
+    let Some(LastSearch::Workspace { hits, .. }) = &app.last_search else {
+        panic!("the hit survives");
+    };
     assert_eq!(hits[0].md_path, app.workspace_root.join("pages/gamma.md"));
 }
 

@@ -31,7 +31,7 @@ fn line_text(line: &Line<'_>) -> String {
 
 /// Render one block at indent 0 with a leaf bullet and no auto-run,
 /// the shape every wrap regression test needs. Keeps each test to
-/// its `mode` + `width` instead of repeating the eight-arg call.
+/// its `mode` + `width` instead of repeating the nine-arg call.
 fn render_block_lines(app: &App, mode: RenderMode, width: u16) -> Vec<Line<'static>> {
     let mut out = Vec::new();
     emit_block_lines(
@@ -41,6 +41,7 @@ fn render_block_lines(app: &App, mode: RenderMode, width: u16) -> Vec<Line<'stat
         false,
         FoldMarker::None,
         app,
+        None,
         &mut out,
         width,
     );

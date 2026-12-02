@@ -42,6 +42,7 @@ import { resetForNavigation } from "../lib/page-change";
 import { applyPageState } from "../lib/page-view";
 import { installProjectionNotices } from "../lib/projection-notices";
 import { BatchToolbar } from "./BatchToolbar";
+import { FindBar } from "./FindBar";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { PageActionDialog } from "./PageActionDialog";
 import { Sidebar } from "./Sidebar";
@@ -506,6 +507,7 @@ export function AppShell() {
       </Show>
       <ChromeToggleBar handlers={handlers()} />
       <Picker onPicked={openView} handlers={handlers()} />
+      <FindBar />
       <QuickCapture applyView={applyView} />
       {/* Rename / merge, and the question any destructive flow asks.
        *  Both at the shell rather than inside `<Sidebar />`, which is

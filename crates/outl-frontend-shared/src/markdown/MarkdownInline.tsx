@@ -101,7 +101,11 @@ function FileChip(props: {
  * - `**bold**`, `*italic*` / `_italic_`, `~~strike~~`, `` `code` ``
  * - `[label](url)` links — clickable when the host passes
  *   `onLinkClick` (desktop wires it to the Tauri opener so the URL
- *   opens in the system browser); inert text otherwise.
+ *   opens in the system browser); inert text otherwise. A URL typed as
+ *   plain text (`https://x.com`, `<https://x.com>`) arrives as the same
+ *   `link` token with `value === href`, so it renders and opens the same
+ *   way. Detection is Rust's (`outl_md::tokenize`), pinned with
+ *   `bare-url.test.tsx` by `outl-md/tests/bare-url-cases.json`.
  * - `[[page name]]` wiki refs and `#tag` (visual style controlled
  *   by `variant`)
  * - `((blk-XXXXXX))` block refs and `!((blk-XXXXXX))` embeds

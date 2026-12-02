@@ -90,6 +90,7 @@ It is the string the client shows when the user reaches for the action, so it is
 | `ZoomOut` | ✅ | ✅ | ✅ |
 | `SearchWordForward` | ✅ | ⚠️ The desktop seeds the quick switcher instead of jumping between hits. | ⚠️ Mobile has no word-under-cursor to search from and no forward/backward stepping between hits — open the page switcher's Blocks tab (issue #19) and type the word instead. |
 | `SearchWordBackward` | ✅ | ⚠️ The desktop seeds the quick switcher instead of jumping between hits. | ⚠️ Mobile has no word-under-cursor to search from and no forward/backward stepping between hits — open the page switcher's Blocks tab (issue #19) and type the word instead. |
+| `FindInPage` | ✅ | ✅ | ❌ Find in page isn't on mobile yet — the Search tab finds blocks by their text, across every page. |
 | `ReselectLastVisual` | ✅ | ✅ | ✅ |
 | `IndentVisualRange` | ✅ | ✅ | ✅ |
 | `OutdentVisualRange` | ✅ | ✅ | ✅ |

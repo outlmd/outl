@@ -367,6 +367,7 @@ fn render_backlink_node(
         has_auto_run,
         FoldMarker::None,
         app,
+        None, // find marks the page's own rows; backlinks are not searched
         out,
         text_width,
     );

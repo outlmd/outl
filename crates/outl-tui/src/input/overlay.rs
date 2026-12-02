@@ -8,8 +8,15 @@
 //! - **Command** — vim-style `:command` palette.
 //! - **Slash** — Notion-style `/` menu, surface for built-in and
 //!   plugin commands.
+//! - **Find** — the find-in-page bar (`Ctrl+F`); its keys live in
+//!   `actions::find`.
+//!
+//! Every query field among them edits through one line editor
+//! (`line_edit::apply_line_key`), asked before the overlay's own arms;
+//! those arms only see the keys it leaves (`Enter`, `Esc`, `↑` / `↓`).
 
-use super::is_typed_text;
+use super::line_edit::{apply_line_key, LineKey};
+use crate::edit_buffer::EditBuffer;
 use crate::state::{App, Overlay};
 use anyhow::Result;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -18,6 +25,16 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 ///
 /// Returns `Ok(true)` when the caller should exit the event loop.
 pub(crate) fn handle_overlay_key(app: &mut App, key: KeyEvent) -> Result<bool> {
+    if let Some(buf) = app.overlay.as_mut().and_then(query_buffer_mut) {
+        match apply_line_key(buf, key) {
+            LineKey::Edited => {
+                refresh_query(app);
+                return Ok(false);
+            }
+            LineKey::Moved => return Ok(false),
+            LineKey::Unhandled => {}
+        }
+    }
     match &app.overlay {
         Some(Overlay::QuickSwitch(_)) => handle_quick_switch_key(app, key),
         Some(Overlay::Search(_)) => handle_search_overlay_key(app, key),
@@ -30,6 +47,7 @@ pub(crate) fn handle_overlay_key(app: &mut App, key: KeyEvent) -> Result<bool> {
         Some(Overlay::SyncPanel(_)) => crate::actions::sync_panel::handle_key(app, key),
         Some(Overlay::Trash(_)) => crate::actions::trash::handle_key(app, key),
         Some(Overlay::DatePicker(_)) => crate::actions::date_picker::handle_key(app, key),
+        Some(Overlay::Find(_)) => crate::actions::find::handle_key(app, key),
         Some(Overlay::Error(_)) => {
             // Modal error popup: any key dismisses. Special-case Ctrl+C
             // so it still quits the whole TUI.
@@ -40,6 +58,36 @@ pub(crate) fn handle_overlay_key(app: &mut App, key: KeyEvent) -> Result<bool> {
             Ok(false)
         }
         None => Ok(false),
+    }
+}
+
+/// The query field `overlay` edits, if it has one.
+///
+/// The one list of which overlays carry a line-edited query: the key
+/// router asks it, and so does a bracketed paste, which would
+/// otherwise graft blocks into the page under the open overlay.
+pub(crate) fn query_buffer_mut(overlay: &mut Overlay) -> Option<&mut EditBuffer> {
+    match overlay {
+        Overlay::QuickSwitch(qs) => Some(&mut qs.query),
+        Overlay::Search(s) => Some(&mut s.query),
+        Overlay::Command(c) => Some(&mut c.buffer),
+        Overlay::Slash(s) => Some(&mut s.query),
+        Overlay::TemplatePicker(tp) => Some(&mut tp.query),
+        Overlay::Find(f) => Some(&mut f.query),
+        _ => None,
+    }
+}
+
+/// Re-filter the open overlay against its edited query. The `:` line
+/// has nothing to filter.
+pub(crate) fn refresh_query(app: &mut App) {
+    match app.overlay {
+        Some(Overlay::QuickSwitch(_)) => app.refresh_quick_switch(),
+        Some(Overlay::Search(_)) => app.refresh_search(),
+        Some(Overlay::Slash(_)) => app.refresh_slash(),
+        Some(Overlay::TemplatePicker(_)) => app.refresh_template_picker(),
+        Some(Overlay::Find(_)) => app.refresh_find(),
+        _ => {}
     }
 }
 
@@ -58,18 +106,6 @@ fn handle_quick_switch_key(app: &mut App, key: KeyEvent) -> Result<bool> {
                     qs.selected += 1;
                 }
             }
-        }
-        KeyCode::Backspace => {
-            if let Some(Overlay::QuickSwitch(ref mut qs)) = app.overlay {
-                qs.query.pop();
-            }
-            app.refresh_quick_switch();
-        }
-        KeyCode::Char(c) if is_typed_text(key.modifiers) => {
-            if let Some(Overlay::QuickSwitch(ref mut qs)) = app.overlay {
-                qs.query.push(c);
-            }
-            app.refresh_quick_switch();
         }
         _ => {}
     }
@@ -92,18 +128,6 @@ fn handle_search_overlay_key(app: &mut App, key: KeyEvent) -> Result<bool> {
                 }
             }
         }
-        KeyCode::Backspace => {
-            if let Some(Overlay::Search(ref mut s)) = app.overlay {
-                s.query.pop();
-            }
-            app.refresh_search();
-        }
-        KeyCode::Char(c) if is_typed_text(key.modifiers) => {
-            if let Some(Overlay::Search(ref mut s)) = app.overlay {
-                s.query.push(c);
-            }
-            app.refresh_search();
-        }
         _ => {}
     }
     Ok(false)
@@ -114,22 +138,12 @@ fn handle_command_overlay_key(app: &mut App, key: KeyEvent) -> Result<bool> {
         KeyCode::Esc => app.overlay = None,
         KeyCode::Enter => {
             let buf = if let Some(Overlay::Command(ref c)) = app.overlay {
-                c.buffer.clone()
+                c.buffer.as_string()
             } else {
                 return Ok(false);
             };
             app.overlay = None;
             return run_command(app, &buf);
-        }
-        KeyCode::Backspace => {
-            if let Some(Overlay::Command(ref mut c)) = app.overlay {
-                c.buffer.pop();
-            }
-        }
-        KeyCode::Char(ch) if is_typed_text(key.modifiers) => {
-            if let Some(Overlay::Command(ref mut c)) = app.overlay {
-                c.buffer.push(ch);
-            }
         }
         _ => {}
     }
@@ -145,18 +159,6 @@ fn handle_slash_overlay_key(app: &mut App, key: KeyEvent) -> Result<bool> {
         }
         KeyCode::Down => {
             app.slash_select_next();
-        }
-        KeyCode::Backspace => {
-            if let Some(Overlay::Slash(ref mut s)) = app.overlay {
-                s.query.pop();
-            }
-            app.refresh_slash();
-        }
-        KeyCode::Char(c) if is_typed_text(key.modifiers) => {
-            if let Some(Overlay::Slash(ref mut s)) = app.overlay {
-                s.query.push(c);
-            }
-            app.refresh_slash();
         }
         _ => {}
     }
@@ -190,18 +192,6 @@ fn handle_template_picker_key(app: &mut App, key: KeyEvent) -> Result<bool> {
                     tp.selected += 1;
                 }
             }
-        }
-        KeyCode::Backspace => {
-            if let Some(Overlay::TemplatePicker(ref mut tp)) = app.overlay {
-                tp.query.pop();
-            }
-            app.refresh_template_picker();
-        }
-        KeyCode::Char(c) if is_typed_text(key.modifiers) => {
-            if let Some(Overlay::TemplatePicker(ref mut tp)) = app.overlay {
-                tp.query.push(c);
-            }
-            app.refresh_template_picker();
         }
         _ => {}
     }

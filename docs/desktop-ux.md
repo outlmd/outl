@@ -336,6 +336,48 @@ A commit, a batch op, a quick capture into today, a timeline restore and a peer-
 
 Cross-client contract: [`client-editing.md` → Zoom / focus on a block](client-editing.md#zoom--focus-on-a-block-roamworkflowy).
 
+## Find in page
+
+`Cmd+F` on macOS, `Ctrl+F` on Linux and Windows (and on macOS too), `/` when no block is being edited (vim's search key), or `/find-in-page` in the `/` menu and the `Cmd+K` palette.
+The two modifier chords are `Global`, so they open the bar from inside a block too.
+A `/` typed inside a block stays text, and at the start of a word it opens the inline slash menu as always.
+While a modal is up (the picker, Settings, a panel) the chord does nothing.
+`<FindBar />` sits centred one row below the top-right buttons, where the Visual batch toolbar goes (opening it leaves Visual), so a narrow window never puts it over those buttons.
+
+| Key in the bar | Does |
+|---|---|
+| typing | The selection follows the first match at or after where the bar opened (the caret, when it opened from a block) |
+| `↓` / `↑`, `F3` / `Shift+F3` | Next / previous match, wrapping, folded ones included |
+| `Enter` | Stays on the match: selected, centred and briefly lit. A folded one is unfolded first |
+| `Esc` | Puts the selection, the block being edited and its caret (an outline row or a backlink row), focus and the scroll back |
+| `Cmd/Ctrl+F` again | Selects the query |
+| click outside, `×` | Closes on the match the bar shows, writing nothing (a click on the bar's own counter or icon does not) |
+
+- **What it searches** is the raw text of the open page's blocks, so `todo` matches a `TODO ` prefix.
+  While zoomed, only the rows under the zoom title (the rows `j` / `k` walk).
+  Properties, embeds and backlinks are not searched.
+- **One difference from the TUI, on purpose: the zoom title.**
+  In the TUI the zoomed block is a row and its own text is searched.
+  Here it is the page heading, which no key can select, so like the page title it is not searched, and the same page and zoom can count one match fewer here.
+  `zoomed, the zoom root's own text is the heading and is not searched` pins it.
+- **Case:** an all-lowercase query ignores case, any capital makes the whole query exact.
+- **The counter** reads `3/12`, plus `· 2 folded` when some matches sit under a folded block, or `No matches`.
+- **A folded match** is counted and can be stepped to, but the selection stays where the bar opened, because its row is not on screen.
+  `Enter` on it unfolds the blocks above it through `unfold_ancestors`, an `Op::SetCollapsed` that syncs like any fold.
+  That is the only write the bar ever makes.
+- **The page changing under the bar re-matches it.**
+  A peer sync or a reconcile can replace the outline while the bar is open, and a match is held by its block, not its position, so `Enter` can never unfold the wrong block.
+  Opening another page closes the bar.
+- **Highlights** use the CSS Custom Highlight API: every match gets a wash of `accent`, the current one the solid `accent` fill with `accent_fg` text.
+  Not `highlight_*`, which means `==highlighted==` text the user wrote.
+  A row is painted only when its raw text matches, by re-matching the text it shows, so a hidden `**` marker never hides a hit and a resolved `((ref))` never paints a row that does not count.
+  Code fences and tables are counted and selected but not painted.
+  A webview without the API (an old macOS WebKit) paints nothing, and the counter and the selection still show where each match is.
+- **`n` / `N`, and a highlight kept after `Enter`, are TUI-only.**
+  Replace is not in any client.
+
+The matcher is `@outl/shared/find`, the declared mirror of `outl_md::find`; both run `crates/outl-md/tests/fixtures/find_cases.json`.
+
 ## Right-click a bullet — copy a block ref or an embed
 
 The bullet's left click is already taken (zoom on a neutral `•`, toggle the task state otherwise), so the menu rides the right button.
@@ -446,6 +488,7 @@ The quick capture box does not do this, because it is not a block editor.
 ## Opening an external `[label](url)` link
 
 `<MarkdownInline />` renders external links clickable through an `onLinkClick(href)` prop, and `OutlineView` wires it to `openExternalUrl`.
+A URL typed as plain text (`https://x.com`) is the same link: the backend tokenizer hands it over as a `link` token, so it opens the same way and a click on it does not enter edit mode ([Typed URLs](markdown-format.md#typed-urls)).
 Failures land on the status line; ref and tag clicks still navigate; a backlink row edits in place and its refs and links navigate too, and only an orphan row stays inert.
 
 An `assets/…` link routes to `openAsset` instead (via `isAssetLink`, `@outl/shared/links`), which opens it in the OS default app.

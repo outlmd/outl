@@ -265,7 +265,8 @@ Details, including SSH and tmux behaviour, are in [Clipboard](#clipboard).
 | Key | What it does |
 |---|---|
 | `Ctrl+P` | Quick switcher: fuzzy-pick a page or journal |
-| `/` | Slash command menu |
+| `/` | Find text in this page, the same bar as `Ctrl+F` |
+| `\` | Slash command menu |
 | `:` | Command line |
 | `g p` | Property editor for the block |
 | `g P` | Pin or unpin the page (`pinned::`) |
@@ -277,8 +278,10 @@ Details, including SSH and tmux behaviour, are in [Clipboard](#clipboard).
 | `g r` / `g R` | Add `remind:: 9am` to the block / the "nag me" preset |
 | `g s` | Snooze this block's reminder one hour |
 | `g n` | Open the reminders list |
+| `Ctrl+F` | Find text in this page (see [Finding and jumping](#finding-and-jumping)), the same as `/` |
 | `*` / `#` | Search the workspace for the word under the cursor (forward / backward) |
-| `n` / `N` | Next / previous hit of the last search |
+| `n` / `N` | Next / previous match of the last search, page or workspace |
+| `Esc` | Clear the find-in-page highlight |
 | `?` | Help popup |
 | `q q` or `Z Z` or `Ctrl+C` | Quit. A single `q` only arms the chord, so a stray key never quits |
 
@@ -364,6 +367,8 @@ Pasting and task cycling are not Visual operations.
 
 ## Finding and jumping
 
+Every query box below edits like a line: the arrows, `Home` / `End` and the readline keys move the caret and delete, see [Typing in a query](tui-overlays.md#typing-in-a-query).
+
 **Quick switcher (`Ctrl+P`).**
 Type to fuzzy-match page titles, slugs and journal dates.
 `↑` / `↓` choose, `Enter` opens, `Esc` closes.
@@ -371,13 +376,30 @@ The right side previews the highlighted page.
 Today's date is always in the list, even when today's file does not exist yet.
 Only the arrow keys move the selection here, because `j` and `k` are letters in the query.
 
-**Search (`/` then `search`, or `:search`).**
+**Find in page (`/` or `Ctrl+F` in Normal mode, or `/find-in-page`).**
+A bar opens at the bottom, and the selection jumps to the first match at or after the cursor as you type, with `match 3/12` beside the query.
+It searches the text of the open page's blocks, as you would type it: `todo` finds a `TODO ` task.
+Properties, embeds and backlinks are not searched, and while zoomed only the zoomed block and its children are.
+An all-lowercase query ignores case and any capital makes it exact (`Foo` does not find `foo`).
+`↓` / `↑` step through the matches, wrapping.
+A match inside a folded block counts, `(2 folded)`, but the selection does not move onto a row you cannot see.
+`Enter` lands on the match.
+When it is folded, `Enter` unfolds the blocks above it first, and that unfold syncs to your other devices like any fold.
+`Esc` closes the bar and puts the selection, cursor and scroll back where they were.
+After `Enter` the matches stay highlighted, `n` / `N` walk them with `match i/n` in the footer, and `Esc` in Normal mode clears the highlight.
+The highlight marks what a row shows, so a match inside a `[[ref]]`'s brackets or a `TODO ` prefix counts but has nothing to mark on a row drawn pretty.
+Only a block that counts is marked: a `((ref))` or an embed that shows the query from another block is not, because `n` would never stop there.
+Inside a block that counts, text a ref borrows can be marked beside the block's own.
+If the page changes under the open bar (an edit in another editor, a sync), the matches are taken again before `Enter` acts on one.
+
+**Search (`\` then `search`, or `:search`).**
 Fuzzy-matches the text of every block in the workspace and shows the best 30.
 It reads an in-memory index that builds in the background, so typing never re-reads your files.
 Right after launch there is a short window where the header shows the indexing spinner and results may be partial.
-`Enter` jumps to the block.
+`Enter` jumps to the block, unfolding the blocks above it when it is folded.
 Afterwards `n` and `N` walk the same result list, with `hit 3/12` in the footer, wrapping at both ends.
 `*` and `#` skip the overlay: they search for the word under the cursor, jump to the first hit and leave the rest for `n` / `N`.
+`n` / `N` repeat whichever search ran last, so after a find in page they walk the page's matches (`match i/n`), and after a search they walk its hits (`hit i/n`).
 
 **Sidebar (`Ctrl+E`).**
 A 24-column pane with three sections:
@@ -403,7 +425,8 @@ Journals cannot be deleted this way.
 ## Commands
 
 Two doors, one list.
-`/` opens a filterable menu with a description next to every command.
+`\` opens a filterable menu with a description next to every command.
+`/` in Normal mode is find in page, as in vim, and inside a block a `/` at the start of a word still opens this same menu inline.
 `:` is the vim-style command line.
 Both run the same registry, so `/quit` and `:q` are the same thing.
 Inside a block, typing `/` at the start of a word opens the same list inline.
@@ -416,6 +439,7 @@ The most used ones:
 | `open <name>` | Open a page, creating it when it does not exist |
 | `today` | Jump to today's journal |
 | `search` | Fuzzy search over every block |
+| `find-in-page` | Find text in the open page, the same bar as `/` and `Ctrl+F` |
 | `rename <name>` and `merge <page>` | Rename the open page and respell every link, or fold it into another page |
 | `prop <key> <value>` | Set a `key:: value` property on the block |
 | `date-today`, `date`, `time-now` and friends | Insert dates and times while typing. `date` alone opens a date picker, `date +3d` types the offset |
@@ -521,6 +545,7 @@ The result lands as a `> **result:**` child right below, and running again updat
 
 `g x` runs a code fence first.
 Only when the block is not code does it look for a markdown link under the cursor (on its text or its URL) and open it.
+A URL typed as plain text (`https://x.com`) counts as a link here too, and it is drawn in the link colour ([Typed URLs](markdown-format.md#typed-urls)).
 An asset link opens in the OS default app.
 Any other link opens in the browser, and only `http`, `https` and `mailto` are allowed.
 Anything else is refused.

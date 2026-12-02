@@ -248,6 +248,28 @@ impl Theme {
         self.cursor_caret.add_modifier(Modifier::UNDERLINED)
     }
 
+    /// A find-in-page match on an outline row.
+    ///
+    /// Modifiers, not a colour, on purpose. `highlight` already means
+    /// `==mark==`, and giving a palette token a second meaning is what
+    /// invariant 13 forbids; a new `Palette` field would break every
+    /// user theme written without `extends`. `REVERSED` reads in every
+    /// preset, ANSI included, because it swaps whatever the row's own
+    /// colours are. A colour token can replace this here, in one place.
+    ///
+    /// Painted *over* the row's base style (`base.patch(..)`), so a ref
+    /// inside a match keeps its hue.
+    pub fn find_match(&self) -> Style {
+        Style::default().add_modifier(Modifier::REVERSED)
+    }
+
+    /// The match the cursor is on: [`Theme::find_match`] plus bold and
+    /// underline, so it stands out among the others without a colour.
+    pub fn find_match_current(&self) -> Style {
+        self.find_match()
+            .add_modifier(Modifier::BOLD | Modifier::UNDERLINED)
+    }
+
     /// Base style for elevated surfaces (popups, toasts): `popup_bg`
     /// background plus the theme's base text color. Every overlay
     /// paints this before its content so unstyled spans inherit a
@@ -476,6 +498,22 @@ mod tests {
     fn unknown_preset_returns_none() {
         assert!(by_name("vampire").is_none());
         assert!(by_name("").is_none());
+    }
+
+    #[test]
+    fn find_styles_carry_no_colour_so_every_preset_keeps_its_hues() {
+        for name in preset_names() {
+            let t = by_name(name).unwrap();
+            for style in [t.find_match(), t.find_match_current()] {
+                assert_eq!((style.fg, style.bg), (None, None), "{name}");
+                assert!(style.add_modifier.contains(Modifier::REVERSED));
+            }
+            assert_ne!(
+                t.find_match(),
+                t.find_match_current(),
+                "{name}: the current match must be told apart"
+            );
+        }
     }
 
     #[test]

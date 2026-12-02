@@ -68,6 +68,20 @@ impl App {
         if text.is_empty() {
             return;
         }
+        // An open query field takes the paste, as one line. Without this
+        // a paste into the search box grafted blocks into the page under
+        // the overlay.
+        if let Some(buf) = self
+            .overlay
+            .as_mut()
+            .and_then(crate::input::query_buffer_mut)
+        {
+            // `\r` too: terminals send a pasted newline as CR.
+            let line: Vec<&str> = text.split(['\r', '\n']).filter(|l| !l.is_empty()).collect();
+            buf.insert_str(&line.join(" "));
+            crate::input::refresh_query(self);
+            return;
+        }
         // Drag-and-drop upload. Terminals report a file dragged into the
         // window as its path pasted as text (bracketed paste). While
         // editing a block, if the payload is exactly the path(s) of

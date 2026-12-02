@@ -33,7 +33,7 @@ use outl_actions::{
 };
 
 use crate::actions::lifecycle::capture::CaptureCommit;
-use crate::state::{App, HistorySnapshot, ToastKind};
+use crate::state::{App, HistorySnapshot, LastSearch, ToastKind};
 
 /// What projecting the pages an action touched came to.
 pub(crate) struct Projected {
@@ -137,23 +137,24 @@ impl App {
             }
             fresh
         });
-        let Some(last) = self.last_search.as_mut() else {
+        // A page search holds no path: it re-matches the open page.
+        let Some(LastSearch::Workspace { hits, cursor }) = self.last_search.as_mut() else {
             return;
         };
         match to {
             Some(to) => {
-                for hit in &mut last.hits {
+                for hit in hits.iter_mut() {
                     if hit.md_path == from {
                         hit.md_path = to.to_path_buf();
                     }
                 }
             }
-            None => last.hits.retain(|hit| hit.md_path != from),
+            None => hits.retain(|hit| hit.md_path != from),
         }
-        if last.hits.is_empty() {
+        if hits.is_empty() {
             self.last_search = None;
-        } else if last.cursor >= last.hits.len() {
-            last.cursor = last.hits.len() - 1;
+        } else if *cursor >= hits.len() {
+            *cursor = hits.len() - 1;
         }
     }
 

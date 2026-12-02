@@ -99,6 +99,8 @@ pub fn command_name(action: Action) -> &'static str {
         Action::ZoomOut => "zoom-out",
         Action::SearchWordForward => "search-word-forward",
         Action::SearchWordBackward => "search-word-backward",
+        // Not `find`: that is already the TUI's alias for `/search`.
+        Action::FindInPage => "find-in-page",
         Action::ReselectLastVisual => "reselect-last-visual",
         Action::IndentVisualRange => "indent-visual-range",
         Action::OutdentVisualRange => "outdent-visual-range",

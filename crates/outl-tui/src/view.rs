@@ -9,6 +9,8 @@
 //!   command bar, error, help, inline autocomplete).
 //! - `properties` — the `g p` property editor popup.
 //! - `outline` — the current page's block tree.
+//! - `find` / `find_highlight` — the find-in-page bar, and the match
+//!   marks it paints on outline rows.
 //! - `backlinks` — the inline backlinks section below the outline.
 //! - `inline` — span-level markdown (used by `outline` and
 //!   `backlinks`).
@@ -19,11 +21,14 @@
 //! `pub(crate)` for cross-file reuse inside `view/`.
 
 mod ahead_of_log_banner;
+mod autolink;
 pub(crate) mod backlinks;
 mod chrome;
 pub(crate) mod date_picker;
 mod edit_line;
 mod embed;
+mod find;
+mod find_highlight;
 #[cfg(test)]
 mod follow_cursor_tests;
 mod inline;
@@ -111,6 +116,7 @@ pub(crate) fn render_app(f: &mut ratatui::Frame<'_>, app: &mut App) {
         Some(Overlay::SyncPanel(s)) => sync_panel::render_sync_panel(f, area, app, s),
         Some(Overlay::Trash(t)) => trash::render_trash(f, area, app, t),
         Some(Overlay::DatePicker(d)) => date_picker::render_date_picker(f, area, app, d),
+        Some(Overlay::Find(s)) => find::render_find_bar(f, area, app, s),
         None => {}
     }
 

@@ -66,7 +66,7 @@ A binding that only the TUI cares about still lives here (with `Mode::Normal` / 
   `Capability::Trash` is the first (issue [#287](https://github.com/outlmd/outl/issues/287)): `outl trash list` / `outl trash restore` and the `outl_trash_*` MCP tools exist, no client has a recycle bin.
   It is a **declared row with a reason**, the shape `outl-tauri-shared`'s `DECLARED_GAPS` already uses, rather than a weakened assertion — and `a_cli_only_capability_is_declared_with_a_reason_and_really_unreachable` fails if a client starts reaching one, so the exemption cannot outlive its reason and quietly hide a real gap.
 - **[`bindings_for_mode`] / [`lookup`]** — query helpers.
-  `lookup` is `O(n)` over the table; the table is small (under 100 entries today) so we don't bother with a hashmap.
+  `lookup` is `O(n)` over the table; the table is small (about 140 rows today) so we don't bother with a hashmap.
   **`lookup` prefers a mode-specific binding over a `Global` one** for the same chord — it can't rely on table order because the `Global` chrome rows are listed first for help-overlay readability,
   so a naive first-match would resolve every dual-bound chord (e.g. `Cmd+Shift+X` → `WrapStrike` in Insert vs. `RunCodeBlock` in Global) to its `Global` action even inside the overriding mode.
 
@@ -98,7 +98,7 @@ A binding that only the TUI cares about still lives here (with `Mode::Normal` / 
   >
   >
   > **And 25 chords go the other way**: bound in `input/normal.rs`, absent from this catalog entirely, so `docs/shortcuts.md`'s generated halves and the desktop help overlay cannot see them.
-  > `h`, `l`, `w`, `b`, `0`, `$`, `G`, `g g`, `P`, `/`, `n`, `Ctrl+D`, `Ctrl+U`, `Ctrl+B`, `Ctrl+E`, `Ctrl+S`, `Ctrl+L` and the rest.
+  > `h`, `l`, `w`, `b`, `0`, `$`, `G`, `g g`, `P`, `\` (the slash menu), `n`, `Ctrl+D`, `Ctrl+U`, `Ctrl+B`, `Ctrl+E`, `Ctrl+S`, `Ctrl+L` and the rest.
   > `y y` and `p` left the list when the desktop needed them: they are `YankCurrentBlock` and `PasteClipboard` here now, and the TUI's own arms already did the same thing, so both sit in `AGREED`.
   > `Shift+P` (plain paste) stayed behind.
   > `Ctrl+B` and `Ctrl+E` are the sharp pair: `docs/shortcuts.md` publishes both as TUI chords today.
@@ -189,6 +189,12 @@ Both splits are pinned by tests (`cmd_shift_x_splits_between_insert_and_global`,
   Run-code lives on `Cmd+Shift+X` now.
 - `Cmd/Ctrl+Z` (Undo) and `Cmd/Ctrl+Shift+Z` (Redo) are bound in **Normal**, not Global, so a focused textarea keeps the chord for its own native undo instead of having the dispatcher swallow it.
   They sit next to the vim spellings (`u` / `Ctrl+R`) in the catalog.
+- `FindInPage` is `Cmd+F` **and** `Ctrl+F` in **Global** (`defaults/find.rs`).
+  `Ctrl+F` is `Global` because on Windows an unclaimed `Ctrl+F` opens WebView2's own find box, and a `Normal`-only row would leave a block's editor opening the browser's search instead of ours.
+  It shadows macOS forward-char the way `Ctrl+P` shadows previous-line; `ctrl_f_finds_in_page_from_every_mode` pins it.
+  The TUI answers `Ctrl+F` with its own Normal arm, recorded in `AGREED`.
+  Plain `/` is a third row, `Normal` only, vim's search key: an Insert `/` is text (and the inline slash menu), and `slash_finds_in_page_from_normal_only` pins that.
+  The TUI's `/` arm agrees (`AGREED`); the overlay it used to open moved to `\`, a `TUI_ONLY` chord.
 
 **`Cmd+X` / `Cmd+C` / `Cmd+V` are the "OS-native vs. structural" example:**
 

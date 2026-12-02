@@ -51,6 +51,7 @@ fn push_plain(tokens: &[InlineTok<'_>], out: &mut String) {
             InlineTok::Tag { name } => out.push_str(name),
             InlineTok::Code { inner } => out.push_str(inner),
             InlineTok::Link { text, .. } => out.push_str(text),
+            InlineTok::Autolink { url, .. } => out.push_str(url),
             InlineTok::Image { alt, .. } => out.push_str(alt),
             InlineTok::Bold { inner }
             | InlineTok::Italic { inner, .. }

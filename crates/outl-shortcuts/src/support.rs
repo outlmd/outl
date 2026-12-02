@@ -247,15 +247,13 @@ pub fn support(action: Action) -> ClientSupport {
         // flip is its own `Op::SetCollapsed` so concurrent flips
         // converge). Reached from two header buttons rather than a
         // chord; `Support` doesn't care which.
-        Action::UnfoldAll => row!(Full, Full, Full),
-        Action::FoldAll => row!(Full, Full, Full),
+        Action::UnfoldAll | Action::FoldAll => row!(Full, Full, Full),
         Action::CenterViewport => row!(
             Full,
             Full,
             NotApplicable("Mobile scrolls by touch — there is no cursor to centre on.")
         ),
-        Action::ZoomIn => row!(Full, Full, Full),
-        Action::ZoomOut => row!(Full, Full, Full),
+        Action::ZoomIn | Action::ZoomOut => row!(Full, Full, Full),
 
         // ── workspace search from the outline ────────────────────
         Action::SearchWordForward | Action::SearchWordBackward => row!(
@@ -267,6 +265,7 @@ pub fn support(action: Action) -> ClientSupport {
                  and type the word instead."
             )
         ),
+        Action::FindInPage => row!(Full, Full, Missing(why::MOBILE_NO_FIND_IN_PAGE)),
 
         // ── block structure ──────────────────────────────────────
         Action::NewBlockBelow => row!(Full, Full, Full),
@@ -277,8 +276,7 @@ pub fn support(action: Action) -> ClientSupport {
         Action::NewBlockAbove => row!(Full, Full, Full),
         Action::IndentBlock => row!(Full, Full, Full),
         Action::OutdentBlock => row!(Full, Full, Full),
-        Action::MoveBlockUp => row!(Full, Full, Full),
-        Action::MoveBlockDown => row!(Full, Full, Full),
+        Action::MoveBlockUp | Action::MoveBlockDown => row!(Full, Full, Full),
         Action::DeleteBlock => row!(Full, Full, Full),
         Action::ToggleCollapsed => row!(Full, Full, Full),
         Action::ToggleTodo => row!(Full, Full, Full),
@@ -417,8 +415,7 @@ pub fn support(action: Action) -> ClientSupport {
         Action::YankCurrentBlock => row!(Full, Full, Full),
         Action::YankRange => row!(Full, Full, Full),
         Action::DeleteRange => row!(Full, Full, Full),
-        Action::SelectRangeDown => row!(Full, Full, Full),
-        Action::SelectRangeUp => row!(Full, Full, Full),
+        Action::SelectRangeDown | Action::SelectRangeUp => row!(Full, Full, Full),
         Action::MoveVisualRangeUp => row!(Full, Full, Full),
         Action::MoveVisualRangeDown => row!(Full, Full, Full),
 
@@ -456,8 +453,7 @@ pub fn support(action: Action) -> ClientSupport {
         // desktop-only Tauri command. Moving the command body into
         // `outl-tauri-shared` and registering it on mobile (the
         // keyboard toolbar's Undo / Redo buttons) closed issue #14.
-        Action::Undo => row!(Full, Full, Full),
-        Action::Redo => row!(Full, Full, Full),
+        Action::Undo | Action::Redo => row!(Full, Full, Full),
     }
 }
 
@@ -539,7 +535,7 @@ mod tests {
                 let _ = s.get(client);
             }
         }
-        assert_eq!(Action::ALL.len(), 90, "Action::ALL changed size");
+        assert_eq!(Action::ALL.len(), 91, "Action::ALL changed size");
     }
 
     #[test]

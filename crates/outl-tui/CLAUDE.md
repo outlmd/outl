@@ -10,7 +10,7 @@ That's the spec; don't change it.
 - Two modes: `Normal` (navigate, block ops) and `Insert` (edit a single block's text).
 - Quick switcher (`Ctrl+P`) for fuzzy page/journal jumping.
 - Outline panel for current page with inline visible cursor.
-- Inline backlinks rendered below the outline (`B` toggles, `j/k` crosses the separator, `Ctrl+O` flips the sort direction).
+- Inline backlinks rendered below the outline (`Ctrl+B` toggles, `j/k` crosses the separator, `Ctrl+O` flips the sort direction).
   **One row per citing block plus its children (capped at `outl_actions::SUBTREE_MAX_DEPTH`, always expanded), and every row is editable where it is cited** — `i` / `Enter` edits the text, and task state, `g D`, delete, indent, outdent, both moves and `o` / `O` all act on that block on its own page.
   Recorded as `Capability::BacklinkInlineEdit` → `Full` on every client.
   `g o` on a row opens the page its block lives on, at the block above it (`actions/nav/backlink_context.rs`, `Capability::BacklinkOpenContext`).
@@ -126,7 +126,9 @@ This section captures only the **architectural / TUI-specific behaviour** a cont
   A one-shot enum (mutually exclusive with `pending_chord`) consumed by the next `Char(c)` keystroke.
   Any other keystroke cancels.
 - **`*` / `#` reuse the workspace search.** `search_word_under_cursor` extracts the word the cursor sits on (whitespace-bounded), opens the `/` overlay machinery, accepts the first hit, persists the rest into `last_search` so `n` / `N` walk them.
-- **Sidebar intercept.** With the sidebar open (`\` / `Ctrl+E`), `j` / `k` move the row selection, `Tab` cycles the section (Today / Pinned / Recent / Calendar), and `Enter` opens the focused page. `d` on a **regular page** arms a `delete page '<title>'? y/n` confirmation in the status line (`App::pending_page_action: Option<PendingPageAction>`); `y` / `Y` confirms and runs `outl_actions::delete_page` + `remove_page_projection` + `spawn_index_rebuild`, navigates to today if the deleted page was current, and announces to peers. Any other key cancels (and is swallowed, matching the `pending_input_op` contract). The same prompt carries `/merge` and the name collision `/rename` can hit (see "Merge" and "Rename" below) — `App::confirm_pending_page_action` is the one fork between the three, and `crate::pending_page_action` owns why they share one slot. Calendar rows are a no-op, and journals pinned/recent are excluded, so only regular pages can be deleted from the sidebar. The `g d` chord (Normal mode) routes through the same confirmation flow via `App::delete_page_from_chord`: with the sidebar focused it delegates to `sidebar_delete_current`, otherwise it arms the confirmation against the current page (refusing journals).
+- **`n` / `N` repeat whichever search ran last** (vim).
+  `LastSearch` (`actions/nav/search.rs`) is `Workspace { hits, cursor }` or `Page { query, highlight }`; see "Find in page" below.
+- **Sidebar intercept.** With the sidebar open (`Ctrl+E`), `j` / `k` move the row selection, `Tab` cycles the section (Today / Pinned / Recent / Calendar), and `Enter` opens the focused page. `d` on a **regular page** arms a `delete page '<title>'? y/n` confirmation in the status line (`App::pending_page_action: Option<PendingPageAction>`); `y` / `Y` confirms and runs `outl_actions::delete_page` + `remove_page_projection` + `spawn_index_rebuild`, navigates to today if the deleted page was current, and announces to peers. Any other key cancels (and is swallowed, matching the `pending_input_op` contract). The same prompt carries `/merge` and the name collision `/rename` can hit (see "Merge" and "Rename" below) — `App::confirm_pending_page_action` is the one fork between the three, and `crate::pending_page_action` owns why they share one slot. Calendar rows are a no-op, and journals pinned/recent are excluded, so only regular pages can be deleted from the sidebar. The `g d` chord (Normal mode) routes through the same confirmation flow via `App::delete_page_from_chord`: with the sidebar focused it delegates to `sidebar_delete_current`, otherwise it arms the confirmation against the current page (refusing journals).
   The tail the merge and the rename share once their ops are in the log — the projection order, the invalidated undo entries, the remembered paths, both summaries — is `actions/page_commit.rs`, not either feature's module.
 - **Visual range capture.**
   Every Visual exit (`Esc`, `y`, `d`) routes through `remember_visual_range` so `g v` can restore the last range.
@@ -205,7 +207,8 @@ Keys for users: [`docs/tui-overlays.md`](../../docs/tui-overlays.md).
 - **An accept with no Insert buffer inserts nothing.** `Ctrl+S` commits Insert under an open overlay; `Enter` then reports it and closes.
 - **`:` falls back to `Overlay::Command("date ")`**, so a typed offset (`+3d`) stays TUI-only and one keystroke away.
 
-Paste and mouse events bypass the overlay router and hit the buffer underneath, as with the `:` line.
+Mouse events, and a paste while the grid is up, bypass the overlay router and hit the buffer underneath.
+A paste with a query field open (the `:` line included) lands in that field instead: `paste_external` asks `input::query_buffer_mut` before anything else.
 Net: `actions/date_picker/tests.rs`.
 
 ### Merge (`/merge <page>`)
@@ -300,7 +303,7 @@ TUI-specific contracts worth remembering:
   The `(line, col) ↔ char_idx` math is `outl_md::view`'s, like `move_up`'s — one owner, shared with the renderer.
 - **A `Char` arm that writes text asks `input::is_typed_text(key.modifiers)` first.**
   crossterm reports `Ctrl+W` as `Char('w')` plus `CONTROL`, so an arm matching `Char(ch)` and inserting it turns the whole readline set (`Ctrl+A/E/W/U/K/B/F`) into literal letters in the block ([#429](https://github.com/outlmd/outl/issues/429)).
-  Six arms write text and all six ask: the Insert text arm plus the five overlay query handlers in `input/overlay.rs`.
+  Two places write typed text and both ask: the Insert text arm, and `input::line_edit::apply_line_key`, the one line editor every overlay query field goes through.
   The predicate is an **allowlist** (`SHIFT` only), so a modifier this crate has not seen yet reads as a chord rather than as text: guessing wrong that way drops a keystroke the user can see, guessing wrong the other way edits their notes.
   It is deliberately placed *below* the modifier-specific arms (`Ctrl+T`, `Ctrl+Enter`), which still match first.
   A rejected chord currently falls through to `_ => {}` and says nothing, which is [#436](https://github.com/outlmd/outl/issues/436), not this.
@@ -327,7 +330,8 @@ TUI-specific contracts worth remembering:
   `Theme::cursor_caret_on_char` is the single owner of the caret style, and it lives in `theme.rs` on purpose, because that file declares itself the owner of the modifier formula and a modifier decided in a view module would be a second owner of it.
   **A space the cursor sits on is not a separator.**
   `view::wrap` absorbs and trims spaces at a wrap boundary, which was safe while the caret was its own glyph and stopped being safe the moment the caret became the cell; `push_wrapped` takes the cursor's style so it can tell the two apart.
-  The overlay and property-row inputs keep their trailing `▏` because they are append-only (no `cursor_col` in `PropertyEdit`), so their caret is always past the last character.
+  Overlay query fields draw through `view::edit_line::query_line`, this same painter, so their caret sits on a char too.
+  The property-row and plugin-settings inputs keep a trailing `▏` because they are still append-only (no cursor in `PropertyEdit`), so their caret is always past the last character.
   Recorded gap: the caret styles one `char`, not a grapheme cluster, so on a zero-width continuation code point (combining accent, ZWJ) it paints nothing.
   Closing that needs grapheme segmentation, which this workspace does not depend on.
 - In Normal mode on the selected block, a block cursor (white bg) sits on the character under `cursor_col`.
@@ -407,6 +411,63 @@ The ref survives (the chip still renders inside prose), but the row stops expand
   The earlier "cursor rows pass width `0`" workaround was the actual #99 regression: the selected block stayed on one overflowing line and only wrapped once the cursor left it (`viewing mode won't wrap until I navigate away`).
   `text_width == 0` is still the "don't wrap" sentinel, but only headless renders pass it now.
 
+## Find in page (`/`, `Ctrl+F`)
+
+`actions/find/` owns the bar and what happens to a match, `view/find.rs` draws the bar, and `view/find_highlight.rs` marks matches on outline rows.
+Where a query occurs is `outl_md::find`'s answer (char ranges, smartcase), never this crate's.
+User-facing behaviour: [`docs/tui.md`](../../docs/tui.md#finding-and-jumping).
+
+Six contracts, each of which was the alternative:
+
+- **Typing writes no op.**
+  The preview moves the selection only onto a visible match; a folded one is counted and steppable.
+  Only `Enter` (or `n` / `N`) unfolds, through `App::reveal_row` → `outl_actions::unfold_ancestors`, a synced `SetCollapsed`.
+  Net: `typing_writes_no_ops`, `n_onto_a_folded_page_match_unfolds_and_lands_on_it`.
+- **A reload under the open bar re-matches.**
+  An external edit, a peer sync and `Ctrl+L` all reparse the page in Normal mode with the bar still open, so the stored flat indices named other blocks and `Enter` unfolded an unrelated block's ancestors.
+  `load_current_no_autorun`, the one sink of every reload, calls `App::rematch_find_after_reload`.
+  Net: `a_reload_under_the_bar_re_matches_before_enter`.
+- **`App::reveal_row` is the one "select this row, unfolding above it" in the crate**, and `jump_to_search_hit` uses it too.
+  A workspace hit in a folded block used to select a hidden row.
+  It flushes before trusting `id_by_flat`, and a row with no id refuses in the status line.
+  On a refusal `jump_to_search_hit` parks on the fold hiding the hit and keeps the reason instead of writing `hit i/n` over it.
+- **`LastSearch::Page` holds the query, not the matches.**
+  Each `n` re-matches the open page, so nothing goes stale and `repoint_remembered_path` touches only the `Workspace` variant.
+- **The page is matched once per edit; a row is matched on its own visible text.**
+  `refresh_find` is the only `find_in_outline` call outside `n` / `N`.
+  `emit_block_lines` runs `find_in_text` per painted row, only while `App::find_highlight` is `Some`, and never on the row being edited (invariant 15).
+  A pretty row hides `[[` and turns `TODO ` into `☐`, so those count but have nothing to mark.
+  The mirror case is gated: a pretty row also shows text its block does not hold (a resolved `((ref))`, an embed, a page title), so `render_block` paints only a block `block_counts` says the find counts.
+  Inside a counted block a chip's borrowed text can still be marked, a superset and never a mark `n` cannot reach.
+  Net: `a_ref_whose_source_matches_is_not_painted`, `the_row_being_edited_is_never_painted`.
+- **`Esc` restores the origin** (selection, cursor, focus, scroll).
+  `Esc` in Normal clears the highlight; the catalog's `Esc` row is a recorded divergence.
+
+`Ctrl+F` is the catalog's `Action::FindInPage`, a `Global` row (so the desktop catches it inside a block before WebView2 does); the TUI answers it from its Normal arm only.
+Plain `/` in Normal is the same action (vim's search key, a `Normal` catalog row), and the slash menu it used to open is on `\`, because `:` runs the same registry but lists nothing.
+All three have their arm in the `tui_normal_arms` snapshot; `Ctrl+F` and `/` have `AGREED` rows, `\` is `TUI_ONLY`.
+`Ctrl+F` and bare `Esc` are in `input::plugin_chord::native_normal_chord` too, so a plugin binding cannot shadow either.
+
+## Overlay query fields
+
+The quick switcher, search, the `:` line, the `/` menu, the template picker and the find bar keep their query in an `EditBuffer`, and `handle_overlay_key` hands every keystroke to `input::line_edit::apply_line_key` before the overlay's own arms.
+Users' keys: [`docs/tui-overlays.md`](../../docs/tui-overlays.md#typing-in-a-query).
+
+Four contracts:
+
+- **`input::query_buffer_mut` is the one list of which overlays have a query.**
+  The router, `paste_external` and the tests' `query_of` all ask it, so a new query overlay that is missing from it neither edits nor takes a paste.
+  `refresh_query` is its re-filter twin.
+  A paste lands as one line, split on `\r` as well as `\n`, because terminals send a pasted newline as CR.
+- **Only `LineKey::Edited` re-filters.**
+  A caret move, or a delete with nothing to delete, is `Moved`, because `refresh_search` scores the whole block index (invariant 15).
+  Net: `moving_the_caret_does_not_re_run_the_search`.
+- **An unknown chord is `Unhandled` and types nothing**, the #429 guarantee `is_typed_text` gives the Insert arm.
+  Insert mode does not use this editor: its readline chords are still only guarded ([#436](https://github.com/outlmd/outl/issues/436)).
+- **A word is `edit_buffer::word_left` / `word_right`**, the same two functions Normal mode's `w` / `b` call, so the two cannot drift.
+
+Recorded gap: the field has no horizontal scroll, so a query wider than its box is cut at the right edge and the caret can sit past it.
+
 ## Overlay list scrolling
 
 `view/overlays.rs`'s `scroll_to_keep_visible(selected, visible)` is the one owner of a list popup's vertical offset, and both the template picker and the reminders list call it.
@@ -459,7 +520,7 @@ Three contracts:
 
 - **`BlockIndex::search_text` is deliberately not the source.** It matches by substring; this box and the `((` autocomplete both fuzzy-match, so reusing it would have traded match quality for the speed. `iter_blocks` is the same data with `crate::fuzzy::fuzzy_score` kept on top.
 - **`iter_blocks` is explicitly unordered**, so the sort settles ties on `md_path` then `block_path`. Without that the hit list reshuffles between index rebuilds; pinned by `the_hit_order_is_stable_across_rebuilds`.
-- **`SearchHit` carries `block_path`, not a flat index**, and `jump_to_search_hit` resolves it with `index_for_path` *after* `load_current`. A flat preorder index cannot come from the block index, and it goes stale when the page changed between the search and the jump.
+- **`SearchHit` carries `block_path`, not a flat index**, and `jump_to_search_hit` (`actions/nav/search.rs`) resolves it with `index_for_path` *after* `load_current`, then lands through `reveal_row` so a folded hit is shown. A flat preorder index cannot come from the block index, and it goes stale when the page changed between the search and the jump.
 
 `the_search_reads_the_index_not_the_filesystem` deletes `pages/` after indexing: a filesystem-backed search returns nothing from there, so the test fails if the source regresses.
 
@@ -778,7 +839,7 @@ src/
 │   │   ├── selection.rs # selection block to block, across the backlink zone
 │   │   ├── cursor.rs    # the caret inside the selected block's text
 │   │   ├── backlinks.rs # backlink index: accessors, background build, sort order
-│   │   └── search.rs    # `*` / `#` search for the word under the cursor
+│   │   └── search.rs    # `*` / `#`, `LastSearch`, and `n` / `N` over a page or workspace search
 │   ├── block.rs         # Insert mode, create/indent/outdent/delete blocks
 │   ├── history.rs       # undo / redo snapshots
 │   ├── visual.rs        # Visual mode + range ops
@@ -790,9 +851,11 @@ src/
 │   ├── properties.rs    # the `g p` property editor (key catalogue completion, `[[` in the value)
 │   ├── page_commit.rs   # the tail `/merge` and `/rename` share: projection order, invalidated history, remembered paths, both summaries
 │   ├── page_rename/     # `/rename <new name>`: the rename, and the merge offered when the name is taken
+│   ├── find/            # find in page (`Ctrl+F`): the bar's state, preview, reveal and highlight query
 │   └── overlay.rs       # quick switcher, search, palette, autocomplete
 ├── input/               # key → action routing (normal/insert/visual/overlay)
 │   ├── chord_adapter.rs # crossterm KeyEvent → outl_shortcuts::Chord
+│   ├── line_edit.rs     # the one line editor for every overlay query field (caret + readline set)
 │   └── plugin_chord.rs  # plugin keybinding dispatch (Normal-only, never shadows native)
 ├── view.rs              # render_app orchestrator; thin
 ├── view/
@@ -804,6 +867,8 @@ src/
 │   ├── table.rs         # the pretty reading of a table block: column padding, `│` separators, a drawn rule row
 │   ├── wrap.rs          # width-aware word wrap of styled spans (push_wrapped)
 │   ├── overlays.rs      # every modal popup
+│   ├── find.rs          # the find-in-page bar
+│   ├── find_highlight.rs # marks find matches on an already-styled row
 │   ├── properties.rs    # the `g p` property editor popup
 │   ├── ahead_of_log_banner.rs # red banner above the outline when the open page has stopped syncing (invariant 8); the one banner focus mode keeps
 │   ├── warnings_banner.rs # yellow banner above the outline when the current page has ParseWarnings
@@ -813,6 +878,7 @@ src/
 ├── outline_ops.rs       # one-line re-export shim — helpers moved to outl_md::outline_ops so the mobile client can share them
 ├── edit_buffer/         # cursor + chars; isolated, well-tested
 │   ├── mod.rs           # EditBuffer: chars, cursor, anchor; movement and edit ops
+│   ├── readline.rs      # word motions and line-local kills (Ctrl+W / Ctrl+U / Ctrl+K)
 │   └── selection.rs     # in-block selection: extend_*, collapse, replace_selection, delete_selection, split_selection
 ├── editor.rs            # placeholder for block-level editor widgets (not yet built)
 └── ui/                  # legacy placeholders; logic lives in view/

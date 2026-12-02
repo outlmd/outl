@@ -1,0 +1,338 @@
+{
+  "why": [
+    "Pins how a URL typed as plain text renders: outl_md::tokenize_owned on one side, @outl/shared's <MarkdownInline /> on the other.",
+    "tokens is the exact wire form tokenize_owned returns for text. A typed URL arrives as a link whose value is its href, so it renders and opens exactly like [text](url).",
+    "shown is the text the GUI renders, links is every href a click on that render opens, in order.",
+    "Read by cargo test -p outl-md (bare_url_cases) and by vitest in outl-frontend-shared (markdown/bare-url.test.tsx).",
+    "Add a case here, never to one suite alone."
+  ],
+  "cases": [
+    {
+      "why": "the reported block: a URL after prose and a parenthesis",
+      "text": "Tema: Goals don't work (Adam Arutyunov) https://adam.ci/train/goals-do-not-work/",
+      "tokens": [
+        { "kind": "plain", "value": "Tema: Goals don't work (Adam Arutyunov) " },
+        { "kind": "link", "value": "https://adam.ci/train/goals-do-not-work/", "href": "https://adam.ci/train/goals-do-not-work/" }
+      ],
+      "shown": "Tema: Goals don't work (Adam Arutyunov) https://adam.ci/train/goals-do-not-work/",
+      "links": ["https://adam.ci/train/goals-do-not-work/"]
+    },
+    {
+      "why": "http with query and fragment",
+      "text": "http://example.com/path?q=1&r=2#frag",
+      "tokens": [
+        { "kind": "link", "value": "http://example.com/path?q=1&r=2#frag", "href": "http://example.com/path?q=1&r=2#frag" }
+      ],
+      "shown": "http://example.com/path?q=1&r=2#frag",
+      "links": ["http://example.com/path?q=1&r=2#frag"]
+    },
+    {
+      "why": "ftp counts, any scheme does",
+      "text": "ftp://files.example.org/pub/file.tar.gz",
+      "tokens": [
+        { "kind": "link", "value": "ftp://files.example.org/pub/file.tar.gz", "href": "ftp://files.example.org/pub/file.tar.gz" }
+      ],
+      "shown": "ftp://files.example.org/pub/file.tar.gz",
+      "links": ["ftp://files.example.org/pub/file.tar.gz"]
+    },
+    {
+      "why": "an app scheme counts",
+      "text": "open obsidian://open?vault=notes&file=Inbox",
+      "tokens": [
+        { "kind": "plain", "value": "open " },
+        { "kind": "link", "value": "obsidian://open?vault=notes&file=Inbox", "href": "obsidian://open?vault=notes&file=Inbox" }
+      ],
+      "shown": "open obsidian://open?vault=notes&file=Inbox",
+      "links": ["obsidian://open?vault=notes&file=Inbox"]
+    },
+    {
+      "why": "scheme letters, digits, plus, dot and dash",
+      "text": "git+ssh://git@host/repo.git",
+      "tokens": [
+        { "kind": "link", "value": "git+ssh://git@host/repo.git", "href": "git+ssh://git@host/repo.git" }
+      ],
+      "shown": "git+ssh://git@host/repo.git",
+      "links": ["git+ssh://git@host/repo.git"]
+    },
+    {
+      "why": "uppercase scheme",
+      "text": "HTTPS://EXAMPLE.COM",
+      "tokens": [
+        { "kind": "link", "value": "HTTPS://EXAMPLE.COM", "href": "HTTPS://EXAMPLE.COM" }
+      ],
+      "shown": "HTTPS://EXAMPLE.COM",
+      "links": ["HTTPS://EXAMPLE.COM"]
+    },
+    {
+      "why": "a URL at the start of the text",
+      "text": "https://x.com is first",
+      "tokens": [
+        { "kind": "link", "value": "https://x.com", "href": "https://x.com" },
+        { "kind": "plain", "value": " is first" }
+      ],
+      "shown": "https://x.com is first",
+      "links": ["https://x.com"]
+    },
+    {
+      "why": "a full stop ends the sentence, not the URL",
+      "text": "see https://x.com.",
+      "tokens": [
+        { "kind": "plain", "value": "see " },
+        { "kind": "link", "value": "https://x.com", "href": "https://x.com" },
+        { "kind": "plain", "value": "." }
+      ],
+      "shown": "see https://x.com.",
+      "links": ["https://x.com"]
+    },
+    {
+      "why": "a run of trailing punctuation is dropped",
+      "text": "really? https://x.com/a?!",
+      "tokens": [
+        { "kind": "plain", "value": "really? " },
+        { "kind": "link", "value": "https://x.com/a", "href": "https://x.com/a" },
+        { "kind": "plain", "value": "?!" }
+      ],
+      "shown": "really? https://x.com/a?!",
+      "links": ["https://x.com/a"]
+    },
+    {
+      "why": "comma and semicolon between two URLs",
+      "text": "list: https://a.com, https://b.com; done",
+      "tokens": [
+        { "kind": "plain", "value": "list: " },
+        { "kind": "link", "value": "https://a.com", "href": "https://a.com" },
+        { "kind": "plain", "value": ", " },
+        { "kind": "link", "value": "https://b.com", "href": "https://b.com" },
+        { "kind": "plain", "value": "; done" }
+      ],
+      "shown": "list: https://a.com, https://b.com; done",
+      "links": ["https://a.com", "https://b.com"]
+    },
+    {
+      "why": "the closing paren of the sentence stays out",
+      "text": "(see https://x.com/a)",
+      "tokens": [
+        { "kind": "plain", "value": "(see " },
+        { "kind": "link", "value": "https://x.com/a", "href": "https://x.com/a" },
+        { "kind": "plain", "value": ")" }
+      ],
+      "shown": "(see https://x.com/a)",
+      "links": ["https://x.com/a"]
+    },
+    {
+      "why": "a paren and a full stop both close the sentence",
+      "text": "(see https://x.com.)",
+      "tokens": [
+        { "kind": "plain", "value": "(see " },
+        { "kind": "link", "value": "https://x.com", "href": "https://x.com" },
+        { "kind": "plain", "value": ".)" }
+      ],
+      "shown": "(see https://x.com.)",
+      "links": ["https://x.com"]
+    },
+    {
+      "why": "a balanced paren belongs to the URL",
+      "text": "https://en.wikipedia.org/wiki/Foo_(bar)",
+      "tokens": [
+        { "kind": "link", "value": "https://en.wikipedia.org/wiki/Foo_(bar)", "href": "https://en.wikipedia.org/wiki/Foo_(bar)" }
+      ],
+      "shown": "https://en.wikipedia.org/wiki/Foo_(bar)",
+      "links": ["https://en.wikipedia.org/wiki/Foo_(bar)"]
+    },
+    {
+      "why": "a balanced paren inside a parenthesised URL",
+      "text": "(https://en.wikipedia.org/wiki/Foo_(bar))",
+      "tokens": [
+        { "kind": "plain", "value": "(" },
+        { "kind": "link", "value": "https://en.wikipedia.org/wiki/Foo_(bar)", "href": "https://en.wikipedia.org/wiki/Foo_(bar)" },
+        { "kind": "plain", "value": ")" }
+      ],
+      "shown": "(https://en.wikipedia.org/wiki/Foo_(bar))",
+      "links": ["https://en.wikipedia.org/wiki/Foo_(bar)"]
+    },
+    {
+      "why": "an unmatched closing bracket stays out",
+      "text": "[see https://x.com]",
+      "tokens": [
+        { "kind": "plain", "value": "[see " },
+        { "kind": "link", "value": "https://x.com", "href": "https://x.com" },
+        { "kind": "plain", "value": "]" }
+      ],
+      "shown": "[see https://x.com]",
+      "links": ["https://x.com"]
+    },
+    {
+      "why": "quotes around a URL",
+      "text": "say \"https://x.com\" twice",
+      "tokens": [
+        { "kind": "plain", "value": "say \"" },
+        { "kind": "link", "value": "https://x.com", "href": "https://x.com" },
+        { "kind": "plain", "value": "\" twice" }
+      ],
+      "shown": "say \"https://x.com\" twice",
+      "links": ["https://x.com"]
+    },
+    {
+      "why": "two URLs separated by a space",
+      "text": "https://a.com https://b.com",
+      "tokens": [
+        { "kind": "link", "value": "https://a.com", "href": "https://a.com" },
+        { "kind": "plain", "value": " " },
+        { "kind": "link", "value": "https://b.com", "href": "https://b.com" }
+      ],
+      "shown": "https://a.com https://b.com",
+      "links": ["https://a.com", "https://b.com"]
+    },
+    {
+      "why": "a newline ends the URL",
+      "text": "https://a.com\nnext line",
+      "tokens": [
+        { "kind": "link", "value": "https://a.com", "href": "https://a.com" },
+        { "kind": "plain", "value": "\nnext line" }
+      ],
+      "shown": "https://a.com\nnext line",
+      "links": ["https://a.com"]
+    },
+    {
+      "why": "accents and an emoji before the URL, accents inside it",
+      "text": "café 🎉 https://x.com/ação",
+      "tokens": [
+        { "kind": "plain", "value": "café 🎉 " },
+        { "kind": "link", "value": "https://x.com/ação", "href": "https://x.com/ação" }
+      ],
+      "shown": "café 🎉 https://x.com/ação",
+      "links": ["https://x.com/ação"]
+    },
+    {
+      "why": "underscores inside a URL are not emphasis",
+      "text": "https://x.com/a_b_c *and* more",
+      "tokens": [
+        { "kind": "link", "value": "https://x.com/a_b_c", "href": "https://x.com/a_b_c" },
+        { "kind": "plain", "value": " " },
+        { "kind": "italic", "inner": [{ "kind": "plain", "value": "and" }] },
+        { "kind": "plain", "value": " more" }
+      ],
+      "shown": "https://x.com/a_b_c and more",
+      "links": ["https://x.com/a_b_c"]
+    },
+    {
+      "why": "a shortcode inside a URL is not an emoji",
+      "text": "https://x.com/:tada:/x",
+      "tokens": [
+        { "kind": "link", "value": "https://x.com/:tada:/x", "href": "https://x.com/:tada:/x" }
+      ],
+      "shown": "https://x.com/:tada:/x",
+      "links": ["https://x.com/:tada:/x"]
+    },
+    {
+      "why": "a URL inside bold is a link inside bold",
+      "text": "**https://x.com**",
+      "tokens": [
+        { "kind": "bold", "inner": [{ "kind": "link", "value": "https://x.com", "href": "https://x.com" }] }
+      ],
+      "shown": "https://x.com",
+      "links": ["https://x.com"]
+    },
+    {
+      "why": "the angle-bracket autolink drops its brackets in the render",
+      "text": "see <https://x.com> now",
+      "tokens": [
+        { "kind": "plain", "value": "see " },
+        { "kind": "link", "value": "https://x.com", "href": "https://x.com" },
+        { "kind": "plain", "value": " now" }
+      ],
+      "shown": "see https://x.com now",
+      "links": ["https://x.com"]
+    },
+    {
+      "why": "an angle bracket with a space inside is not an autolink, and a URL right after < is not bare",
+      "text": "<https:// x>",
+      "tokens": [{ "kind": "plain", "value": "<https:// x>" }],
+      "shown": "<https:// x>",
+      "links": []
+    },
+    {
+      "why": "inside inline code a URL stays code",
+      "text": "run `curl https://x.com` now",
+      "tokens": [
+        { "kind": "plain", "value": "run " },
+        { "kind": "code", "value": "curl https://x.com" },
+        { "kind": "plain", "value": " now" }
+      ],
+      "shown": "run curl https://x.com now",
+      "links": []
+    },
+    {
+      "why": "a markdown link whose label is a URL is one link, to its target",
+      "text": "[https://a.com](https://b.com)",
+      "tokens": [
+        { "kind": "link", "value": "https://a.com", "href": "https://b.com" }
+      ],
+      "shown": "https://a.com",
+      "links": ["https://b.com"]
+    },
+    {
+      "why": "a markdown link and a bare URL side by side",
+      "text": "[docs](https://x.com) and https://y.com",
+      "tokens": [
+        { "kind": "link", "value": "docs", "href": "https://x.com" },
+        { "kind": "plain", "value": " and " },
+        { "kind": "link", "value": "https://y.com", "href": "https://y.com" }
+      ],
+      "shown": "docs and https://y.com",
+      "links": ["https://x.com", "https://y.com"]
+    },
+    {
+      "why": "a URL inside a wiki link is a page name",
+      "text": "[[https://x.com]]",
+      "tokens": [{ "kind": "ref", "value": "https://x.com" }],
+      "shown": "https://x.com",
+      "links": []
+    },
+    {
+      "why": "a tag glued to a scheme stays a tag",
+      "text": "#https://x.com",
+      "tokens": [
+        { "kind": "tag", "value": "#https" },
+        { "kind": "plain", "value": "://x.com" }
+      ],
+      "shown": "#https://x.com",
+      "links": []
+    },
+    {
+      "why": "a URL glued to a word is prose",
+      "text": "foo:https://x.com",
+      "tokens": [{ "kind": "plain", "value": "foo:https://x.com" }],
+      "shown": "foo:https://x.com",
+      "links": []
+    },
+    {
+      "why": "a scheme cannot start with a digit",
+      "text": "1http://x.com",
+      "tokens": [{ "kind": "plain", "value": "1http://x.com" }],
+      "shown": "1http://x.com",
+      "links": []
+    },
+    {
+      "why": "a scheme with nothing after it is not a URL",
+      "text": "type https:// then the host",
+      "tokens": [{ "kind": "plain", "value": "type https:// then the host" }],
+      "shown": "type https:// then the host",
+      "links": []
+    },
+    {
+      "why": "a scheme followed only by punctuation is not a URL",
+      "text": "https://.",
+      "tokens": [{ "kind": "plain", "value": "https://." }],
+      "shown": "https://.",
+      "links": []
+    },
+    {
+      "why": "a colon-only scheme is not a typed URL",
+      "text": "mail mailto:a@b.co",
+      "tokens": [{ "kind": "plain", "value": "mail mailto:a@b.co" }],
+      "shown": "mail mailto:a@b.co",
+      "links": []
+    }
+  ]
+}

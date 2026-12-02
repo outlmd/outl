@@ -274,7 +274,7 @@ fn colon_hands_off_to_the_typed_command_line() {
     press(&mut app, KeyCode::Char(':'));
 
     match &app.overlay {
-        Some(Overlay::Command(c)) => assert_eq!(c.buffer, "date "),
+        Some(Overlay::Command(c)) => assert_eq!(c.buffer.as_string(), "date "),
         other => panic!("expected the command line, got {other:?}"),
     }
     assert!(matches!(app.mode, Mode::Insert { .. }));

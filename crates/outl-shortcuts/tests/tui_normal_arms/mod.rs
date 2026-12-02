@@ -77,6 +77,7 @@ const BARE_ARMS: &[&str] = &[
     r#"KeyCode::Char('S')"#,
     r#"KeyCode::Char('s')"#,
     r#"KeyCode::Char('r') if key.modifiers.is_empty()"#,
+    r#"KeyCode::Char('f') if key.modifiers.contains(KeyModifiers::CONTROL)"#,
     r#"KeyCode::Char('f') if key.modifiers.is_empty()"#,
     r#"KeyCode::Char('F')"#,
     r#"KeyCode::Char('~')"#,
@@ -105,9 +106,11 @@ const BARE_ARMS: &[&str] = &[
     r#"KeyCode::Char('r') if key.modifiers.contains(KeyModifiers::CONTROL)"#,
     r#"KeyCode::Char('p') if key.modifiers.contains(KeyModifiers::CONTROL)"#,
     r#"KeyCode::Char('/')"#,
+    r#"KeyCode::Char('\\')"#,
     r#"KeyCode::Char(':')"#,
     r#"KeyCode::Char('n')"#,
     r#"KeyCode::Char('N')"#,
+    r#"KeyCode::Esc"#,
     r#"KeyCode::Char('V')"#,
 ];
 

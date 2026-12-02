@@ -1,6 +1,7 @@
-//! Execution-flavored builtins: search, run a code block, swap theme.
+//! Execution-flavored builtins: search, find in page, run a code
+//! block, swap theme.
 //!
-//! These three live together because they each trigger a "side
+//! These live together because they each trigger a "side
 //! effect that's not an AST edit" — opening an overlay, invoking
 //! `outl-exec`, or hot-swapping the palette.
 
@@ -28,6 +29,24 @@ impl SlashCommand for SearchCommand {
     }
     fn execute(&self, app: &mut App, _args: &str) -> Result<bool> {
         app.open_search();
+        Ok(false)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// find-in-page — the `Ctrl+F` bar, for whoever reaches for a word
+// ---------------------------------------------------------------------------
+
+pub struct FindInPageCommand;
+impl SlashCommand for FindInPageCommand {
+    fn name(&self) -> &'static str {
+        command_name(Action::FindInPage)
+    }
+    fn description(&self) -> &'static str {
+        "Find text in the open page (Ctrl+F)"
+    }
+    fn execute(&self, app: &mut App, _args: &str) -> Result<bool> {
+        app.open_find();
         Ok(false)
     }
 }

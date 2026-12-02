@@ -30,6 +30,7 @@
 //! | `normal`   | `handle_normal_key` — selection, chords, mode switches       |
 //! | `insert`   | `handle_insert_key` — text edits, soft newlines, cross-block |
 //! | `overlay`  | `handle_overlay_key` + quick-switch / search / command / slash |
+//! | `line_edit`| `apply_line_key` — the one line editor every query field uses |
 //! | `visual`   | `handle_visual_key` — range ops over selected blocks         |
 //!
 //! Shared helpers (`cross_block_step`, `cross_block_nav_eligible`,
@@ -41,6 +42,7 @@ use crossterm::event::KeyModifiers;
 
 mod chord_adapter;
 mod insert;
+pub(crate) mod line_edit;
 mod normal;
 mod overlay;
 mod plugin_chord;
@@ -50,7 +52,7 @@ mod visual;
 
 pub(crate) use insert::handle_insert_key;
 pub(crate) use normal::handle_normal_key;
-pub(crate) use overlay::handle_overlay_key;
+pub(crate) use overlay::{handle_overlay_key, query_buffer_mut, refresh_query};
 pub(crate) use visual::handle_visual_key;
 
 /// Modifiers that turn an arrow into "move the block": `Alt`, or

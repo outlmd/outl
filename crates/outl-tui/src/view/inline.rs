@@ -207,6 +207,9 @@ fn render_markdown_inline_impl(
             }
             InlineTok::Code { inner } => out.push(Span::styled(inner.to_string(), theme.code)),
             InlineTok::Link { text, .. } => out.push(Span::styled(text.to_string(), theme.md_link)),
+            InlineTok::Autolink { url, .. } => {
+                out.push(Span::styled(url.to_owned(), theme.md_link))
+            }
             InlineTok::Image { alt, url } => {
                 // A terminal can't paint pixels, so surface a placeholder:
                 // an image glyph for image extensions, a generic file
@@ -399,6 +402,9 @@ pub(crate) fn highlight_inline(text: &str, theme: &Theme) -> Vec<Span<'static>> 
                 out.push(Span::styled("[".to_string(), dim));
                 out.push(Span::styled(text.to_string(), theme.md_link));
                 out.push(Span::styled(format!("]({url})"), dim));
+            }
+            InlineTok::Autolink { url, angled } => {
+                out.extend(crate::view::autolink::autolink_raw(url, angled, theme))
             }
             InlineTok::Image { alt, url } => {
                 // Cursor-bearing render: emit the raw source verbatim

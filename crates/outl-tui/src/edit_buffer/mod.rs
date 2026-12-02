@@ -10,10 +10,16 @@
 //! replaces or deletes it first, so the key handler never has to
 //! reason about it.
 
+mod readline;
+pub(crate) use readline::{word_left, word_right};
 mod selection;
 
 /// Edit buffer with cursor.
-#[derive(Debug, Clone, PartialEq, Eq)]
+///
+/// Also the model of every overlay query field (search, quick switch,
+/// `:` line, `/` menu, templates), so a query edits like a line;
+/// `Default` is the empty buffer.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct EditBuffer {
     /// Character contents.
     pub chars: Vec<char>,
@@ -266,44 +272,12 @@ impl EditBuffer {
     pub fn visual_column(&self) -> usize {
         outl_md::view::char_to_line_col(&self.as_string(), self.cursor).1
     }
+}
 
-    /// Move cursor to the previous word boundary.
-    ///
-    /// **Deliberately half a pair.** `move_word_right` was the other
-    /// half, nothing ever called it, and it is gone. No key path reaches
-    /// an `EditBuffer` word motion: Insert mode has none at all
-    /// (`Ctrl+W` / `Ctrl+B` / `Ctrl+F` are only *guarded* against being
-    /// typed into the block, [#429]), and Normal mode's `w` / `b` / `e`
-    /// walk `App::cursor_col` in `actions::nav::cursor` and
-    /// `actions::text_ops`, because outside Insert there is no buffer to
-    /// walk.
-    ///
-    /// What keeps this half is one in-crate caller,
-    /// [`Self::delete_word_back`] — which has no caller of its own
-    /// outside its test either. So add the right-hand motion when a
-    /// chord actually needs it; restoring it for symmetry puts back
-    /// exactly what was removed.
-    ///
-    /// [#429]: https://github.com/outlmd/outl/issues/429
-    pub fn move_word_left(&mut self) {
-        self.anchor = None;
-        self.cursor = self.cursor.min(self.chars.len());
-        while self.cursor > 0 && self.chars[self.cursor - 1].is_whitespace() {
-            self.cursor -= 1;
-        }
-        while self.cursor > 0 && !self.chars[self.cursor - 1].is_whitespace() {
-            self.cursor -= 1;
-        }
-    }
-
-    /// Delete from the cursor to the start of the current word.
-    pub fn delete_word_back(&mut self) {
-        if self.delete_selection() {
-            return;
-        }
-        let start = self.cursor;
-        self.move_word_left();
-        self.chars.drain(self.cursor..start);
+impl From<String> for EditBuffer {
+    /// The cursor lands at the end, like [`EditBuffer::from_text`].
+    fn from(text: String) -> Self {
+        Self::from_text(&text)
     }
 }
 
@@ -312,19 +286,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn move_word_left_with_cursor_past_end_does_not_panic() {
-        let mut b = EditBuffer::from_text("alpha beta gamma delta epsil");
-        assert_eq!(b.chars.len(), 28);
-        b.cursor = 70;
-        b.move_word_left();
-        assert_eq!(b.cursor, 23);
-    }
-
-    #[test]
     fn from_text_places_cursor_at_end() {
         let b = EditBuffer::from_text("hello");
         assert_eq!(b.cursor, 5);
         assert_eq!(b.as_string(), "hello");
+    }
+
+    #[test]
+    fn a_string_converts_with_the_cursor_at_end_and_default_is_empty() {
+        let b: EditBuffer = String::from("date ").into();
+        assert_eq!((b.as_string().as_str(), b.cursor), ("date ", 5));
+        assert_eq!(EditBuffer::default(), EditBuffer::empty());
     }
 
     #[test]
@@ -358,24 +330,6 @@ mod tests {
         assert!(b.delete_back());
         assert_eq!(b.as_string(), "ab");
         assert_eq!(b.cursor, 2);
-    }
-
-    #[test]
-    fn move_word_boundaries() {
-        let mut b = EditBuffer::from_text("hello world today");
-        b.move_word_left();
-        assert_eq!(b.cursor, 12); // start of "today"
-        b.move_word_left();
-        assert_eq!(b.cursor, 6); // start of "world"
-        b.move_word_left();
-        assert_eq!(b.cursor, 0); // start of "hello"
-    }
-
-    #[test]
-    fn delete_word_back_removes_word() {
-        let mut b = EditBuffer::from_text("hello world");
-        b.delete_word_back();
-        assert_eq!(b.as_string(), "hello ");
     }
 
     #[test]

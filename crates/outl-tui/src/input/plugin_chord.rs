@@ -137,8 +137,12 @@ fn native_normal_chord(key: KeyEvent) -> bool {
         return matches!(
             key.code,
             // Ctrl+T (TODO), Ctrl+D / Ctrl+U (half-page), Ctrl+R (redo),
-            // Ctrl+P (picker), Ctrl+B (backlinks), Ctrl+E (sidebar).
-            Char('t' | 'd' | 'u' | 'r' | 'p' | 'b' | 'e' | 'T' | 'D' | 'U' | 'R' | 'P' | 'B' | 'E')
+            // Ctrl+P (picker), Ctrl+B (backlinks), Ctrl+E (sidebar),
+            // Ctrl+F (find in page).
+            Char(
+                't' | 'd' | 'u' | 'r' | 'p' | 'b' | 'e' | 'f' | 'T' | 'D' | 'U' | 'R' | 'P' | 'B'
+                    | 'E' | 'F'
+            )
             // Ctrl+Enter (TODO toggle).
             | Enter
         ) || (shift && matches!(key.code, Up | Down)); // Ctrl+Shift+Up/Down drag the block.
@@ -205,9 +209,11 @@ fn native_normal_chord(key: KeyEvent) -> bool {
                 | 'N'
                 | 'V'
                 | '/'
+                | '\\'
                 | ':'
                 | 'E'
         ) | Enter
+            | Esc
             | Tab
             | BackTab
             | Up
@@ -410,6 +416,25 @@ mod tests {
                 KeyCode::Up,
                 KeyModifiers::CONTROL | KeyModifiers::SHIFT,
             ),
+        ] {
+            let dir = TempDir::new().unwrap();
+            write_dev_plugin(dir.path(), key);
+            let mut app = app_with(&dir);
+            app.load_plugins();
+
+            let before = log_len(&app);
+            press(&mut app, code, mods);
+            assert_eq!(log_len(&app), before, "{key} reached the plugin");
+        }
+    }
+
+    #[test]
+    fn plugin_never_shadows_find_in_page_or_clearing_its_highlight() {
+        // `Ctrl+F` opens the find bar and bare `Esc` clears its
+        // highlight; a plugin bound to either must yield.
+        for (key, code, mods) in [
+            ("Ctrl+F", KeyCode::Char('f'), KeyModifiers::CONTROL),
+            ("Esc", KeyCode::Esc, KeyModifiers::NONE),
         ] {
             let dir = TempDir::new().unwrap();
             write_dev_plugin(dir.path(), key);

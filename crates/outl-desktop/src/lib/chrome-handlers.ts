@@ -15,6 +15,7 @@
 
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
+import { openFind } from "./find-session";
 import { type HandlerCtx, lookupBlock } from "./handler-context";
 import { type ActionHandlers } from "./shortcuts";
 import { appState, setAppState, togglePanel } from "./store";
@@ -61,6 +62,9 @@ export function chromeHandlers(ctx: HandlerCtx): ActionHandlers {
     OpenPicker: () => togglePanel("pickerOpen"),
     // The same palette, opened on `>` so it lists actions only.
     OpenCommandPalette: () => setAppState({ pickerSeed: "> ", pickerOpen: true }),
+    // `Cmd/Ctrl+F`. The bar handles its own keys, `Esc` included, and
+    // closes when focus leaves it, so it needs no row in the cascade.
+    FindInPage: openFind,
     OpenSettings: () => togglePanel("settingsOpen"),
     ToggleSidebar: () => togglePanel("sidebarOpen"),
     ToggleBacklinks: () => togglePanel("backlinksOpen"),

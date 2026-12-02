@@ -20,7 +20,7 @@
 //! | `history`       | `[` / `]`: back / forward over visited (view, zoom) locations, or a day on a journal with no zoom |
 //! | `backlinks`     | The backlink index: accessors, background build, sort order     |
 //! | `backlink_context` | `g o`: open a backlink's page at the block above it    |
-//! | `search`        | `*` / `#` — search the word under the cursor                    |
+//! | `search`        | `*` / `#`, and `n` / `N` over the last search (page or workspace) |
 
 use crate::state::{App, Mode, View};
 use std::path::PathBuf;
@@ -31,7 +31,7 @@ mod backlinks;
 mod cursor;
 pub(crate) mod history;
 mod open;
-mod search;
+pub(crate) mod search;
 mod selection;
 
 impl App {

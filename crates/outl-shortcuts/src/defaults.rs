@@ -16,6 +16,7 @@ mod capture;
 /// Chord constructors. Read its module doc before adding a row:
 /// `ch` / `pair` lowercase, which has already mis-spelt two chords.
 mod chords;
+mod find;
 mod focus;
 mod move_block;
 mod overlay;
@@ -778,8 +779,7 @@ pub fn default_bindings() -> Vec<Binding> {
             "Extend up (Shift+Up)",
         ),
     ];
-    rows.extend(overlay::bindings().into_iter().chain(capture::bindings()));
-    rows.extend(focus::bindings().into_iter().chain(tasks::bindings()));
-    rows.extend(move_block::bindings());
+    rows.extend([overlay::bindings(), capture::bindings(), focus::bindings()].concat());
+    rows.extend([tasks::bindings(), move_block::bindings(), find::bindings()].concat());
     rows
 }

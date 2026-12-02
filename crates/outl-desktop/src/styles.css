@@ -185,3 +185,19 @@
   outline: 2px solid var(--color-outl-accent);
   outline-offset: 2px;
 }
+
+/*
+ * Find in page (`<FindBar />`, `lib/find-paint.ts`). Accent tokens, not
+ * `highlight_*`: that pair means `==highlighted==` text the user wrote,
+ * and a hit has to read as a place, not as markup. Every hit gets a wash
+ * of the accent, the current one the solid accent fill and its readable
+ * pair, like the TUI's reverse video.
+ */
+::highlight(outl-find) {
+  background-color: color-mix(in srgb, var(--color-outl-accent) 28%, transparent);
+}
+
+::highlight(outl-find-current) {
+  background-color: var(--color-outl-accent);
+  color: var(--color-outl-accent-fg);
+}

@@ -11,6 +11,7 @@ use crate::state::{
     QuickSwitchState, RemindersState, SearchState, SlashState, SwitchKind, TemplatePickerState,
 };
 use crate::theme::Theme;
+use crate::view::edit_line::query_line;
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
@@ -150,18 +151,14 @@ pub(crate) fn render_quick_switch(
         .constraints([Constraint::Length(3), Constraint::Min(3)])
         .split(area);
 
-    let input = Paragraph::new(Line::from(vec![
-        Span::styled(" › ", app.theme.help_title),
-        Span::raw(qs.query.clone()),
-        Span::styled("▏", app.theme.cursor_caret),
-    ]))
-    .block(
-        Block::default()
-            .borders(Borders::ALL)
-            .border_style(app.theme.border)
-            .title(Span::styled("Quick Switcher", app.theme.help_title)),
-    )
-    .style(app.theme.popup_style());
+    let input = Paragraph::new(query_line(" › ", &qs.query, &app.theme))
+        .block(
+            Block::default()
+                .borders(Borders::ALL)
+                .border_style(app.theme.border)
+                .title(Span::styled("Quick Switcher", app.theme.help_title)),
+        )
+        .style(app.theme.popup_style());
     f.render_widget(input, outer[0]);
 
     // Telescope-style split: list on the left, preview on the right.
@@ -323,18 +320,14 @@ pub(crate) fn render_search_overlay(
         .constraints([Constraint::Length(3), Constraint::Min(3)])
         .split(area);
 
-    let input = Paragraph::new(Line::from(vec![
-        Span::styled(" / ", app.theme.help_title),
-        Span::raw(s.query.clone()),
-        Span::styled("▏", app.theme.cursor_caret),
-    ]))
-    .block(
-        Block::default()
-            .borders(Borders::ALL)
-            .border_style(app.theme.border)
-            .title(Span::styled("Search", app.theme.help_title)),
-    )
-    .style(app.theme.popup_style());
+    let input = Paragraph::new(query_line(" / ", &s.query, &app.theme))
+        .block(
+            Block::default()
+                .borders(Borders::ALL)
+                .border_style(app.theme.border)
+                .title(Span::styled("Search", app.theme.help_title)),
+        )
+        .style(app.theme.popup_style());
     f.render_widget(input, outer[0]);
 
     let lines: Vec<Line<'_>> = s
@@ -387,18 +380,14 @@ pub(crate) fn render_slash_overlay(
         .constraints([Constraint::Length(3), Constraint::Min(3)])
         .split(area);
 
-    let input = Paragraph::new(Line::from(vec![
-        Span::styled(" / ", app.theme.help_title),
-        Span::raw(s.query.clone()),
-        Span::styled("▏", app.theme.cursor_caret),
-    ]))
-    .block(
-        Block::default()
-            .borders(Borders::ALL)
-            .border_style(app.theme.border)
-            .title(Span::styled(" Command palette ", app.theme.help_title)),
-    )
-    .style(app.theme.popup_style());
+    let input = Paragraph::new(query_line(" / ", &s.query, &app.theme))
+        .block(
+            Block::default()
+                .borders(Borders::ALL)
+                .border_style(app.theme.border)
+                .title(Span::styled(" Command palette ", app.theme.help_title)),
+        )
+        .style(app.theme.popup_style());
     f.render_widget(input, outer[0]);
 
     // Paint commands in the canonical visual order (category-first, buckets
@@ -496,7 +485,7 @@ fn category_for(name: &str) -> &'static str {
         || n == "dy"
     {
         "Dates & time"
-    } else if n == "search" || n == "find" {
+    } else if n == "search" || n.starts_with("find") {
         "Search"
     } else if n == "theme" || n == "set" || n == "config" {
         "Settings"
@@ -567,18 +556,15 @@ pub(crate) fn render_template_picker(
         .constraints([Constraint::Length(3), Constraint::Min(3)])
         .split(area);
 
-    let input = Paragraph::new(Line::from(vec![
-        Span::styled(format!(" {} ", app.icons.clipboard), app.theme.help_title),
-        Span::raw(tp.query.clone()),
-        Span::styled("▏", app.theme.cursor_caret),
-    ]))
-    .block(
-        Block::default()
-            .borders(Borders::ALL)
-            .border_style(app.theme.border)
-            .title(Span::styled(" Templates ", app.theme.help_title)),
-    )
-    .style(app.theme.popup_style());
+    let prefix = format!(" {} ", app.icons.clipboard);
+    let input = Paragraph::new(query_line(prefix, &tp.query, &app.theme))
+        .block(
+            Block::default()
+                .borders(Borders::ALL)
+                .border_style(app.theme.border)
+                .title(Span::styled(" Templates ", app.theme.help_title)),
+        )
+        .style(app.theme.popup_style());
     f.render_widget(input, outer[0]);
 
     let mut lines: Vec<Line<'static>> = Vec::new();
@@ -862,12 +848,7 @@ pub(crate) fn render_command_bar(
         height: h,
     };
     f.render_widget(Clear, area);
-    let line = Line::from(vec![
-        Span::styled(" : ", app.theme.help_title),
-        Span::raw(c.buffer.clone()),
-        Span::styled("▏", app.theme.cursor_caret),
-    ]);
-    let bar = Paragraph::new(line)
+    let bar = Paragraph::new(query_line(" : ", &c.buffer, &app.theme))
         .block(
             Block::default()
                 .borders(Borders::ALL)
@@ -994,6 +975,10 @@ fn help_tab_body(tab: usize, theme: &Theme, icons: &crate::icons::IconSet) -> Ve
             Line::from("  w / b       next / previous word"),
             Line::from("  0 / $       start / end of block"),
             Line::from("  Enter       open [[ref]] / #tag / journal under cursor"),
+            Line::from("  / Ctrl+F    find in this page (Enter lands, Esc goes back)"),
+            Line::from("  n / N       next / previous match of the last search"),
+            Line::from("  * / #       search the workspace for the word under cursor"),
+            Line::from("  Esc         clear the find highlight"),
             Line::from(""),
             Line::from(Span::styled("Journal & workspace", theme.help_title)),
             Line::from("  t / g j     today's journal"),
@@ -1002,7 +987,7 @@ fn help_tab_body(tab: usize, theme: &Theme, icons: &crate::icons::IconSet) -> Ve
             Line::from("  g x         run code block under cursor (also `:run`)"),
             Line::from("  Ctrl+S      force save"),
             Line::from("  Ctrl+L      reload workspace from disk"),
-            Line::from("  B           toggle inline backlinks"),
+            Line::from("  Ctrl+B      toggle inline backlinks"),
             Line::from("  Ctrl+E      toggle left sidebar (opens with focus on Pinned)"),
             Line::from("  q q         quit (chord)"),
             Line::from(""),
@@ -1082,17 +1067,27 @@ fn help_tab_body(tab: usize, theme: &Theme, icons: &crate::icons::IconSet) -> Ve
         "Overlays" => vec![
             Line::from(Span::styled("Open", theme.help_title)),
             Line::from("  Ctrl+P      quick switcher (pages + journals, with preview)"),
-            Line::from("  /           slash command menu (Notion-style)"),
-            Line::from("  :           vim-style palette (same registry as /)"),
+            Line::from("  \\           slash command menu (Notion-style)"),
+            Line::from("  :           vim-style palette (same registry as \\)"),
             Line::from("  ?           toggle this help"),
             Line::from(""),
             Line::from(Span::styled("Inside an overlay", theme.help_title)),
-            Line::from("  ↑↓ j k      navigate candidates"),
+            Line::from("  ↑↓          navigate candidates (j / k are typed)"),
             Line::from("  Enter       accept / run / open"),
             Line::from("  Esc         dismiss"),
             Line::from(""),
-            Line::from(Span::styled("Search hits", theme.help_title)),
-            Line::from("  n / N       next / previous hit (after `/` is closed)"),
+            Line::from(Span::styled("Editing the query", theme.help_title)),
+            Line::from("  ←→ Home End move the caret (Ctrl+B/F, Ctrl+A/E too)"),
+            Line::from("  Ctrl+←→     word left / right (Alt+B / Alt+F too)"),
+            Line::from("  Del         delete the char under the caret"),
+            Line::from("  Ctrl+W      delete the word before the caret"),
+            Line::from("  Ctrl+U      delete to the start of the query"),
+            Line::from("  Ctrl+K      delete to the end of the query"),
+            Line::from(""),
+            Line::from(Span::styled("Find bar (/ or Ctrl+F) and search hits", theme.help_title)),
+            Line::from("  ↑↓          step through the matches, folded ones too"),
+            Line::from("  Enter / Esc land on the match (unfolds it) / go back"),
+            Line::from("  n / N       repeat the last search: page match or workspace hit"),
         ],
         "Dates" => vec![
             Line::from(Span::styled("Insert-mode slash commands", theme.help_title)),

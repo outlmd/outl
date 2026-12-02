@@ -16,6 +16,7 @@
 //! - `#tag` — tag (resolves to a page when opened).
 //! - `**bold**` / `*italic*` / `_italic_` / `~~strike~~` / `==highlight==` / `` `code` ``.
 //! - `[text](url)` — standard markdown link.
+//! - `https://x.com` / `<https://x.com>` — a typed URL, any `scheme://`.
 //! - Anything else: [`InlineTok::Plain`].
 //!
 //! Multi-byte UTF-8 (accents, emoji, CJK) is handled correctly — we
@@ -37,7 +38,7 @@ use crate::emphasis::{
     try_bold, try_bold_under, try_code, try_highlight, try_italic_star, try_italic_under,
     try_strike,
 };
-use crate::link::try_image;
+use crate::link::{try_angle_url, try_bare_url, try_image};
 use crate::reference::{try_block_ref, try_embed, try_page_embed, try_page_ref, try_tag};
 use crate::shortcode::try_emoji;
 
@@ -77,13 +78,16 @@ pub fn tokenize(text: &str) -> Vec<InlineTok<'_>> {
     let mut out = Vec::new();
     let mut plain_start = 0usize;
     let mut idx = 0usize;
+    // Asked once per text, so a block with no `scheme://` in it pays one
+    // substring scan for URL detection and nothing per position.
+    let has_url = text.contains("://");
 
     while idx < text.len() {
         // The char just before `idx` decides whether a `_` here can open
         // emphasis (CommonMark forbids intra-word `_`). `None` at the
         // start of the run counts as "not alphanumeric" → can open.
         let prev = text[..idx].chars().next_back();
-        if let Some((tok, consumed)) = match_one(&text[idx..], prev) {
+        if let Some((tok, consumed)) = match_one(&text[idx..], prev, has_url) {
             if idx > plain_start {
                 out.push(InlineTok::Plain(&text[plain_start..idx]));
             }
@@ -111,7 +115,7 @@ pub fn tokenize(text: &str) -> Vec<InlineTok<'_>> {
 // `emphasis`, `shortcode`); what lives here is the *order*, which is
 // the part that cannot be reasoned about one matcher at a time.
 
-fn match_one(s: &str, prev: Option<char>) -> Option<(InlineTok<'_>, usize)> {
+fn match_one(s: &str, prev: Option<char>, has_url: bool) -> Option<(InlineTok<'_>, usize)> {
     if let Some(out) = try_page_ref(s) {
         return Some(out);
     }
@@ -173,6 +177,18 @@ fn match_one(s: &str, prev: Option<char>) -> Option<(InlineTok<'_>, usize)> {
     if let Some(out) = try_tag(s) {
         return Some(out);
     }
+    // Last, and only when the text holds a `://` at all. No matcher
+    // above opens on a letter or on `<`, so the slot costs no precedence;
+    // what keeps a URL out of `code`, `[t](url)`, `[[ref]]` and `#tag`
+    // is that those consume their span before the scan reaches it.
+    if has_url {
+        if let Some(out) = try_angle_url(s) {
+            return Some(out);
+        }
+        if let Some(out) = try_bare_url(s, prev) {
+            return Some(out);
+        }
+    }
     None
 }
 
@@ -231,6 +247,15 @@ pub fn inline_to_source(toks: &[InlineTok<'_>]) -> String {
                 out.push_str("](");
                 out.push_str(url);
                 out.push(')');
+            }
+            InlineTok::Autolink { url, angled } => {
+                if *angled {
+                    out.push('<');
+                }
+                out.push_str(url);
+                if *angled {
+                    out.push('>');
+                }
             }
             InlineTok::Image { alt, url } => {
                 out.push_str("![");

@@ -7,6 +7,7 @@ import { askConfirm } from "../lib/confirm";
 import { isMac } from "../lib/palette-results";
 import type { ActionHandlers } from "../lib/shortcuts";
 import { appState } from "../lib/store";
+import { BarButton, BarDivider, FloatingBar } from "./FloatingBar";
 
 /**
  * Floating batch-operation toolbar for multi-block selection.
@@ -72,51 +73,28 @@ export function BatchToolbar(props: { handlers: ActionHandlers }) {
 
   return (
     <Show when={active()}>
-      <div class="fixed top-3 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 rounded-lg border border-(--color-outl-border) bg-(--color-outl-bg-elev) p-1 shadow-lg">
+      <FloatingBar>
         <span class="px-2 text-sm font-medium text-(--color-outl-fg)">
           {count()} selected
         </span>
-        <span class="mx-1 h-5 w-px bg-(--color-outl-border)" />
-        <BatchButton label="Indent" title="Indent range (>)" onClick={run("IndentVisualRange")} />
-        <BatchButton
+        <BarDivider />
+        <BarButton label="Indent" title="Indent range (>)" onClick={run("IndentVisualRange")} />
+        <BarButton
           label="Outdent"
           title="Outdent range (<)"
           onClick={run("OutdentVisualRange")}
         />
-        <BatchButton label="↑" title={`Move range up (${moveChord("↑")})`} onClick={run("MoveVisualRangeUp")} />
-        <BatchButton label="↓" title={`Move range down (${moveChord("↓")})`} onClick={run("MoveVisualRangeDown")} />
-        <BatchButton
+        <BarButton label="↑" title={`Move range up (${moveChord("↑")})`} onClick={run("MoveVisualRangeUp")} />
+        <BarButton label="↓" title={`Move range down (${moveChord("↓")})`} onClick={run("MoveVisualRangeDown")} />
+        <BarButton
           label="Delete"
           title="Delete range (Delete)"
           onClick={() => void onDelete()}
           danger
         />
-        <span class="mx-1 h-5 w-px bg-(--color-outl-border)" />
-        <BatchButton label="Done" title="Clear selection (Esc)" onClick={run("ExitInsert")} />
-      </div>
+        <BarDivider />
+        <BarButton label="Done" title="Clear selection (Esc)" onClick={run("ExitInsert")} />
+      </FloatingBar>
     </Show>
-  );
-}
-
-function BatchButton(props: {
-  label: string;
-  title: string;
-  onClick: () => void;
-  danger?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      title={props.title}
-      aria-label={props.title}
-      onClick={props.onClick}
-      class="rounded-md px-2 py-1 text-sm text-(--color-outl-fg) hover:bg-(--color-outl-accent)/[0.12]"
-      classList={{
-        "text-(--color-outl-destructive) hover:bg-(--color-outl-destructive)/[0.12]":
-          props.danger,
-      }}
-    >
-      {props.label}
-    </button>
   );
 }

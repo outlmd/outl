@@ -61,30 +61,13 @@ impl App {
     }
 
     pub(crate) fn cursor_word_left(&mut self) {
-        let text = self.current_block_text();
-        let chars: Vec<char> = text.chars().collect();
-        let mut i = self.cursor_col.min(chars.len());
-        while i > 0 && chars[i - 1].is_whitespace() {
-            i -= 1;
-        }
-        while i > 0 && !chars[i - 1].is_whitespace() {
-            i -= 1;
-        }
-        self.cursor_col = i;
+        let chars: Vec<char> = self.current_block_text().chars().collect();
+        self.cursor_col = crate::edit_buffer::word_left(&chars, self.cursor_col);
     }
 
     pub(crate) fn cursor_word_right(&mut self) {
-        let text = self.current_block_text();
-        let chars: Vec<char> = text.chars().collect();
-        let len = chars.len();
-        let mut i = self.cursor_col.min(len);
-        while i < len && !chars[i].is_whitespace() {
-            i += 1;
-        }
-        while i < len && chars[i].is_whitespace() {
-            i += 1;
-        }
-        self.cursor_col = i;
+        let chars: Vec<char> = self.current_block_text().chars().collect();
+        self.cursor_col = crate::edit_buffer::word_right(&chars, self.cursor_col);
     }
 }
 

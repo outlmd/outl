@@ -1,0 +1,72 @@
+{
+  "text": [
+    { "name": "a lowercase query matches every case", "text": "Foo foo FOO", "query": "foo", "ranges": [[0, 3], [4, 7], [8, 11]] },
+    { "name": "an uppercase query compares exactly", "text": "Foo foo FOO", "query": "FOO", "ranges": [[8, 11]] },
+    { "name": "an empty query matches nothing", "text": "abc", "query": "", "ranges": [] },
+    { "name": "a query longer than the text matches nothing", "text": "ab", "query": "abc", "ranges": [] },
+    { "name": "matches do not overlap", "text": "aaaa", "query": "aa", "ranges": [[0, 2], [2, 4]] },
+    { "name": "three a, two-char query, one match", "text": "aaa", "query": "aa", "ranges": [[0, 2]] },
+    { "name": "offsets are code points, not UTF-16 units", "text": "😀 abc 😀abc", "query": "abc", "ranges": [[2, 5], [7, 10]] },
+    { "name": "an accented char is one offset", "text": "café café", "query": "é", "ranges": [[3, 4], [8, 9]] },
+    { "name": "an accented query folds case", "text": "CAFÉ", "query": "é", "ranges": [[3, 4]] },
+    { "name": "dotted capital I does not shift offsets", "text": "İstanbul i", "query": "i", "ranges": [[9, 10]] },
+    { "name": "dotted capital I matches itself", "text": "İstanbul i", "query": "İ", "ranges": [[0, 1]] },
+    { "name": "dotless i is not i", "text": "I ı", "query": "ı", "ranges": [[2, 3]] },
+    { "name": "the Kelvin sign folds to k", "text": "K", "query": "k", "ranges": [[0, 1]] },
+    { "name": "sharp s is one char and does not fold to ss", "text": "STRASSE straße", "query": "ß", "ranges": [[12, 13]] },
+    { "name": "capital sigma folds to sigma", "text": "ΣΑΣ", "query": "σ", "ranges": [[0, 1], [2, 3]] },
+    { "name": "final sigma is not sigma", "text": "ΣΑΣ", "query": "ς", "ranges": [] },
+    { "name": "a combining mark is its own char", "text": "é", "query": "é", "ranges": [] },
+    { "name": "a base letter before a combining mark matches", "text": "é", "query": "e", "ranges": [[0, 1]] },
+    { "name": "smartcase reads the Uppercase property, not Lu (lowercase circled a)", "text": "Ⓐ ⓐ", "query": "ⓐ", "ranges": [[0, 1], [2, 3]] },
+    { "name": "smartcase reads the Uppercase property, not Lu (capital circled A)", "text": "Ⓐ ⓐ", "query": "Ⓐ", "ranges": [[0, 1]] },
+    { "name": "a TODO prefix is raw text", "text": "TODO call mom", "query": "todo", "ranges": [[0, 4]] }
+  ],
+  "outline": [
+    {
+      "name": "preorder, folded children included",
+      "query": "needle",
+      "blocks": [
+        { "text": "alpha needle", "children": [{ "text": "child needle", "children": [] }] },
+        { "text": "beta", "children": [{ "text": "folded parent", "children": [{ "text": "collapsed needle needle", "children": [] }] }] },
+        { "text": "needle tail", "children": [] }
+      ],
+      "matches": [
+        { "flat_index": 0, "start": 6, "end": 12 },
+        { "flat_index": 1, "start": 6, "end": 12 },
+        { "flat_index": 4, "start": 10, "end": 16 },
+        { "flat_index": 4, "start": 17, "end": 23 },
+        { "flat_index": 5, "start": 0, "end": 6 }
+      ]
+    },
+    {
+      "name": "smartcase across blocks, lowercase",
+      "query": "todo",
+      "blocks": [{ "text": "Todo", "children": [] }, { "text": "todo", "children": [] }],
+      "matches": [{ "flat_index": 0, "start": 0, "end": 4 }, { "flat_index": 1, "start": 0, "end": 4 }]
+    },
+    {
+      "name": "smartcase across blocks, uppercase",
+      "query": "Todo",
+      "blocks": [{ "text": "Todo", "children": [] }, { "text": "todo", "children": [] }],
+      "matches": [{ "flat_index": 0, "start": 0, "end": 4 }]
+    },
+    {
+      "name": "an empty query matches no block",
+      "query": "",
+      "blocks": [{ "text": "anything", "children": [] }],
+      "matches": []
+    }
+  ],
+  "landing": [
+    { "name": "the first visible match at or after the origin", "at": [[0, 6], [1, 6], [4, 10], [5, 0]], "hidden": [4], "here": [1, 0], "current": 1 },
+    { "name": "a caret past the first match in its block picks the next", "at": [[2, 0], [2, 5], [3, 1]], "hidden": [], "here": [2, 3], "current": 1 },
+    { "name": "a match starting at the caret counts", "at": [[2, 0], [2, 5]], "hidden": [], "here": [2, 5], "current": 1 },
+    { "name": "past the last match, wrap to the first", "at": [[0, 0], [1, 0]], "hidden": [], "here": [5, 0], "current": 0 },
+    { "name": "a folded match is skipped, wrapping to the first visible one", "at": [[0, 0], [3, 0], [4, 0]], "hidden": [4], "here": [4, 0], "current": 0 },
+    { "name": "only folded matches: the first at or after the origin", "at": [[3, 0], [4, 0]], "hidden": [3, 4], "here": [4, 0], "current": 1 },
+    { "name": "no match, no current", "at": [], "hidden": [], "here": [0, 0], "current": null },
+    { "name": "no origin lands from the top", "at": [[0, 4], [2, 0]], "hidden": [], "here": null, "current": 0 },
+    { "name": "no origin, the top folded: the first visible", "at": [[0, 4], [2, 0]], "hidden": [0], "here": null, "current": 1 }
+  ]
+}

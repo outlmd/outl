@@ -53,6 +53,7 @@
     "./diagram": "./src/diagram/index.ts",
     "./diagram/styles": "./src/diagram/styles.css",
     "./drag-drop": "./src/drag-drop/index.ts",
+    "./find": "./src/find/index.ts",
     "./highlight": "./src/highlight/index.ts",
     "./highlight/styles": "./src/highlight/styles.css",
     "./icons": "./src/icons/index.tsx",

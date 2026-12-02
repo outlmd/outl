@@ -190,6 +190,8 @@ impl App {
         // what's on disk at this moment.
         self.last_saved_at = Some(std::time::Instant::now());
         self.touch_recent(&path);
+        // An open find bar holds flat indices into the page just replaced.
+        self.rematch_find_after_reload();
     }
 
     /// The open page's block ids in DFS preorder, read from its sidecar.

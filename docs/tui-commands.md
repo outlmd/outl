@@ -6,8 +6,10 @@ The screen, modes and keys are in the [TUI manual](tui.md).
 ## The two doors
 
 Two doors, one list.
-`/` opens a filterable menu with a description next to every command, and groups them (Actions, Navigation, Search, Settings, Dates and time).
+`\` opens a filterable menu with a description next to every command, and groups them (Actions, Navigation, Search, Settings, Dates and time).
+(`/` in Normal mode is find in page, as in vim.)
 `:` is the vim-style command line.
+It edits like any query box (caret, `Home` / `End`, `Ctrl+W` / `Ctrl+U` / `Ctrl+K`), see [Typing in a query](tui-overlays.md#typing-in-a-query).
 Both run the same registry with the same arguments and aliases, so `/quit` and `:q` are the same thing.
 A name that matches nothing says `unknown command: <name>` in the footer.
 
@@ -24,7 +26,8 @@ Commands marked `…` in the menu take an argument.
 | `today` | | Jump to today's journal |
 | `yesterday` | | Open yesterday's journal, counted from today (not from the journal you are on) |
 | `tomorrow` | | Open tomorrow's journal, counted from today |
-| `search` | `s`, `find` | Workspace search |
+| `search` | `s`, `find` | Workspace search. `find` is this command; finding in the open page is `find-in-page` |
+| `find-in-page` | | Find text in the open page: the same bar as `/` and `Ctrl+F`, see [Finding and jumping](tui.md#finding-and-jumping) |
 | `write` | `w`, `save` | Save the page now |
 | `refresh` | `r`, `reload` | Re-read the workspace from disk and rebuild the index (same as `Ctrl+L`) |
 | `theme <preset>` | | Swap the theme for this session. `unknown theme: <name>` if it does not exist |

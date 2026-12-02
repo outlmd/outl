@@ -72,3 +72,9 @@ pub const TUI_NO_EXPORT: &str =
 /// the tap on the breadcrumb line above the row, not a key.
 pub const TAP_BREADCRUMB: &str =
     "Tap the breadcrumb above the backlink row to open its page at that block.";
+
+/// Find in page ships in the TUI and on the desktop (issue #450), not on
+/// the phone yet. Its Search tab is the block search, across every page.
+pub const MOBILE_NO_FIND_IN_PAGE: &str =
+    "Find in page isn't on mobile yet — the Search tab finds blocks by their text, across \
+     every page.";

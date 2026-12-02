@@ -14,6 +14,7 @@
 //! - `yank` — yank register, paste after / before
 //! - `exec` — run code block under cursor via `outl_exec`
 //! - `overlay` — quick switcher, workspace search, command palette
+//! - `find` — find in page (`Ctrl+F`): the bar, its preview and its reveal
 //! - `autocomplete` — Insert-mode inline `[[`/`#`/`((`/`/`/`@` popup
 //! - `properties` — the `g p` property editor overlay
 //! - `merge`: `/merge <page>`, fold the open page into another, after a `y/n`
@@ -28,6 +29,7 @@ pub(crate) mod block;
 pub(crate) mod collapsed;
 pub(crate) mod date_picker;
 pub(crate) mod exec;
+pub(crate) mod find;
 pub(crate) mod history;
 pub(crate) mod lifecycle;
 pub(crate) mod merge;

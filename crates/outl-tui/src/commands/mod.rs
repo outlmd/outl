@@ -154,6 +154,7 @@ mod catalog_name_tests {
         ("run", Action::RunCodeBlock),
         ("refer", Action::CopyBlockRef),
         ("refer-embed", Action::CopyBlockEmbed),
+        ("find-in-page", Action::FindInPage),
     ];
 
     /// A user who learned `/today` here types it on the desktop and

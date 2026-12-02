@@ -37,7 +37,7 @@ use outl_shortcuts::Action;
 
 use asset::UploadCommand;
 use dates::all as date_commands;
-use exec::{RunCommand, SearchCommand, ThemeCommand};
+use exec::{FindInPageCommand, RunCommand, SearchCommand, ThemeCommand};
 use page::{MergeCommand, PinCommand, PropBlockCommand, PropPageCommand, RenameCommand};
 use refer::{ReferCommand, ReferEmbedCommand};
 use template::TemplateCommand;
@@ -70,6 +70,7 @@ pub(super) fn register_all(reg: &mut CommandRegistry) {
 
     // exec — side-effecting actions
     reg.register(SearchCommand);
+    reg.register(FindInPageCommand);
     reg.register(RunCommand);
     reg.register(ThemeCommand);
 

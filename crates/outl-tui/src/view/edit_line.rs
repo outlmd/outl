@@ -6,11 +6,16 @@
 //! painted here too, with the selected-bullet token: the same
 //! background the outline already uses for "this is what you have
 //! selected", so the theme means one thing for it (invariant 13).
+//!
+//! Every overlay query field draws through [`query_line`], which is this
+//! same row painter, so a query's caret looks like Insert mode's.
 
+use crate::edit_buffer::EditBuffer;
 use crate::theme::Theme;
 use crate::view::inline::highlight_inline;
 use ratatui::style::Style;
-use ratatui::text::Span;
+use ratatui::text::{Line, Span};
+use std::borrow::Cow;
 use std::ops::Range;
 
 /// Cursor visual style: `Caret` is Insert mode (see
@@ -115,10 +120,53 @@ pub(super) fn emit_raw_row(
     }
 }
 
+/// One overlay query field: `prefix` in the title style, then `buf`
+/// with the caret on the char it sits before (`▏` past the end).
+///
+/// The one renderer for every query field (search, quick switch, `:`
+/// line, `/` menu, templates), built on [`emit_raw_row`] so there is
+/// one caret painter in this client, not one per overlay.
+pub(super) fn query_line(
+    prefix: impl Into<Cow<'static, str>>,
+    buf: &EditBuffer,
+    theme: &Theme,
+) -> Line<'static> {
+    let mut spans = vec![Span::styled(prefix.into(), theme.help_title)];
+    let cursor = Some((buf.cursor, CursorStyle::Caret));
+    emit_raw_row(&buf.as_string(), cursor, None, theme, &mut spans);
+    Line::from(spans)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::theme::default_theme;
+
+    #[test]
+    fn a_query_line_paints_the_caret_on_the_char_it_sits_before() {
+        let theme = default_theme();
+        let mut buf = EditBuffer::from_text("abc");
+        buf.cursor = 1;
+        let line = query_line(" / ", &buf, &theme);
+        assert_eq!(text_of(&line.spans), " / abc", "no `▏` spliced mid-query");
+        assert_eq!(line.spans[0].style, theme.help_title);
+        let caret: Vec<&str> = line
+            .spans
+            .iter()
+            .filter(|s| s.style == theme.cursor_caret_on_char())
+            .map(|s| s.content.as_ref())
+            .collect();
+        assert_eq!(caret, vec!["b"]);
+    }
+
+    #[test]
+    fn a_query_line_with_the_caret_at_the_end_keeps_the_bar() {
+        let theme = default_theme();
+        let line = query_line(" : ", &EditBuffer::from_text("date "), &theme);
+        assert_eq!(text_of(&line.spans), " : date ▏");
+        let last = line.spans.last().expect("the caret span");
+        assert_eq!(last.style, theme.cursor_caret);
+    }
 
     fn text_of(spans: &[Span<'_>]) -> String {
         spans.iter().map(|s| s.content.as_ref()).collect()

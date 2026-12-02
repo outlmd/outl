@@ -1,12 +1,30 @@
 # TUI overlays
 
 The popups that take over the keyboard: property editor, reminders, sync panel, trash, the date picker and the error popup.
-The quick switcher, search, slash menu, command line and template picker are covered with the commands they belong to in the [TUI manual](tui.md) and [TUI commands](tui-commands.md).
+The quick switcher, search, find in page, slash menu, command line and template picker are covered with the commands they belong to in the [TUI manual](tui.md) and [TUI commands](tui-commands.md).
 
 ## How overlays behave
 An overlay takes the keyboard until you close it.
 `Esc` always closes.
 `Ctrl+C` still quits.
+
+### Typing in a query
+
+The quick switcher, search, the slash menu, the `:` line, the template picker and the find-in-page bar (`/` or `Ctrl+F`) have a query that edits like a line, with a caret.
+
+| Key | What it does |
+|---|---|
+| `←` / `→` or `Ctrl+B` / `Ctrl+F` | Move the caret one character |
+| `Ctrl+←` / `Ctrl+→` or `Alt+B` / `Alt+F` | Move the caret one word |
+| `Home` / `End` or `Ctrl+A` / `Ctrl+E` | Start / end of the query |
+| `Backspace` / `Delete` | Delete the character before / under the caret |
+| `Ctrl+W`, `Ctrl+Backspace` or `Alt+Backspace` | Delete the word before the caret |
+| `Ctrl+U` / `Ctrl+K` | Delete everything before / after the caret |
+
+`↑` / `↓` choose a result (in the find bar, the previous / next match), so `j` and `k` are letters in the query.
+Any other `Ctrl` or `Alt` chord types nothing.
+Pasting with one of these open puts the text in the query at the caret, newlines turned into spaces, and never touches the page underneath.
+A query wider than its box is cut at the right edge.
 
 ## Property editor (`g p`)
 

@@ -9,6 +9,18 @@
 //! that skips the routing proves the actions work while the chord that
 //! reaches them is misspelled.
 
+/// The open overlay's query, read through `query_buffer_mut`: the one
+/// list of which overlays carry a query, so a new one needs no third
+/// list here.
+#[cfg(test)]
+fn query_of(app: &mut crate::state::App) -> String {
+    let overlay = app.overlay.as_mut().expect("an overlay is open");
+    let name = format!("{overlay:?}");
+    crate::input::query_buffer_mut(overlay)
+        .unwrap_or_else(|| panic!("expected a query overlay, got {name}"))
+        .as_string()
+}
+
 #[cfg(test)]
 mod properties_overlay_tests {
     //! The `g p` overlay driven through the real key router.
@@ -325,41 +337,14 @@ mod modifier_guard_tests {
     //! query string: the bug *is* the routing, so a test that skips it
     //! proves nothing.
 
+    use super::query_of;
+    use crate::actions::page_test_support::fresh_app;
     use crate::input::overlay::handle_overlay_key;
-    use crate::state::{App, Overlay};
+    use crate::state::App;
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-    use outl_core::{ActorId, Workspace};
-    use tempfile::TempDir;
-
-    fn fresh_app() -> (App, TempDir) {
-        let dir = TempDir::new().unwrap();
-        let actor = ActorId::new();
-        let ws = Workspace::open_in_memory(actor).unwrap();
-        let app = App::new_for_tests(
-            dir.path().to_path_buf(),
-            ws,
-            actor,
-            crate::theme::default_theme(),
-            false,
-        )
-        .unwrap();
-        (app, dir)
-    }
 
     fn chord(app: &mut App, c: char, mods: KeyModifiers) {
         handle_overlay_key(app, KeyEvent::new(KeyCode::Char(c), mods)).unwrap();
-    }
-
-    /// Every query an overlay owns, by the opener that creates it.
-    fn query_of(app: &App) -> &str {
-        match &app.overlay {
-            Some(Overlay::QuickSwitch(qs)) => &qs.query,
-            Some(Overlay::Search(s)) => &s.query,
-            Some(Overlay::Command(c)) => &c.buffer,
-            Some(Overlay::Slash(s)) => &s.query,
-            Some(Overlay::TemplatePicker(tp)) => &tp.query,
-            other => panic!("expected a query overlay, got {other:?}"),
-        }
     }
 
     #[test]
@@ -368,7 +353,7 @@ mod modifier_guard_tests {
         app.open_quick_switch();
         chord(&mut app, 'w', KeyModifiers::CONTROL);
         assert_eq!(
-            query_of(&app),
+            query_of(&mut app),
             "",
             "Ctrl+W landed in the query; the readline set is being read as text"
         );
@@ -379,7 +364,7 @@ mod modifier_guard_tests {
         let (mut app, _d) = fresh_app();
         app.open_search();
         chord(&mut app, 'w', KeyModifiers::CONTROL);
-        assert_eq!(query_of(&app), "");
+        assert_eq!(query_of(&mut app), "");
     }
 
     #[test]
@@ -387,7 +372,7 @@ mod modifier_guard_tests {
         let (mut app, _d) = fresh_app();
         app.open_command();
         chord(&mut app, 'u', KeyModifiers::CONTROL);
-        assert_eq!(query_of(&app), "");
+        assert_eq!(query_of(&mut app), "");
     }
 
     #[test]
@@ -395,7 +380,7 @@ mod modifier_guard_tests {
         let (mut app, _d) = fresh_app();
         app.open_slash();
         chord(&mut app, 'a', KeyModifiers::CONTROL);
-        assert_eq!(query_of(&app), "");
+        assert_eq!(query_of(&mut app), "");
     }
 
     #[test]
@@ -405,9 +390,178 @@ mod modifier_guard_tests {
         chord(&mut app, 'o', KeyModifiers::NONE);
         chord(&mut app, 'K', KeyModifiers::SHIFT);
         assert_eq!(
-            query_of(&app),
+            query_of(&mut app),
             "oK",
             "the guard must not swallow ordinary typing"
         );
+    }
+}
+
+#[cfg(test)]
+mod query_editing_tests {
+    //! Every query field edits like a line, through the real router.
+    //!
+    //! One loop over all six overlays, because "five handlers each
+    //! with their own copy of the editing arms" is what left them
+    //! append-only.
+
+    use super::query_of;
+    use crate::actions::page_test_support::fresh_app;
+    use crate::input::overlay::handle_overlay_key;
+    use crate::state::{App, Overlay, SearchHit, SwitchCandidate, SwitchKind};
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+    fn key(app: &mut App, code: KeyCode, mods: KeyModifiers) {
+        handle_overlay_key(app, KeyEvent::new(code, mods)).unwrap();
+    }
+
+    fn press(app: &mut App, code: KeyCode) {
+        key(app, code, KeyModifiers::NONE);
+    }
+
+    fn ctrl(app: &mut App, c: char) {
+        key(app, KeyCode::Char(c), KeyModifiers::CONTROL);
+    }
+
+    fn type_str(app: &mut App, text: &str) {
+        text.chars().for_each(|c| press(app, KeyCode::Char(c)));
+    }
+
+    type Opener = (&'static str, fn(&mut App));
+
+    /// The six query overlays, by name and opener.
+    fn openers() -> [Opener; 6] {
+        [
+            ("quick switch", App::open_quick_switch),
+            ("search", App::open_search),
+            ("command", App::open_command),
+            ("slash", App::open_slash),
+            ("templates", App::open_template_picker),
+            ("find", App::open_find),
+        ]
+    }
+
+    #[test]
+    fn a_char_typed_after_left_lands_before_the_last_one() {
+        for (name, open) in openers() {
+            let (mut app, _d) = fresh_app();
+            open(&mut app);
+            type_str(&mut app, "abc");
+            press(&mut app, KeyCode::Left);
+            type_str(&mut app, "X");
+            assert_eq!(query_of(&mut app), "abXc", "{name}");
+        }
+    }
+
+    #[test]
+    fn ctrl_w_deletes_the_word_before_the_caret() {
+        for (name, open) in openers() {
+            let (mut app, _d) = fresh_app();
+            open(&mut app);
+            type_str(&mut app, "foo bar");
+            ctrl(&mut app, 'w');
+            assert_eq!(query_of(&mut app), "foo ", "{name}");
+        }
+    }
+
+    #[test]
+    fn ctrl_u_kills_to_the_start_and_home_end_bracket_the_rest() {
+        for (name, open) in openers() {
+            let (mut app, _d) = fresh_app();
+            open(&mut app);
+            type_str(&mut app, "foo bar");
+            (0..3).for_each(|_| press(&mut app, KeyCode::Left));
+            ctrl(&mut app, 'u');
+            assert_eq!(query_of(&mut app), "bar", "{name}: Ctrl+U");
+            press(&mut app, KeyCode::End);
+            type_str(&mut app, "Y");
+            press(&mut app, KeyCode::Home);
+            type_str(&mut app, "X");
+            assert_eq!(query_of(&mut app), "XbarY", "{name}: Home / End");
+        }
+    }
+
+    #[test]
+    fn the_quick_switcher_widens_again_after_ctrl_w() {
+        let (mut app, _d) = fresh_app();
+        let page = |label: &str| SwitchCandidate {
+            label: label.into(),
+            key: label.into(),
+            kind: SwitchKind::Page,
+            score: 0,
+        };
+        app.open_quick_switch();
+        if let Some(Overlay::QuickSwitch(ref mut qs)) = app.overlay {
+            qs.all_candidates = vec![page("foo"), page("food"), page("bar")];
+        }
+        type_str(&mut app, "food");
+        let shown = |app: &App| match &app.overlay {
+            Some(Overlay::QuickSwitch(qs)) => qs.candidates.len(),
+            _ => unreachable!(),
+        };
+        assert_eq!(shown(&app), 1);
+        ctrl(&mut app, 'w');
+        assert_eq!(shown(&app), 3, "an edit must re-filter, not only typing");
+    }
+
+    #[test]
+    fn moving_the_caret_does_not_re_run_the_search() {
+        // `refresh_search` scores the whole block index; a caret move
+        // must not pay for it. A planted hit survives a move and is
+        // dropped by a real edit, which proves the test can tell.
+        let (mut app, _d) = fresh_app();
+        app.open_search();
+        type_str(&mut app, "abc");
+        let hits = |app: &App| match &app.overlay {
+            Some(Overlay::Search(s)) => s.hits.len(),
+            _ => unreachable!(),
+        };
+        if let Some(Overlay::Search(ref mut s)) = app.overlay {
+            s.hits.push(SearchHit {
+                page_label: "p".into(),
+                page_icon: None,
+                md_path: "pages/p.md".into(),
+                snippet: "abc".into(),
+                block_path: vec![0],
+                score: 1,
+            });
+        }
+        for code in [KeyCode::Left, KeyCode::Home, KeyCode::End] {
+            press(&mut app, code);
+        }
+        press(&mut app, KeyCode::Delete); // at the end: nothing to delete
+        assert_eq!(hits(&app), 1, "a move re-ran the search");
+        type_str(&mut app, "d");
+        assert_eq!(hits(&app), 0, "an edit must re-run it");
+    }
+
+    #[test]
+    fn a_paste_with_a_query_open_fills_the_query_not_the_page() {
+        let (mut app, _d) = fresh_app();
+        let page_before = format!("{:?}", app.page.blocks);
+        let log_before = app.workspace.log().len();
+        app.open_search();
+        type_str(&mut app, "x");
+        press(&mut app, KeyCode::Home);
+        app.paste_external("hello\nworld ".into());
+        assert_eq!(
+            query_of(&mut app),
+            "hello world x",
+            "at the caret, as one line"
+        );
+        assert_eq!(format!("{:?}", app.page.blocks), page_before);
+        assert_eq!(app.workspace.log().len(), log_before, "no op was written");
+    }
+
+    #[test]
+    fn a_pasted_carriage_return_is_a_line_break_too() {
+        // Terminals send pasted newlines as CR; a CR left in the query
+        // matches nothing and shows in the field.
+        for (name, open) in openers() {
+            let (mut app, _d) = fresh_app();
+            open(&mut app);
+            app.paste_external("foo\rbar\r\nbaz\r".into());
+            assert_eq!(query_of(&mut app), "foo bar baz", "{name}");
+        }
     }
 }

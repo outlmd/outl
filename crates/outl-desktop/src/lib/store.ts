@@ -10,6 +10,7 @@
  */
 import { focusSubtree } from "@outl/shared/outline";
 import { createSavedMarks } from "@outl/shared/trust";
+import { createSignal } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 
 import type { FocusView } from "@outl/shared/outline";
@@ -464,7 +465,14 @@ export function bumpPageList(): void {
  */
 export function setOutline(outline: BlockNode[]): void {
   setState("outline", reconcile(outline, { key: "id" }));
+  bumpOutline((n) => n + 1);
 }
+
+// `reconcile` patches in place, so nothing can watch the outline as a
+// whole: this counter is how a reader asks "did the page change" without
+// subscribing to every block (the find bar re-matches on it).
+const [outlineRevision, bumpOutline] = createSignal(0);
+export { outlineRevision };
 
 /**
  * The zoom, resolved against the live outline: the focused block's

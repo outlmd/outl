@@ -20,8 +20,45 @@ mod help_coverage_tests {
     use crate::view::overlays::help_tab_body;
 
     fn normal_help() -> String {
+        help_tab(0)
+    }
+
+    fn overlays_help() -> String {
+        let tab = crate::view::HELP_TABS
+            .iter()
+            .position(|t| *t == "Overlays")
+            .expect("the Overlays tab");
+        help_tab(tab)
+    }
+
+    #[test]
+    fn the_overlays_tab_lists_the_query_editing_keys() {
+        // A query field that edits like a line is invisible if the one
+        // place listing overlay keys still describes an append-only box.
+        let help = overlays_help();
+        for key in ["Home", "Ctrl+W", "Ctrl+U", "Ctrl+K", "Alt+B"] {
+            assert!(help.contains(key), "`{key}` edits a query but isn't listed");
+        }
+        assert!(
+            !help.contains("j k"),
+            "j and k are typed into the query; they do not navigate"
+        );
+    }
+
+    #[test]
+    fn backlinks_toggle_and_find_are_spelled_as_they_are_pressed() {
+        // Bare `B` toggled nothing: the chord is Ctrl+B.
+        let help = normal_help();
+        assert!(help.contains("Ctrl+B      toggle inline backlinks"));
+        assert!(!help.contains("  B           toggle"));
+        for key in ["Ctrl+F", "n / N", "* / #"] {
+            assert!(help.contains(key), "`{key}` missing from the Normal tab");
+        }
+    }
+
+    fn help_tab(tab: usize) -> String {
         let theme = default_theme();
-        help_tab_body(0, &theme, &crate::icons::IconSet::default())
+        help_tab_body(tab, &theme, &crate::icons::IconSet::default())
             .iter()
             .map(|line| {
                 line.spans

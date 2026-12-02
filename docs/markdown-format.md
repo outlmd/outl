@@ -432,6 +432,7 @@ Full syntax, defaults, quiet hours, and which clients deliver: [Reminders](remin
 | `[[name]]` | Reference to page named "name" |
 | `[[2026-05-24]]` | Reference to journal "2026-05-24" (rendered as date) |
 | `[text](https://example.com)` | Standard markdown link. In the TUI, `g x` opens it (only `http`, `https` and `mailto`) |
+| `https://example.com`, `<https://example.com>` | A URL typed as plain text renders as a link to itself and opens like `[text](url)`. See [Typed URLs](#typed-urls) |
 | `[[@name]]` | Mention — reference to the person page `name` (page-level `type:: person`); the `@` is the link affordance, not part of the page identity |
 | `#name` | Tag (page reference with classification semantics) |
 | `#a/b/c`, `[[a/b/c]]` | Nested tag / page — `a/b/c` lives in the `a/b` namespace, which lives in `a`. Any depth. See [Nested tags and page namespaces](#nested-tags-and-page-namespaces) |
@@ -443,6 +444,27 @@ Full syntax, defaults, quiet hours, and which clients deliver: [Reminders](remin
 | `{{query: ...}}` | Inline query token (legacy — parsed as opaque; use ` ```query ` code blocks instead, see [Query code blocks](#query-code-blocks) below) |
 | `**bold**` / `__bold__`, `*italic*` / `_italic_`, `~~strike~~`, `` `code` `` | Standard CommonMark (underscore emphasis rules apply — see below) |
 | `==highlight==` | Highlight — renders the inner text marked (the on-disk form of Roam's `^^highlight^^` after import). The inner span may not begin or end with a space, so a spaced comparison (`a == b`) stays plain text |
+
+#### Typed URLs
+
+A URL typed as plain text renders as a link, on every client.
+The `.md` keeps exactly what you typed: outl never rewrites it into `<…>` or `[…](…)`.
+The rules, owned by `outl_md::inline::tokenize` and pinned by `crates/outl-md/tests/bare-url-cases.json`:
+
+- **Any scheme of the form `scheme://` counts**: `https://`, `http://`, `ftp://`, `obsidian://`, `git+ssh://`.
+  The scheme is a letter followed by letters, digits, `+`, `.` or `-`.
+  `mailto:a@b.co` has no `//` and stays text.
+- **It starts at the start of the text, after a space, or after `(`, `[`, `"` or `'`.**
+  `foo:https://x.com` stays text.
+- **It ends at a space, a newline, `<`, `>` or a backtick.**
+  Trailing `.`, `,`, `;`, `:`, `!`, `?`, `'` and `"` belong to the sentence and are left out.
+  A trailing `)` or `]` is left out unless the URL opened it, so `(see https://x.com/a)` links `https://x.com/a` and `https://en.wikipedia.org/wiki/Foo_(bar)` keeps its `)`.
+- **`<https://x.com>` is the same link**, drawn without the brackets.
+- **Never inside another construct**: a URL inside `` `code` ``, a `[label](url)`, a `[[page]]` or right after `#` stays what that construct is.
+  A property value (`key:: https://…`) is drawn by the property line, not as a link.
+
+What a click opens is the same as for `[text](url)`: on the desktop and the phone only `http`, `https` and `mailto` open, and in the TUI `g x` with the cursor on the URL does the same.
+A block being edited shows its raw text.
 
 #### Underscore emphasis and intra-word identifiers
 

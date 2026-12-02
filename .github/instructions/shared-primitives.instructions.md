@@ -219,7 +219,7 @@ Recently added — check these before writing a parallel template helper (catalo
 | The sentence for a backlink write whose block is no longer live (a row outlives a peer's delete, since the index is built from disk). Two causes (deleted vs not found) times two costs: a text edit loses keystrokes, a chord only failed to land — which is why there are two pairs, not one | `outl_actions::refusal::{stale_backlink_block_text, stale_backlink_block_refusal, stale_backlink_block_unchanged_text, stale_backlink_block_unchanged_refusal}` | `crates/outl-actions/src/refusal/backlink_edit.rs` |
 | Split a block at a character offset (Enter mid-text): head stays in the block, tail becomes a new sibling right after it, children stay with the head | `outl_actions::block::split_block` | `crates/outl-actions/src/block/split.rs` |
 | Insert a sibling after a path, seeded with text (the TUI's in-flight block-split: tail of the split goes into the new sibling) | `outline_ops::insert_sibling_after_with_text` | `crates/outl-md/src/outline_ops.rs` |
-| Resolve the markdown link `[text](url)` under a caret position (anchor OR url) — the URL a client opens externally (TUI `gx` opens it in the browser when the block isn't code) | `outl_md::inline::link_at_cursor` → `Option<&str>` | `crates/outl-md/src/cursor.rs` |
+| Resolve the markdown link `[text](url)` under a caret position (anchor OR url), or a typed URL (`https://x.com`) under it — the URL a client opens externally (TUI `gx` opens it in the browser when the block isn't code) | `outl_md::inline::link_at_cursor` → `Option<&str>` | `crates/outl-md/src/cursor.rs` |
 | Does a text mention `#tag` as a whole tag token? Boundary-correct via the tokenizer (`#tag-longer` / `#tagged` / `#tag/sub` never match `tag`; `#tag` inside a code span is not a tag) — never use `text.contains("#tag")` | `outl_md::tag::text_contains_tag` | `crates/outl-md/src/tag.rs` |
 | Same question, case-insensitive and answering for namespace children (`#ops/deploy` matches `ops`, `#opsec` does not). The ` ```query ` DSL's `tag:` / `not-tag:` — the boundary is what lets a **negative** filter be trusted (`not-tag: work` must not swallow `#workflow`) | `outl_md::tag::text_contains_tag_or_child` | `crates/outl-md/src/tag.rs` |
 | Project a **parsed** subtree (`.md` AST, no sidecar) into wire `OutlineNode`s with `tokens` attached — ids are **transient** (fresh per call), for read-only surfaces that re-resolve on navigation (the `!((blk))` embed subtree expansion) | `outl_actions::outline::project_parsed_subtree` (re-exported `outl_actions::project_parsed_subtree`) | `crates/outl-actions/src/outline.rs` |
@@ -235,6 +235,15 @@ Recently added — a slash command that **inserts text** (catalog: `docs/primiti
 |---|---|---|
 | The catalog of text-inserting slash commands — name, aliases, description, and the string each produces. `resolve` takes `now`, so a test fixes the instant; a client lists a row when `!needs_args() || picks_date()` and it has a picker | `outl_actions::insert::ALL` / `resolve` / `resolve_named` / `find` | `crates/outl-actions/src/insert.rs` |
 | The `/date` picker's day arithmetic and month grid. TS mirror `stepSlug` / `monthGrid`, pinned by a shared fixture. **Block a client that steps a month or builds a picker grid itself** | `outl_actions::date_picker::step` / `month_grid` | `crates/outl-actions/src/date_picker.rs` |
+
+Recently added — finding text inside a page (catalog: `docs/primitives-markdown.md` → "Indices and search"), issue #450.
+**Block any client that searches a lowercased copy of block text for offsets, or folds case with `to_lowercase()` on the whole string.**
+`'İ'.to_lowercase()` is two chars, so every highlight after it lands one char to the right; `char_eq_ci` folds per char and is the one fold a matcher may use.
+The desktop's TypeScript find is `@outl/shared/find`, a declared mirror pinned to `crates/outl-md/tests/fixtures/find_cases.json`; **block a client that matches text for find any other way.**
+
+| Intent | Use this | File |
+|---|---|---|
+| Every occurrence of a literal query in a block's text or across a page's outline, as char ranges, always smartcase; `flat_index` is `outline_ops::index_for_path`'s preorder index, folded children included. Not `search_block_text` (workspace-wide, no offsets) and not `fuzzy_score` (subsequence, nothing contiguous to highlight) | `outl_md::find::find_in_text` / `find_in_outline` → `FindMatch`, `char_eq_ci`, `landing_index` (where a bar lands, on `first_match_from`); TS mirror `@outl/shared/find` | `crates/outl-md/src/find.rs` |
 
 Recently added — ingesting an op written by someone else's clock (catalog: `docs/primitives-core.md` §1).
 **Block any PR that calls `HlcGenerator::observe` on an op that arrived from outside this device without gating it first.**

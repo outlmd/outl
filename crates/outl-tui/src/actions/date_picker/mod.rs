@@ -84,7 +84,7 @@ impl App {
             return;
         };
         self.overlay = Some(Overlay::Command(CommandState {
-            buffer: format!("{} ", state.command),
+            buffer: format!("{} ", state.command).into(),
         }));
     }
 }

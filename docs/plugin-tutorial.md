@@ -540,7 +540,7 @@ If you see `Applied 0 change(s).` followed by an `error:` line, the write was re
 
 The same plugin, same command, surfaces everywhere a person edits:
 
-- **TUI** — press `/` to open the slash menu; `/count-tags` appears alongside the built-ins.
+- **TUI** — press `\` to open the slash menu; `/count-tags` appears alongside the built-ins.
 - **Desktop** — click the plugins button (`⧉`, in the top-right capsule) to open the plugin palette and pick the command, or type `/count-tags` at the start of a block.
 - **Mobile** — tap the plugin glyph in the header to open the plugin sheet.
 

@@ -127,7 +127,19 @@ The one rule here: **nothing about when a reminder fires is computed in the fron
 - **A copy goes to the OS clipboard; only a cut stays in the app.**
   `appState.blockClipboard` holds a pending cut and nothing else, and `p` / `Cmd+V` with no cut armed paste the OS clipboard through one function, so the two chords cannot paste different things.
   After a Visual `y`, `lib/yank-echo.ts` swallows one more plain `y` (and a held `y`'s repeats), because a vim hand types `yy` and the stray `y` would otherwise eat the `p` after it.
-- Focus mode is **not an `Action` yet**: `support.rs` and `defaults.rs` sit at their file-size baseline, so a chord waits for that split.
+- Focus mode is the catalog's `ToggleFocusMode` (`Cmd/Ctrl+Shift+F`, rows in `outl-shortcuts/src/defaults/focus.rs`), handled in `lib/speed-handlers.ts` like any other chord.
+- Find in page is three files: `lib/find-session.ts` (the origin and the three ways out, a module signal and not a `*Open` store field, so `togglePanel` cannot open a bar with nothing to restore), `components/FindBar.tsx` (query, matching, preview, keys) and `lib/find-paint.ts` (CSS Custom Highlight API).
+  It opens on `Cmd/Ctrl+F` (`Global`) and on a plain `/` in Normal, both catalog rows the dispatcher resolves: no key is matched here, and a `/` in a textarea never reaches the lookup (`lib/find-slash.test.ts`).
+  **Matching is `@outl/shared/find`**, the declared mirror of `outl_md::find`: never a second matcher here.
+  **One walk per keystroke over `unwrap(visibleRoots())`**, re-run on `outlineRevision` (bumped by `setOutline`, the one outline writer) rather than subscribing to every block.
+  **Hits are held by block id**, never by position: a reload under the open bar is what made the TUI unfold the wrong block.
+  **The input `stopPropagation`s every key**, so the window dispatcher never sees them, and therefore never `preventDefault`s them either: the bar's own `preventDefault` on `Cmd/Ctrl+F` is what keeps WebView2's find box away while the bar has focus, and `Ctrl+F inside the bar is kept from the webview too` pins it.
+  **`openFind` does nothing while a modal is up**: `FindInPage` is `Global`, so it reaches the dispatcher from the picker's input, and the bar (`z-30`) would mount under the backdrop (`z-50`) and take its focus.
+  **A step repaints only the current hit**: `paintHits` scans the row bodies once per match, `paintCurrent` touches no DOM.
+  **`Esc` while the blur's commit is in flight waits for it**: the commit closes the editor when `editBlock` resolves, so re-entering before that would be undone.
+  The bar and the batch toolbar share `components/FloatingBar.tsx`, the one shell `DESIGN.md` names.
+  The page-change close is keyed through `createPageKey`: a mutation reply assigns a fresh `PageMeta`, and an unkeyed `on()` closed the bar on it.
+  What it does for the user: [`docs/desktop-ux.md` → Find in page](../../docs/desktop-ux.md#find-in-page).
 - Motion, focus mode and the first-run tips come from `@outl/shared/polish`: [`docs/desktop-ux.md`](../../docs/desktop-ux.md#motion-focus-mode-first-run-tips).
 
 ## The `/date` picker

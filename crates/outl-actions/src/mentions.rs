@@ -69,6 +69,7 @@ fn collect(toks: &[InlineTok<'_>], refs: &mut Vec<String>, tags: &mut Vec<String
             InlineTok::Plain(_)
             | InlineTok::Code { .. }
             | InlineTok::Link { .. }
+            | InlineTok::Autolink { .. }
             | InlineTok::Image { .. }
             | InlineTok::BlockRef { .. }
             | InlineTok::Embed { .. }

@@ -6,6 +6,7 @@ use crate::outline_ops::path_for_index;
 use crate::state::{App, Focus, Mode};
 use crate::view::edit_line::{emit_raw_row, row_selection, CursorStyle};
 use crate::view::embed::emit_block_embed;
+use crate::view::find_highlight::{block_counts, highlight_row};
 use crate::view::inline::{render_markdown_inline, render_pretty_block_text};
 use crate::view::wrap::push_wrapped;
 use outl_md::parse::{OutlineNode, ParsedPage};
@@ -215,6 +216,11 @@ pub(crate) fn render_block(
         has_auto_run,
         fold_marker,
         app,
+        // Not on the row being typed in: the caret and selection own it.
+        // Nor on a block the find does not count, whatever its resolved
+        // refs show.
+        app.find_highlight()
+            .filter(|q| !editing_here && block_counts(&b.text, q)),
         out,
         text_width,
     );
@@ -306,6 +312,7 @@ pub(crate) fn emit_block_lines(
     has_auto_run: bool,
     fold: FoldMarker,
     app: &App,
+    find: Option<&str>,
     out: &mut Vec<Line<'static>>,
     text_width: u16,
 ) {
@@ -460,6 +467,10 @@ pub(crate) fn emit_block_lines(
         // turning it into a span, there's nothing left to desync. A
         // `text_width` of 0 (headless render) is still the "don't wrap"
         // sentinel for every row, cursor or not.
+        if let Some(query) = find {
+            let cell = cursor.map(|(col, _)| col);
+            content = highlight_row(content, query, cell, &app.theme);
+        }
         push_wrapped(guides, head, content, text_width, cursor_cell, out);
     }
 }

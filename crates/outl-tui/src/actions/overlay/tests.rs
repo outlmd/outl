@@ -44,7 +44,7 @@ mod picker_tests {
         let (mut app, _dir) = test_app();
         let all = vec![page("foo"), page("food"), page("bar")];
         app.overlay = Some(Overlay::QuickSwitch(QuickSwitchState {
-            query: String::new(),
+            query: Default::default(),
             all_candidates: all.clone(),
             candidates: all,
             selected: 0,
@@ -53,7 +53,7 @@ mod picker_tests {
 
         // Type "food": only the "food" page survives.
         if let Some(Overlay::QuickSwitch(ref mut qs)) = app.overlay {
-            qs.query = "food".into();
+            qs.query = crate::edit_buffer::EditBuffer::from_text("food");
         }
         app.refresh_quick_switch();
         let after_food: Vec<String> = match &app.overlay {
@@ -66,7 +66,7 @@ mod picker_tests {
 
         // Backspace down to "foo": both "foo" and "food" must come back.
         if let Some(Overlay::QuickSwitch(ref mut qs)) = app.overlay {
-            qs.query = "foo".into();
+            qs.query = crate::edit_buffer::EditBuffer::from_text("foo");
         }
         app.refresh_quick_switch();
         let mut after_foo: Vec<String> = match &app.overlay {
@@ -96,7 +96,7 @@ mod picker_tests {
         app.open_slash();
         if !query.is_empty() {
             if let Some(Overlay::Slash(ref mut s)) = app.overlay {
-                s.query = query.to_string();
+                s.query = crate::edit_buffer::EditBuffer::from_text(query);
             }
             app.refresh_slash();
         }
@@ -131,7 +131,7 @@ mod picker_tests {
         // and verify each step lands on the next item in visual order.
         app.open_slash();
         if let Some(Overlay::Slash(ref mut s)) = app.overlay {
-            s.query = "t".to_string();
+            s.query = crate::edit_buffer::EditBuffer::from_text("t");
         }
         app.refresh_slash();
 
@@ -319,7 +319,7 @@ mod search_source_tests {
     fn search_for(app: &mut App, query: &str) -> Vec<String> {
         app.open_search();
         if let Some(Overlay::Search(ref mut s)) = app.overlay {
-            s.query = query.to_string();
+            s.query = crate::edit_buffer::EditBuffer::from_text(query);
         }
         app.refresh_search();
         match &app.overlay {

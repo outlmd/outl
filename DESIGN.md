@@ -302,6 +302,9 @@ Three pairings worth stating because a preset author will get them wrong:
 
 - `accent` / `accent_fg` must read against **each other**. Reaching for the canvas because it usually
   works is the specific mistake this field was added to stop.
+- A find-in-page hit is **not** `highlight_*`, which means `==highlighted==` text the user wrote.
+  The desktop paints every hit with `accent` at 28% (`color-mix`) and the current one with the solid
+  `accent` fill and `accent_fg` text, the TUI's reverse video in GUI form (`styles.css`, `::highlight()`).
 - `highlight_bg` / `highlight_fg` must read against **each other**, not against `bg`.
   `outl-light` proves the point: it keeps a bright `#fde68a` fill on a light canvas, with the comment
   *"a real highlighter pen doesn't get darker on light paper"* — it does **not** mirror `outl()`'s
@@ -822,7 +825,8 @@ box there.
 Three-pane chrome, mouse + keyboard. `AppShell` (the grid), `Sidebar` (page list + month calendar),
 `OutlineView` (eyebrow, zoom path, title) with `PageTitle`, `BlockRow` / `BlockBody` / `BlockEditor`
 (gutter, fold chevron, indent guides, autocomplete via `SuggestPopups`, property editor, code fences via
-`CodeFenceView`), `PageSections` (namespace rows), `InlineBacklinks`, `PropertyEditor`, `BatchToolbar`.
+`CodeFenceView`), `PageSections` (namespace rows), `InlineBacklinks`, `PropertyEditor`, `BatchToolbar`,
+`FindBar` (find in page: the `BatchToolbar` shell at the same spot, the two never on screen together; both are `FloatingBar`, so the shell is written once).
 
 Floating and full-pane surfaces: `Picker` (the quick switcher), `QuickCapture`, `HelpOverlay`,
 `SettingsModal`, `TimelinePanel` (page history), `RemindersPanel`, `TasksPanel` (the open-task

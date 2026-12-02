@@ -52,7 +52,7 @@ pub fn fuzzy_match(query: &str, haystack: &str) -> Option<FuzzyMatch> {
             break;
         }
         let qc = q_chars[q_idx];
-        if char_equal_ci(hc, qc) {
+        if outl_md::find::char_eq_ci(hc, qc) {
             score += SCORE_BASE_MATCH;
             // Bonuses.
             if i == 0 {
@@ -109,10 +109,6 @@ pub fn best_score(query: &str, primary: &str, aliases: &[String]) -> Option<i32>
         .chain(aliases.iter().map(String::as_str))
         .filter_map(|name| fuzzy_score(query, name))
         .max()
-}
-
-fn char_equal_ci(a: char, b: char) -> bool {
-    a == b || a.to_lowercase().eq(b.to_lowercase())
 }
 
 #[cfg(test)]

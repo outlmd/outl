@@ -131,6 +131,10 @@ pub enum Action {
     SearchWordForward,
     /// Same as `SearchWordForward` but backward (vim `#`).
     SearchWordBackward,
+    /// Find text in the open page: a query bar that selects each
+    /// occurrence in turn (`Cmd+F`). Unlike the workspace
+    /// search above, it never leaves the page.
+    FindInPage,
     /// Re-enter Visual mode at the last captured range (vim `gv`).
     ReselectLastVisual,
     /// Indent every block in the Visual range (vim `>` in Visual).
@@ -398,6 +402,7 @@ impl Action {
         Action::ZoomOut,
         Action::SearchWordForward,
         Action::SearchWordBackward,
+        Action::FindInPage,
         Action::ReselectLastVisual,
         Action::IndentVisualRange,
         Action::OutdentVisualRange,
@@ -504,6 +509,7 @@ mod all_tests {
             Action::ZoomOut => "ZoomOut",
             Action::SearchWordForward => "SearchWordForward",
             Action::SearchWordBackward => "SearchWordBackward",
+            Action::FindInPage => "FindInPage",
             Action::ReselectLastVisual => "ReselectLastVisual",
             Action::IndentVisualRange => "IndentVisualRange",
             Action::OutdentVisualRange => "OutdentVisualRange",
@@ -577,5 +583,5 @@ mod all_tests {
 
     /// Bumped together with a new variant. The `name` match above is
     /// what makes forgetting impossible: it will not compile.
-    const EXPECTED_VARIANTS: usize = 90;
+    const EXPECTED_VARIANTS: usize = 91;
 }
