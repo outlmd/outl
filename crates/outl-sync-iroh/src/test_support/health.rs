@@ -55,7 +55,7 @@ pub fn spawn_responder_with_health(
         authorize_peer(&workspace_root, *peer);
     }
     let health = crate::health::PeerHealthMap::default();
-    let router = Router::builder(endpoint)
+    let router = Router::builder(endpoint.clone())
         .accept(
             SYNC_ALPN,
             SyncProtocolHandler {
@@ -68,6 +68,7 @@ pub fn spawn_responder_with_health(
                 append_lock: std::sync::Arc::new(tokio::sync::Mutex::new(())),
                 inbound_serves: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
                 health: health.clone(),
+                endpoint,
             },
         )
         .spawn();

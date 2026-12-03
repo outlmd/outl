@@ -42,6 +42,13 @@ Implements `outl_actions::SyncTransport` using iroh QUIC + iroh-gossip.
   It is also why an announce from a revoked device still got ops *in*: the authorization existed, and two of three protocols plus the outbound direction never called it.
   **Never write a second one.**
   A new protocol on this endpoint calls `authorize_or_close` before its first disk read; the module header says why, and `tests/revocation.rs` fails if one stops.
+  An approval hands back the dialer's `PeerEntry`, so a caller that needs the entry (the sync responder's self-heal checks, the gossip trigger's relay gate) does not read `peers.json` again.
+- `peers::relay` — the **single owner** of *which relay a peer is reached on*.
+  `dial_relays` (the legacy-host hint), `known_relays` (the relays a dial from a stored entry carries), `own_home_relay` (what this device announces: a relay it is connected to, never one still connecting), `announced_relay` (a claim worth storing; absent, blank, unparseable or non-`http(s)` keeps the stored value), `relay_to_learn` (the in-memory gate) and `adopt_announced_relay` (the only writer of a peer's relay after pairing).
+  `adopt_announced_relay` takes a `LearnedRelay`, and `relay_to_learn` is its only constructor, so the `peers.json` read cannot be reached without the gate in front of it.
+  The claim travels as `home_relay` in the peer's own `SYNC_ALPN` exchange, and only there: TLS pins the node id, and the responder decodes the request before `authz` but acts on the claim only after it.
+  **Never feed it from gossip, membership or pairing** — `only_authenticated_exchanges_adopt_a_peer_relay` reads the code and allows `adopt_announced_relay` and `LearnedRelay` exactly in `engine_serve.rs` and `engine_sync.rs`, and their wrappers (`self_heal`, `learn_peer_relay`) each in its own file.
+  It is per-device reachability, not converging state, so it lives in `peers.json` and not in the op log (root `CLAUDE.md` invariant 7 does not apply: every device learns it from the peer itself).
 - `IrohSyncTransport` — implements `SyncTransport` trait, including the
   gossip-backed `announce_local_ops` hook (sync side → tokio task via an
   `mpsc` channel set up in `start()`) and the `peer_health()` reachability
@@ -285,6 +292,7 @@ It lives in the same `if !bootstrap_ids.is_empty()` block as the announce drain,
 
 **Merge / persist flow.**
 On receipt, `merge_membership` merges **unknown** peers into `peers.json` through `PeersStore::merge_unknown` (dedup by node_id, ADD-only — an existing entry's locally-captured addr, e.g. from direct pairing, is never clobbered).
+It never refreshes a known peer's relay either, even when the gossiped entry carries a newer one: only the peer's own exchange does (`peers::relay`, pinned by `membership_gossip_never_rewrites_a_known_peers_relay`).
 The catch-up loop reloads `peers.json` each tick and dials the freshly-merged peer — **no new dialing machinery**; the append lock / in-flight guard / health map are reused as-is.
 
 **Trust model — the assumption is FALSE, and the hole is open.**
@@ -389,6 +397,8 @@ In all three, **deny cases outnumber allow cases on purpose**, and the allows ar
   The receiver refuses every op claiming its own actor (`write_deduped_batch`, anti-spoof), so a sender that kept resending that actor's gap window looped forever: 70 refusals in 12 minutes on a restored headless node.
   `SyncRequest.origin` / `SyncResponse.origin` (`Option<ActorId>`, absent from an old peer, which keeps the old selection) carry the sender's own actor, and `ops_missing_for` / `ops_missing_for_capped` take it as `peer_origin` and select **nothing** for that actor, gap and fast path alike.
   The skipped gap is named once per actor per process by `warn_peer_short_of_own_log`; the state is in memory only, like the gap cursor.
+  `SyncRequest.home_relay` / `SyncResponse.home_relay` (`Option<String>`, same additive shape) carry the sender's own connected home relay; the receiver stores it as the way back (`peers::relay`).
+  It is a `String`, not a `RelayUrl`, read by `lenient_relay`, so a malformed claim of any JSON type (a garbage string, a number, a later build's list) costs the claim and never the decode; `None` keeps the stored relay, never clears it.
   The receiving side of the same loop (a peer on a build without the field): `a_batch_of_our_own_ops_we_already_hold_is_an_echo_not_a_warning`, `an_old_peers_resend_of_our_own_log_is_split_and_warned_once` (`oplog_own/tests.rs`), `a_resend_of_our_own_ops_we_hold_counts_as_echo` and `a_forged_own_actor_batch_is_refused_counted_and_leaves_our_log_byte_identical` (`tests/oplog_guards.rs`).
   Regressions: `the_peers_own_actor_is_not_gap_resent_but_other_gaps_still_are`, `without_an_origin_the_same_gap_is_still_resent`, `the_peers_own_actor_is_not_sent_on_the_fast_path_either`, `skipping_the_peers_own_actor_still_costs_no_open` (`oplog_select/own_actor_tests.rs`), the serde pins in `protocol/delta.rs`, and `tests/own_actor_skip.rs` over a real exchange.
 - Ops from actor C received via peer B are stored as `ops-<C>.jsonl` locally.
@@ -461,7 +471,9 @@ It awaits `endpoint.online()` under a mandatory 5s timeout, after which the addr
 
 **Exchange:** host mints the ticket from its ready addr (joiner stores a reachable host); joiner sends its ready `EndpointAddr` in the payload (host stores a reachable joiner).
 
-**Resolution order** (`PeerEntry::iroh_endpoint_addr`): stored `endpoint_addr` → keep the relay + the **on-LAN IPv4** direct addrs, **drop IPv6** and **drop off-LAN IPv4**; else id + `relay_url`; else bare id.
+**Resolution order** (`PeerEntry::iroh_endpoint_addr`): node id, plus the stored `endpoint_addr`'s **on-LAN IPv4** direct addrs (**drop IPv6**, **drop off-LAN IPv4**; none when it is absent or will not decode), plus the relays.
+The relays come from `relay_url` alone, through `peers::relay::dial_relays`: the stored relay, plus `relay.outl.app` when the stored one is the legacy n0 host (a peer that has not reported its new home yet).
+`relay_url` is the owner and the relay inside `endpoint_addr` mirrors it; with neither a relay nor a direct addr, the dial is the bare id.
 A corrupt `endpoint_addr` logs a warning and falls through, never failing the dial.
 Not relay-only (flaky relay breaks same-WiFi sync), not all-addrs (a dead IPv6/off-LAN direct stalls multipath) — on-LAN IPv4 + relay is the balance.
 
@@ -476,6 +488,18 @@ Ticket codec == `endpoint_addr` codec (`encode_ticket` / `decode_ticket` delegat
 On an **accepted** inbound connection `serve()` reads the live remote socket off `Connection::paths()` and rewrites the stored `endpoint_addr` to *only* that socket + the known relay, so the next catch-up dial uses the fresh route without a re-pair.
 Conservative: only an **already-paired** peer (unknown id → no-op), no write when unchanged.
 Regression: `refresh_peer_direct_addr_replaces_stale_keeps_relay_and_is_idempotent`.
+
+**The relay half (`peers::adopt_announced_relay`)** runs on **both** sides of every exchange: the responder learns the initiator's relay from the request, the initiator learns the responder's from the response.
+Both are needed: a phone behind carrier NAT is never dialed, so it learns the desktop's relay only from the response.
+Every side decides in memory first (`relay_to_learn`), against what the stored entry dials: the responder against the entry `authz` handed back, the initiator against the relays of a dial built from the entry, or, for the gossip trigger's bare-id dial, against the entry its own `authz` handed back (`SyncPeer::bare`).
+The claim is acted on only after `authz`, though the request carrying it is decoded before.
+The steady state (claim already stored) reads no `peers.json` on either side; `a_claim_already_stored_never_reaches_peers_json` pins the gate for all three shapes.
+The responder also skips the address refresh in memory when the `authz` entry already holds exactly the inbound socket (`PeerEntry::direct_addr_is`), so on a LAN the steady state spawns no blocking task at all.
+Both write after the ack, best-effort, through the flock, never adding a peer or touching a tombstone.
+The responder runs the relay half before the address refresh, and the refresh keeps `relay_url` over the relay decoded from `endpoint_addr`, so it never copies back a relay the peer stopped announcing.
+The refresh still writes the whole entry from a lock-free snapshot, so a concurrent relay rewrite can be reverted; the next exchange sees the difference and rewrites it again.
+iroh keeps relay paths in its in-memory remote state, so a running process can still reach a peer through the old relay until that remote goes idle or the process restarts; the persisted entry is what matters.
+Regressions: `tests/relay_migration.rs` (`both_sides_learn_each_others_home_relay_in_one_exchange`, `a_peer_not_registered_on_any_relay_announces_nothing`, `the_steady_state_exchange_does_not_write_peers_json`) and `src/peers/relay_tests.rs`.
 
 ## STOPGAP: IPv4-only bind (iroh 1.0.0 multipath workaround)
 

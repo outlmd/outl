@@ -201,7 +201,10 @@ impl AssetProtocolHandler {
         // FIRST — before the manifest, which is itself a disclosure (it leaks
         // how many assets exist and their content hashes). Same owner as the
         // sync handler's check — see `crate::authz`.
-        if !crate::authz::authorize_or_close(&conn, &self.workspace_root).await {
+        if crate::authz::authorize_or_close(&conn, &self.workspace_root)
+            .await
+            .is_none()
+        {
             return Ok(());
         }
 
@@ -249,7 +252,10 @@ impl AssetProtocolHandler {
             // against a QUIC round trip and a blob of up to `[assets] max_bytes`
             // (100 MiB) — and `authz` re-reads the file rather than caching it
             // precisely so a revocation does not wait for a restart.
-            if !crate::authz::authorize_or_close(&conn, &self.workspace_root).await {
+            if crate::authz::authorize_or_close(&conn, &self.workspace_root)
+                .await
+                .is_none()
+            {
                 return Ok(());
             }
 

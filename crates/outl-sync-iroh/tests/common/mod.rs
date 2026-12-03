@@ -129,3 +129,14 @@ pub fn wait_until(timeout: Duration, mut cond: impl FnMut() -> bool) -> bool {
         std::thread::sleep(Duration::from_millis(50));
     }
 }
+
+/// A relay server spawned in-process over plain HTTP on loopback, so a test
+/// can prove which relay an endpoint registers with and announces without
+/// reaching any server on the internet.
+#[allow(dead_code)]
+pub async fn spawn_loopback_relay() -> iroh_relay::server::Server {
+    use iroh_relay::server::{RelayConfig, Server, ServerConfig};
+    let mut config: ServerConfig = ServerConfig::default();
+    config.relay = Some(RelayConfig::new(([127, 0, 0, 1], 0)));
+    Server::spawn(config).await.expect("spawn loopback relay")
+}

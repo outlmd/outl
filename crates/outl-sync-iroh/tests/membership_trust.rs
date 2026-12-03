@@ -113,3 +113,37 @@ fn a_membership_list_at_the_cap_still_merges() {
     let added = test_support::membership_merge(&path, &me, full);
     assert_eq!(added, 256, "a list exactly at the cap is still merged");
 }
+
+/// DENY. Gossip about a third party never moves that party's relay.
+///
+/// A peer's relay is rewritten only by the peer itself, inside its own
+/// authenticated `SYNC_ALPN` exchange (`peers::relay`). Membership gossip is
+/// unauthenticated per entry, so letting it refresh a known entry would let any
+/// member steer how every other member is dialed. The merge stays ADD-only even
+/// now that a gossiped entry can carry a newer, correct relay.
+#[test]
+fn membership_gossip_never_rewrites_a_known_peers_relay() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let path = tmp.path().join("peers.json");
+    let me = iroh::SecretKey::generate().public().to_string();
+
+    let mut x = reachable_entry();
+    x.relay_url = Some("https://use1-1.relay.avelino.outl.iroh.link./".to_string());
+    PeersStore::load_or_default(&path)
+        .expect("load")
+        .add(x.clone())
+        .expect("seed X on the legacy relay");
+    let before = std::fs::read(&path).expect("read");
+
+    // Neighbour B gossips X on the new relay.
+    let mut gossiped = x.clone();
+    gossiped.relay_url = Some("https://relay.outl.app/".to_string());
+    let added = test_support::membership_merge(&path, &me, vec![gossiped]);
+
+    assert_eq!(added, 0, "a known peer is never re-merged");
+    assert_eq!(
+        std::fs::read(&path).expect("reread"),
+        before,
+        "X's entry must be byte-identical after gossip about it",
+    );
+}

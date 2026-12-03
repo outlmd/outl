@@ -19,13 +19,13 @@
 //! `outl_config::load()` reads a scratch config instead of the developer's, and
 //! an env var is process-wide (same reason as `tests/endpoint_lease.rs`).
 
-use std::sync::Arc;
+// `common` is shared by every integration test; this one uses a subset.
+#[allow(dead_code)]
+mod common;
 
+use common::{fresh_identity, spawn_loopback_relay};
 use iroh::RelayUrl;
-use iroh_relay::server::{RelayConfig, Server, ServerConfig};
-use outl_sync_iroh::{
-    decode_ticket, host_pairing, join_pairing, workspace_peers_path, IrohIdentity, PeerEntry,
-};
+use outl_sync_iroh::{decode_ticket, host_pairing, join_pairing, workspace_peers_path, PeerEntry};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn cli_pairing_goes_through_the_configured_relay_on_both_sides() {
@@ -47,8 +47,8 @@ async fn cli_pairing_goes_through_the_configured_relay_on_both_sides() {
 
     let host_ws = tempfile::tempdir().expect("tempdir");
     let joiner_ws = tempfile::tempdir().expect("tempdir");
-    let host_id = identity(home.path(), "host.key");
-    let joiner_id = identity(home.path(), "joiner.key");
+    let host_id = fresh_identity(home.path(), "host");
+    let joiner_id = fresh_identity(home.path(), "joiner");
 
     let (ticket_tx, ticket_rx) = tokio::sync::oneshot::channel::<String>();
     let host = {
@@ -99,16 +99,6 @@ async fn cli_pairing_goes_through_the_configured_relay_on_both_sides() {
     }
 
     relay.shutdown().await.expect("relay shutdown");
-}
-
-async fn spawn_loopback_relay() -> Server {
-    let mut config: ServerConfig = ServerConfig::default();
-    config.relay = Some(RelayConfig::new(([127, 0, 0, 1], 0)));
-    Server::spawn(config).await.expect("spawn loopback relay")
-}
-
-fn identity(dir: &std::path::Path, name: &str) -> Arc<IrohIdentity> {
-    Arc::new(IrohIdentity::load_or_generate(&dir.join(name)).expect("identity"))
 }
 
 fn relays(addr: &iroh::EndpointAddr) -> Vec<RelayUrl> {

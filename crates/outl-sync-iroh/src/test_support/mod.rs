@@ -65,6 +65,32 @@ pub fn authorize_peer(workspace_root: &Path, peer: iroh::EndpointId) {
 /// Bind a sync-ALPN endpoint with the given identity, exactly like the
 /// transport's `run_iroh` does.
 pub async fn bind_sync_endpoint(identity: &crate::IrohIdentity) -> Result<iroh::Endpoint> {
+    bind_sync_endpoint_on(identity, None).await
+}
+
+/// `id`'s entry in `peers_path`, as stored now. Panics when it is not paired.
+pub fn stored_peer(peers_path: &Path, id: iroh::EndpointId) -> PeerEntry {
+    PeersStore::load_or_default(peers_path)
+        .expect("load peers.json")
+        .list()
+        .iter()
+        .find(|p| p.node_id == id.to_string())
+        .cloned()
+        .expect("peer is paired")
+}
+
+/// The home relay `endpoint` announces in its sync exchange: `Some` only once
+/// it is connected to one.
+pub fn home_relay(endpoint: &iroh::Endpoint) -> Option<String> {
+    crate::peers::own_home_relay(endpoint)
+}
+
+/// [`bind_sync_endpoint`] registered with `relay_url` (`None`: outl's relay),
+/// so a test can home an endpoint on a loopback relay it spawned.
+pub async fn bind_sync_endpoint_on(
+    identity: &crate::IrohIdentity,
+    relay_url: Option<&str>,
+) -> Result<iroh::Endpoint> {
     // STOPGAP: IPv4-only bind, matching the production endpoints (engine /
     // pairing / status) so the loopback tests exercise the same code path.
     // IPv4-only also makes loopback sync more deterministic: `endpoint.addr()`
@@ -72,7 +98,7 @@ pub async fn bind_sync_endpoint(identity: &crate::IrohIdentity) -> Result<iroh::
     // `[::1]` path. Revert when iroh > 1.0.0 ships the multipath fallback fix.
     // See `crate::bind`.
     crate::bind::bind_ipv4_only(
-        None,
+        relay_url,
         identity.secret_key(),
         vec![SYNC_ALPN.to_vec()],
         // No LAN discovery in the harness at all.
@@ -118,6 +144,7 @@ impl iroh::protocol::ProtocolHandler for HalfResponder {
         let response = crate::protocol::SyncResponse {
             vector_clock: std::collections::HashMap::new(),
             origin: None,
+            home_relay: None,
         };
         if let Ok(bytes) = crate::protocol::encode_response(&response) {
             let _ = send.write_all(&bytes).await;
@@ -222,7 +249,7 @@ pub fn spawn_sync_and_snapshot_responder(
     for peer in authorized_peers {
         authorize_peer(&workspace_root, *peer);
     }
-    Router::builder(endpoint)
+    Router::builder(endpoint.clone())
         .accept(
             SYNC_ALPN,
             SyncProtocolHandler {
@@ -233,6 +260,7 @@ pub fn spawn_sync_and_snapshot_responder(
                 append_lock: std::sync::Arc::new(tokio::sync::Mutex::new(())),
                 inbound_serves: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
                 health: crate::health::PeerHealthMap::default(),
+                endpoint,
             },
         )
         .accept(
@@ -286,7 +314,7 @@ pub(super) async fn drive_delta_sync(
     let append_lock = std::sync::Arc::new(tokio::sync::Mutex::new(()));
     delta_sync(
         conns,
-        peer,
+        Into::<iroh::EndpointAddr>::into(peer),
         workspace_root,
         workspace_id,
         actor,

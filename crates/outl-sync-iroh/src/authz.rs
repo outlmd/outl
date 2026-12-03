@@ -47,6 +47,7 @@ use std::path::Path;
 use iroh::endpoint::Connection;
 use tracing::warn;
 
+use crate::peers::PeerEntry;
 use crate::protocol::CLOSE_UNKNOWN_PEER;
 
 /// Why a dialer was refused. Both variants deny; they differ only in what to
@@ -73,6 +74,10 @@ impl Refusal {
 
 /// The verdict itself, blocking, against an explicit `peers.json` path.
 ///
+/// An approval hands back the dialer's own entry, so a caller that needs it
+/// (the sync responder compares the peer's announced relay against it) does
+/// not read `peers.json` a second time for the same answer.
+///
 /// **The only scan of the peer list in the crate.** Callers that already hold
 /// the path (the gossip supervisor) call this directly; callers holding a
 /// workspace root call [`authorize_dialer`], which is this plus a
@@ -83,11 +88,15 @@ impl Refusal {
 pub(crate) fn authorize_blocking(
     peers_path: &Path,
     node_id: iroh::EndpointId,
-) -> Result<(), Refusal> {
+) -> Result<PeerEntry, Refusal> {
     let wanted = node_id.to_string();
-    match crate::peers::PeersStore::load_or_default(peers_path) {
-        Ok(store) if store.list().iter().any(|p| p.node_id == wanted) => Ok(()),
-        Ok(_) => {
+    let store = crate::peers::PeersStore::load_or_default(peers_path);
+    match store
+        .as_ref()
+        .map(|s| s.list().iter().find(|p| p.node_id == wanted))
+    {
+        Ok(Some(entry)) => Ok(entry.clone()),
+        Ok(None) => {
             warn!(
                 peer = %node_id.fmt_short(),
                 "refusing an unknown / revoked peer (not in peers.json)"
@@ -116,7 +125,7 @@ pub(crate) fn authorize_blocking(
 pub(crate) async fn authorize_dialer(
     workspace_root: &Path,
     remote_id: iroh::EndpointId,
-) -> Result<(), Refusal> {
+) -> Result<PeerEntry, Refusal> {
     let peers_path = crate::peers::workspace_peers_path(workspace_root);
     match tokio::task::spawn_blocking(move || authorize_blocking(&peers_path, remote_id)).await {
         Ok(verdict) => verdict,
@@ -133,15 +142,18 @@ pub(crate) async fn authorize_dialer(
 /// [`authorize_dialer`] plus the close a refused dialer gets, for the handlers
 /// that have nothing to say beyond "go away".
 ///
-/// Returns `true` when the dialer may be served. On `false` the connection is
-/// already closed with [`CLOSE_UNKNOWN_PEER`] and the caller must return
+/// Returns the dialer's entry when it may be served. On `None` the connection
+/// is already closed with [`CLOSE_UNKNOWN_PEER`] and the caller must return
 /// without touching the workspace.
-pub(crate) async fn authorize_or_close(conn: &Connection, workspace_root: &Path) -> bool {
+pub(crate) async fn authorize_or_close(
+    conn: &Connection,
+    workspace_root: &Path,
+) -> Option<PeerEntry> {
     match authorize_dialer(workspace_root, conn.remote_id()).await {
-        Ok(()) => true,
+        Ok(entry) => Some(entry),
         Err(refusal) => {
             conn.close(CLOSE_UNKNOWN_PEER.into(), refusal.close_reason());
-            false
+            None
         }
     }
 }
@@ -149,7 +161,7 @@ pub(crate) async fn authorize_or_close(conn: &Connection, workspace_root: &Path)
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::peers::{PeerEntry, PeersStore};
+    use crate::peers::PeersStore;
 
     fn entry(node_id: &str) -> PeerEntry {
         PeerEntry {
@@ -233,8 +245,9 @@ mod tests {
         let peer = node_id();
         let mut store = PeersStore::load_or_default(&path).expect("load");
         store.add(entry(&peer.to_string())).expect("add");
-        assert_eq!(authorize_blocking(&path, peer), Ok(()));
-        assert_eq!(authorize_dialer(tmp.path(), peer).await, Ok(()));
+        let approved = Ok(entry(&peer.to_string()));
+        assert_eq!(authorize_blocking(&path, peer), approved);
+        assert_eq!(authorize_dialer(tmp.path(), peer).await, approved);
 
         // DENY — a device that is not listed.
         let stranger = node_id();

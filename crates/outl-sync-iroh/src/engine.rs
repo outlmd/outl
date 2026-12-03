@@ -614,7 +614,6 @@ async fn run_iroh(
     // already has one running. See `InFlightPeers`.
     let in_flight: InFlightPeers = Arc::new(std::sync::Mutex::new(HashSet::new()));
 
-    // Build gossip.
     // One pool for every sync path. A connection opened by the boot connect is
     // the same one the catch-up loop, gossip-triggered sync and forced passes
     // reuse — which is the whole point: the connect is paid once per peer, not
@@ -659,6 +658,7 @@ async fn run_iroh(
                 append_lock: append_lock.clone(),
                 inbound_serves,
                 health: health.clone(),
+                endpoint: endpoint.clone(),
             },
         )
         .accept(

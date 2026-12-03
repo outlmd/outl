@@ -148,7 +148,7 @@
 759 crates/outl-sync-iroh/src/engine_pairing.rs
 855 crates/outl-sync-iroh/src/engine.rs
 1245 crates/outl-sync-iroh/src/pairing.rs
-1000 crates/outl-sync-iroh/src/peers.rs
+982 crates/outl-sync-iroh/src/peers.rs
 821 crates/outl-sync-iroh/tests/chaos.rs
 956 crates/outl-sync-iroh/tests/integration.rs
 1210 crates/outl-sync-iroh/tests/regression.rs

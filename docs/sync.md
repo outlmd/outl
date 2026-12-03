@@ -388,6 +388,10 @@ What it gives you:
   Ops our log already holds are echoes and log at debug level.
   Ops it does not hold are refused claims: one warning per peer per five minutes, naming the peer and carrying the totals since the last one.
   The resend stops only when that peer runs a build that sends `origin`.
+  **Each side also states its own home relay.**
+  The request and the response carry an optional `home_relay`, the relay the sender is connected to right now, and the receiver stores it in `peers.json` as the way back to the sender.
+  It is the same additive shape as `origin`: an old peer ignores it, and a message without it (an old build, or a device not registered with a relay yet) keeps the stored relay, never clears it.
+  See [relay.md](relay.md) for why this is how the old default relay drops out of the dial set.
   This is the offline catch-up path: the op log (`ops-<actor>.jsonl`) *is* the buffer, so a device that was off for a week reconnects and pulls exactly the missing ops, no full resync.
 - **Transitive relay of ops.**
   Ops authored by actor C and received via peer B are stored locally as `ops-<C>.jsonl`.

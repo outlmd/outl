@@ -114,6 +114,9 @@ We do not use that metadata for anything beyond running the relay.
 
 To find each other, devices also publish a signed record mapping their node id to their current relay on n0's public address lookup (`dns.iroh.link`), a service run by the iroh authors.
 
+Builds before `relay.outl.app` used a relay n0 hosts for outl, and the peers they paired are stored on it.
+An upgraded device still contacts that relay, but only for a peer that has not yet reported its new one; each peer reports the relay it is connected to whenever it syncs, and from then on it is dialed there.
+
 You can point `[sync] relay_url` at a relay you run yourself, and then outl's relay is not used for that device's connections.
 See [Relay & NAT traversal](relay.md).
 

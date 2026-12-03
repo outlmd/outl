@@ -51,6 +51,37 @@ pub(crate) struct SyncRequest {
     /// predates the field, which keeps the old selection.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) origin: Option<ActorId>,
+    /// The sender's own home relay, and only one it is connected to right
+    /// now. The receiver stores it as the way to reach the sender
+    /// (`peers::relay`). `None` from an old build, or from an endpoint not
+    /// registered with any relay yet, and `None` means "keep what you
+    /// stored", never "clear it".
+    ///
+    /// A `String` read by [`lenient_relay`], so a malformed claim never fails
+    /// the decode. Additive, no ALPN bump.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient_relay"
+    )]
+    pub(crate) home_relay: Option<String>,
+}
+
+/// Reads `home_relay` as the claim if it is a string, and as no claim if it is
+/// anything else.
+///
+/// `Option<String>` alone tolerates a malformed *string* only: a number, an
+/// object, or a list (the natural shape for a later build announcing several
+/// relays) would fail the decode, and the decode failing is the whole exchange
+/// failing, for every peer on the other version.
+fn lenient_relay<'de, D>(deserializer: D) -> std::result::Result<Option<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(match serde_json::Value::deserialize(deserializer)? {
+        serde_json::Value::String(claim) => Some(claim),
+        _ => None,
+    })
 }
 
 /// Serialize a `SyncRequest` with a 4-byte big-endian length prefix.
@@ -91,6 +122,16 @@ pub(crate) struct SyncResponse {
     /// the wire: no ALPN bump, an old peer ignores it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) origin: Option<ActorId>,
+    /// The responder's own home relay. Same contract as
+    /// [`SyncRequest::home_relay`]: the initiator learns the responder's relay
+    /// from here, which is the only way a device that is never dialed (a
+    /// phone behind carrier NAT) learns the relay of the peer it dials.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient_relay"
+    )]
+    pub(crate) home_relay: Option<String>,
 }
 
 /// Serialize a `SyncResponse` with a 4-byte big-endian length prefix.
@@ -210,6 +251,7 @@ mod tests {
             workspace_id: "demo".into(),
             vector_clock: vc,
             origin: None,
+            home_relay: None,
         };
         let encoded = encode_request(&req).unwrap();
         let decoded = decode_request(&encoded).unwrap();
@@ -226,6 +268,7 @@ mod tests {
             workspace_id: "demo".into(),
             vector_clock: HashMap::new(),
             origin: Some(actor),
+            home_relay: None,
         };
         let decoded = decode_request(&encode_request(&req).unwrap()).unwrap();
         assert_eq!(decoded.origin, Some(actor));
@@ -237,10 +280,12 @@ mod tests {
             workspace_id: "demo".into(),
             vector_clock: HashMap::new(),
             origin: None,
+            home_relay: None,
         };
         let encoded = encode_request(&req).unwrap();
         let body = std::str::from_utf8(&encoded[4..]).unwrap();
         assert!(!body.contains("origin"), "an old peer sees the old shape");
+        assert!(!body.contains("home_relay"), "home_relay: old shape too");
         assert_eq!(decode_request(&encoded).unwrap().origin, None);
     }
 
@@ -251,12 +296,15 @@ mod tests {
         let req: SyncRequest = serde_json::from_slice(json).unwrap();
         assert_eq!(req.workspace_id, "demo");
         assert_eq!(req.origin, None);
+        assert_eq!(req.home_relay, None, "keep the stored relay");
     }
 
     /// What an old peer does with a new message: unknown keys are ignored,
-    /// because neither struct denies them.
+    /// because neither struct denies them, so neither `origin` nor
+    /// `home_relay` needs an ALPN bump. Both keys at once, as a current build
+    /// sends them.
     #[test]
-    fn an_old_peers_shape_ignores_the_origin_key() {
+    fn an_old_peers_shape_ignores_the_new_keys() {
         #[derive(Deserialize)]
         struct OldRequest {
             workspace_id: String,
@@ -269,12 +317,14 @@ mod tests {
             workspace_id: "demo".into(),
             vector_clock: HashMap::new(),
             origin: Some(ActorId::new()),
+            home_relay: Some("https://relay.outl.app/".into()),
         };
         let old: OldRequest = serde_json::from_slice(&encode_request(&req).unwrap()[4..]).unwrap();
         assert_eq!(old.workspace_id, "demo");
         let resp = SyncResponse {
             vector_clock: HashMap::new(),
             origin: Some(ActorId::new()),
+            home_relay: Some("https://relay.outl.app/".into()),
         };
         let old: OldResponse =
             serde_json::from_slice(&encode_response(&resp).unwrap()[4..]).unwrap();
@@ -287,20 +337,84 @@ mod tests {
         let with = SyncResponse {
             vector_clock: HashMap::new(),
             origin: Some(actor),
+            home_relay: None,
         };
         let decoded = decode_response(&encode_response(&with).unwrap()).unwrap();
         assert_eq!(decoded.origin, Some(actor));
         let without = SyncResponse {
             vector_clock: HashMap::new(),
             origin: None,
+            home_relay: None,
         };
         let encoded = encode_response(&without).unwrap();
-        assert!(!std::str::from_utf8(&encoded[4..])
-            .unwrap()
-            .contains("origin"));
+        let body = std::str::from_utf8(&encoded[4..]).unwrap();
+        assert!(!body.contains("origin"));
+        assert!(!body.contains("home_relay"), "home_relay: old shape too");
         assert_eq!(decode_response(&encoded).unwrap().origin, None);
         let old: SyncResponse = serde_json::from_slice(br#"{"vector_clock":{}}"#).unwrap();
         assert_eq!(old.origin, None);
+        assert_eq!(old.home_relay, None, "keep the stored relay");
+    }
+
+    #[test]
+    fn home_relay_roundtrips_on_both_structs() {
+        let relay = "https://relay.outl.app/".to_string();
+        let req = SyncRequest {
+            workspace_id: "demo".into(),
+            vector_clock: HashMap::new(),
+            origin: None,
+            home_relay: Some(relay.clone()),
+        };
+        let decoded = decode_request(&encode_request(&req).unwrap()).unwrap();
+        assert_eq!(decoded.home_relay.as_deref(), Some(relay.as_str()));
+        let resp = SyncResponse {
+            vector_clock: HashMap::new(),
+            origin: None,
+            home_relay: Some(relay.clone()),
+        };
+        let decoded = decode_response(&encode_response(&resp).unwrap()).unwrap();
+        assert_eq!(decoded.home_relay.as_deref(), Some(relay.as_str()));
+    }
+
+    /// The claim is a `String` on purpose: a malformed relay must cost the
+    /// claim, never the decode and with it the whole sync.
+    #[test]
+    fn a_garbage_home_relay_still_decodes() {
+        let req: SyncRequest = serde_json::from_slice(
+            br#"{"workspace_id":"demo","vector_clock":{},"home_relay":"::: not a url"}"#,
+        )
+        .unwrap();
+        assert_eq!(req.workspace_id, "demo");
+        assert_eq!(req.home_relay.as_deref(), Some("::: not a url"));
+        let resp: SyncResponse =
+            serde_json::from_slice(br#"{"vector_clock":{},"home_relay":""}"#).unwrap();
+        assert_eq!(resp.home_relay.as_deref(), Some(""));
+    }
+
+    /// Not only a garbage string: a value of any other JSON type (a later
+    /// build's list of relays, another client's object) is no claim, and the
+    /// rest of the body still decodes on both sides.
+    #[test]
+    fn a_home_relay_of_another_json_type_is_no_claim() {
+        for value in [
+            "42",
+            "null",
+            "true",
+            r#"["https://a.example/","https://b.example/"]"#,
+            r#"{"url":"https://a.example/"}"#,
+        ] {
+            let req =
+                format!(r#"{{"workspace_id":"demo","vector_clock":{{}},"home_relay":{value}}}"#);
+            let req: SyncRequest =
+                serde_json::from_str(&req).unwrap_or_else(|e| panic!("{value}: {e}"));
+            assert_eq!(req.workspace_id, "demo");
+            assert_eq!(req.home_relay, None, "{value}");
+
+            let resp = format!(r#"{{"vector_clock":{{}},"home_relay":{value}}}"#);
+            let resp: SyncResponse =
+                serde_json::from_str(&resp).unwrap_or_else(|e| panic!("{value}: {e}"));
+            assert_eq!(resp.home_relay, None, "{value}");
+        }
     }
 
     #[test]
@@ -322,6 +436,7 @@ mod tests {
         let resp = SyncResponse {
             vector_clock: vc,
             origin: None,
+            home_relay: None,
         };
         let encoded = encode_response(&resp).unwrap();
         let decoded = decode_response(&encoded).unwrap();

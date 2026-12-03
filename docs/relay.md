@@ -102,10 +102,15 @@ A fixed-price server keeps the relay bill flat whatever the usage.
 
 **Old builds keep working during the migration.**
 They have the old host compiled in, so the n0 relay stays up until the new release reaches nearly every install.
-Every `peers.json` written before the switch also stores the old host as the peer's relay, and nothing rewrites it.
-So when outl dials a peer whose stored relay is the old default, it adds `relay.outl.app` next to it (`dial_relays` in `crates/outl-sync-iroh/src/peers.rs`): a peer still on an old build is reached on the old relay, one that upgraded on the new one.
+Every `peers.json` written before the switch also stores the old host as the peer's relay.
+Each device rewrites its own `peers.json` entry for a peer, from that peer's claim: on every sync exchange both sides state the relay they are connected to (`home_relay` on the request and the response), and the other side stores it as the way back (`adopt_announced_relay` in `crates/outl-sync-iroh/src/peers/relay.rs`).
+So once a peer runs a build that sends it and syncs, every device that syncs with it directly drops the old relay for that peer.
+The claim is taken only from the peer's own exchange and acted on only after the connection proved its node id and `authz` approved it, never from membership gossip, which is not authenticated per entry.
+Gossip never rewrites a known peer's relay.
+A peer still on an old build sends nothing, so its entry keeps the old relay, and dialing it adds `relay.outl.app` next to it (`dial_relays`, same file): a peer still on an old build is reached on the old relay, one that upgraded but has not synced yet on the new one.
 A peer stored on any other relay (yours) is dialed on that relay only.
-The hint is never taken from membership gossip, which is not authenticated per entry.
+The hint stays while n0's relay is up, because an entry that was never rewritten and has no direct address would otherwise be unreachable.
+Once n0's relay is off, the hint is replaced by a load-time rewrite of the old host to `relay.outl.app`, and the old host goes from the code.
 
 **What it does *not* change**
 
@@ -146,7 +151,8 @@ The desktop app is covered as well: when another outl process holds the endpoint
 This matters most for pairing.
 The ticket carries the relay the host registered with, and the joiner stores it in `peers.json` as its way back to the host.
 Until [#418](https://github.com/outlmd/outl/issues/418) the CLI paired through outl's relay whatever `relay_url` said, so a device set up for its own relay stored outl's, and on a network that reaches only your relay it could not find the host again.
-If you paired that way, re-pair, or check `peers.json` for a `Relay` entry naming outl's host.
+If you paired that way, the entry heals itself after any successful sync with that device, which reports the relay it is really on.
+Re-pair only if the two devices cannot reach each other at all.
 Only the loopback test harness still binds on the default.
 
 iroh also supports **mixing**: an endpoint can register a relay *and* keep another as a fallback.

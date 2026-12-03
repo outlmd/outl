@@ -65,8 +65,8 @@ fn relay_strings(addr: &iroh::EndpointAddr) -> Vec<String> {
 }
 
 /// Relay migration: every `peers.json` written before the switch carries the
-/// old default relay, and nothing ever rewrites it (pairing captured it, the
-/// membership merge is add-only). A peer that upgraded is homed on
+/// old default relay, and it stays until that peer reports its new home in a
+/// sync exchange (`relay_tests.rs`). A peer that upgraded is homed on
 /// [`crate::bind::DEFAULT_RELAY_URL`] now, so dialing only the stored relay
 /// would miss it. The resolved addr must carry both: the stored one for a
 /// peer still on an old build, the current default for one that upgraded.

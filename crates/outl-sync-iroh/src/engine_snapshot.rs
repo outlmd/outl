@@ -99,7 +99,10 @@ impl SnapshotProtocolHandler {
         // off `SYNC_ALPN` and left this door open, so the device kept a complete,
         // current copy of the graph. Authorize FIRST, before a byte is read off
         // disk. Same owner as the sync handler's check — see `crate::authz`.
-        if !crate::authz::authorize_or_close(&conn, &self.workspace_root).await {
+        if crate::authz::authorize_or_close(&conn, &self.workspace_root)
+            .await
+            .is_none()
+        {
             return Ok(());
         }
 

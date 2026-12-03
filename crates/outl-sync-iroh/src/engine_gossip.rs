@@ -150,13 +150,22 @@ fn handle_message(ctx: &GossipCtx, msg: iroh_gossip::Message) {
     // safe, the responder validates the id we send it, and older clients put a
     // page slug in that field — so gating on it would silently drop a
     // mixed-version mesh to catch-up latency in exchange for no security at all.
-    if let Err(refusal) = crate::authz::authorize_blocking(&ctx.peers_path, peer_node_id) {
-        debug!(
-            "gossip: ignoring an announce from {} ({refusal:?})",
-            crate::peer_label::peer_log_label(&ctx.peers_path, peer_node_id)
-        );
-        return;
-    }
+    //
+    // The approval hands back the stored entry, and the sync keeps it: the
+    // peer's `home_relay` claim is compared against it in memory, so this
+    // exchange reads `peers.json` once, here, and not again to learn nothing.
+    let entry = match crate::authz::authorize_blocking(&ctx.peers_path, peer_node_id) {
+        Ok(entry) => entry,
+        Err(refusal) => {
+            debug!(
+                "gossip: ignoring an announce from {} ({refusal:?})",
+                crate::peer_label::peer_log_label(&ctx.peers_path, peer_node_id)
+            );
+            return;
+        }
+    };
+    // Still a bare-id dial: relay + discovery find the peer's current address.
+    let target = crate::engine_sync::SyncPeer::bare(&entry, peer_node_id);
 
     let conns = ctx.conns.clone();
     let wr = ctx.workspace_root.clone();
@@ -174,18 +183,7 @@ fn handle_message(ctx: &GossipCtx, msg: iroh_gossip::Message) {
             return;
         };
         let wid_snapshot = wid.read().expect("workspace id rwlock poisoned").clone();
-        match delta_sync(
-            &conns,
-            peer_node_id,
-            &wr,
-            &wid_snapshot,
-            actor,
-            tx,
-            &lock,
-            &prog,
-        )
-        .await
-        {
+        match delta_sync(&conns, target, &wr, &wid_snapshot, actor, tx, &lock, &prog).await {
             Ok(()) => {}
             // Reachability is `delta_sync`'s to record.
             Err(e) => warn!("gossip-triggered sync from {label} failed: {e}"),

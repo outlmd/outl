@@ -71,9 +71,10 @@ pub(crate) const DEFAULT_RELAY_URL: &str = "https://relay.outl.app";
 
 /// Host of the default relay builds before `relay.outl.app` shipped with (a
 /// dedicated relay hosted by n0). Every `peers.json` written by those builds
-/// stores it, and nothing rewrites it, so dialing adds [`DEFAULT_RELAY_URL`]
-/// next to it (`PeerEntry::iroh_endpoint_addr_with_ifaces`). Kept as a bare
-/// host so the trailing-dot (FQDN) spelling iroh writes matches too.
+/// stores it. An entry is rewritten once that peer reports its new home in a
+/// sync exchange (`peers::relay::adopt_announced_relay`); until then dialing
+/// adds [`DEFAULT_RELAY_URL`] next to it (`peers::relay::dial_relays`). Kept as
+/// a bare host so the trailing-dot (FQDN) spelling iroh writes matches too.
 pub(crate) const LEGACY_DEFAULT_RELAY_HOST: &str = "use1-1.relay.avelino.outl.iroh.link";
 
 /// Build an `Endpoint::builder(presets::N0)` constrained to **IPv4-only** direct
@@ -314,7 +315,7 @@ fn attach_mdns(endpoint: &Endpoint, advertise: Advertise) {
 mod relay_tests;
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// Issue #213 item 3, and the honest half of it.
@@ -388,7 +389,7 @@ mod tests {
     /// different directories can share a basename, so a name-only exclusion
     /// (`bind.rs`, `lan.rs`) would silently exempt a future
     /// `protocol/bind.rs` too.
-    pub(super) fn rust_sources() -> Vec<(String, String)> {
+    pub(crate) fn rust_sources() -> Vec<(String, String)> {
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut out = Vec::new();
         for entry in walkdir::WalkDir::new(&src) {

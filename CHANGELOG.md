@@ -180,7 +180,9 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
   Address lookup still goes through n0's public `dns.iroh.link`.
   No action needed: an empty or omitted `[sync] relay_url` picks it up.
   Older builds keep working: the n0 relay stays up until the new release reaches nearly every install.
-  Peers in `peers.json` still name the old relay, so dialing a peer stored on it adds `relay.outl.app` next to it, which reaches a peer on either build; a peer stored on a self-hosted relay is dialed on that relay only ([Relay & NAT traversal](docs/relay.md#before-relayoutlapp-the-hosted-relay)).
+  Peers in `peers.json` still name the old relay, so dialing a peer stored on it adds `relay.outl.app` next to it, which reaches a peer on either build.
+  Once a peer stored on the old relay runs this build and syncs, each device rewrites its entry for that peer to the relay the peer reports, so the old relay drops out of the dial set.
+  A peer stored on a self-hosted relay is dialed on that relay only ([Relay & NAT traversal](docs/relay.md#before-relayoutlapp-the-hosted-relay)).
 
 ### Fixed
 

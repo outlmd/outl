@@ -14,6 +14,11 @@ use tracing::{debug, warn};
 
 use crate::peers_lock::PeersWriteLock;
 
+mod relay;
+pub(crate) use relay::{
+    adopt_announced_relay, known_relays, own_home_relay, relay_to_learn, LearnedRelay,
+};
+
 /// One local IPv4 interface (address + netmask), used to decide whether a peer's
 /// stored direct addr shares a subnet with this machine — i.e. is reachable over
 /// the LAN at all. See [`is_reachable_lan_ipv4`].
@@ -137,17 +142,15 @@ pub fn migrate_global_peers_if_absent(workspace_root: &Path) {
 }
 
 /// A single trusted peer entry.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PeerEntry {
     /// Peer's iroh node id (hex-encoded public key).
     pub node_id: String,
     /// Human-readable label (e.g. "iPhone 15").
     pub alias: Option<String>,
-    /// Relay URL for initial contact (may be outdated; iroh uses it as a hint).
-    ///
-    /// Kept for display + back-compat with peers.json files written before the
-    /// full `endpoint_addr` field existed. The relay URL captured here is a
-    /// subset of what `endpoint_addr` carries; prefer the latter for dialing.
+    /// The relay dialing uses. Set at pairing, then refreshed from the peer's
+    /// own `home_relay` claim in its sync exchange (`peers::relay`);
+    /// `endpoint_addr`'s relay mirrors it.
     pub relay_url: Option<String>,
     /// Peer's **full** [`iroh::EndpointAddr`] (node id + relay URL + direct
     /// socket addrs), base64-encoded JSON.
@@ -201,6 +204,12 @@ pub fn decode_endpoint_addr(encoded: &str) -> Result<iroh::EndpointAddr> {
 /// entry already carrying exactly this address is left untouched (no write).
 /// Returns `Ok(true)` when the entry was refreshed.
 ///
+/// It keeps `relay_url` as the relay, never the one decoded from the stored
+/// addr, so it cannot copy back a relay the peer stopped announcing. It still
+/// writes the whole entry from a snapshot read outside the lock, so a relay
+/// rewrite landing inside that window is reverted; the next exchange with that
+/// peer sees the difference and rewrites it again (`peers::relay`).
+///
 /// **Only an on-LAN IPv4 inbound is adopted.** A peer's iroh multipath opens
 /// paths on *every* interface it has, so inbound connections arrive from a
 /// rotating set of source addrs — the same-subnet LAN addr, a VPN / Tailscale
@@ -242,31 +251,25 @@ pub(crate) fn refresh_peer_direct_addr_with_ifaces(
         return Ok(false); // not a paired peer — never add one this way
     };
 
-    let decoded = existing
-        .endpoint_addr
-        .as_deref()
-        .and_then(|e| decode_endpoint_addr(e).ok());
-
-    // Already current? (exactly this direct addr) → no write.
-    if decoded
-        .as_ref()
-        .map(|a| {
-            let ips: Vec<_> = a.ip_addrs().copied().collect();
-            ips.len() == 1 && ips[0] == sock
-        })
-        .unwrap_or(false)
-    {
+    if existing.direct_addr_is(sock) {
         return Ok(false);
     }
 
     // Fresh addr: node id + the live direct socket + the known relay
-    // (from the decoded addr, else the legacy `relay_url`). Dropping the
-    // old direct addrs is the whole point — a stale one stalls multipath.
+    // (`relay_url`, its owner, else the decoded mirror). Dropping the old
+    // direct addrs is the whole point — a stale one stalls multipath.
     let mut fresh = iroh::EndpointAddr::new(node_id).with_ip_addr(sock);
-    if let Some(url) = decoded
-        .as_ref()
-        .and_then(|a| a.relay_urls().next().cloned())
-        .or_else(|| existing.relay_url.as_deref().and_then(|u| u.parse().ok()))
+    if let Some(url) = existing
+        .relay_url
+        .as_deref()
+        .and_then(|u| u.parse::<iroh::RelayUrl>().ok())
+        .or_else(|| {
+            decode_endpoint_addr(existing.endpoint_addr.as_deref()?)
+                .ok()?
+                .relay_urls()
+                .next()
+                .cloned()
+        })
     {
         fresh = fresh.with_relay_url(url);
     }
@@ -282,6 +285,14 @@ pub(crate) fn refresh_peer_direct_addr_with_ifaces(
 }
 
 impl PeerEntry {
+    /// Whether the stored direct address is exactly `sock`: then
+    /// [`refresh_peer_direct_addr`] has nothing to write, and a caller holding
+    /// the entry can skip it without reading `peers.json`.
+    pub(crate) fn direct_addr_is(&self, sock: SocketAddr) -> bool {
+        let decoded = self.endpoint_addr.as_deref().map(decode_endpoint_addr);
+        decoded.is_some_and(|a| a.is_ok_and(|a| a.ip_addrs().eq(std::iter::once(&sock))))
+    }
+
     /// Build a [`PeerEntry`] from a peer's full [`iroh::EndpointAddr`], stamping
     /// `added_at` with the current wall-clock time.
     ///
@@ -356,13 +367,11 @@ impl PeerEntry {
         // the dead paths — even when the real `192.168.x` addr is right there.
         // `is_reachable_lan_ipv4` keeps only addrs sharing a subnet with a local
         // interface; the relay still covers genuine cross-network peers.
-        let relay = self
-            .relay_url
-            .as_ref()
-            .and_then(|r| r.parse::<iroh::RelayUrl>().ok());
+        let relays = known_relays(self);
         let with_relays = |addr: iroh::EndpointAddr| {
-            dial_relays(relay.clone())
-                .into_iter()
+            relays
+                .iter()
+                .cloned()
                 .fold(addr, iroh::EndpointAddr::with_relay_url)
         };
 
@@ -386,32 +395,6 @@ impl PeerEntry {
         // either (loopback tests dial 127.0.0.1 via the stored addr above).
         Ok(with_relays(iroh::EndpointAddr::new(id)))
     }
-}
-
-/// The relays to dial a peer through: the one it stored, plus outl's current
-/// default when the stored one is the default an older build shipped.
-///
-/// Every `peers.json` written before `relay.outl.app` stores the old relay and
-/// nothing rewrites it: pairing captured it, the membership merge is add-only,
-/// and refreshing it from membership gossip would let any member steer how a
-/// peer is dialed (the gossip is not authenticated per entry). A peer that
-/// upgraded is homed on the new relay, so the stored one alone would miss it,
-/// while a peer still on an old build is only on the old one. Dialing both
-/// reaches either; iroh treats each relay as one more path.
-///
-/// Only the legacy default gets the hint. A self-hosted relay stays the only
-/// one, or a self-hoster's connections would touch outl's relay anyway.
-fn dial_relays(stored: Option<iroh::RelayUrl>) -> Vec<iroh::RelayUrl> {
-    let Some(stored) = stored else {
-        return Vec::new();
-    };
-    let is_legacy = stored
-        .host_str()
-        .is_some_and(|h| h.trim_end_matches('.') == crate::bind::LEGACY_DEFAULT_RELAY_HOST);
-    let hint = is_legacy
-        .then(|| crate::bind::DEFAULT_RELAY_URL.parse().ok())
-        .flatten();
-    std::iter::once(stored).chain(hint).collect()
 }
 
 /// A device this machine has explicitly removed.
@@ -658,6 +641,8 @@ impl PeersStore {
 
 #[cfg(test)]
 mod dial_tests;
+#[cfg(test)]
+mod relay_tests;
 
 #[cfg(test)]
 mod tests {

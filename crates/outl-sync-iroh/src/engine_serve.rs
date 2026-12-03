@@ -4,8 +4,9 @@
 //! Split from [`crate::engine_sync`], which owns the initiator and the framing
 //! both sides share. What lives here is everything only the answering side
 //! does: the workspace-id and `authz` verdicts, the inbound-serve count a
-//! background flush waits on, the reachability record, and the stale-address
-//! self-heal off the connection that just arrived.
+//! background flush waits on, the reachability record, and the two self-heals
+//! off the connection that just arrived: the peer's stale direct address, and
+//! the relay it now reports as its home (`peers::relay`).
 
 use std::path::PathBuf;
 
@@ -21,7 +22,10 @@ use crate::oplog::ingest_received_ops;
 use crate::oplog_census::Census;
 use crate::oplog_select::ops_missing_for;
 use crate::peer_label::peer_log_label;
-use crate::peers::{refresh_peer_direct_addr, workspace_peers_path};
+use crate::peers::{
+    adopt_announced_relay, known_relays, own_home_relay, refresh_peer_direct_addr, relay_to_learn,
+    workspace_peers_path, LearnedRelay,
+};
 use crate::protocol::{
     encode_blob_frame, encode_ops_blob, encode_response, SyncResponse, ACK_DURABLE, CLOSE_NORMAL,
     CLOSE_WORKSPACE_MISMATCH,
@@ -54,6 +58,9 @@ pub(crate) struct SyncProtocolHandler {
     /// phone behind carrier NAT) never answers one of ours — `crate::health`
     /// carries the reasoning.
     pub(crate) health: crate::health::PeerHealthMap,
+    /// The endpoint this handler is mounted on, read for the home relay the
+    /// response announces (`SyncResponse::home_relay`).
+    pub(crate) endpoint: iroh::Endpoint,
 }
 
 impl std::fmt::Debug for SyncProtocolHandler {
@@ -181,9 +188,10 @@ impl SyncProtocolHandler {
         // same endpoint, answering these same dialers — shipped the whole
         // materialized workspace and every uploaded file to anyone who asked.
         // One owner, three callers; see that module's header.
-        if !crate::authz::authorize_or_close(conn, &self.workspace_root).await {
+        let Some(dialer) = crate::authz::authorize_or_close(conn, &self.workspace_root).await
+        else {
             return Ok(());
-        }
+        };
 
         // An approved device reached us — for a peer we cannot dial back, the
         // only evidence the sync dot will ever get (#575). The position is
@@ -205,6 +213,7 @@ impl SyncProtocolHandler {
         let response = SyncResponse {
             vector_clock: census.vector_clock(),
             origin: Some(self.actor),
+            home_relay: own_home_relay(&self.endpoint),
         };
         send.write_all(&encode_response(&response)?)
             .await
@@ -267,31 +276,60 @@ impl SyncProtocolHandler {
         send.finish().context("finish ack")?;
         crate::pending::served(&self.workspace_root, conn.remote_id(), &request);
 
-        // Self-heal a moved peer's stale stored address: this inbound dial
-        // arrived over the peer's CURRENT direct socket, so refresh
-        // `peers.json` with it (dropping any dead direct addr) — the next
-        // outbound dial then reaches the peer directly instead of stalling on
-        // the old IP. Only when there IS a direct (IP) path; a purely relayed
-        // connection carries no usable peer socket. Best-effort — never fail
-        // the sync over it, and now never delay the confirmation either.
-        if let Some(sock) = direct_sock {
-            let workspace_root = self.workspace_root.clone();
-            let remote = conn.remote_id();
-            let refreshed = tokio::task::spawn_blocking(move || -> Result<Option<String>> {
-                let changed = refresh_peer_direct_addr(&workspace_root, remote, sock)?;
-                // Resolved here, not at the `info!`: `peer_log_label` reads
-                // `peers.json` in `Display::fmt`, which belongs off this task.
-                let peers = workspace_peers_path(&workspace_root);
-                Ok(changed.then(|| peer_log_label(&peers, remote).to_string()))
-            })
-            .await;
-            match refreshed {
-                Ok(Ok(Some(label))) => info!("refreshed direct addr for {label} → {sock}"),
-                Ok(Ok(None)) => {}
-                Ok(Err(e)) => debug!("peer addr refresh failed: {e}"),
-                Err(e) => debug!("peer addr refresh task failed: {e}"),
-            }
+        // Compared in memory against the entry `authz` handed back, so the
+        // steady state (relay and LAN addr already stored) spawns nothing. An
+        // off-LAN socket (VPN, carrier) never matches the stored LAN addr, so it
+        // still spawns, and the refresh drops it before any read.
+        let learned = relay_to_learn(&known_relays(&dialer), request.home_relay.as_deref());
+        let sock = direct_sock.filter(|s| !dialer.direct_addr_is(*s));
+        if sock.is_some() || learned.is_some() {
+            self.self_heal(conn.remote_id(), learned, sock).await;
         }
         Ok(())
+    }
+
+    /// Refresh the dialer's `peers.json` entry off the exchange that just
+    /// completed: its relay first, then its direct address, so the address
+    /// refresh (which re-reads the file) builds on the new relay.
+    ///
+    /// The relay is the peer's own `home_relay` claim. The address is the
+    /// socket this inbound dial arrived from, the peer's CURRENT one, so the
+    /// next outbound dial reaches it directly instead of stalling on an old IP;
+    /// only when there IS a direct (IP) path, since a purely relayed connection
+    /// carries no usable peer socket.
+    ///
+    /// Best-effort: never fails the sync, and runs after the ack so it never
+    /// delays it. One blocking task, and each half logs on its own, so one
+    /// failing never skips the other.
+    async fn self_heal(
+        &self,
+        remote: iroh::EndpointId,
+        relay: Option<LearnedRelay>,
+        sock: Option<std::net::SocketAddr>,
+    ) {
+        let workspace_root = self.workspace_root.clone();
+        let task = tokio::task::spawn_blocking(move || {
+            // Logged here, not on the async task: `peer_log_label` reads
+            // `peers.json` in `Display::fmt`, and only when a line is written.
+            let peers = workspace_peers_path(&workspace_root);
+            let label = peer_log_label(&peers, remote);
+            if let Some(r) = relay {
+                match adopt_announced_relay(&peers, remote, &r) {
+                    Ok(true) => info!("learned home relay for {label} → {r}"),
+                    Ok(false) => {}
+                    Err(e) => debug!("peer relay refresh failed: {e}"),
+                }
+            }
+            if let Some(s) = sock {
+                match refresh_peer_direct_addr(&workspace_root, remote, s) {
+                    Ok(true) => info!("refreshed direct addr for {label} → {s}"),
+                    Ok(false) => {}
+                    Err(e) => debug!("peer addr refresh failed: {e}"),
+                }
+            }
+        });
+        if let Err(e) = task.await {
+            debug!("peer self-heal task failed: {e}");
+        }
     }
 }

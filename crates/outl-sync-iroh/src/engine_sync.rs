@@ -11,8 +11,9 @@
 //!
 //! The **responder** half is [`crate::engine_serve`], split out when this file
 //! crossed the size ratchet: the two sides share the wire format and nothing
-//! else, and only the responder reads `peers.json`, the authz verdict and the
-//! peer-address self-heal.
+//! else, and only the responder runs the authz verdict and the peer-address
+//! self-heal. Both sides learn the other's home relay (`peers::relay`): the
+//! initiator from the response, after the ack.
 //!
 //! Disk access: [`crate::oplog_census`] reads, [`crate::oplog`] writes.
 
@@ -30,7 +31,10 @@ use crate::oplog::ingest_received_ops;
 use crate::oplog_census::{local_vector_clock, Census};
 use crate::oplog_select::ops_missing_for;
 use crate::peer_label::peer_log_label;
-use crate::peers::workspace_peers_path;
+use crate::peers::{
+    adopt_announced_relay, known_relays, relay_to_learn, workspace_peers_path, LearnedRelay,
+    PeerEntry,
+};
 use crate::protocol::{
     classify_close, close_refusal_reason, decode_ops_blob, decode_request, decode_response,
     encode_ops_blob, encode_request, read_failure_context, read_frame, CloseVerdict, SyncRequest,
@@ -167,6 +171,67 @@ pub(crate) async fn connect_with_fallback(
         .context("connect for delta sync (relay/discovery)")
 }
 
+/// Who [`delta_sync`] dials, and the relays its stored entry already dials it
+/// on, which is what the peer's `home_relay` claim is compared against in
+/// memory ([`relay_to_learn`]) before it may cost a `peers.json` read.
+pub(crate) struct SyncPeer {
+    addr: iroh::EndpointAddr,
+    known_relays: Vec<iroh::RelayUrl>,
+}
+
+impl From<iroh::EndpointAddr> for SyncPeer {
+    /// A dial built from the stored entry ([`PeerEntry::iroh_endpoint_addr`])
+    /// carries exactly [`known_relays`] of it, so the dial is its own answer.
+    fn from(addr: iroh::EndpointAddr) -> Self {
+        let known_relays = addr.relay_urls().cloned().collect();
+        Self { addr, known_relays }
+    }
+}
+
+impl SyncPeer {
+    /// A bare-id dial, so iroh's relay + discovery find the peer's current
+    /// address, for a peer whose stored entry the caller already holds (the
+    /// gossip trigger gets it from `authz`). The dial carries no relay, so the
+    /// entry is what says which one is stored.
+    pub(crate) fn bare(entry: &PeerEntry, id: iroh::EndpointId) -> Self {
+        Self {
+            addr: iroh::EndpointAddr::new(id),
+            known_relays: known_relays(entry),
+        }
+    }
+
+    /// What this exchange would learn from a peer that claims `claim`.
+    pub(crate) fn relay_to_learn(&self, claim: Option<&str>) -> Option<LearnedRelay> {
+        relay_to_learn(&self.known_relays, claim)
+    }
+}
+
+/// Store the relay the peer just reported for itself as the way back to it.
+///
+/// The claim came over a connection TLS pins to `peer`. Best-effort: a failure
+/// costs the refresh, never the sync, and the next exchange tries again.
+async fn learn_peer_relay(
+    peers_path: std::path::PathBuf,
+    peer: iroh::EndpointId,
+    relay: LearnedRelay,
+) {
+    // Logged here, not on the async task: `peer_log_label` reads `peers.json`
+    // in `Display::fmt`.
+    let task = tokio::task::spawn_blocking(move || {
+        match adopt_announced_relay(&peers_path, peer, &relay) {
+            Ok(true) => info!(
+                "learned home relay for {} → {relay}",
+                peer_log_label(&peers_path, peer)
+            ),
+            Ok(false) => {}
+            Err(e) => debug!("peer relay refresh failed: {e}"),
+        }
+    });
+    if let Err(e) = task.await {
+        debug!("peer relay refresh task failed: {e}");
+    }
+}
+
 /// Bidirectional delta sync (initiator side).
 ///
 /// One bi stream, four framed messages:
@@ -183,7 +248,7 @@ pub(crate) async fn connect_with_fallback(
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn delta_sync(
     conns: &crate::peer_conn::PeerConnections,
-    peer: impl Into<iroh::EndpointAddr>,
+    peer: impl Into<SyncPeer>,
     workspace_root: &std::path::Path,
     workspace_id: &WorkspaceId,
     actor: ActorId,
@@ -191,12 +256,12 @@ pub(crate) async fn delta_sync(
     append_lock: &AppendLock,
     progress: &crate::progress::ProgressSink,
 ) -> Result<()> {
-    let peer_addr: iroh::EndpointAddr = peer.into();
-    let node_id = peer_addr.id;
+    let peer: SyncPeer = peer.into();
+    let node_id = peer.addr.id;
     let started = std::time::Instant::now();
     let result = delta_sync_inner(
         conns,
-        peer_addr,
+        peer,
         workspace_root,
         workspace_id,
         actor,
@@ -223,7 +288,7 @@ pub(crate) async fn delta_sync(
 #[allow(clippy::too_many_arguments)]
 async fn delta_sync_inner(
     conns: &crate::peer_conn::PeerConnections,
-    peer: impl Into<iroh::EndpointAddr>,
+    peer: SyncPeer,
     workspace_root: &std::path::Path,
     workspace_id: &WorkspaceId,
     actor: ActorId,
@@ -242,11 +307,11 @@ async fn delta_sync_inner(
         workspace_id: workspace_id.as_str().to_string(),
         vector_clock,
         origin: Some(actor),
+        home_relay: crate::peers::own_home_relay(conns.endpoint()),
     };
     let encoded = encode_request(&request)?;
 
-    let peer_addr: iroh::EndpointAddr = peer.into();
-    let peer_node_id = peer_addr.id;
+    let peer_node_id = peer.addr.id;
     let peer_short = peer_node_id.fmt_short().to_string();
     let peers_path = workspace_peers_path(workspace_root);
     let label = peer_log_label(&peers_path, peer_node_id);
@@ -258,7 +323,7 @@ async fn delta_sync_inner(
     //
     // It is also what decides reachability (`PeerConnections::health`), since
     // connecting is the only step that answers "can this device be reached".
-    let conn = conns.get_or_connect(peer_addr).await?;
+    let conn = conns.get_or_connect(peer.addr.clone()).await?;
 
     let (mut send, mut recv) = conn.open_bi().await.context("open bi stream")?;
 
@@ -290,6 +355,9 @@ async fn delta_sync_inner(
     };
     let peer_clock = response.vector_clock;
     let peer_origin = response.origin;
+    // Decided now, in memory, against what the stored entry dials: the steady
+    // state (the claim is what is stored) never reaches `peers.json`.
+    let learned = peer.relay_to_learn(response.home_relay.as_deref());
 
     // 3. read the peer's ops blob (ops we lack) and persist.
     let received = read_ops_blob(&mut recv).await.context("read peer ops")?;
@@ -354,7 +422,13 @@ async fn delta_sync_inner(
     // A read error here is the honest analogue of the old non-"done" close:
     // the peer went away mid-exchange (a locked iPhone, a dropped carrier-NAT
     // flow) and we cannot claim the push landed.
-    match read_ack(&mut recv).await {
+    let ack = read_ack(&mut recv).await;
+    // After the ack, so it never delays ingest or the push; before the match,
+    // so a failed ack still learns (the claim was authenticated either way).
+    if let Some(relay) = learned {
+        learn_peer_relay(peers_path.clone(), peer_node_id, relay).await;
+    }
+    match ack {
         Ok(()) => {
             crate::pending::pushed(workspace_root, peer_node_id, &peer_clock, &request);
             progress.emit(SyncProgress::Synced { peer: peer_short });
