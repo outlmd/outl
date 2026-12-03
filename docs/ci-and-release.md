@@ -284,7 +284,9 @@ To tell them apart, open the run's `Check for IPA artifact` job: a skip leaves a
 A shipping failure is a red `Upload IPA to TestFlight` job.
 
 A manual dispatch of `testflight.yml` bypasses the artifact check.
-It always runs `upload` against `mobile_run_id` (or the latest successful Mobile run on `main`), so a run without an IPA fails loudly at the download step instead of skipping.
+It always runs `upload` against `mobile_run_id`, so a run without an IPA fails loudly at the download step instead of skipping.
+With `mobile_run_id` empty it picks the newest Mobile run on `main` that holds an unexpired `outl-ios-release`, asked of the artifacts API.
+It used to pick the latest *successful* Mobile run, which is almost always a `push` run: those succeed without signing an IPA, so an empty dispatch failed at the download.
 
 **Release notes** ("What to Test") come from `conventional-changelog-cli` (preset `conventionalcommits`) reading the commit log since the last tag.
 **Use Conventional Commits.**

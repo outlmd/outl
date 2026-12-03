@@ -12,8 +12,8 @@ name: TestFlight
 #     Mobile already filters by path, so a docs-only push to main
 #     never touches TestFlight.
 #   - `workflow_dispatch` lets a human ship from any past `Mobile`
-#     run by passing its `mobile_run_id` (defaults to the latest
-#     successful run for the current ref).
+#     run by passing its `mobile_run_id` (defaults to the newest
+#     Mobile run on main that holds an unexpired IPA).
 #
 # ------------------------------------------------------------------
 # Secrets the workflow expects (Settings → Environments → `release`):
@@ -33,7 +33,7 @@ on:
   workflow_dispatch:
     inputs:
       mobile_run_id:
-        description: "Mobile workflow run ID with the IPA artifact (empty = latest successful)"
+        description: "Mobile workflow run ID with the IPA artifact (empty = newest run on main with an IPA)"
         required: false
         type: string
 
@@ -138,9 +138,12 @@ jobs:
           # Three sources of truth, in priority order:
           #   1. `workflow_dispatch` input (manual override).
           #   2. `workflow_run.id` (the Mobile run that triggered us).
-          #   3. latest successful Mobile run on the default branch
-          #      (only used when neither of the above is set — keeps
-          #      `gh workflow run testflight.yml` from any ref usable).
+          #   3. the Mobile run on main holding the newest unexpired
+          #      `outl-ios-release` (only used when neither of the above
+          #      is set — keeps `gh workflow run testflight.yml` usable).
+          #      Asked of the artifact, not of `gh run list --status=success`:
+          #      Mobile's push runs succeed without signing an IPA, so the
+          #      latest successful run is usually one with nothing to ship.
           if [[ -n "${DISPATCH_RUN_ID:-}" ]]; then
             RUN_ID="$DISPATCH_RUN_ID"
             echo "::notice::Using mobile_run_id from dispatch input: $RUN_ID"
@@ -148,18 +151,14 @@ jobs:
             RUN_ID="${{ github.event.workflow_run.id }}"
             echo "::notice::Using triggering Mobile run: $RUN_ID"
           else
-            RUN_ID=$(gh run list \
-              --workflow=Mobile \
-              --branch=main \
-              --status=success \
-              --limit=1 \
-              --json databaseId \
-              --jq '.[0].databaseId')
+            RUN_ID=$(gh api \
+              "repos/${{ github.repository }}/actions/artifacts?name=outl-ios-release&per_page=100" \
+              --jq '[.artifacts[] | select(.expired == false and .workflow_run.head_branch == "main")][0].workflow_run.id')
             if [[ -z "$RUN_ID" || "$RUN_ID" == "null" ]]; then
-              echo "::error::no successful Mobile run on main to ship from"
+              echo "::error::no Mobile run on main has an unexpired outl-ios-release; run Mobile with release_build: true first"
               exit 1
             fi
-            echo "::notice::Falling back to latest successful Mobile run on main: $RUN_ID"
+            echo "::notice::Falling back to the newest Mobile run on main with an IPA: $RUN_ID"
           fi
           echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
 
