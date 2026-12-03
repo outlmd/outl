@@ -66,7 +66,7 @@ function rowContaining(text: string): HTMLButtonElement {
 }
 
 function searchInput(): HTMLInputElement {
-  const el = host.querySelector('input[type="text"]');
+  const el = host.querySelector('input[type="search"]');
   if (!el) throw new Error("no search input");
   return el as HTMLInputElement;
 }

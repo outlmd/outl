@@ -143,25 +143,25 @@ export function TimelinePanel(props: TimelinePanelDeps) {
               History
               <Show when={timeline()}>
                 {(t) => (
-                  <span class="ml-2 font-mono text-sm font-normal opacity-60">
+                  <span class="ml-2 font-mono text-chrome font-normal opacity-60">
                     {t().slug}
                   </span>
                 )}
               </Show>
             </h2>
-            <span class="text-xs opacity-50">Esc to close</span>
+            <span class="text-chrome-secondary opacity-50">Esc to close</span>
           </header>
 
           <div class="max-h-[64vh] overflow-y-auto px-5 py-3" onKeyDown={(e) => rovingKeydown(e, "vertical")}>
             <Show when={!failed()} fallback={
-              <p class="py-6 text-center text-sm opacity-60">
+              <p class="py-6 text-center text-chrome opacity-60">
                 Could not read the history: {String(failed())}
               </p>
             }>
             <Show
               when={timeline() && !timeline.loading}
               fallback={
-                <p class="py-6 text-center text-sm opacity-60">
+                <p class="py-6 text-center text-chrome opacity-60">
                   Reading the op log…
                 </p>
               }
@@ -169,7 +169,7 @@ export function TimelinePanel(props: TimelinePanelDeps) {
               <Show
                 when={(timeline()?.events ?? []).length > 0}
                 fallback={
-                  <p class="py-6 text-center text-sm opacity-60">
+                  <p class="py-6 text-center text-chrome opacity-60">
                     Nothing in the op log for this page yet.
                   </p>
                 }
@@ -185,7 +185,7 @@ export function TimelinePanel(props: TimelinePanelDeps) {
           {/* A capped list that doesn't say so reads as the whole
               history, which is the one thing a history must not do. */}
           <Show when={timeline()?.truncated}>
-            <footer class="border-t border-(--color-outl-border) px-5 py-2 text-xs opacity-60">
+            <footer class="border-t border-(--color-outl-border) px-5 py-2 text-chrome-secondary opacity-60">
               Showing the {timeline()?.events.length} most recent of{" "}
               {timeline()?.total} changes. For the rest, run{" "}
               <code class="font-mono">
@@ -206,7 +206,7 @@ function Row(props: { event: TimelineEvent; onRestore: (e: TimelineEvent) => voi
     restorePlan(e(), findBlock(appState.outline, e().block)?.text ?? undefined);
   return (
     <div class="group border-b border-(--color-outl-border)/40 py-2 last:border-b-0">
-      <div class="flex items-baseline gap-2 text-xs opacity-60">
+      <div class="flex items-baseline gap-2 text-chrome-secondary opacity-60">
         <span class="font-mono">{formatAt(e().at_ms)}</span>
         <span>{label(e())}</span>
         {/* A row about a block that no longer exists is the row people
@@ -219,7 +219,7 @@ function Row(props: { event: TimelineEvent; onRestore: (e: TimelineEvent) => voi
           {(p) => (
             <button
               type="button"
-              class="ml-auto rounded px-2 py-0.5 text-xs text-(--color-outl-accent) opacity-0 transition-opacity hover:bg-(--color-outl-accent)/12 focus:opacity-100 group-hover:opacity-100"
+              class="ml-auto rounded px-2 py-0.5 text-chrome-secondary text-(--color-outl-accent) opacity-0 transition-opacity active:bg-(--color-outl-accent)/12 focus:opacity-100 group-hover:opacity-100"
               title={p().kind === "edit" ? "Put the text from before this edit back" : "Add this text back to the page"}
               onClick={() => props.onRestore(e())}
             >

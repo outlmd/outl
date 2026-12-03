@@ -75,7 +75,7 @@ export function HelpOverlay() {
         <div class="mt-16 max-h-[80vh] w-[720px] max-w-[92vw] overflow-hidden rounded-lg border border-(--color-outl-border) bg-(--color-outl-bg-elev) shadow-2xl">
           <header class="flex items-baseline justify-between border-b border-(--color-outl-border) px-5 py-3">
             <h2 class="text-lg font-semibold">Keyboard shortcuts</h2>
-            <span class="text-xs opacity-50">Esc to close</span>
+            <span class="text-chrome-secondary opacity-50">Esc to close</span>
           </header>
 
           <div class="max-h-[68vh] overflow-y-auto px-5 py-3">
@@ -86,14 +86,14 @@ export function HelpOverlay() {
                   <Show when={entries.length > 0}>
                     <section class="mb-5">
                       <div class="mb-2 flex items-baseline gap-2">
-                        <h3 class="text-sm font-semibold uppercase tracking-wide text-(--color-outl-help-title-fg)">
+                        <h3 class="text-chrome font-semibold uppercase tracking-wide text-(--color-outl-help-title-fg)">
                           {mode.label}
                         </h3>
                         <Show when={mode.hint}>
-                          <span class="text-xs opacity-50">— {mode.hint}</span>
+                          <span class="text-chrome-secondary opacity-50">— {mode.hint}</span>
                         </Show>
                       </div>
-                      <table class="w-full table-fixed border-collapse text-sm">
+                      <table class="w-full table-fixed border-collapse text-chrome">
                         <colgroup>
                           <col class="w-[180px]" />
                           <col />
@@ -102,7 +102,7 @@ export function HelpOverlay() {
                           <For each={entries}>
                             {(b) => (
                               <tr class="border-b border-(--color-outl-border)/40 last:border-b-0">
-                                <td class="py-1.5 pr-3 align-top font-mono text-xs text-(--color-outl-accent)">
+                                <td class="py-1.5 pr-3 align-top font-mono text-chrome-secondary text-(--color-outl-accent)">
                                   {formatSequence(b.chord)}
                                 </td>
                                 <td class="py-1.5 align-top opacity-90">
@@ -120,7 +120,7 @@ export function HelpOverlay() {
             </For>
           </div>
 
-          <footer class="border-t border-(--color-outl-border) px-5 py-2 text-xs opacity-50">
+          <footer class="border-t border-(--color-outl-border) px-5 py-2 text-chrome-secondary opacity-50">
             From <span class="font-mono">outl-shortcuts</span> · shared with the
             TUI · `?` (Normal) or ⌘/ toggles
           </footer>

@@ -284,8 +284,7 @@ export function Journal() {
    *  block was always the indirect path. */
   const titleLongPress = createLongPress({
     onLongPress: () => {
-      if (!pageId()) return;
-      haptic("medium");
+      if (!pageId()) return false;
       setPropertiesTarget({ blockId: null, scope: "page" });
     },
   });

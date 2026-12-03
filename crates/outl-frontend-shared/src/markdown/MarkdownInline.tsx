@@ -10,6 +10,7 @@ import {
   isImagePath,
   isSafeHttpUrl,
 } from "../links";
+import { imageOpenAttrs, type ImageOpenHandler } from "./image-open";
 
 /** Resolved block content keyed by ref handle (`blk-XXXXXX`). Both
  *  `((…))` inline refs and `!((…))` embeds resolve through the same
@@ -77,8 +78,7 @@ function FileChip(props: {
   return (
     <span
       {...a11y}
-      title={props.href}
-      class="inline-flex items-center gap-1 rounded-md bg-(--color-outl-border)/30 px-1.5 py-0.5 text-[14px] text-(--color-outl-fg)"
+      class="inline-flex items-center gap-1 rounded-md bg-(--color-outl-border)/30 px-1.5 py-0.5 text-[length:calc(14px*var(--outl-type-scale,1))] text-(--color-outl-fg)"
       classList={{ "cursor-pointer": !!props.onLinkClick }}
     >
       {props.icon ?? <PageIcon />}
@@ -118,7 +118,12 @@ function FileChip(props: {
  *
  * ## `variant`
  *
- * - **`"inline"`** — underlined, coloured text with no chip background.
+ * - **`"inline"`** — coloured text with no chip background, underlined
+ *   only under a hovering pointer, the way a native text view draws a
+ *   link (DESIGN.md → "Native feel"). Tailwind's `hover:` only applies
+ *   where the device can hover, so on a phone the colour alone carries
+ *   it, which is the same rule, not a second one. No `title`: the link
+ *   text is already the URL or its label.
  *   Both GUI clients use it for block text (desktop first, mobile since
  *   PR #362: one visual language, refs read as links, not buttons). Mobile
  *   keeps a 44pt touch target by widening each `.outl-ref`'s hit area in
@@ -138,7 +143,7 @@ interface MarkdownInlineProps {
   /** Tokens produced by `outl_md::tokenize_owned` on the backend. */
   tokens: InlineToken[];
   /** Render style. Defaults to `"pill"` (chips). Desktop and mobile
-   *  both pass `"inline"` for block text: underlined links. */
+   *  both pass `"inline"` for block text: coloured links. */
   variant?: Variant;
   /** Whether the context permits assets (e.g. images) to render as block
    *  elements (`<img>`). Defaults to `false` when `variant === "inline"`
@@ -167,6 +172,9 @@ interface MarkdownInlineProps {
    *  the client's call (`pageEmbedOnlyName` + `<EmbeddedSubtree />`);
    *  this renderer only ever draws the one line. */
   pageEmbeds?: PageEmbedMap;
+  /** Invoked when the user taps a block `<img>` (mobile's full-screen
+   *  viewer). Omitted, the image is inert and the tap is the row's. */
+  onImageOpen?: ImageOpenHandler;
 }
 
 /**
@@ -224,6 +232,7 @@ function MarkdownTokens(props: MarkdownInlineProps): JSX.Element {
                   onLinkClick={props.onLinkClick}
                   embeds={props.embeds}
                   pageEmbeds={props.pageEmbeds}
+                  onImageOpen={props.onImageOpen}
                 />
               </span>
             );
@@ -239,6 +248,7 @@ function MarkdownTokens(props: MarkdownInlineProps): JSX.Element {
                   onLinkClick={props.onLinkClick}
                   embeds={props.embeds}
                   pageEmbeds={props.pageEmbeds}
+                  onImageOpen={props.onImageOpen}
                 />
               </span>
             );
@@ -254,6 +264,7 @@ function MarkdownTokens(props: MarkdownInlineProps): JSX.Element {
                   onLinkClick={props.onLinkClick}
                   embeds={props.embeds}
                   pageEmbeds={props.pageEmbeds}
+                  onImageOpen={props.onImageOpen}
                 />
               </span>
             );
@@ -269,12 +280,13 @@ function MarkdownTokens(props: MarkdownInlineProps): JSX.Element {
                   onLinkClick={props.onLinkClick}
                   embeds={props.embeds}
                   pageEmbeds={props.pageEmbeds}
+                  onImageOpen={props.onImageOpen}
                 />
               </mark>
             );
           case "code":
             return (
-              <code class="rounded bg-(--color-outl-border)/30 px-1 py-0.5 font-mono text-[14px]">
+              <code class="rounded bg-(--color-outl-border)/30 px-1 py-0.5 font-mono text-[length:calc(14px*var(--outl-type-scale,1))]">
                 {tok.value}
               </code>
             );
@@ -286,7 +298,7 @@ function MarkdownTokens(props: MarkdownInlineProps): JSX.Element {
                 fallback={
                   <span
                     {...a11y}
-                    title={tok.href}
+                    data-outl-link={tok.href}
                     class="text-(--color-outl-accent) underline active:opacity-60"
                     classList={{ "cursor-pointer": !!props.onLinkClick }}
                   >
@@ -296,8 +308,8 @@ function MarkdownTokens(props: MarkdownInlineProps): JSX.Element {
               >
                 <span
                   {...a11y}
-                  title={tok.href}
-                  class="outl-ref text-(--color-outl-md-link-fg) underline decoration-(--color-outl-md-link-fg)/40 underline-offset-2 hover:decoration-(--color-outl-md-link-fg)"
+                  data-outl-link={tok.href}
+                  class="outl-ref text-(--color-outl-md-link-fg) decoration-(--color-outl-md-link-fg)/60 underline-offset-2 hover:underline"
                   classList={{ "cursor-pointer": !!props.onLinkClick }}
                 >
                   {tok.value}
@@ -356,10 +368,12 @@ function MarkdownTokens(props: MarkdownInlineProps): JSX.Element {
               }
               return (
                 <img
+                  draggable={false}
                   src={tok.href}
                   alt={tok.alt}
                   loading="lazy"
                   class={imgClass}
+                  {...imageOpenAttrs(tok.href, tok.alt, props.onImageOpen)}
                 />
               );
             }
@@ -380,7 +394,7 @@ function MarkdownTokens(props: MarkdownInlineProps): JSX.Element {
               >
                 <Match when={dataUrl.loading}>
                   <span
-                    class="inline-flex items-center gap-1 rounded-md bg-(--color-outl-border)/30 px-1.5 py-0.5 text-[14px] text-(--color-outl-fg-dim)"
+                    class="inline-flex items-center gap-1 rounded-md bg-(--color-outl-border)/30 px-1.5 py-0.5 text-[length:calc(14px*var(--outl-type-scale,1))] text-(--color-outl-fg-dim)"
                     aria-label={tok.alt || label}
                   >
                     <ImageIcon />
@@ -390,10 +404,12 @@ function MarkdownTokens(props: MarkdownInlineProps): JSX.Element {
                 <Match when={!dataUrl.error && dataUrl()}>
                   {(src) => (
                     <img
+                      draggable={false}
                       src={src()}
                       alt={tok.alt}
                       loading="lazy"
                       class={imgClass}
+                      {...imageOpenAttrs(src(), tok.alt, props.onImageOpen)}
                     />
                   )}
                 </Match>
@@ -407,12 +423,13 @@ function MarkdownTokens(props: MarkdownInlineProps): JSX.Element {
                 fallback={
                   <span
                     role="button"
+                    data-outl-ref={tok.value}
                     onClick={(e) => {
                       if (!props.onRefClick) return;
                       e.stopPropagation();
                       props.onRefClick(tok.value);
                     }}
-                    class="rounded-md bg-(--color-outl-accent)/12 px-1.5 py-0.5 text-[15px] font-medium text-(--color-outl-accent) active:opacity-60"
+                    class="rounded-md bg-(--color-outl-accent)/12 px-1.5 py-0.5 text-[length:calc(15px*var(--outl-type-scale,1))] font-medium text-(--color-outl-accent) active:opacity-60"
                   >
                     {tok.value}
                   </span>
@@ -420,12 +437,13 @@ function MarkdownTokens(props: MarkdownInlineProps): JSX.Element {
               >
                 <span
                   role="button"
+                  data-outl-ref={tok.value}
                   onClick={(e) => {
                     if (!props.onRefClick) return;
                     e.stopPropagation();
                     props.onRefClick(tok.value);
                   }}
-                  class="outl-ref cursor-pointer text-(--color-outl-ref-link-fg) underline decoration-(--color-outl-ref-link-fg)/40 underline-offset-2 hover:decoration-(--color-outl-ref-link-fg)"
+                  class="outl-ref cursor-pointer text-(--color-outl-ref-link-fg) decoration-(--color-outl-ref-link-fg)/60 underline-offset-2 hover:underline"
                 >
                   {tok.value}
                 </span>
@@ -438,6 +456,7 @@ function MarkdownTokens(props: MarkdownInlineProps): JSX.Element {
                 fallback={
                   <span
                     role="button"
+                    data-outl-tag={tok.value}
                     onClick={(e) => {
                       if (!props.onTagClick) return;
                       e.stopPropagation();
@@ -451,12 +470,13 @@ function MarkdownTokens(props: MarkdownInlineProps): JSX.Element {
               >
                 <span
                   role="button"
+                  data-outl-tag={tok.value}
                   onClick={(e) => {
                     if (!props.onTagClick) return;
                     e.stopPropagation();
                     props.onTagClick(tok.value);
                   }}
-                  class="outl-ref cursor-pointer text-(--color-outl-tag-link-fg) underline decoration-(--color-outl-tag-link-fg)/40 underline-offset-2 hover:decoration-(--color-outl-tag-link-fg)"
+                  class="outl-ref cursor-pointer text-(--color-outl-tag-link-fg) decoration-(--color-outl-tag-link-fg)/60 underline-offset-2 hover:underline"
                 >
                   {/* The Rust token serialiser stores the leading `#` in
                       `value` already (see `outl_md::inline::InlineToken::from_borrowed`
@@ -483,7 +503,7 @@ function MarkdownTokens(props: MarkdownInlineProps): JSX.Element {
               <Show
                 when={props.embeds?.[tok.value]}
                 fallback={
-                  <span class="rounded bg-(--color-outl-border)/30 px-1 font-mono text-[13px] text-(--color-outl-fg-dim)">
+                  <span class="rounded bg-(--color-outl-border)/30 px-1 font-mono text-[length:calc(13px*var(--outl-type-scale,1))] text-(--color-outl-fg-dim)">
                     {tok.value}
                   </span>
                 }
@@ -494,13 +514,13 @@ function MarkdownTokens(props: MarkdownInlineProps): JSX.Element {
                     <Show
                       when={variant() === "inline"}
                       fallback={
-                        <span class="rounded-md bg-(--color-outl-accent)/12 px-1.5 py-0.5 text-[15px] font-medium text-(--color-outl-accent)">
+                        <span class="rounded-md bg-(--color-outl-accent)/12 px-1.5 py-0.5 text-[length:calc(15px*var(--outl-type-scale,1))] font-medium text-(--color-outl-accent)">
                           {mark()}
                           {resolved().text}
                         </span>
                       }
                     >
-                      <span class="text-(--color-outl-ref-link-fg) underline decoration-(--color-outl-ref-link-fg)/40 underline-offset-2">
+                      <span class="text-(--color-outl-ref-link-fg)">
                         {mark()}
                         {resolved().text}
                       </span>
@@ -515,13 +535,13 @@ function MarkdownTokens(props: MarkdownInlineProps): JSX.Element {
               <Show
                 when={props.embeds?.[tok.value]}
                 fallback={
-                  <span class="rounded bg-(--color-outl-accent)/12 px-1 font-mono text-[13px] text-(--color-outl-accent)">
+                  <span class="rounded bg-(--color-outl-accent)/12 px-1 font-mono text-[length:calc(13px*var(--outl-type-scale,1))] text-(--color-outl-accent)">
                     !{tok.value}
                   </span>
                 }
               >
                 {(resolved) => (
-                  <span class="rounded bg-(--color-outl-accent)/8 px-1 py-0.5 text-[13px] text-(--color-outl-fg)">
+                  <span class="rounded bg-(--color-outl-accent)/8 px-1 py-0.5 text-[length:calc(13px*var(--outl-type-scale,1))] text-(--color-outl-fg)">
                     ↳ {statusMark(resolved().status)}
                     {resolved().text}
                   </span>

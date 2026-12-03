@@ -88,7 +88,7 @@ A binding that only the TUI cares about still lives here (with `Mode::Normal` / 
   > So the catalog and the TUI's arms can disagree without failing to compile.
   > `docs/shortcuts.md` claimed both clients called `lookup` for months.
   >
-  > **They do disagree, on 21 chords, 6 of which mutate content, the op log, or the session.**
+  > **They do disagree, on 22 chords, 6 of which mutate content, the op log, or the session.**
   > `Ctrl+X` is `CutBlock` here and deletes a character there; `Ctrl+Shift+R` is `OpenReminders` here and redoes there; `Ctrl+Z` is `Undo` here and arms the `z` fold chord there, two keystrokes from a silent edit.
   > `tests/tui_catalog_divergence.rs` owns that list.
   > It pins **both** halves — the catalog rows through `lookup`, the TUI's arm patterns by reading `input/normal.rs`.
@@ -167,6 +167,7 @@ A binding that only the TUI cares about still lives here (with `Mode::Normal` / 
 **`SelectRangeDown` / `SelectRangeUp` are the "enter a mode from another mode" example** (issue #23).
 Bound in **both** `Normal` and `Visual`, they start a contiguous selection from Normal — the desktop's non-vim multi-select entry, reached via its DOM "nothing focused" → Normal fallback — and keep extending it once Visual is active.
 `MoveVisualRange{Up,Down}` are Visual-only, mirroring the single-block `MoveBlock{Up,Down}` chords one mode over.
+Every Visual-mode row, and `SelectAllBlocks` (`Cmd/Ctrl+A` in Normal and Visual, never Insert, so a textarea keeps its own select-all), lives in `defaults/visual.rs`, called right after the main table so the rows keep their old position.
 Every move row lives in `defaults/move_block.rs`: platform chord first (`Cmd+Shift`), then `Ctrl+Shift`, `Alt`, and the vim letter last (`Shift+K` / `Shift+J`, Normal and Visual only, because a letter in `Insert` would eat typing).
 `MoveBlock*` in `Insert` is a declared row the desktop textarea reads through `insertMoveFor`, never a window-level `preventDefault`: the editor owns the move.
 

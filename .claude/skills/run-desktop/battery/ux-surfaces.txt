@@ -27,3 +27,6 @@ crates/outl-desktop/src/styles.css
 # The shared markdown renderers: the desktop paints every block with
 # them, so a change there lands in every row at once.
 crates/outl-frontend-shared/src/markdown
+# The native baseline: what every surface above inherits for selection,
+# cursor and drag. A regression here is the chrome turning selectable.
+crates/outl-frontend-shared/src/native

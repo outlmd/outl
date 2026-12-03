@@ -3,7 +3,13 @@ set -euo pipefail
 # write macOS-built node_modules or target/ back into it.
 mkdir -p /build/repo
 cd /src
-tar -cf - --exclude=./target --exclude=node_modules --exclude=./.git . \
+# Exclude every `target/`, not just the root one: an agent worktree under
+# `.claude/worktrees/` carries its own (32 GB once), and copying it filled
+# the lab VM's disk mid-link. Mobile's generated Xcode/Gradle projects and
+# the dev device store are not inputs to a desktop build either.
+tar -cf - --exclude=target --exclude=node_modules --exclude=./.git \
+  --exclude=./.claude/worktrees --exclude=./.dev-device-store \
+  --exclude=./crates/outl-mobile/src-tauri/gen . \
   | (cd /build/repo && tar -xf -)
 cd /build/repo
 echo "=== bun install ==="

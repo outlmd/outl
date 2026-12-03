@@ -24,7 +24,7 @@ export function NoticeToast() {
           role="status"
           class="pointer-events-none fixed right-4 bottom-12 z-50 flex max-w-sm justify-end"
         >
-          <div class="pointer-events-auto flex items-start gap-2 rounded-lg border border-(--color-outl-border)/60 bg-(--color-outl-bg-elev) px-3 py-2 text-xs text-(--color-outl-fg) shadow-lg">
+          <div class="pointer-events-auto flex items-start gap-2 rounded-lg border border-(--color-outl-border)/60 bg-(--color-outl-bg-elev) px-3 py-2 text-chrome-secondary text-(--color-outl-fg) shadow-lg">
             <div class="min-w-0 break-words">
               <For each={lines()}>{(line) => <div>{line}</div>}</For>
             </div>

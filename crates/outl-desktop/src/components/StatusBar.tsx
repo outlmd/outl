@@ -108,10 +108,10 @@ export function StatusBar() {
   const hints = (): HintEntry[] => hintsFor(mode());
 
   return (
-    <footer class="flex h-7 shrink-0 items-center gap-3 overflow-hidden border-t border-(--color-outl-border) bg-(--color-outl-bg) px-2 text-[11px]">
+    <footer class="flex h-7 shrink-0 items-center gap-3 overflow-hidden border-t border-(--color-outl-border) bg-(--color-outl-bg) px-2 text-chrome-secondary">
       {/* Mode badge — bold, accent background. */}
       <span
-        class={`rounded px-1.5 py-[1px] font-mono text-[10px] font-semibold uppercase tracking-wider ${badgeClass(mode())}`}
+        class={`rounded px-1.5 py-[1px] font-mono text-chrome-tertiary font-semibold uppercase tracking-wider ${badgeClass(mode())}`}
       >
         {modeLabel(mode())}
       </span>
@@ -145,7 +145,7 @@ export function StatusBar() {
         <For each={hints()}>
           {(h) => (
             <span class="flex shrink-0 items-center gap-1">
-              <span class="rounded bg-(--color-outl-bg-elev) px-1 py-[1px] font-mono text-[10px] text-(--color-outl-fg)">
+              <span class="rounded bg-(--color-outl-bg-elev) px-1 py-[1px] font-mono text-chrome-tertiary text-(--color-outl-fg)">
                 {h.chord}
               </span>
               <span class="opacity-70">{h.label}</span>

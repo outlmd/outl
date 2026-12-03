@@ -134,14 +134,14 @@ export function RemindersPanel(props: RemindersPanelDeps) {
         >
           <header class="flex items-baseline justify-between border-b border-(--color-outl-border) px-5 py-3">
             <h2 class="text-lg font-semibold">Reminders</h2>
-            <span class="text-xs opacity-50">Esc to close</span>
+            <span class="text-chrome-secondary opacity-50">Esc to close</span>
           </header>
 
           {/* An empty list means two very different things — "nothing
               scheduled" and "this device never delivers". Saying which
               is the difference between a feature and a bug report. */}
           <Show when={settings()?.enabled === false}>
-            <p class="border-b border-(--color-outl-border) px-5 py-2 text-xs opacity-70">
+            <p class="border-b border-(--color-outl-border) px-5 py-2 text-chrome-secondary opacity-70">
               Notifications are off on this device. The rules below are
               still tracked — turn delivery on in Settings.
             </p>
@@ -151,7 +151,7 @@ export function RemindersPanel(props: RemindersPanelDeps) {
             <Show
               when={(reminders() ?? []).length > 0}
               fallback={
-                <p class="py-6 text-center text-sm opacity-60">
+                <p class="py-6 text-center text-chrome opacity-60">
                   No reminders yet. Add <code class="font-mono">remind:: 3pm</code>{" "}
                   to a block, or press <kbd>g r</kbd> on one.
                 </p>
@@ -160,7 +160,7 @@ export function RemindersPanel(props: RemindersPanelDeps) {
               <For each={groupReminders(reminders() ?? [])}>
                 {(group) => (
                   <section class="mb-5">
-                    <h3 class="mb-2 text-sm font-semibold uppercase tracking-wide text-(--color-outl-help-title-fg)">
+                    <h3 class="mb-2 text-chrome font-semibold uppercase tracking-wide text-(--color-outl-help-title-fg)">
                       {group.label}
                     </h3>
                     <For each={group.items}>
@@ -173,7 +173,7 @@ export function RemindersPanel(props: RemindersPanelDeps) {
                             <button
                               type="button"
                               data-reminder-row
-                              class="block w-full text-left text-sm hover:underline"
+                              class="block w-full text-left text-chrome hover:underline"
                               classList={{
                                 truncate: reminderHasText(r),
                                 "italic opacity-60": !reminderHasText(r),
@@ -182,7 +182,7 @@ export function RemindersPanel(props: RemindersPanelDeps) {
                             >
                               {reminderHasText(r) ? r.text : EMPTY_REMINDER_NOTICE}
                             </button>
-                            <div class="mt-0.5 flex gap-2 text-xs opacity-60">
+                            <div class="mt-0.5 flex gap-2 text-chrome-secondary opacity-60">
                               <span>{r.page_title}</span>
                               <span class="font-mono">{r.rule}</span>
                               <Show when={r.snoozed_until}>
@@ -193,7 +193,7 @@ export function RemindersPanel(props: RemindersPanelDeps) {
                           {/* Overdue reads very differently from
                               upcoming; every task app paints it. */}
                           <span
-                            class="shrink-0 pt-0.5 text-xs"
+                            class="shrink-0 pt-0.5 text-chrome-secondary"
                             classList={{
                               "text-(--color-outl-destructive) font-medium":
                                 r.urgency === "overdue",
@@ -208,7 +208,7 @@ export function RemindersPanel(props: RemindersPanelDeps) {
                                 {(p) => (
                                   <button
                                     type="button"
-                                    class="rounded px-1.5 py-0.5 text-xs opacity-70 hover:bg-(--color-outl-border) hover:opacity-100"
+                                    class="rounded px-1.5 py-0.5 text-chrome-secondary opacity-70 active:bg-(--color-outl-border) hover:opacity-100"
                                     disabled={busy() === r.block_id}
                                     title={`Snooze ${p.label} (every device)`}
                                     onClick={() =>
@@ -225,7 +225,7 @@ export function RemindersPanel(props: RemindersPanelDeps) {
                             <Show when={r.snoozed_until}>
                               <button
                                 type="button"
-                                class="rounded px-1.5 py-0.5 text-xs opacity-70 hover:bg-(--color-outl-border) hover:opacity-100"
+                                class="rounded px-1.5 py-0.5 text-chrome-secondary opacity-70 active:bg-(--color-outl-border) hover:opacity-100"
                                 disabled={busy() === r.block_id}
                                 title="Resume now"
                                 onClick={() =>
@@ -240,7 +240,7 @@ export function RemindersPanel(props: RemindersPanelDeps) {
                             <Show when={!r.done}>
                               <button
                                 type="button"
-                                class="rounded px-1.5 py-0.5 text-xs opacity-70 hover:bg-(--color-outl-border) hover:opacity-100"
+                                class="rounded px-1.5 py-0.5 text-chrome-secondary opacity-70 active:bg-(--color-outl-border) hover:opacity-100"
                                 disabled={busy() === r.block_id}
                                 title="Mark done (cancels the reminder)"
                                 onClick={() =>

@@ -211,8 +211,8 @@ export function BlockRow(props: BlockRowProps): JSX.Element {
             // iOS standard: long-press opens the contextual menu for
             // the block. Toggling TODO stays available as a discrete
             // action inside the menu (and as a tap on the checkbox
-            // when the block already has TODO/DONE state).
-            haptic("medium");
+            // when the block already has TODO/DONE state). The buzz is
+            // the recogniser's (`lib/long-press.ts`), never this caller's.
             props.onContextMenu(props.block.id);
           }}
           onRefClick={props.onRefClick}

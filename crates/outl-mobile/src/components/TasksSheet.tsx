@@ -47,7 +47,7 @@ export function TasksSheet(props: {
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        <header class="px-4 pt-3 pb-2">
+        <header class="outl-chrome-type px-4 pt-3 pb-2">
           <span
             class="mx-auto block h-3 w-16 cursor-grab py-1"
             style={{ "touch-action": "none" }}
@@ -61,10 +61,10 @@ export function TasksSheet(props: {
             <span aria-hidden="true" class="mx-auto block h-1 w-10 rounded-full bg-(--color-outl-border)" />
           </span>
           <div class="mt-2 flex items-baseline justify-between">
-            <h2 class="text-[22px] font-semibold tracking-tight">Tasks</h2>
+            <h2 class="text-title2 font-semibold tracking-tight">Tasks</h2>
             <Show when={data()}>
               {(d) => (
-                <span class="text-[13px] text-(--color-outl-fg-dim) tabular-nums">
+                <span class="text-footnote text-(--color-outl-fg-dim) tabular-nums">
                   {d().tasks.length < d().total
                     ? `${d().tasks.length} of ${d().total} open`
                     : `${d().total} open`}
@@ -78,7 +78,7 @@ export function TasksSheet(props: {
             when={groups().length > 0}
             fallback={
               <Show when={!data.loading}>
-                <p class="py-16 text-center text-[15px] text-(--color-outl-fg-dim)">
+                <p class="py-16 text-center text-subheadline text-(--color-outl-fg-dim)">
                   Nothing open. A block that starts with TODO shows up here.
                 </p>
               </Show>
@@ -87,7 +87,7 @@ export function TasksSheet(props: {
             <For each={groups()}>
               {(g) => (
                 <section class="mt-4">
-                  <h3 class="mb-1 text-[12px] font-medium uppercase tracking-wide text-(--color-outl-fg-dimmer)">
+                  <h3 class="mb-1 text-caption1 font-medium uppercase tracking-wide text-(--color-outl-fg-dimmer)">
                     {label(g.slug)}
                   </h3>
                   <ul class="overflow-hidden rounded-xl bg-(--color-outl-bg-elev)">
@@ -104,11 +104,11 @@ export function TasksSheet(props: {
                               class="mt-[3px] h-[18px] w-[18px] shrink-0 rounded-full border-[1.5px] border-(--color-outl-todo-open-fg)"
                               classList={{ "bg-(--color-outl-todo-open-fg)/25": t.status === "doing" }}
                             />
-                            <span class="min-w-0 flex-1 text-[15px] leading-snug">
+                            <span class="min-w-0 flex-1 text-subheadline leading-snug">
                               {t.text || "Untitled task"}
                             </span>
                             <Show when={t.status === "doing"}>
-                              <span class="shrink-0 text-[11px] font-medium uppercase text-(--color-outl-todo-open-fg)">
+                              <span class="shrink-0 text-caption2 font-medium uppercase text-(--color-outl-todo-open-fg)">
                                 Doing
                               </span>
                             </Show>

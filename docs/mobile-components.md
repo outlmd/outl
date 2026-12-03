@@ -26,6 +26,7 @@ User-facing behaviour lives in [`mobile.md`](mobile.md); the rules a contributor
 | Reminders list and authoring | `RemindersSheet.tsx`, `RemindSheet.tsx`, `lib/remind-fields.ts`, `lib/quiet-hours.ts`, `lib/reminder-actions.ts` | [mobile-internals.md → Reminders](mobile-internals.md#reminders-remind) |
 | Block row, bullet, checkbox, swipe-to-delete | `BlockRow.tsx`, `BlockBody.tsx`, `BlockMarkers.tsx`, `SwipeRow.tsx`, `lib/long-press.ts` | below |
 | Long-press menu | `BlockContextMenu.tsx`, `Journal.context-actions.ts` | this page |
+| Full-screen image viewer | `ImageViewer.tsx` (gesture plumbing), `lib/pinch-zoom.ts` (where the image ends up), opened by `BlockReadBody` through `MarkdownInline`'s `onImageOpen` | [mobile-ux.md → Images](mobile-ux.md#images-tap-to-view-pinch-inside-the-viewer) |
 | `/` menu, emoji and ref chips above the keyboard, the `/date` sheet | `Journal.suggester.ts`, `Journal.slash.ts`, `Journal.slash-actions.ts`, `Journal.date-pick.ts`, `Calendar.tsx`, `lib/native-suggester.ts`, the iOS strip in `swift/OutlKit/Suggester` | [mobile-ux.md → Slash menu](mobile-ux.md#slash-menu) |
 | Range selection and its bar | `SelectionToolbar.tsx`, `lib/block-selection.ts`, `Journal.selection-ops.ts` | this page |
 | Keyboard toolbar | iOS: `swift/OutlKit/Toolbar`; Android: `KeyboardAccessory.tsx`, `KeyboardToolbar.tsx`; catalog in `@outl/shared/toolbar` | [mobile-ux.md → Keyboard accessory bar](mobile-ux.md#keyboard-accessory-bar-android-web-bar--ios-native-bar) |

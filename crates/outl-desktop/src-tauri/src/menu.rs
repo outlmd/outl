@@ -19,6 +19,13 @@
 //! About hands off to [`crate::about`], and a Help item opens a URL
 //! declared in [`crate::links`].
 //!
+//! **Select All is ours, not `PredefinedMenuItem::select_all`.** The
+//! predefined item sends AppKit's `selectAll:` to the webview, and
+//! outside a text field that selects the whole window as page text:
+//! sidebar, header and every row. Ours emits [`SELECT_ALL_EVENT`] and
+//! `lib/select-all.ts` decides: the focused field's text, or every
+//! block (`SelectAllBlocks`).
+//!
 //! Shape follows the default menu it replaces: app menu (About /
 //! Services / Hide / Quit), File, Edit, View, Window, plus Help. The
 //! Edit menu is what makes `Cmd+C` / `Cmd+V` / `Cmd+Z` reach the
@@ -50,6 +57,15 @@ pub const SWITCH_WORKSPACE_LABEL: &str = "Switch Workspace…";
 /// Event the frontend listens to (`onMenuSwitchWorkspace`).
 pub const SWITCH_WORKSPACE_EVENT: &str = "menu://switch-workspace";
 
+/// Id of the Edit → Select All item.
+pub const SELECT_ALL_ID: &str = "select-all";
+
+/// Event the frontend listens to (`lib/select-all.ts`).
+pub const SELECT_ALL_EVENT: &str = "menu://select-all";
+
+/// The item's shortcut, the one `PredefinedMenuItem::select_all` carried.
+pub const SELECT_ALL_ACCELERATOR: &str = "CmdOrCtrl+A";
+
 /// Id of the app menu's About item.
 pub const ABOUT_ID: &str = "about";
 
@@ -73,6 +89,7 @@ pub enum MenuAction {
 fn action_for(id: &str) -> Option<MenuAction> {
     match id {
         SWITCH_WORKSPACE_ID => Some(MenuAction::Emit(SWITCH_WORKSPACE_EVENT)),
+        SELECT_ALL_ID => Some(MenuAction::Emit(SELECT_ALL_EVENT)),
         ABOUT_ID => Some(MenuAction::ShowAbout),
         other => links::by_id(other).map(|link| MenuAction::OpenUrl(link.url)),
     }
@@ -104,6 +121,14 @@ fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         SWITCH_WORKSPACE_LABEL,
         true,
         None::<&str>,
+    )?;
+
+    let select_all = MenuItem::with_id(
+        app,
+        SELECT_ALL_ID,
+        "Select All",
+        true,
+        Some(SELECT_ALL_ACCELERATOR),
     )?;
 
     let app_menu = Submenu::with_items(
@@ -144,7 +169,7 @@ fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &PredefinedMenuItem::cut(app, None)?,
             &PredefinedMenuItem::copy(app, None)?,
             &PredefinedMenuItem::paste(app, None)?,
-            &PredefinedMenuItem::select_all(app, None)?,
+            &select_all,
         ],
     )?;
 
@@ -232,6 +257,23 @@ mod tests {
         for link in links::HELP_LINKS {
             assert_eq!(action_for(link.id), Some(MenuAction::OpenUrl(link.url)));
         }
+    }
+
+    /// Edit → Select All is ours, not `PredefinedMenuItem::select_all`:
+    /// the predefined one selects the whole window as page text.
+    #[test]
+    fn the_select_all_item_raises_its_event() {
+        assert_eq!(
+            action_for(SELECT_ALL_ID),
+            Some(MenuAction::Emit(SELECT_ALL_EVENT)),
+        );
+    }
+
+    /// `lib/select-all.ts` (`MENU_SELECT_ALL_EVENT`) listens for this name.
+    #[test]
+    fn the_select_all_event_is_the_one_the_frontend_expects() {
+        assert_eq!(SELECT_ALL_EVENT, "menu://select-all");
+        assert_eq!(SELECT_ALL_ACCELERATOR, "CmdOrCtrl+A");
     }
 
     #[test]

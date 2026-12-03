@@ -150,7 +150,7 @@ export function Toast(props: ToastProps): JSX.Element {
             </Show>
           </svg>
           <p
-            class="flex-1 text-[14px] leading-snug"
+            class="flex-1 text-code leading-snug"
             classList={{ truncate: !multiline(), "whitespace-pre-line": multiline() }}
           >
             {props.message}
@@ -162,7 +162,7 @@ export function Toast(props: ToastProps): JSX.Element {
                 props.onRetry?.();
                 props.onDismiss();
               }}
-              class="shrink-0 rounded-full bg-white/20 px-3 py-1 text-[13px] font-semibold active:bg-white/30"
+              class="shrink-0 rounded-full bg-white/20 px-3 py-1 text-footnote font-semibold active:bg-white/30"
             >
               Retry
             </button>

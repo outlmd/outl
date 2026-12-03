@@ -52,6 +52,9 @@ import { QuickCapture } from "./QuickCapture";
 import { openQuickCapture } from "../lib/quick-capture";
 import { switchWorkspace } from "../lib/switch-workspace";
 import { createDesktopNav, installMouseNav, setNavRecorder } from "../lib/nav-history";
+import { installBrowserGuard } from "../lib/browser-guard";
+import { setRangeMenuHandlers } from "../lib/block-menu";
+import { installContextMenuGuard } from "../lib/context-menu-guard";
 import { PluginMarketplace } from "./PluginMarketplace";
 import { PluginEffectLayer } from "./PluginEffectLayer";
 import { SettingsModal } from "./SettingsModal";
@@ -97,6 +100,12 @@ export function AppShell() {
   setNavRecorder(nav);
   onCleanup(() => setNavRecorder(null));
   onMount(() => onCleanup(installMouseNav(() => nav)));
+  // Capture phase, ahead of `installShortcuts`: the webview never answers
+  // F5 / Ctrl+R / Ctrl+P / Alt+← itself, and the dispatcher still sees them.
+  onMount(() => onCleanup(installBrowserGuard({ dev: import.meta.env.DEV })));
+  // The one place a `contextmenu` is cancelled: text fields keep the
+  // webview's menu, everything else opens outl's native one.
+  onMount(() => onCleanup(installContextMenuGuard({ dev: import.meta.env.DEV })));
 
   function applyView(view: PageView) {
     // The page's own state — properties, parse warnings, the
@@ -401,6 +410,8 @@ export function AppShell() {
 
     const handlers = buildHandlers({ applyView, setError, nav });
     setHandlers(handlers);
+    setRangeMenuHandlers(handlers);
+    onCleanup(() => setRangeMenuHandlers(null));
     const unbindShortcuts = await installShortcuts(handlers, setError);
     onCleanup(unbindShortcuts);
 

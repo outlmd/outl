@@ -54,17 +54,17 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
           onClick={(e) => e.stopPropagation()}
         >
           <div class="px-4 pt-4 pb-3 text-center">
-            <h2 class="text-[17px] font-semibold text-(--color-outl-fg)">
+            <h2 class="text-body font-semibold text-(--color-outl-fg)">
               {props.title}
             </h2>
-            <p class="mt-1.5 text-[13px] leading-tight text-(--color-outl-fg-dim)">
+            <p class="mt-1.5 text-footnote leading-tight text-(--color-outl-fg-dim)">
               {props.message}
             </p>
           </div>
           <div class="grid grid-cols-2 border-t border-(--color-outl-border)/40">
             <button
               type="button"
-              class="border-r border-(--color-outl-border)/40 py-2.5 text-[17px] font-normal text-(--color-outl-accent) active:bg-(--color-outl-border)/20"
+              class="border-r border-(--color-outl-border)/40 py-2.5 text-body font-normal text-(--color-outl-accent) active:bg-(--color-outl-border)/20"
               onClick={() => {
                 haptic("light");
                 props.onCancel();
@@ -74,7 +74,7 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
             </button>
             <button
               type="button"
-              class="py-2.5 text-[17px] font-semibold text-(--color-outl-destructive) active:bg-(--color-outl-border)/20"
+              class="py-2.5 text-body font-semibold text-(--color-outl-destructive) active:bg-(--color-outl-border)/20"
               onClick={() => {
                 haptic("medium");
                 props.onConfirm();

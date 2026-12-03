@@ -136,6 +136,7 @@ export type Action =
   | { kind: "DeleteRange" }
   | { kind: "SelectRangeDown" }
   | { kind: "SelectRangeUp" }
+  | { kind: "SelectAllBlocks" }
   | { kind: "MoveVisualRangeUp" }
   | { kind: "MoveVisualRangeDown" }
   | { kind: "RunCodeBlock" }

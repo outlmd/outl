@@ -110,7 +110,7 @@ export interface BlockCallbacks {
    *  Optional: contexts that keep links inert simply omit it (the
    *  renderer then draws a plain, non-interactive span). */
   onLinkClick?: (href: string) => void;
-  /** Bullet right-click → copy this block's `((blk-x))` handle, or its
+  /** Row right-click (native menu, `lib/block-menu.ts`) → copy this block's `((blk-x))` handle, or its
    *  `!((blk-x))` embed spelling, to the OS clipboard — the GUI's half
    *  of the TUI's `/refer` and `/refer-embed`.
    *

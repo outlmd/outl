@@ -78,3 +78,16 @@ pub const TAP_BREADCRUMB: &str =
 pub const MOBILE_NO_FIND_IN_PAGE: &str =
     "Find in page isn't on mobile yet — the Search tab finds blocks by their text, across \
      every page.";
+
+/// The TUI has no select-all chord, and its Visual mode extends with
+/// `j` / `k` only (no `G` arm in `input/visual.rs`), so the nudge
+/// spells the keys that build the same range by hand.
+pub const TUI_NO_SELECT_ALL: &str =
+    "The TUI has no select-all for blocks. Press `g g` to reach the first block, `V` to start \
+     a range, then `j` until the last block is in it.";
+
+/// Mobile grows a range by touch (`lib/block-selection.ts`) and has
+/// no gesture that takes the whole page at once.
+pub const MOBILE_NO_SELECT_ALL: &str =
+    "Mobile has no select-all for blocks. Long-press the first block, choose \"Select blocks\", \
+     then tap the last block to take everything between them.";

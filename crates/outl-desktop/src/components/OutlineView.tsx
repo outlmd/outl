@@ -47,6 +47,7 @@ import {
 } from "../lib/store";
 import { BlockRow, type BlockCallbacks } from "./BlockRow";
 import { installBacklinksEffect } from "../lib/backlinks-effect";
+import { createBlockDragSelect } from "../lib/block-drag-select";
 import { copyBlockHandleToClipboard } from "../lib/clipboard-handlers";
 import {
   applyView,
@@ -143,7 +144,7 @@ export function OutlineView() {
     return visualRangeSet(
       appState.visualAnchorId,
       appState.selectedBlockId,
-      appState.outline,
+      visibleRoots(),
     );
   });
 
@@ -225,8 +226,15 @@ export function OutlineView() {
     setEditingId,
   });
 
+  /** Drag across rows / Shift+click select blocks (`lib/block-drag-select.ts`). */
+  let mainRef: HTMLElement | undefined, scrollerRef: HTMLDivElement | undefined;
+  const dragSelect = createBlockDragSelect({ root: () => mainRef, scroller: () => scrollerRef });
+  onCleanup(() => dragSelect.dispose());
+
   const cb: BlockCallbacks = {
     onStartEdit: (id) => {
+      // A click ending a text selection, a block drag or a Shift+click is not an edit.
+      if (!dragSelect.allowEdit(id)) return;
       // Sync the selection cursor with whatever the user clicked so
       // `j/k` pick up from there instead of teleporting back to the
       // last vim-driven cursor.
@@ -527,7 +535,7 @@ export function OutlineView() {
     //
     // Classic Tailwind/flexbox/grid pitfall on both axes; the two
     // unlocks pair.
-    <main class="flex h-full min-h-0 min-w-0 flex-col outline-none" data-outl-region="outline" tabIndex={-1}>
+    <main ref={mainRef} class="flex h-full min-h-0 min-w-0 flex-col outline-none" data-outl-region="outline" tabIndex={-1}>
       <PageHeader
         focus={focus}
         pageCrumbLabel={pageCrumbLabel}
@@ -539,7 +547,8 @@ export function OutlineView() {
         onRenamed={applyView}
       />
 
-      <div class="outl-cursor-room min-w-0 flex-1 overflow-y-auto px-12 pt-1 pb-6" data-outl-scroller>
+      <div ref={scrollerRef} class="outl-cursor-room min-w-0 flex-1 overflow-y-auto px-12 pt-1 pb-6" data-outl-scroller
+        onPointerDown={(e) => dragSelect.onPointerDown(e)} onMouseDown={(e) => dragSelect.onMouseDown(e)}>
         <div class="outl-reading mx-auto w-full max-w-3xl">
           <PageAheadOfLogBanner info={appState.mdAheadOfLog} client="desktop" />
           <ParseWarningsBanner warnings={appState.parseWarnings} />

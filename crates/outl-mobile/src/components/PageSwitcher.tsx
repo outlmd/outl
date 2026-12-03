@@ -270,10 +270,10 @@ export function PageSwitcher(props: PageSwitcherProps) {
               <PageGlyph icon={page.icon} kind={page.kind} />
             </span>
             <span class="flex min-w-0 flex-col">
-              <span class="truncate text-[15px] font-medium">
+              <span class="truncate text-subheadline font-medium">
                 {page.title}
               </span>
-              <span class="truncate text-[12px] text-(--color-outl-fg-dim)">
+              <span class="truncate text-caption1 text-(--color-outl-fg-dim)">
                 {page.slug}
               </span>
             </span>
@@ -318,7 +318,7 @@ export function PageSwitcher(props: PageSwitcherProps) {
         <button
           type="button"
           data-action={item.action}
-          class="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-[15px] active:bg-(--color-outl-accent)/10"
+          class="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-subheadline active:bg-(--color-outl-accent)/10"
           onClick={() => choose(item)}
         >
           <span aria-hidden="true" class="text-(--color-outl-accent)">›</span>
@@ -335,7 +335,7 @@ export function PageSwitcher(props: PageSwitcherProps) {
         >
           <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-(--color-outl-accent)/12 text-(--color-outl-accent)">
             {item.kind === "task" ? (
-              <span aria-label={item.state} class="text-[16px] leading-none">
+              <span aria-label={item.state} class="text-callout leading-none">
                 {TASK_GLYPH[item.state]}
               </span>
             ) : (
@@ -356,12 +356,12 @@ export function PageSwitcher(props: PageSwitcherProps) {
           </span>
           <span class="flex min-w-0 flex-col">
             <span
-              class="truncate text-[15px] font-medium"
+              class="truncate text-subheadline font-medium"
               classList={{ "line-through opacity-60": item.kind === "task" && item.state === "done" }}
             >
               {hit.text}
             </span>
-            <span class="truncate text-[12px] text-(--color-outl-fg-dim)">
+            <span class="truncate text-caption1 text-(--color-outl-fg-dim)">
               {hit.source_slug}
             </span>
           </span>
@@ -393,7 +393,7 @@ export function PageSwitcher(props: PageSwitcherProps) {
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        <header class="flex items-center gap-3 border-b border-(--color-outl-border)/30 px-4 py-3">
+        <header class="outl-chrome-type flex items-center gap-3 border-b border-(--color-outl-border)/30 px-4 py-3">
           {/* Drag-to-dismiss handle. We attach the drag handlers
               and `touch-action: none` ONLY here, not to the whole
               header — otherwise the user can't scroll the list
@@ -433,7 +433,11 @@ export function PageSwitcher(props: PageSwitcherProps) {
             </svg>
             <input
               ref={searchInput}
-              type="text"
+              type="search"
+              enterkeyhint="search"
+              autocorrect="off"
+              autocapitalize="off"
+              spellcheck={false}
               autofocus
               placeholder={
                 actions.mergeSource()
@@ -456,7 +460,9 @@ export function PageSwitcher(props: PageSwitcherProps) {
                   props.onClose();
                 }
               }}
-              class="w-full bg-transparent text-[16px] outline-none"
+              // The clear button below is the switcher's own, so
+              // WebKit's would be a second one inside the field.
+              class="w-full bg-transparent text-callout outline-none [&::-webkit-search-cancel-button]:appearance-none"
             />
             <Show when={query().length > 0}>
               <button
@@ -493,7 +499,7 @@ export function PageSwitcher(props: PageSwitcherProps) {
                 searchInput?.blur();
                 props.onClose();
               }}
-              class="shrink-0 text-[15px] font-medium text-(--color-outl-accent) active:opacity-60"
+              class="shrink-0 text-subheadline font-medium text-(--color-outl-accent) active:opacity-60"
             >
               Cancel
             </button>
@@ -544,7 +550,7 @@ export function PageSwitcher(props: PageSwitcherProps) {
               return (
                 <>
                   <Show when={first()}>
-                    <p class="px-4 pt-3 pb-1 text-[12px] font-medium text-(--color-outl-fg-dim)">
+                    <p class="px-4 pt-3 pb-1 text-caption1 font-medium text-(--color-outl-fg-dim)">
                       {sectionOf(item)}
                     </p>
                   </Show>
@@ -554,7 +560,7 @@ export function PageSwitcher(props: PageSwitcherProps) {
                       type="button"
                       onClick={() => expand(sectionKey(item))}
                       aria-label={`${hiddenCount()} more ${sectionKey(item)}`}
-                      class="min-h-11 w-full px-4 text-left text-[13px] font-medium text-(--color-outl-accent) active:opacity-60"
+                      class="min-h-11 w-full px-4 text-left text-footnote font-medium text-(--color-outl-accent) active:opacity-60"
                     >
                       {hiddenCount()} more
                     </button>
@@ -564,7 +570,7 @@ export function PageSwitcher(props: PageSwitcherProps) {
             }}
           </For>
           <Show when={results().items.length === 0}>
-            <p class="px-4 py-8 text-center text-[14px] text-(--color-outl-fg-dim)">
+            <p class="px-4 py-8 text-center text-code text-(--color-outl-fg-dim)">
               {query().trim() ? `Nothing matches "${query().trim()}".` : "No pages yet."}
               <Show when={!actions.mergeSource()}>
                 <span class="mt-1 block">Tap + to make one.</span>

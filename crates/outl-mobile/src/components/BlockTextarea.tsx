@@ -15,6 +15,7 @@ import {
   linkOverSelection,
   utf16OffsetToCharOffset,
 } from "@outl/shared/paste";
+import { onTextScaleChange } from "../lib/text-scale";
 import { parkCaret, spliceText } from "../lib/textarea";
 
 /**
@@ -73,7 +74,12 @@ export function EditableTextarea(props: {
     });
   }
 
+  // A system text-size change re-sizes the text but not the pixel
+  // height set above, so the box re-measures without a remount.
+  const offTextScale = onTextScaleChange(autoResize);
+
   onCleanup(() => {
+    offTextScale();
     if (resizeRaf) window.cancelAnimationFrame(resizeRaf);
   });
 
@@ -94,7 +100,7 @@ export function EditableTextarea(props: {
   return (
     <textarea
       ref={ref}
-      class="block w-full resize-none border-0 bg-transparent p-0 text-[17px] leading-(--outl-block-leading) outline-none"
+      class="block w-full resize-none border-0 bg-transparent p-0 text-body leading-(--outl-block-leading) outline-none"
       rows="1"
       value={props.value}
       // Keep iOS QuickType (word prediction + autocorrect) ON — it's
@@ -110,6 +116,8 @@ export function EditableTextarea(props: {
       // `autocapitalize` stays off so typing `const` isn't title-cased
       // to `Const`.
       autocapitalize="off"
+      // Return makes a new block, so the key says "return", never "go".
+      enterkeyhint="enter"
       onKeyDown={(e) => {
         // An arrow at the edge of the block walks into the neighbour
         // without leaving Insert, the way the TUI and the desktop do.

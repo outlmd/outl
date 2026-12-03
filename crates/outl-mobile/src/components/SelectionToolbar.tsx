@@ -38,7 +38,7 @@ export function SelectionToolbar(props: SelectionToolbarProps): JSX.Element {
         class="fixed inset-x-3 z-40 flex items-center gap-1 overflow-x-auto rounded-2xl bg-(--color-outl-bg-elev)/95 px-2 py-2 shadow-[var(--shadow-capsule)] backdrop-blur-2xl"
         style={{ bottom: "max(var(--safe-area-inset-bottom), 16px)" }}
       >
-        <span class="shrink-0 px-2 text-[13px] font-medium text-(--color-outl-fg)">
+        <span class="shrink-0 px-2 text-footnote font-medium text-(--color-outl-fg)">
           {props.count} selected
         </span>
         <span
@@ -68,7 +68,7 @@ export function SelectionToolbar(props: SelectionToolbarProps): JSX.Element {
         <button
           type="button"
           onClick={props.onDone}
-          class="shrink-0 rounded-xl bg-(--color-outl-accent) px-3 py-1.5 text-[14px] font-semibold text-(--color-outl-accent-fg) active:opacity-70"
+          class="shrink-0 rounded-xl bg-(--color-outl-accent) px-3 py-1.5 text-code font-semibold text-(--color-outl-accent-fg) active:opacity-70"
         >
           Done
         </button>
@@ -89,7 +89,7 @@ function ToolbarButton(props: {
       title={props.title}
       aria-label={props.title ?? props.label}
       onClick={props.onClick}
-      class="shrink-0 rounded-lg px-2.5 py-1.5 text-[14px] font-medium text-(--color-outl-fg) active:bg-(--color-outl-accent)/[0.12]"
+      class="shrink-0 rounded-lg px-2.5 py-1.5 text-code font-medium text-(--color-outl-fg) active:bg-(--color-outl-accent)/[0.12]"
       classList={{
         "text-(--color-outl-destructive) active:bg-(--color-outl-destructive)/[0.12]":
           props.danger,

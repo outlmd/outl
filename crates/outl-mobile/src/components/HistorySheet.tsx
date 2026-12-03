@@ -63,7 +63,7 @@ export function HistorySheet(props: {
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        <header class="px-4 pt-3 pb-2">
+        <header class="outl-chrome-type px-4 pt-3 pb-2">
           <span
             class="mx-auto block h-3 w-16 cursor-grab py-1"
             style={{ "touch-action": "none" }}
@@ -77,10 +77,10 @@ export function HistorySheet(props: {
             <span aria-hidden="true" class="mx-auto block h-1 w-10 rounded-full bg-(--color-outl-border)" />
           </span>
           <div class="mt-2 flex items-baseline justify-between">
-            <h2 class="text-[22px] font-semibold tracking-tight">History</h2>
+            <h2 class="text-title2 font-semibold tracking-tight">History</h2>
             <Show when={timeline()}>
               {(t) => (
-                <span class="text-[13px] text-(--color-outl-fg-dim) tabular-nums">
+                <span class="text-footnote text-(--color-outl-fg-dim) tabular-nums">
                   {t().truncated ? `${t().events.length} of ${t().total}` : `${t().total}`} changes
                 </span>
               )}
@@ -88,23 +88,23 @@ export function HistorySheet(props: {
           </div>
         </header>
         <div class="ios-scroll flex-1 overflow-y-auto px-4 pb-6">
-          <Show when={!timeline.error} fallback={<p class="py-6 text-center text-[15px] opacity-60">Could not read the history: {String(timeline.error)}</p>}>
-            <Show when={timeline()} fallback={<p class="py-6 text-center text-[15px] opacity-60">Reading the op log…</p>}>
+          <Show when={!timeline.error} fallback={<p class="py-6 text-center text-subheadline opacity-60">Could not read the history: {String(timeline.error)}</p>}>
+            <Show when={timeline()} fallback={<p class="py-6 text-center text-subheadline opacity-60">Reading the op log…</p>}>
               {(t) => (
-                <Show when={t().events.length > 0} fallback={<p class="py-6 text-center text-[15px] opacity-60">Nothing in the op log for this page yet.</p>}>
+                <Show when={t().events.length > 0} fallback={<p class="py-6 text-center text-subheadline opacity-60">Nothing in the op log for this page yet.</p>}>
                   <For each={t().events}>
                     {(e) => {
                       const plan = () => restorePlan(e, current(e.block));
                       return (
                         <div class="border-b border-(--color-outl-border)/40 py-3 last:border-b-0">
-                          <div class="flex items-center gap-2 text-[13px] text-(--color-outl-fg-dim)">
+                          <div class="flex items-center gap-2 text-footnote text-(--color-outl-fg-dim)">
                             <span>{relativeAgo(e.at_ms)}</span>
                             <span>· {e.change === "edited" && e.from === null ? "written" : e.change}</span>
                             <Show when={plan()}>
                               {(p) => (
                                 <button
                                   type="button"
-                                  class="ml-auto rounded-full bg-(--color-outl-accent)/12 px-3 py-1 text-[13px] font-medium text-(--color-outl-accent) active:opacity-60"
+                                  class="ml-auto rounded-full bg-(--color-outl-accent)/12 px-3 py-1 text-footnote font-medium text-(--color-outl-accent) active:opacity-60"
                                   onClick={() => void restore(e)}
                                 >
                                   {p().kind === "edit" ? "Restore" : "Bring back"}
@@ -113,12 +113,12 @@ export function HistorySheet(props: {
                             </Show>
                           </div>
                           <Show when={e.change === "edited"}>
-                            <div class="mt-1 whitespace-pre-wrap break-words text-[15px]">
+                            <div class="mt-1 whitespace-pre-wrap break-words text-subheadline">
                               <DiffText from={e.from ?? ""} to={e.to ?? ""} />
                             </div>
                           </Show>
                           <Show when={e.change === "deleted"}>
-                            <div class="mt-1 text-[15px] text-(--color-outl-fg-dim) line-through">{e.text}</div>
+                            <div class="mt-1 text-subheadline text-(--color-outl-fg-dim) line-through">{e.text}</div>
                           </Show>
                         </div>
                       );

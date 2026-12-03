@@ -2,12 +2,15 @@ import { For, Show, createSignal } from "solid-js";
 
 import type { BlockNode, TodoState } from "@outl/shared/api/types";
 import { QuoteWrap, isBlockQuoted } from "@outl/shared/markdown";
+import { inlineTargetAt } from "@outl/shared/context-actions";
 import { rawTextWithTodo } from "@outl/shared/outline";
 import { createSettle } from "@outl/shared/polish";
 
+import { blockMenuRows } from "../lib/block-menu";
+import { isTextFieldTarget } from "../lib/context-menu-guard";
+import { openNativeMenu } from "../lib/native-menu";
 import { appState, landedMarks, savedMarks, setAppState } from "../lib/store";
 import { BlockBody } from "./BlockBody";
-import { BlockContextMenu, type BlockMenuAction } from "./BlockContextMenu";
 import { BlockEditor } from "./BlockEditor";
 import type { BlockCallbacks } from "./block-callbacks";
 import { FoldChevron } from "./FoldChevron";
@@ -110,39 +113,32 @@ export function BlockRow(props: {
   const isDropTarget = () => appState.dropTargetBlockId === props.block.id;
   const isInteractive = () => isEditing() || props.block.todo !== null;
 
-  /** The bullet's right-click menu. Closes on Escape, on a click
-   *  elsewhere, and once a row fires. */
-  const [menuOpen, setMenuOpen] = createSignal(false);
-
   /**
-   * The menu's rows, in the order they are drawn.
+   * Right-click anywhere on the row opens a native OS menu, whose rows
+   * depend on what is under the pointer (`lib/block-menu.ts`).
    *
-   * A new option is an entry here and nothing else —
-   * `<BlockContextMenu />` renders whatever list it is handed. Each
-   * one is conditional on its callback, so a host that cannot answer
-   * it has one row fewer rather than a row that does nothing; with
-   * none of them answered no menu opens at all and the webview's own
-   * menu is left alone.
+   * It never calls `preventDefault`: `lib/context-menu-guard.ts` is the
+   * one place that keeps the webview's menu away, and it leaves a text
+   * field's menu alone, which is why the editing textarea is skipped
+   * here too. A row with nothing to offer opens nothing.
    */
-  function menuActions(): BlockMenuAction[] {
-    const rows: BlockMenuAction[] = [];
-    const copyRef = props.cb.onCopyBlockRef;
-    if (copyRef) {
-      rows.push({
-        id: "copyBlockRef",
-        label: "Copy block ref",
-        onSelect: () => copyRef(props.block.id),
-      });
-    }
-    const copyEmbed = props.cb.onCopyBlockEmbed;
-    if (copyEmbed) {
-      rows.push({
-        id: "copyBlockEmbed",
-        label: "Copy block embed",
-        onSelect: () => copyEmbed(props.block.id),
-      });
-    }
-    return rows;
+  function openContextMenu(e: MouseEvent) {
+    if (isTextFieldTarget(e.target)) return;
+    const rows = blockMenuRows({
+      blockId: props.block.id,
+      cb: props.cb,
+      inVisualRange: isInVisual(),
+      hasTextSelection: (window.getSelection()?.toString() ?? "") !== "",
+      target: inlineTargetAt(e.target),
+    });
+    if (rows.length === 0) return;
+    // The rows act on this block, so the cursor follows it, the rule
+    // the left click applies. Not in Visual: moving the cursor there
+    // would stretch the range the menu is about to act on.
+    if (appState.mode !== "vim-visual") setAppState("selectedBlockId", props.block.id);
+    openNativeMenu(rows).catch((err: unknown) =>
+      setAppState("lastError", err instanceof Error ? err.message : String(err)),
+    );
   }
 
   /** Outer row click — select without entering Insert. Lets the
@@ -178,6 +174,7 @@ export function BlockRow(props: {
         data-editing={isEditing() ? "true" : "false"}
         data-drop-target={isDropTarget() ? "true" : "false"}
         onClick={selectRow}
+        onContextMenu={openContextMenu}
       >
         {/* Vertical accent bar for the selected row — Bear-style
          * "this is where you are" indicator. Sits in the row's
@@ -200,7 +197,6 @@ export function BlockRow(props: {
          * out on its own. Reassurance, not chrome. */}
         <span
           aria-hidden="true"
-          title="Saved to disk"
           class="outl-saved-mark absolute top-[11px] right-[4px]"
           data-on={savedMarks.isSaved(props.block.id) ? "" : undefined}
         />
@@ -254,30 +250,11 @@ export function BlockRow(props: {
                 if (zoomableBullet) props.cb.onFocusBlock?.(props.block.id);
                 else void props.cb.onToggleTodo(props.block.id);
               }}
-              onContextMenu={(e) => {
-                // No rows, no menu: swallowing the native one to show
-                // nothing is worse than the native one.
-                if (menuActions().length === 0) return;
-                e.preventDefault();
-                e.stopPropagation();
-                // The menu is addressed to this block, so the cursor
-                // follows it — the same rule the left click applies.
-                setAppState("selectedBlockId", props.block.id);
-                setMenuOpen(true);
-              }}
               {...(isInteractive() ? { "data-todo": "true" } : {})}
-              class={`mt-[5px] mr-2 w-3 shrink-0 cursor-pointer select-none text-center text-[13px] leading-none transition-opacity hover:opacity-70 ${bulletClass()}`}
-              title={
-                props.block.todo === "DONE"
-                  ? "Click to uncheck"
-                  : props.block.todo === "DOING"
-                    ? "Click to mark done"
-                    : props.block.todo === "TODO"
-                      ? "Click to mark doing"
-                      : zoomableBullet
-                        ? "Click to zoom in"
-                        : "Click to mark as TODO"
-              }
+              class={`mt-[5px] mr-2 w-3 shrink-0 text-center text-[13px] leading-none transition-opacity hover:opacity-70 ${bulletClass()}`}
+              // No `title`: a native outline's disclosure never explains
+              // its own click (DESIGN.md → "Native feel"). The name is
+              // for assistive tech, and the context menu lists the rest.
               aria-label={
                 props.block.todo === "DONE"
                   ? "Mark not done"
@@ -332,13 +309,6 @@ export function BlockRow(props: {
           return (
             <>
               {bullet}
-              {/* Absolute, so it anchors to the `relative` row above
-                * rather than to the flex line it sits on. */}
-              <BlockContextMenu
-                open={menuOpen()}
-                actions={menuActions()}
-                onClose={() => setMenuOpen(false)}
-              />
               <QuoteWrap
                 quoted={isBlockQuoted(props.block.text)}
                 baseClass="flex min-w-0 flex-1"

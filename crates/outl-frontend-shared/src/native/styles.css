@@ -1,0 +1,60 @@
+/*
+ * Native baseline: the rules that stop a Tauri webview from behaving like
+ * a web page. Both GUI clients import this right after `tailwindcss`.
+ *
+ * The default is the native one. Chrome (sidebar, headers, titles,
+ * toolbars, sheets, dialogs, toasts) is not text you select, so a drag or
+ * a long-press over it selects nothing and the pointer stays an arrow.
+ * Text that *is* the user's content opts back in with `.outl-selectable`,
+ * and every field (`textarea`, `input`, `[contenteditable]`) opts back in
+ * here, unconditionally.
+ *
+ * The field opt-in is load-bearing, not tidy: WebKit lets an inherited
+ * `-webkit-user-select: none` stop typing into a field on iOS, so a field
+ * must never inherit the chrome's value.
+ *
+ * Everything sits in `@layer base`. An unlayered rule outranks every
+ * Tailwind utility regardless of specificity (DESIGN.md → "Do count the
+ * elements a selector reaches"), and `html` reaches all of them: unlayered,
+ * this file would beat every `cursor-pointer` and `select-text` in the app.
+ *
+ * The rule's owner is DESIGN.md → "Native feel".
+ */
+@layer base {
+  html {
+    -webkit-user-select: none;
+    user-select: none;
+    cursor: default;
+    /* No elastic bounce of the whole window: the scrollers inside keep
+       their own, which is what a native scroll view does. */
+    overscroll-behavior: none;
+    /* Was only on the outline column (`.outl-reading`), so the sidebar,
+       the header and every dialog rendered with a different weight from
+       the text beside them. */
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* An image or icon dragged out of a native app does not leave a ghost of
+     itself under the pointer. Dropping a file *onto* the app is untouched:
+     that path is `@outl/shared/drag-drop`, not a DOM drag. */
+  img,
+  svg {
+    -webkit-user-drag: none;
+  }
+
+  textarea,
+  input,
+  [contenteditable="true"],
+  .outl-selectable {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
+  textarea,
+  input,
+  [contenteditable="true"] {
+    cursor: auto;
+  }
+}

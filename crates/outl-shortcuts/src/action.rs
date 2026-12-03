@@ -141,6 +141,9 @@ pub enum Action {
     IndentVisualRange,
     /// Outdent every block in the Visual range (vim `<` in Visual).
     OutdentVisualRange,
+    /// Select every visible block as one Visual range (`Cmd/Ctrl+A`
+    /// outside a block editor).
+    SelectAllBlocks,
     /// New block below + Insert (TUI `o`; desktop `Enter` in Insert).
     NewBlockBelow,
     /// New block above + Insert (TUI `O`).
@@ -406,6 +409,7 @@ impl Action {
         Action::ReselectLastVisual,
         Action::IndentVisualRange,
         Action::OutdentVisualRange,
+        Action::SelectAllBlocks,
         Action::NewBlockBelow,
         Action::NewBlockAbove,
         Action::IndentBlock,
@@ -513,6 +517,7 @@ mod all_tests {
             Action::ReselectLastVisual => "ReselectLastVisual",
             Action::IndentVisualRange => "IndentVisualRange",
             Action::OutdentVisualRange => "OutdentVisualRange",
+            Action::SelectAllBlocks => "SelectAllBlocks",
             Action::NewBlockBelow => "NewBlockBelow",
             Action::NewBlockAbove => "NewBlockAbove",
             Action::IndentBlock => "IndentBlock",
@@ -583,5 +588,5 @@ mod all_tests {
 
     /// Bumped together with a new variant. The `name` match above is
     /// what makes forgetting impossible: it will not compile.
-    const EXPECTED_VARIANTS: usize = 91;
+    const EXPECTED_VARIANTS: usize = 92;
 }

@@ -1,5 +1,6 @@
 import { Show, createEffect, createSignal } from "solid-js";
 
+import { keyboardAwareMaxHeight } from "../lib/sheet-bounds";
 import { createSheetDrag } from "../lib/sheet-drag";
 import { useKeyboardInset } from "../lib/viewport";
 
@@ -62,8 +63,9 @@ export function PageNameSheet(props: {
         onClick={props.onCancel}
       />
       <div
-        class="outl-sheet-up fixed inset-x-0 bottom-0 z-[56] max-h-[80vh] overflow-y-auto rounded-t-2xl bg-(--color-outl-bg-elev) px-4 pt-3 shadow-2xl"
+        class="outl-sheet-up fixed inset-x-0 bottom-0 z-[56] overflow-y-auto rounded-t-2xl bg-(--color-outl-bg-elev) px-4 pt-3 shadow-2xl"
         style={{
+          "max-height": keyboardAwareMaxHeight(keyboardInset()),
           "padding-bottom": `max(var(--safe-area-inset-bottom), ${keyboardInset()}px, 12px)`,
           transform: `translateY(${drag.translateY()}px)`,
           transition: drag.dragging() ? "none" : "transform 220ms var(--ease-spring-in)",
@@ -87,7 +89,7 @@ export function PageNameSheet(props: {
             class="mx-auto block h-1 w-10 rounded-full bg-(--color-outl-border)"
           />
         </span>
-        <h2 class="px-1 pt-2 pb-3 text-[17px] font-semibold">{props.title}</h2>
+        <h2 class="px-1 pt-2 pb-3 text-body font-semibold">{props.title}</h2>
         <input
           ref={input}
           type="text"
@@ -107,13 +109,13 @@ export function PageNameSheet(props: {
               props.onCancel();
             }
           }}
-          class="min-h-12 w-full rounded-xl bg-(--color-outl-bg) px-3 text-[16px] outline-none"
+          class="min-h-12 w-full rounded-xl bg-(--color-outl-bg) px-3 text-callout outline-none"
         />
         <div class="grid grid-cols-2 gap-3 pt-4">
           <button
             type="button"
             onClick={props.onCancel}
-            class="min-h-12 rounded-xl text-[16px] font-medium text-(--color-outl-accent) active:bg-(--color-outl-border)/30"
+            class="min-h-12 rounded-xl text-callout font-medium text-(--color-outl-accent) active:bg-(--color-outl-border)/30"
           >
             Cancel
           </button>
@@ -121,7 +123,7 @@ export function PageNameSheet(props: {
             type="button"
             disabled={!canSubmit()}
             onClick={submit}
-            class="min-h-12 rounded-xl bg-(--color-outl-accent) text-[16px] font-semibold text-(--color-outl-accent-fg) active:opacity-80 disabled:opacity-40"
+            class="min-h-12 rounded-xl bg-(--color-outl-accent) text-callout font-semibold text-(--color-outl-accent-fg) active:opacity-80 disabled:opacity-40"
           >
             {props.submitLabel}
           </button>

@@ -1,7 +1,9 @@
 package app.outl.mobile_app
 
 import android.content.Context
+import android.content.res.Configuration
 import android.os.Bundle
+import android.view.View
 import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
 
@@ -70,6 +72,21 @@ class MainActivity : TauriActivity() {
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
     OutlSafeArea.attach(webView)
+    // The page scales its own type by the system font size (see
+    // OutlTextScale), so the WebView must not scale it a second time.
+    // Both land together: without `textZoom = 100` every text doubles its
+    // growth, and without OutlTextScale a large font size does nothing.
+    webView.settings.textZoom = 100
+    OutlTextScale.attach(webView)
+    // The long-press menu the OS draws; the page falls back to its own
+    // sheet until this interface exists. See OutlContextMenu.
+    OutlContextMenu.attach(webView)
+    // The root WebView never scrolls (the document is locked, see
+    // `lib/document-scroll-lock.ts`), so its edge glow and stretch only
+    // ever showed the shell bouncing like a web page. The scrollers
+    // inside the page keep their own. No long-click listener here on
+    // purpose: it would take select / Paste away from the editor.
+    webView.overScrollMode = View.OVER_SCROLL_NEVER
   }
 
   // The Wi-Fi driver filters multicast frames not addressed to this device, so
@@ -85,6 +102,13 @@ class MainActivity : TauriActivity() {
     // when the share target writes. That is why Android needs no
     // equivalent of the iOS Darwin notification. See OutlCapture.
     OutlCapture.notifyWebView(window?.decorView)
+  }
+
+  // `fontScale` is in the manifest's `configChanges`, so a font-size change
+  // lands here instead of recreating the activity and reloading the page.
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
+    OutlTextScale.onConfigurationChanged(resources)
   }
 
   override fun onPause() {

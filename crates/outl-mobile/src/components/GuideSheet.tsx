@@ -71,16 +71,16 @@ export function GuideSheet(props: { open: boolean; onClose: () => void }) {
             class="mx-auto block h-1 w-10 rounded-full bg-(--color-outl-border)"
           />
         </span>
-        <h2 class="px-4 pt-2 pb-1 text-[17px] font-semibold">What's what</h2>
-        <p class="px-4 pb-3 text-[13px] text-(--color-outl-fg-dim)">
+        <h2 class="px-4 pt-2 pb-1 text-body font-semibold">What's what</h2>
+        <p class="px-4 pb-3 text-footnote text-(--color-outl-fg-dim)">
           The buttons around your notes. You can open this again from Settings.
         </p>
         <div class="ios-scroll min-h-0 flex-1 overflow-y-auto px-4">
           <For each={CHROME_TOUR}>
             {(row) => (
               <div class="border-t border-(--color-outl-border)/30 py-3" data-tour={row.id}>
-                <div class="text-[15px] font-medium text-(--color-outl-fg)">{row.title}</div>
-                <div class="text-[14px] leading-snug text-(--color-outl-fg-dim)">{row.body}</div>
+                <div class="text-subheadline font-medium text-(--color-outl-fg)">{row.title}</div>
+                <div class="text-code leading-snug text-(--color-outl-fg-dim)">{row.body}</div>
               </div>
             )}
           </For>
@@ -89,7 +89,7 @@ export function GuideSheet(props: { open: boolean; onClose: () => void }) {
           <button
             type="button"
             onClick={close}
-            class="min-h-12 w-full rounded-xl bg-(--color-outl-accent) text-[16px] font-semibold text-(--color-outl-accent-fg) active:opacity-80"
+            class="min-h-12 w-full rounded-xl bg-(--color-outl-accent) text-callout font-semibold text-(--color-outl-accent-fg) active:opacity-80"
           >
             Got it
           </button>

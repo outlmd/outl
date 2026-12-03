@@ -94,10 +94,10 @@ export function MarkdownTable(props: MarkdownTableProps): JSX.Element {
     // lets a narrow table still fill the row.
     <div
       class="my-0.5 max-w-full overflow-x-auto"
-      classList={{ "cursor-text": !!props.onEdit }}
+      classList={{ "outl-selectable cursor-text": !!props.onEdit }}
       onClick={() => props.onEdit?.()}
     >
-      <table class="w-max min-w-full border-collapse text-[14px]">
+      <table class="w-max min-w-full border-collapse text-[length:calc(14px*var(--outl-type-scale,1))]">
         <thead>
           <tr>
             <For each={props.table.header}>

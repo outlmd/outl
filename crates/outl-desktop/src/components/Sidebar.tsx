@@ -30,7 +30,9 @@ import { createPageKey } from "@outl/shared/navigation";
 import { askConfirm } from "../lib/confirm";
 import { rovingKeydown } from "../lib/keyboard-reach";
 import { isMac } from "../lib/palette-results";
+import { openPageMenu } from "../lib/page-menu";
 import { appState, setAppState } from "../lib/store";
+import { dragRegion } from "../lib/window-chrome";
 
 /**
  * Left pane — mirrors the TUI's `view::sidebar`.
@@ -245,9 +247,10 @@ export function Sidebar(props: {
 
   // ── presentation primitives ───────────────────────────────────
 
-  /** A list row. Active state shows a soft accent bar on the left
-   *  instead of a full-row highlight — quieter, more Bear-like.
-   *  Shows hover-only rename / merge / × buttons when their callback is provided. */
+  /** A list row. The open page is filled with the selected token (the
+   *  system accent where the webview knows it), like a Finder sidebar.
+   *  Shows hover-only rename / merge / × buttons when their callback is provided,
+   *  and the same three as a right-click menu. */
   function Row(props: {
     label: string;
     icon?: JSX.Element;
@@ -258,18 +261,21 @@ export function Sidebar(props: {
     onMerge?: () => void;
   }) {
     return (
-      <div class="group relative">
+      <div
+        class="group relative"
+        // The hover buttons' three actions, as a native menu. A journal
+        // row answers none of them, so it opens nothing.
+        onContextMenu={() =>
+          openPageMenu({ onRename: props.onRename, onMerge: props.onMerge, onDelete: props.onDelete })
+        }
+      >
         <button
           type="button"
           onClick={props.onClick}
-          class="block w-full truncate rounded-sm px-3 py-[3px] pl-4 text-left text-[12.5px] leading-[1.5] text-(--color-outl-fg-dim) hover:text-(--color-outl-fg)"
+          class="block w-full truncate rounded-sm px-3 py-[3px] pl-4 text-left text-chrome leading-[1.5] text-(--color-outl-fg-dim) hover:text-(--color-outl-fg)"
+          classList={{ "bg-selected/20": props.active }}
+          aria-current={props.active ? "page" : undefined}
         >
-          <Show when={props.active}>
-            <span
-              aria-hidden="true"
-              class="absolute top-[6px] bottom-[6px] left-0 w-[2px] rounded-full bg-(--color-outl-accent)"
-            />
-          </Show>
           <span
             class={
               props.active
@@ -293,7 +299,7 @@ export function Sidebar(props: {
               }}
               aria-label={`Rename page "${props.label}"`}
               title="Rename page..."
-              class="rounded px-1 text-[12px] text-(--color-outl-fg-dimmer) hover:text-(--color-outl-fg)"
+              class="rounded px-1 text-chrome-secondary text-(--color-outl-fg-dimmer) hover:text-(--color-outl-fg)"
             >
               ✎
             </button>
@@ -307,7 +313,7 @@ export function Sidebar(props: {
               }}
               aria-label={`Merge page "${props.label}" into another page`}
               title="Merge into..."
-              class="rounded px-1 text-[12px] text-(--color-outl-fg-dimmer) hover:text-(--color-outl-fg)"
+              class="rounded px-1 text-chrome-secondary text-(--color-outl-fg-dimmer) hover:text-(--color-outl-fg)"
             >
               ⇥
             </button>
@@ -321,7 +327,7 @@ export function Sidebar(props: {
               }}
               aria-label={`Delete page "${props.label}"`}
               title="Delete page"
-              class="rounded px-1 text-[13px] text-(--color-outl-fg-dimmer) hover:text-(--color-outl-destructive)"
+              class="rounded px-1 text-chrome text-(--color-outl-fg-dimmer) hover:text-(--color-outl-destructive)"
             >
               ×
             </button>
@@ -333,7 +339,7 @@ export function Sidebar(props: {
 
   function SectionHeader(props: { label: string }) {
     return (
-      <div class="px-3 pb-1 text-[10px] font-medium uppercase tracking-[0.1em] text-(--color-outl-fg-dimmer)">
+      <div class="px-3 pb-1 text-chrome-tertiary font-medium uppercase tracking-[0.1em] text-(--color-outl-fg-dimmer)">
         {props.label}
       </div>
     );
@@ -393,7 +399,7 @@ export function Sidebar(props: {
           <button
             type="button"
             onClick={() => stepMonth(-1)}
-            class="rounded px-1 py-0.5 text-[11px] text-(--color-outl-fg-dimmer) hover:text-(--color-outl-fg)"
+            class="rounded px-1 py-0.5 text-chrome-secondary text-(--color-outl-fg-dimmer) hover:text-(--color-outl-fg)"
             aria-label="Previous month"
           >
             ‹
@@ -401,7 +407,7 @@ export function Sidebar(props: {
           <button
             type="button"
             onClick={() => setViewedMonth(new Date())}
-            class="rounded px-1 text-[11px] font-medium text-(--color-outl-fg-dim) hover:text-(--color-outl-fg)"
+            class="rounded px-1 text-chrome-secondary font-medium text-(--color-outl-fg-dim) hover:text-(--color-outl-fg)"
             title="Jump to current month"
           >
             {monthLabel()}
@@ -409,20 +415,20 @@ export function Sidebar(props: {
           <button
             type="button"
             onClick={() => stepMonth(1)}
-            class="rounded px-1 py-0.5 text-[11px] text-(--color-outl-fg-dimmer) hover:text-(--color-outl-fg)"
+            class="rounded px-1 py-0.5 text-chrome-secondary text-(--color-outl-fg-dimmer) hover:text-(--color-outl-fg)"
             aria-label="Next month"
           >
             ›
           </button>
         </div>
 
-        <div class="grid grid-cols-7 gap-[2px] text-center text-[9.5px] uppercase tracking-wider text-(--color-outl-fg-dimmer)">
+        <div class="grid grid-cols-7 gap-[2px] text-center text-chrome-tertiary uppercase tracking-wider text-(--color-outl-fg-dimmer)">
           <For each={dayLabels()}>
             {(d) => <div class="py-[2px]">{d}</div>}
           </For>
         </div>
 
-        <div class="grid grid-cols-7 gap-[2px] text-center text-[11px]">
+        <div class="grid grid-cols-7 gap-[2px] text-center text-chrome-secondary">
           <For each={cells()}>
             {(cell) => {
               if (!cell) return <div class="h-6" aria-hidden="true" />;
@@ -436,15 +442,15 @@ export function Sidebar(props: {
                 const base =
                   "h-6 w-full rounded-sm font-mono tabular-nums leading-6 transition-colors";
                 if (isViewing()) {
-                  return `${base} bg-(--color-outl-accent)/15 font-semibold text-(--color-outl-accent)`;
+                  return `${base} bg-selected font-semibold text-selected-fg`;
                 }
                 if (isToday()) {
                   return `${base} font-semibold text-(--color-outl-fg) ring-1 ring-(--color-outl-accent)/50`;
                 }
                 if (hasJournal()) {
-                  return `${base} text-(--color-outl-fg) hover:bg-(--color-outl-bg-elev)/40`;
+                  return `${base} text-(--color-outl-fg) active:bg-(--color-outl-bg-elev)/40`;
                 }
-                return `${base} text-(--color-outl-fg-dimmer) hover:bg-(--color-outl-bg-elev)/40 hover:text-(--color-outl-fg-dim)`;
+                return `${base} text-(--color-outl-fg-dimmer) active:bg-(--color-outl-bg-elev)/40 hover:text-(--color-outl-fg-dim)`;
               };
 
               return (
@@ -466,29 +472,31 @@ export function Sidebar(props: {
 
   return (
     <aside
-      class="flex h-full flex-col text-sm"
+      class="flex h-full flex-col text-chrome"
       data-outl-region="sidebar"
       aria-label="Sidebar"
       onKeyDown={(e) => rovingKeydown(e, "vertical")}
     >
       {/* pt-16 clears the top-left sidebar toggle capsule
-          (`<ChromeToggleBar />`), which floats over this corner. */}
-      <div class="space-y-1 px-3 pt-16 pb-2">
+          (`<ChromeToggleBar />`), which floats over this corner, and on
+          macOS the traffic lights beside it. The strip's own padding is
+          where the window drags from there; the buttons inside are not. */}
+      <div class="space-y-1 px-3 pt-16 pb-2" data-tauri-drag-region={dragRegion()}>
         {/* Search first, the way you start most visits. Opens the same
             palette as Cmd+P; the chord is shown so the click teaches it. */}
         <button
           type="button"
           onClick={() => setAppState("pickerOpen", true)}
-          class="flex w-full items-center gap-1.5 rounded-md border border-(--color-outl-border)/60 px-2 py-1 text-left text-[12.5px] text-(--color-outl-fg-dim) hover:text-(--color-outl-fg)"
+          class="flex w-full items-center gap-1.5 rounded-md border border-(--color-outl-border)/60 px-2 py-1 text-left text-chrome text-(--color-outl-fg-dim) hover:text-(--color-outl-fg)"
         >
           <SearchIcon class="opacity-70" />
           Search
-          <kbd class="ml-auto font-mono text-[11px] text-(--color-outl-fg-dimmer)">{isMac() ? "Cmd+P" : "Ctrl+P"}</kbd>
+          <kbd class="ml-auto font-mono text-chrome-secondary text-(--color-outl-fg-dimmer)">{isMac() ? "Cmd+P" : "Ctrl+P"}</kbd>
         </button>
         <button
           type="button"
           onClick={props.onToday}
-          class="w-full rounded-sm px-2 py-1 text-left text-[12.5px] font-medium text-(--color-outl-fg) hover:bg-(--color-outl-bg-elev)/40"
+          class="w-full rounded-sm px-2 py-1 text-left text-chrome font-medium text-(--color-outl-fg) active:bg-(--color-outl-bg-elev)/40"
         >
           <CalendarIcon class="mr-1.5 opacity-70" /> Today
         </button>
@@ -560,7 +568,7 @@ export function Sidebar(props: {
         </Show>
 
         <Show when={pinned().length === 0 && recentMetas().length === 0}>
-          <div class="px-3 py-2 text-[11px] text-(--color-outl-fg-dimmer)">
+          <div class="px-3 py-2 text-chrome-secondary text-(--color-outl-fg-dimmer)">
             Open a journal day or pin a page (<code>pinned:: true</code>) to
             populate this column.
           </div>

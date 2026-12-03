@@ -366,6 +366,35 @@ pub enum Capability {
     /// the clipboard with no chord at all, so the two are different
     /// facts and tracked in different catalogs.
     PasteUrlOverSelection,
+
+    /// Pressing on one block and dragging the pointer across others to
+    /// select them as one range, the same range Visual mode holds.
+    ///
+    /// Inside a single block the drag still selects text. Only crossing
+    /// a block's edge turns it into a block range, so copying a phrase
+    /// out of a block keeps working. Not about *what* a range can do
+    /// once selected: copy, delete, indent and move are `Action` rows.
+    DragToSelectBlocks,
+
+    /// Changing how large the outline's text is drawn.
+    ///
+    /// Who owns the setting differs by client, and that is the point of
+    /// the row: on a phone it is the system text size (Dynamic Type,
+    /// Android font scale), on the desktop it is outl's own Settings,
+    /// and in a terminal it is the terminal's font, which outl never
+    /// sees.
+    TextSize,
+
+    /// Copying one link's address, one `[[ref]]` or one `#tag` on its
+    /// own, without the block around it.
+    ///
+    /// Opening one is `Action::OpenRefUnderCursor`, which every client
+    /// has. This row is the copy, which only the desktop's right-click
+    /// menu offers.
+    CopyInlineTarget,
+
+    /// Opening an image in a block full screen to zoom and pan it.
+    ImageViewer,
 }
 
 impl Capability {
@@ -407,6 +436,10 @@ impl Capability {
         Capability::BacklinkOpenContext,
         Capability::BlockquoteToggle,
         Capability::PasteUrlOverSelection,
+        Capability::DragToSelectBlocks,
+        Capability::TextSize,
+        Capability::CopyInlineTarget,
+        Capability::ImageViewer,
     ];
 }
 
@@ -418,7 +451,7 @@ mod tests {
     /// what makes forgetting impossible: it will not compile once a
     /// new variant exists until this function's `match` grows an arm
     /// for it too.
-    const EXPECTED_29: usize = 29;
+    const EXPECTED_33: usize = 33;
 
     fn name(cap: Capability) -> &'static str {
         match cap {
@@ -451,6 +484,10 @@ mod tests {
             Capability::BacklinkOpenContext => "BacklinkOpenContext",
             Capability::BlockquoteToggle => "BlockquoteToggle",
             Capability::PasteUrlOverSelection => "PasteUrlOverSelection",
+            Capability::DragToSelectBlocks => "DragToSelectBlocks",
+            Capability::TextSize => "TextSize",
+            Capability::CopyInlineTarget => "CopyInlineTarget",
+            Capability::ImageViewer => "ImageViewer",
         }
     }
 
@@ -467,9 +504,9 @@ mod tests {
         );
         assert_eq!(
             names.len(),
-            EXPECTED_29,
-            "Capability::ALL has {} entries but the enum has {EXPECTED_29} variants \
-             : add the new variant to Capability::ALL (and bump EXPECTED_29)",
+            EXPECTED_33,
+            "Capability::ALL has {} entries but the enum has {EXPECTED_33} variants \
+             : add the new variant to Capability::ALL (and bump EXPECTED_33)",
             names.len(),
         );
     }

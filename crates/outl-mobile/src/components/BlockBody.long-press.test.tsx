@@ -41,8 +41,11 @@ function block(): BlockNode {
   } as unknown as BlockNode;
 }
 
-function mount(over: { selectionMode?: boolean; todo?: BlockNode["todo"] } = {}) {
+function mount(
+  over: { selectionMode?: boolean; todo?: BlockNode["todo"]; editing?: boolean } = {},
+) {
   const onLongPress = vi.fn();
+  const onStartEdit = vi.fn();
   const onFocusBlock = vi.fn();
   const onToggleTodo = vi.fn();
   const host = document.createElement("div");
@@ -51,13 +54,13 @@ function mount(over: { selectionMode?: boolean; todo?: BlockNode["todo"] } = {})
     () => (
       <BlockBody
         block={{ ...block(), todo: over.todo ?? null }}
-        editing={false}
+        editing={over.editing ?? false}
         draftText={() => "see docs"}
         depth={0}
         hasChildren={false}
         selectionMode={over.selectionMode}
         onToggleCollapse={() => {}}
-        onStartEdit={() => {}}
+        onStartEdit={onStartEdit}
         onDraftChange={() => {}}
         onCommitEdit={() => {}}
         onToggleTodo={onToggleTodo}
@@ -68,7 +71,7 @@ function mount(over: { selectionMode?: boolean; todo?: BlockNode["todo"] } = {})
     ),
     host,
   );
-  return { host, onLongPress, onFocusBlock, onToggleTodo };
+  return { host, onLongPress, onFocusBlock, onToggleTodo, onStartEdit };
 }
 
 const bullet = (host: HTMLElement) =>
@@ -121,7 +124,7 @@ describe("a hold that starts on the bullet", () => {
     up(bullet(host));
     // The click the OS fires after the hold. The bullet
     // `stopPropagation`s it, so the row's own guard never sees it —
-    // without `bulletTap` reading `consumedClick()`, this zoomed.
+    // without the recogniser eating it in the capture phase, this zoomed.
     bullet(host).click();
 
     expect(onLongPress).toHaveBeenCalledTimes(1);
@@ -170,5 +173,35 @@ describe("a hold elsewhere still opens nothing", () => {
     up(link(host));
 
     expect(onLongPress).not.toHaveBeenCalled();
+  });
+});
+
+describe("a hold on the row's text", () => {
+  const text = (host: HTMLElement) => host.querySelector<HTMLElement>("[data-block-id]")!;
+
+  it("opens the menu and does not also start editing", async () => {
+    const { host, onLongPress, onStartEdit } = mount();
+
+    down(text(host));
+    await hold();
+    up(text(host));
+    text(host).click();
+
+    expect(onLongPress).toHaveBeenCalledTimes(1);
+    expect(onStartEdit).not.toHaveBeenCalled();
+  });
+
+  it("refuses the system callout, which would race the menu", () => {
+    const { host } = mount();
+    const e = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    text(host).dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(true);
+  });
+
+  it("leaves the callout to the textarea of a row in edit", () => {
+    const { host } = mount({ editing: true });
+    const e = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    host.querySelector("textarea")!.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(false);
   });
 });

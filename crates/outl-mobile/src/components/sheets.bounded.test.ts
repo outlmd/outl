@@ -47,10 +47,22 @@ const read = (file: string) => readFileSync(join(DIR, file), "utf8");
  * - `top-anchored` — a `top` beside `bottom-0`, so both edges are
  *   pinned and the height can never exceed the gap between them.
  * - `vh-cap` — `max-h-[Nvh]` on the card itself.
+ * - `keyboard-dvh` — a `max-height` from `keyboardAwareMaxHeight`, for a
+ *   card that holds a text field. The card pads its bottom by the
+ *   keyboard, and that padding counts inside a plain `max-h-[80vh]`: in
+ *   landscape the keyboard is taller than the cap, so the rows (the
+ *   field among them) had no height left. The bound adds the keyboard
+ *   back and stops the top at the status bar.
  * - `fixed-content` — nothing inside can grow, so there is no height to
  *   bound. Needs a reason, and the reason has to be checkable.
  */
-type Bound = "dvh" | "viewport-calc" | "top-anchored" | "vh-cap" | "fixed-content";
+type Bound =
+  | "dvh"
+  | "viewport-calc"
+  | "top-anchored"
+  | "vh-cap"
+  | "keyboard-dvh"
+  | "fixed-content";
 
 interface Sheet {
   file: string;
@@ -74,16 +86,18 @@ const SHEETS: Sheet[] = [
   { file: "TrashSheet.tsx", bound: "top-anchored" },
   { file: "PageSwitcher.tsx", bound: "top-anchored" },
   { file: "DevicesSheet.tsx", bound: "vh-cap" },
-  { file: "PageNameSheet.tsx", bound: "vh-cap" },
+  // The three sheets with a text field: their bound has to know the
+  // keyboard is there.
+  { file: "PageNameSheet.tsx", bound: "keyboard-dvh" },
   // The card itself, like `PageNameSheet`: a `dvh` wrapper would open
   // a gap above the grab handle on every portrait phone.
-  { file: "RemindSheet.tsx", bound: "vh-cap" },
+  { file: "RemindSheet.tsx", bound: "keyboard-dvh" },
   // `dvh` instead, because its row list is what grows: seven rows in
   // portrait already, and landscape halves the height.
   { file: "GuideSheet.tsx", bound: "dvh" },
   {
     file: "PluginSheet.tsx",
-    bound: "vh-cap",
+    bound: "keyboard-dvh",
     // Built on a Portal and a full-screen flex column rather than the
     // shared slide-up, so it carries no `outl-sheet-up`.
     marker: "rounded-t-2xl bg-(--color-outl-bg-elev)",
@@ -110,6 +124,7 @@ const CHECKS: Record<Bound, RegExp> = {
   "viewport-calc": /"max-height":\s*"calc\(100dvh/,
   "top-anchored": /\btop:/,
   "vh-cap": /max-h-\[\d+vh\]/,
+  "keyboard-dvh": /"max-height":\s*keyboardAwareMaxHeight\(keyboardInset\(\)/,
   // Pinned by the reason below, not by an attribute.
   "fixed-content": /.^/,
 };
@@ -126,9 +141,13 @@ describe("every bottom sheet is bounded by the screen", () => {
         expect(src).toContain("resize-none");
         return;
       }
-      expect(sheetTag(src, sheet.marker ?? "outl-sheet-up")).toMatch(
-        CHECKS[sheet.bound],
-      );
+      const tag = sheetTag(src, sheet.marker ?? "outl-sheet-up");
+      expect(tag).toMatch(CHECKS[sheet.bound]);
+      if (sheet.bound === "keyboard-dvh") {
+        // A leftover `vh` cap would be a second bound that ignores the
+        // keyboard, and the next reader cannot tell which one holds.
+        expect(tag).not.toMatch(/max-h-\[\d+vh\]/);
+      }
     });
   }
 
@@ -139,8 +158,8 @@ describe("every bottom sheet is bounded by the screen", () => {
    *
    * A scrolling region is spelled two ways here and both count:
    * Tailwind's `overflow-y-auto`, and this client's own `.ios-scroll`,
-   * which declares the same `overflow-y: auto` plus the momentum
-   * (`-webkit-overflow-scrolling: touch`) a phone wants. Asking only
+   * which declares the same `overflow-y: auto` (momentum is the
+   * webview's default now, so the class carries nothing else). Asking only
    * for the utility failed `PageSwitcher`, which scrolls through the
    * class alone.
    *

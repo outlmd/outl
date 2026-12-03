@@ -81,6 +81,63 @@ fn the_slash_menu_and_its_date_picker_reach_every_client() {
 }
 
 #[test]
+fn dragging_across_blocks_selects_them_on_the_desktop_and_mobile_names_its_gesture() {
+    let s = capability_support(Capability::DragToSelectBlocks);
+    assert!(matches!(s.desktop, Full));
+    // Mobile grows a range by touch, so the nudge has to name the
+    // menu row that starts one rather than a pointer gesture it lacks.
+    let Support::Partial(why) = s.mobile else {
+        panic!("mobile selects blocks by long-press, not by dragging: it is Partial");
+    };
+    assert!(
+        why.contains("Select blocks"),
+        "the nudge has to name the long-press row: {why:?}"
+    );
+    // The TUI drags too, behind the opt-in `[tui] mouse_capture`
+    // (`outl-tui/src/actions/mouse.rs`), so it is Partial, never
+    // NotApplicable, and the nudge names the setting.
+    let Support::Partial(why) = s.tui else {
+        panic!("the TUI drags to select under mouse_capture: it is Partial");
+    };
+    assert!(
+        why.contains("mouse_capture"),
+        "the nudge has to name the setting: {why:?}"
+    );
+}
+
+#[test]
+fn copying_one_link_is_desktop_only_and_says_so_elsewhere() {
+    let s = capability_support(Capability::CopyInlineTarget);
+    assert!(matches!(s.desktop, Full));
+    assert!(matches!(s.tui, Support::Missing(_)));
+    assert!(matches!(s.mobile, Support::Missing(_)));
+}
+
+#[test]
+fn the_image_viewer_is_mobile_only_and_the_desktop_gap_is_recorded() {
+    let s = capability_support(Capability::ImageViewer);
+    assert!(matches!(s.mobile, Full));
+    assert!(matches!(s.desktop, Support::Missing(_)));
+    assert!(matches!(s.tui, NotApplicable(_)));
+}
+
+#[test]
+fn text_size_follows_the_system_on_mobile_and_the_terminal_owns_it_on_the_tui() {
+    let s = capability_support(Capability::TextSize);
+    assert!(matches!(s.mobile, Full));
+    assert!(matches!(s.tui, Support::Native(_)));
+    // Settings → Font size is saved and never applied (issue #631), so
+    // the desktop cannot claim `Full` on the strength of a dead control.
+    let Support::Missing(why) = s.desktop else {
+        panic!("the desktop's font size control does nothing yet: it is Missing");
+    };
+    assert!(
+        why.contains("#631"),
+        "the nudge has to point at the issue: {why:?}"
+    );
+}
+
+#[test]
 fn the_desktop_has_a_task_list() {
     assert!(matches!(
         capability_support(Capability::TaskList).desktop,
@@ -101,7 +158,7 @@ fn every_client_declares_support_for_every_capability() {
             let _ = s.get(client);
         }
     }
-    assert_eq!(Capability::ALL.len(), 29, "Capability::ALL changed size");
+    assert_eq!(Capability::ALL.len(), 33, "Capability::ALL changed size");
 }
 
 #[test]

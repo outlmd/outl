@@ -223,7 +223,7 @@ export function SettingsSheet(props: {
 
           <div class="ios-scroll min-h-0 flex-1 overflow-y-auto">
           <div class="px-4 pb-1 pt-1">
-            <span class="text-[13px] font-semibold uppercase tracking-wide text-(--color-outl-fg-dim)">
+            <span class="text-footnote font-semibold uppercase tracking-wide text-(--color-outl-fg-dim)">
               Sync
             </span>
           </div>
@@ -242,10 +242,10 @@ export function SettingsSheet(props: {
             }}
             class="flex w-full flex-col items-start gap-0.5 border-t border-(--color-outl-border)/30 px-4 py-3.5 text-left active:bg-(--color-outl-border)/30"
           >
-            <span class="text-[16px] font-medium text-(--color-outl-fg)">
+            <span class="text-callout font-medium text-(--color-outl-fg)">
               Devices and sync
             </span>
-            <span class="text-[13px] leading-snug text-(--color-outl-fg-dim)">
+            <span class="text-footnote leading-snug text-(--color-outl-fg-dim)">
               Pair this phone with your other devices, see which ones are
               reachable, and sync now.
             </span>
@@ -262,8 +262,8 @@ export function SettingsSheet(props: {
             }}
             class="flex w-full flex-col items-start gap-0.5 border-t border-(--color-outl-border)/30 px-4 py-3.5 text-left active:bg-(--color-outl-border)/30"
           >
-            <span class="text-[16px] font-medium text-(--color-outl-fg)">Trash</span>
-            <span class="text-[13px] leading-snug text-(--color-outl-fg-dim)">
+            <span class="text-callout font-medium text-(--color-outl-fg)">Trash</span>
+            <span class="text-footnote leading-snug text-(--color-outl-fg-dim)">
               Blocks deleted on any of your devices, and the way to put one back.
             </span>
           </button>
@@ -280,27 +280,27 @@ export function SettingsSheet(props: {
             }}
             class="flex w-full flex-col items-start gap-0.5 border-t border-(--color-outl-border)/30 px-4 py-3.5 text-left active:bg-(--color-outl-border)/30"
           >
-            <span class="text-[16px] font-medium text-(--color-outl-fg)">
+            <span class="text-callout font-medium text-(--color-outl-fg)">
               What's what
             </span>
-            <span class="text-[13px] leading-snug text-(--color-outl-fg-dim)">
+            <span class="text-footnote leading-snug text-(--color-outl-fg-dim)">
               What the buttons along the bottom do, and the gestures worth
               knowing.
             </span>
           </button>
 
           <div class="px-4 pb-1 pt-3">
-            <span class="text-[13px] font-semibold uppercase tracking-wide text-(--color-outl-fg-dim)">
+            <span class="text-footnote font-semibold uppercase tracking-wide text-(--color-outl-fg-dim)">
               Editor
             </span>
           </div>
 
           <label class="flex w-full items-center gap-3 border-t border-(--color-outl-border)/30 px-4 py-3.5 text-left">
             <span class="min-w-0 flex-1">
-              <span class="block text-[16px] font-medium text-(--color-outl-fg)">
+              <span class="block text-callout font-medium text-(--color-outl-fg)">
                 Diagrams
               </span>
-              <span class="mt-0.5 block text-[13px] leading-snug text-(--color-outl-fg-dim)">
+              <span class="mt-0.5 block text-footnote leading-snug text-(--color-outl-fg-dim)">
                 Mermaid fences. Off leaves the highlighted source.
               </span>
             </span>
@@ -308,7 +308,7 @@ export function SettingsSheet(props: {
               aria-label="Diagrams"
               value={diagrams()}
               onChange={(e) => onDiagramsChange(e.currentTarget.value)}
-              class="rounded-lg border border-(--color-outl-border) bg-(--color-outl-bg) px-2 py-1 text-[15px] text-(--color-outl-fg)"
+              class="rounded-lg border border-(--color-outl-border) bg-(--color-outl-bg) px-2 py-1 text-subheadline text-(--color-outl-fg)"
             >
               <option value="pele">Pele</option>
               <option value="off">Off</option>
@@ -316,7 +316,7 @@ export function SettingsSheet(props: {
           </label>
 
           <div class="px-4 pb-1 pt-3">
-            <span class="text-[13px] font-semibold uppercase tracking-wide text-(--color-outl-fg-dim)">
+            <span class="text-footnote font-semibold uppercase tracking-wide text-(--color-outl-fg-dim)">
               Keyboard toolbar
             </span>
           </div>
@@ -329,10 +329,10 @@ export function SettingsSheet(props: {
             class="flex w-full items-center gap-3 border-t border-(--color-outl-border)/30 px-4 py-3.5 text-left active:bg-(--color-outl-border)/30"
           >
             <span class="min-w-0 flex-1">
-              <span class="block text-[16px] font-medium text-(--color-outl-fg)">
+              <span class="block text-callout font-medium text-(--color-outl-fg)">
                 Lock button order
               </span>
-              <span class="mt-0.5 block text-[13px] leading-snug text-(--color-outl-fg-dim)">
+              <span class="mt-0.5 block text-footnote leading-snug text-(--color-outl-fg-dim)">
                 Keep the buttons where they are. outl still counts which
                 ones you use, it just stops rearranging them.
               </span>
@@ -345,10 +345,10 @@ export function SettingsSheet(props: {
             onClick={resetOrder}
             class="flex w-full flex-col items-start gap-0.5 border-t border-(--color-outl-border)/30 px-4 py-3.5 text-left active:bg-(--color-outl-border)/30"
           >
-            <span class="text-[16px] font-medium text-(--color-outl-accent)">
+            <span class="text-callout font-medium text-(--color-outl-accent)">
               Reset button order
             </span>
-            <span class="text-[13px] leading-snug text-(--color-outl-fg-dim)">
+            <span class="text-footnote leading-snug text-(--color-outl-fg-dim)">
               <Show
                 when={resetDone()}
                 fallback="Forget the usage counts and go back to the original layout."
@@ -358,12 +358,12 @@ export function SettingsSheet(props: {
             </span>
           </button>
 
-          <p class="border-t border-(--color-outl-border)/30 px-4 py-3 text-[12px] leading-snug text-(--color-outl-fg-dim)/80">
+          <p class="border-t border-(--color-outl-border)/30 px-4 py-3 text-caption1 leading-snug text-(--color-outl-fg-dim)/80">
             Takes effect the next time the keyboard opens.
           </p>
 
           <div class="px-4 pb-1 pt-3">
-            <span class="text-[13px] font-semibold uppercase tracking-wide text-(--color-outl-fg-dim)">
+            <span class="text-footnote font-semibold uppercase tracking-wide text-(--color-outl-fg-dim)">
               Privacy
             </span>
           </div>
@@ -383,10 +383,10 @@ export function SettingsSheet(props: {
             class="flex w-full items-center gap-3 border-t border-(--color-outl-border)/30 px-4 py-3.5 text-left active:bg-(--color-outl-border)/30 disabled:opacity-50"
           >
             <span class="min-w-0 flex-1">
-              <span class="block text-[16px] font-medium text-(--color-outl-fg)">
+              <span class="block text-callout font-medium text-(--color-outl-fg)">
                 {CRASH_REPORTS_SETTING.title}
               </span>
-              <span class="mt-0.5 block text-[13px] leading-snug text-(--color-outl-fg-dim)">
+              <span class="mt-0.5 block text-footnote leading-snug text-(--color-outl-fg-dim)">
                 {/* One sentence for both directions, because both end
                     the same way: this device does not know the flag's
                     state. Claiming to know it is the failure the row
@@ -407,7 +407,7 @@ export function SettingsSheet(props: {
         <button
           type="button"
           onClick={props.onClose}
-          class="mx-3 rounded-2xl bg-(--color-outl-bg-elev)/95 py-3.5 text-center text-[16px] font-semibold text-(--color-outl-accent) shadow-[var(--shadow-capsule)] backdrop-blur-2xl active:bg-(--color-outl-border)/30"
+          class="mx-3 rounded-2xl bg-(--color-outl-bg-elev)/95 py-3.5 text-center text-callout font-semibold text-(--color-outl-accent) shadow-[var(--shadow-capsule)] backdrop-blur-2xl active:bg-(--color-outl-border)/30"
         >
           Done
         </button>

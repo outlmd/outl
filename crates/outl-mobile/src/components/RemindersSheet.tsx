@@ -203,7 +203,7 @@ export function RemindersSheet(props: RemindersSheetProps): JSX.Element {
           </span>
 
           <div class="px-4 pb-1 pt-1">
-            <span class="text-[13px] font-semibold uppercase tracking-wide text-(--color-outl-fg-dim)">
+            <span class="text-footnote font-semibold uppercase tracking-wide text-(--color-outl-fg-dim)">
               Reminders
             </span>
           </div>
@@ -213,10 +213,10 @@ export function RemindersSheet(props: RemindersSheetProps): JSX.Element {
               the iOS sandbox). Saying "it's off" without a switch right
               here would be a dead end. */}
           <div class="flex items-center justify-between gap-3 border-t border-(--color-outl-border)/30 px-4 py-2.5">
-            <span class="text-[13px] text-(--color-outl-fg)">
+            <span class="text-footnote text-(--color-outl-fg)">
               Notify me on this device
               <Show when={!enabled()}>
-                <span class="block text-[11px] text-(--color-outl-fg-dim)">
+                <span class="block text-caption2 text-(--color-outl-fg-dim)">
                   Rules below are tracked either way.
                 </span>
               </Show>
@@ -247,9 +247,9 @@ export function RemindersSheet(props: RemindersSheetProps): JSX.Element {
               either end turns quiet hours off. */}
           <Show when={enabled()}>
             <div class="flex items-center justify-between gap-3 border-t border-(--color-outl-border)/30 px-4 py-2.5">
-              <span class="text-[13px] text-(--color-outl-fg)">
+              <span class="text-footnote text-(--color-outl-fg)">
                 Quiet hours
-                <span class="block text-[11px] text-(--color-outl-fg-dim)">
+                <span class="block text-caption2 text-(--color-outl-fg-dim)">
                   A fire lands after the window, never dropped.
                 </span>
               </span>
@@ -260,9 +260,9 @@ export function RemindersSheet(props: RemindersSheetProps): JSX.Element {
                   disabled={savingSettings()}
                   value={splitQuietHours(quietHours())[0]}
                   onChange={(e) => setQuietEnd(0, e.currentTarget.value)}
-                  class="rounded-lg bg-(--color-outl-border)/40 px-2 py-1 text-[13px] text-(--color-outl-fg) disabled:opacity-50"
+                  class="rounded-lg bg-(--color-outl-border)/40 px-2 py-1 text-footnote text-(--color-outl-fg) disabled:opacity-50"
                 />
-                <span class="text-[13px] text-(--color-outl-fg-dim)">
+                <span class="text-footnote text-(--color-outl-fg-dim)">
                   to
                 </span>
                 <input
@@ -271,7 +271,7 @@ export function RemindersSheet(props: RemindersSheetProps): JSX.Element {
                   disabled={savingSettings()}
                   value={splitQuietHours(quietHours())[1]}
                   onChange={(e) => setQuietEnd(1, e.currentTarget.value)}
-                  class="rounded-lg bg-(--color-outl-border)/40 px-2 py-1 text-[13px] text-(--color-outl-fg) disabled:opacity-50"
+                  class="rounded-lg bg-(--color-outl-border)/40 px-2 py-1 text-footnote text-(--color-outl-fg) disabled:opacity-50"
                 />
               </div>
             </div>
@@ -281,7 +281,7 @@ export function RemindersSheet(props: RemindersSheetProps): JSX.Element {
             <For each={groupReminders(reminders())}>
               {(group) => (
                 <>
-                  <div class="border-t border-(--color-outl-border)/30 bg-(--color-outl-border)/10 px-4 py-1.5 text-[12px] font-semibold uppercase tracking-wide text-(--color-outl-fg-dim)">
+                  <div class="border-t border-(--color-outl-border)/30 bg-(--color-outl-border)/10 px-4 py-1.5 text-caption1 font-semibold uppercase tracking-wide text-(--color-outl-fg-dim)">
                     {group.label}
                   </div>
                   <For each={group.items}>
@@ -296,7 +296,7 @@ export function RemindersSheet(props: RemindersSheetProps): JSX.Element {
                           onClick={() => void jumpTo(r)}
                         >
                           <span
-                            class="min-w-0 flex-1 text-[16px] text-(--color-outl-fg)"
+                            class="min-w-0 flex-1 text-callout text-(--color-outl-fg)"
                             classList={{
                               truncate: reminderHasText(r),
                               "italic text-(--color-outl-fg-dim)": !reminderHasText(r),
@@ -307,7 +307,7 @@ export function RemindersSheet(props: RemindersSheetProps): JSX.Element {
                           {/* Overdue reads very differently from
                               upcoming; every task app paints it. */}
                           <span
-                            class="shrink-0 text-[12px]"
+                            class="shrink-0 text-caption1"
                             classList={{
                               "text-(--color-outl-destructive) font-medium":
                                 r.urgency === "overdue",
@@ -318,7 +318,7 @@ export function RemindersSheet(props: RemindersSheetProps): JSX.Element {
                             {formatNextFire(r.next_fire)}
                           </span>
                         </button>
-                        <div class="mt-0.5 flex gap-2 text-[11px] text-(--color-outl-fg-dim)/80">
+                        <div class="mt-0.5 flex gap-2 text-caption2 text-(--color-outl-fg-dim)/80">
                           <span class="truncate">{r.page_title}</span>
                           <span class="font-mono">{r.rule}</span>
                         </div>
@@ -329,7 +329,7 @@ export function RemindersSheet(props: RemindersSheetProps): JSX.Element {
                                 <button
                                   type="button"
                                   disabled={busy() === r.block_id}
-                                  class="rounded-full bg-(--color-outl-border)/40 px-2.5 py-1 text-[12px] text-(--color-outl-fg) active:opacity-60 disabled:opacity-40"
+                                  class="rounded-full bg-(--color-outl-border)/40 px-2.5 py-1 text-caption1 text-(--color-outl-fg) active:opacity-60 disabled:opacity-40"
                                   onClick={() =>
                                     void withRow(r.block_id, () =>
                                       snoozeReminder(r.block_id, p.id),
@@ -344,7 +344,7 @@ export function RemindersSheet(props: RemindersSheetProps): JSX.Element {
                               <button
                                 type="button"
                                 disabled={busy() === r.block_id}
-                                class="rounded-full bg-(--color-outl-border)/40 px-2.5 py-1 text-[12px] text-(--color-outl-fg) active:opacity-60 disabled:opacity-40"
+                                class="rounded-full bg-(--color-outl-border)/40 px-2.5 py-1 text-caption1 text-(--color-outl-fg) active:opacity-60 disabled:opacity-40"
                                 onClick={() =>
                                   void withRow(r.block_id, () =>
                                     clearReminderSnooze(r.block_id),
@@ -360,7 +360,7 @@ export function RemindersSheet(props: RemindersSheetProps): JSX.Element {
                             <button
                               type="button"
                               disabled={busy() === r.block_id}
-                              class="rounded-full bg-(--color-outl-border)/40 px-2.5 py-1 text-[12px] text-(--color-outl-fg) active:opacity-60 disabled:opacity-40"
+                              class="rounded-full bg-(--color-outl-border)/40 px-2.5 py-1 text-caption1 text-(--color-outl-fg) active:opacity-60 disabled:opacity-40"
                               onClick={() =>
                                 void withRow(r.block_id, () => markDone(r))
                               }
@@ -383,7 +383,7 @@ export function RemindersSheet(props: RemindersSheetProps): JSX.Element {
                 a block with no marker at all, and the old wording sent
                 people looking for a checkbox they did not need. */}
             <Show when={!loading() && reminders().length === 0}>
-              <div class="border-t border-(--color-outl-border)/30 px-4 py-6 text-center text-[14px] text-(--color-outl-fg-dim)">
+              <div class="border-t border-(--color-outl-border)/30 px-4 py-6 text-center text-code text-(--color-outl-fg-dim)">
                 No reminders yet.
                 <span class="mt-1 block">
                   Press and hold any block, then pick{" "}

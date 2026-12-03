@@ -1,0 +1,21 @@
+[
+  { "why": "reload", "chord": { "mods": 0, "key": { "kind": "Function", "value": 5 } } },
+  { "why": "hard reload", "chord": { "mods": 1, "key": { "kind": "Function", "value": 5 } } },
+  { "why": "reload", "chord": { "mods": 1, "key": { "kind": "Char", "value": "r" } } },
+  { "why": "reload", "chord": { "mods": 8, "key": { "kind": "Char", "value": "r" } } },
+  { "why": "hard reload", "chord": { "mods": 5, "key": { "kind": "Char", "value": "r" } } },
+  { "why": "hard reload", "chord": { "mods": 12, "key": { "kind": "Char", "value": "r" } } },
+  { "why": "print", "chord": { "mods": 1, "key": { "kind": "Char", "value": "p" } } },
+  { "why": "save page", "chord": { "mods": 1, "key": { "kind": "Char", "value": "s" } } },
+  { "why": "view source", "chord": { "mods": 1, "key": { "kind": "Char", "value": "u" } } },
+  { "why": "find next", "chord": { "mods": 0, "key": { "kind": "Function", "value": 3 } } },
+  { "why": "find next", "chord": { "mods": 1, "key": { "kind": "Char", "value": "g" } } },
+  { "why": "find previous", "chord": { "mods": 5, "key": { "kind": "Char", "value": "g" } } },
+  { "why": "caret browsing", "chord": { "mods": 0, "key": { "kind": "Function", "value": 7 } } },
+  { "why": "history back", "outsideFields": true, "chord": { "mods": 2, "key": { "kind": "Left" } } },
+  { "why": "history forward", "outsideFields": true, "chord": { "mods": 2, "key": { "kind": "Right" } } },
+  { "why": "devtools", "devtools": true, "chord": { "mods": 0, "key": { "kind": "Function", "value": 12 } } },
+  { "why": "devtools", "devtools": true, "chord": { "mods": 5, "key": { "kind": "Char", "value": "i" } } },
+  { "why": "devtools console", "devtools": true, "chord": { "mods": 5, "key": { "kind": "Char", "value": "j" } } },
+  { "why": "devtools inspect", "devtools": true, "chord": { "mods": 5, "key": { "kind": "Char", "value": "c" } } }
+]

@@ -50,19 +50,19 @@ export function WorkspacePicker(props: { onPicked: () => void }) {
         type="button"
         onClick={pickDirectory}
         disabled={busy()}
-        class="rounded-md bg-(--color-outl-fg)/10 px-4 py-2 text-sm font-medium hover:bg-(--color-outl-fg)/15 disabled:opacity-50"
+        class="rounded-md bg-(--color-outl-fg)/10 px-4 py-2 text-chrome font-medium active:bg-(--color-outl-fg)/15 disabled:opacity-50"
       >
         {busy() ? "Opening…" : "Pick workspace folder…"}
       </button>
 
-      <div class="max-w-md text-center text-xs opacity-50">
+      <div class="max-w-md text-center text-chrome-secondary opacity-50">
         Suggestion: a folder inside iCloud Drive (macOS), Dropbox, or Syncthing.
         outl writes per-actor op log files that any of those file syncs
         propagate cleanly between devices.
       </div>
 
       {error() && (
-        <div class="rounded bg-(--color-outl-destructive)/15 px-3 py-2 text-sm text-(--color-outl-destructive)">
+        <div class="rounded bg-(--color-outl-destructive)/15 px-3 py-2 text-chrome text-(--color-outl-destructive)">
           {error()}
         </div>
       )}

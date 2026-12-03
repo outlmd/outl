@@ -116,11 +116,9 @@ export function SyncIndicator() {
       title={tooltip()}
       onMouseEnter={() => setNow(Date.now())}
       onClick={() => void syncNowFromDot()}
-      onContextMenu={(e) => {
-        e.preventDefault();
-        setAppState("settingsOpen", true);
-      }}
-      class="flex h-8 w-8 items-center justify-center rounded-full transition-colors hover:bg-(--color-outl-border)/40"
+      // `lib/context-menu-guard.ts` already keeps the webview's menu off.
+      onContextMenu={() => setAppState("settingsOpen", true)}
+      class="flex h-8 w-8 items-center justify-center rounded-full transition-colors active:bg-(--color-outl-border)/40"
     >
       <SyncDot state={state()} />
     </button>

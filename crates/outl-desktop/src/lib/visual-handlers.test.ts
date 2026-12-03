@@ -26,10 +26,14 @@ vi.mock("./api", () => ({
   undoPage: vi.fn(),
 }));
 
-import { moveBlockDown, moveBlockUp } from "@outl/shared/api/commands";
+import {
+  indentBlock,
+  moveBlockDown,
+  moveBlockUp,
+} from "@outl/shared/api/commands";
 
 import { buildHandlers } from "./action-handlers";
-import { setAppState } from "./store";
+import { appState, setAppState } from "./store";
 
 function block(id: string, children: BlockNode[] = []): BlockNode {
   return {
@@ -150,5 +154,56 @@ describe("MoveVisualRangeUp / Down", () => {
     select("b", "c");
     await h.MoveVisualRangeUp?.();
     expect(moveBlockUp).not.toHaveBeenCalled();
+  });
+});
+
+describe("SelectAllBlocks", () => {
+  it("anchors on the first visible block and puts the cursor on the last", () => {
+    const h = buildHandlers({ applyView, setError });
+    setAppState({ mode: "vim-normal", selectedBlockId: "c", visualAnchorId: null });
+    h.SelectAllBlocks?.();
+    expect(appState.mode).toBe("vim-visual");
+    expect(appState.visualAnchorId).toBe("a");
+    expect(appState.selectedBlockId).toBe("e");
+  });
+
+  it("stops at the last visible block, not inside a collapsed parent", () => {
+    setAppState("outline", [
+      block("a"),
+      { ...block("d", [block("d1")]), collapsed: true },
+    ]);
+    const h = buildHandlers({ applyView, setError });
+    h.SelectAllBlocks?.();
+    expect(appState.visualAnchorId).toBe("a");
+    expect(appState.selectedBlockId).toBe("d");
+  });
+
+  it("selects only the zoomed subtree's rows", () => {
+    setAppState("focusBlockId", "d");
+    const h = buildHandlers({ applyView, setError });
+    h.SelectAllBlocks?.();
+    expect(appState.visualAnchorId).toBe("d1");
+    expect(appState.selectedBlockId).toBe("d2");
+  });
+
+  it("a range selected inside a collapsed zoom target is one the ops act on", async () => {
+    setAppState("outline", [
+      block("a"),
+      { ...block("d", [block("d1"), block("d2")]), collapsed: true },
+    ]);
+    setAppState("focusBlockId", "d");
+    vi.mocked(indentBlock).mockResolvedValue(view);
+    const h = buildHandlers({ applyView, setError });
+    h.SelectAllBlocks?.();
+    await h.IndentVisualRange?.();
+    expect(calls(indentBlock)).toEqual(["d1", "d2"]);
+  });
+
+  it("does nothing on an empty page", () => {
+    setAppState({ outline: [], mode: "vim-normal", visualAnchorId: null });
+    const h = buildHandlers({ applyView, setError });
+    h.SelectAllBlocks?.();
+    expect(appState.mode).toBe("vim-normal");
+    expect(appState.visualAnchorId).toBeNull();
   });
 });

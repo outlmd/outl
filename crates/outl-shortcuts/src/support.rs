@@ -412,16 +412,16 @@ pub fn support(action: Action) -> ClientSupport {
                  \"Select blocks\") rather than a modal Visual state."
             )
         ),
-        Action::YankCurrentBlock => row!(Full, Full, Full),
-        Action::YankRange => row!(Full, Full, Full),
-        Action::DeleteRange => row!(Full, Full, Full),
+        Action::YankCurrentBlock | Action::YankRange | Action::DeleteRange => row!(Full, Full, Full),
         Action::SelectRangeDown | Action::SelectRangeUp => row!(Full, Full, Full),
-        Action::MoveVisualRangeUp => row!(Full, Full, Full),
-        Action::MoveVisualRangeDown => row!(Full, Full, Full),
-
+        Action::MoveVisualRangeUp | Action::MoveVisualRangeDown => row!(Full, Full, Full),
         Action::ReselectLastVisual => row!(Full, Full, Full),
-        Action::IndentVisualRange => row!(Full, Full, Full),
-        Action::OutdentVisualRange => row!(Full, Full, Full),
+        Action::IndentVisualRange | Action::OutdentVisualRange => row!(Full, Full, Full),
+        Action::SelectAllBlocks => row!(
+            Missing(why::TUI_NO_SELECT_ALL),
+            Full,
+            Missing(why::MOBILE_NO_SELECT_ALL)
+        ),
 
         // ── code execution ───────────────────────────────────────
         Action::RunCodeBlock => row!(Full, Full, Full),
@@ -535,7 +535,7 @@ mod tests {
                 let _ = s.get(client);
             }
         }
-        assert_eq!(Action::ALL.len(), 91, "Action::ALL changed size");
+        assert_eq!(Action::ALL.len(), 92, "Action::ALL changed size");
     }
 
     #[test]

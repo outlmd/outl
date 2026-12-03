@@ -56,6 +56,9 @@ crates/outl-frontend-shared/
     ├── confirm/
     │   ├── index.ts        # createConfirmQueue — "are you sure?" as a promise. The bridge from an awaited boolean to a signal a dialog renders; the dialog itself stays per client (a modal card on the desktop, an iOS alert on the phone). The request payload is a type parameter so each client's chrome fields stay its own
     │   └── confirm.test.ts
+    ├── context-actions/
+    │   ├── index.ts        # CONTEXT_ACTIONS (id → label, destructive) for every context-menu row any client draws (the inline link / ref / tag rows are desktop-only, `Capability::CopyInlineTarget`), plus inlineTargetAt: the link / [[ref]] / #tag under a right-click, read from the data-outl-* attributes MarkdownInline stamps
+    │   └── index.test.tsx  # pins the shared labels and round-trips the attributes through a rendered MarkdownInline
     ├── warnings/
     │   ├── ParseWarningsBanner.tsx
     │   ├── PageAheadOfLogBanner.tsx
@@ -74,6 +77,7 @@ crates/outl-frontend-shared/
     ├── markdown/
     │   ├── CrumbTrail.tsx      # a backlink's ancestor breadcrumb, rendered; inert unless the client passes onRefClick/onTagClick
     │   ├── MarkdownInline.tsx
+    │   ├── image-open.ts       # the `onImageOpen` tap attributes for a block <img> (mobile opens ImageViewer; omitted, the image is inert)
     │   ├── MarkdownTable.tsx   # a block's `table` as an HTML <table>
     │   ├── PageEmbed.tsx       # PageEmbedMap + the `![[page]]` title/literal line (its geometry rule is in the file)
     │   └── index.ts
@@ -101,6 +105,10 @@ crates/outl-frontend-shared/
     │   ├── workspace.ts    # the fixture pages; not a CRDT, no op log
     │   ├── tokenize.ts     # tiny stand-in for outl_md::tokenize_owned (refs, tags, bold, code)
     │   └── presets.json    # every outl_theme preset; outl-theme's presets_fixture test keeps it current
+    ├── native/
+    │   ├── styles.css      # @outl/shared/native/styles: chrome unselectable, arrow pointer, no image drag, no window bounce. Both clients import it right after tailwindcss; owner is DESIGN.md → "Native feel"
+    │   ├── tooltip.test.ts # the tooltip policy: no `title="Click to …"`, no `title={…href}`, no title on an aria-hidden element
+    │   └── native.test.ts  # pins both imports, the @layer base wrap, and refuses select-none / cursor-pointer outside the link allowlist
     ├── journal/
     │   ├── index.ts        # parseJournalSlug, formatJournalSlug, journalSlugToDate, daysInMonth, MONTH_NAMES, DAY_LABELS*, mondayIndex, prev/nextMonth
     │   ├── day-clock.ts    # createDayClock + shouldWakeToToday — which day it is, for a client open past midnight (re-exported from index.ts)

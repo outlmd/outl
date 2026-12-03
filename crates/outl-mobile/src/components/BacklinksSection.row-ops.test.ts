@@ -475,11 +475,11 @@ describe("the direction toggle's re-ask holds every door, not only the row write
     const o = ops();
     const finish = await reorderInFlight(o);
 
-    o.api.openMenu(R(backlink()));
+    expect(o.api.openMenu(R(backlink()))).toBe(false);
     expect(o.api.menuRow()).toBeNull();
 
     await finish();
-    o.api.openMenu(R(backlink()));
+    expect(o.api.openMenu(R(backlink()))).toBe(true);
     expect(o.api.menuRow()).not.toBeNull();
   });
 
@@ -517,10 +517,12 @@ describe("an orphan backlink is inert", () => {
 
   it("opens no context menu", () => {
     const o = ops();
-    o.api.openMenu(R(backlink({ source_page: null })));
+    // `false`: the long-press recogniser stays silent on a refused hold.
+    expect(o.api.openMenu(R(backlink({ source_page: null })))).toBe(false);
     // Not an empty sheet: no sheet.
     expect(o.api.menuRow()).toBeNull();
   });
+
 
   it("deletes nothing and asks nothing", async () => {
     const o = ops();

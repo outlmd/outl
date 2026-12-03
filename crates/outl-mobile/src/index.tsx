@@ -4,7 +4,10 @@ import { attachConsole } from "@tauri-apps/plugin-log";
 import { bootMark } from "@outl/shared/boot";
 import App from "./App";
 import { installSafeArea } from "./lib/safe-area";
+import { installTextScale } from "./lib/text-scale";
 import { installDocumentScrollLock } from "./lib/document-scroll-lock";
+import { installNativeTouch } from "./lib/native-touch";
+import { installNativeContextMenu } from "./lib/native-menu";
 import "./styles.css";
 
 // The earliest point a module can report. Everything before this is the
@@ -16,10 +19,23 @@ bootMark("html_parsed");
 // Before the first render, so the first painted frame already sits below the
 // status bar. The native shell supplies the real insets; see `lib/safe-area.ts`.
 installSafeArea();
+// Before the first render too, but only Android reads the size
+// synchronously (`window.OutlTextScale.get()`). iOS answers the
+// `outlTextScale` message one round-trip later, so its first frame is the
+// design size and reflows once. See `lib/text-scale.ts`.
+installTextScale();
 // The shell is not a page: the WKWebView must not be left holding a
 // document scroll, or the journal header sits under the status bar for
 // the rest of the session. See `lib/document-scroll-lock.ts`.
 installDocumentScrollLock();
+// The system callout loses to the app's own long-press everywhere but a
+// text field, and `:active` press states paint on iOS. See
+// `lib/native-touch.ts`.
+installNativeTouch(document);
+// iOS draws the long-press menu itself and asks the page for its rows.
+// Without the handshake (a browser, Android, an older shell) the JS hold
+// keeps opening the menu. See `lib/native-menu.ts`.
+installNativeContextMenu();
 
 // Forward Rust logs (the `Webview` target of tauri-plugin-log) into the browser
 // console, so backend `log::` lines show up in Safari Web Inspector alongside
