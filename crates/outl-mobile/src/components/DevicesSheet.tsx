@@ -3,17 +3,16 @@
  *
  * Presented as a bottom sheet (same drag-to-dismiss family as
  * `Calendar` / `PageSwitcher`). It owns the peer data-fetching and
- * the pairing flow; the *presentation* of the device rows and the QR
- * code is delegated to the shared `<PeerList />` / `<PairingQR />`
- * components from `@outl/shared/peers` so mobile and desktop render
- * pairing identically.
+ * the pairing flow; the body is a stack of small pure views under
+ * `./devices/` (status card, paired cards, changes per device, merged
+ * edits, export row), and the QR code is the shared `<PairingQR />`.
  *
  * Primary flow on mobile is **scan**:
  *
- *   tap "Scan QR" → camera (tauri-plugin-barcode-scanner) → decoded
+ *   tap "Scan" → camera (tauri-plugin-barcode-scanner) → decoded
  *   ticket → `peerPairJoin(ticket)` → refresh device list.
  *
- * A secondary "Show my QR" path calls `peerPairHost()` and renders the
+ * A secondary "My QR" path calls `peerPairHost()` and renders the
  * ticket via `<PairingQR />` so a *second* device can scan *this* one;
  * it's optional chrome — the scan path is the one that must work.
  *
@@ -22,7 +21,7 @@
  * `invoke()` directly.
  */
 
-import { Show, createEffect, createResource, createSignal, onCleanup } from "solid-js";
+import { Show, createEffect, createMemo, createResource, createSignal, onCleanup } from "solid-js";
 import { Portal } from "solid-js/web";
 // Static import (NOT `await import(...)`): on iOS the WKWebView custom scheme
 // can't fetch the separate chunk Vite emits for a dynamic plugin import, so the
@@ -47,42 +46,22 @@ import {
 } from "@outl/shared/api/commands";
 import { deviceActivity, exportMarkdown, mergedEdits, undoMergedEdit } from "@outl/shared/api/trust";
 import type { PeerDto, PeerStatusDto } from "@outl/shared/api/types";
-import { PeerList, PairingQR, SyncProgressView, createSyncProgress } from "@outl/shared/peers";
-import { DeviceActivityList, ExportCard, MergedEditsPanel } from "@outl/shared/trust";
+import { PairingQR, peersAfterFailedProbe } from "@outl/shared/peers";
 
 import { createSheetDrag } from "../lib/sheet-drag";
 import { haptic } from "../lib/haptics";
 import { Toast } from "./Toast";
+import { DeviceNameRow } from "./devices/DeviceNameRow";
+import { ExportRow } from "./devices/ExportRow";
+import { MergedEditsSection } from "./devices/MergedEditsSection";
+import { PairedDevices } from "./devices/PairedDevices";
+import { SyncStatus } from "./devices/SyncStatus";
+import { TitleRow } from "./devices/TitleRow";
+import { WorkspaceChanges } from "./devices/WorkspaceChanges";
 
 interface DevicesSheetProps {
   open: boolean;
   onClose: () => void;
-}
-
-/**
- * The live sync feed, as its own component so the subscription's lifetime
- * is the panel being on screen.
- *
- * `createSyncProgress` listens for `sync-progress` and its handler calls
- * `resolve_page_labels` once per received batch. In the parent's body that
- * ran from app start, for a panel nobody had opened — and every one of
- * those calls is a Tauri command, which on iOS is served from the main
- * thread (wry) and therefore competes with the journal's own first paint.
- * Mounted under the sheet's `<Show>`, it subscribes on the first open and
- * `onCleanup`s on close.
- */
-function SyncFeed(props: { peers: PeerDto[] }) {
-  const sync = createSyncProgress();
-  return (
-    <Show when={sync.current() || sync.feed().length > 0}>
-      <div class="mb-2 text-[13px] font-semibold uppercase tracking-wider text-(--color-outl-fg-dim)">
-        Syncing
-      </div>
-      <div class="mb-4">
-        <SyncProgressView current={sync.current()} feed={sync.feed()} peers={props.peers} />
-      </div>
-    </Show>
-  );
 }
 
 /** localStorage key for this device's advertised pairing name. Per-install
@@ -165,9 +144,14 @@ async function cancelActiveScan(): Promise<void> {
 export function DevicesSheet(props: DevicesSheetProps) {
   // Read when the sheet opens, not at boot: it walks the whole log.
   const [activity] = createResource(() => props.open || undefined, () => deviceActivity());
+  // A failed read is "still nothing to show", not a thrown error in the body.
+  const loadedActivity = () => (activity.error ? undefined : activity());
   const [peers, setPeers] = createSignal<PeerDto[]>([]);
-  const [statusMap, setStatusMap] = createSignal<Map<string, PeerStatusDto>>(
-    new Map(),
+  // `null` until the first answer, which is what the status card reads as
+  // "checking" instead of claiming offline over a probe nobody ran yet.
+  const [statuses, setStatuses] = createSignal<readonly PeerStatusDto[] | null>(null);
+  const statusMap = createMemo(
+    () => new Map((statuses() ?? []).map((s) => [s.node_id, s] as const)),
   );
   const [busy, setBusy] = createSignal(false);
   const [scanning, setScanning] = createSignal(false);
@@ -197,12 +181,29 @@ export function DevicesSheet(props: DevicesSheetProps) {
       // `true`: this sheet renders `pending_ops` through `<PeerList>`, so
       // it is the one that pays for counting the op log. The header dot's
       // 3s poll does not.
-      const statuses = await peerStatus(true);
-      setStatusMap(new Map(statuses.map((s) => [s.node_id, s])));
+      setStatuses(await peerStatus(true));
     } catch {
-      // Status is best-effort; leave the dots in "unknown".
-      setStatusMap(new Map());
+      // Status is best-effort: a probe that failed measured nothing, so keep
+      // the last verdict, and fall back to "nothing reachable" only when
+      // there never was one.
+      setStatuses((prev) => peersAfterFailedProbe(prev));
     }
+  }
+
+  // A finished pass changes what each peer still has to receive, so the
+  // pending counts are re-read. Trailing and at most one per second: a
+  // burst of `synced` events is one refresh, and a closed sheet never asks.
+  let syncedTimer: ReturnType<typeof setTimeout> | undefined;
+  function refreshAfterSync() {
+    if (!props.open || syncedTimer !== undefined) return;
+    syncedTimer = setTimeout(() => {
+      syncedTimer = undefined;
+      if (props.open) void refresh();
+    }, 1000);
+  }
+  function clearSyncedTimer() {
+    clearTimeout(syncedTimer);
+    syncedTimer = undefined;
   }
 
   // Pairing succeeded on the host side — refresh so the new device shows
@@ -241,6 +242,7 @@ export function DevicesSheet(props: DevicesSheetProps) {
   }
 
   onCleanup(() => {
+    clearSyncedTimer();
     unlistenPaired?.();
     unlistenFailed?.();
   });
@@ -257,7 +259,10 @@ export function DevicesSheet(props: DevicesSheetProps) {
       void armPairingBridges();
     }
     if (open && !wasOpen) void refresh();
-    if (!open && wasOpen) setHostTicket(null);
+    if (!open && wasOpen) {
+      setHostTicket(null);
+      clearSyncedTimer();
+    }
     wasOpen = open;
   });
 
@@ -322,6 +327,12 @@ export function DevicesSheet(props: DevicesSheetProps) {
     }
   }
 
+  /** "Hide QR" hides the ticket on screen; re-hosting would mint a new one. */
+  function handleMyQr() {
+    if (hostTicket()) setHostTicket(null);
+    else void handleShowMyQr();
+  }
+
   return (
     <Show when={props.open}>
       {/* Full-screen scan overlay. Portalled to <body> so the
@@ -378,62 +389,13 @@ export function DevicesSheet(props: DevicesSheetProps) {
         </header>
 
         <div class="ios-scroll flex-1 overflow-y-auto px-5 pb-6">
-          <h2 class="mb-1 text-[22px] font-bold">Devices</h2>
-          <p class="mb-4 text-[14px] text-(--color-outl-fg-dim)">
-            Pair this device with another to sync your workspace
-            peer-to-peer.
-          </p>
-
-          {/* This device's advertised name — what the other device shows in
-              its paired list. Defaults to "mobile", editable, remembered. */}
-          <label class="mb-3 block">
-            <span class="mb-1 block text-[13px] text-(--color-outl-fg-dim)">
-              This device's name
-            </span>
-            <input
-              type="text"
-              value={deviceName()}
-              onInput={(e) => updateDeviceName(e.currentTarget.value)}
-              placeholder="mobile"
-              autocapitalize="none"
-              autocorrect="off"
-              class="w-full rounded-xl border border-(--color-outl-border) bg-(--color-outl-bg-elev)/60 px-3 py-2.5 text-[16px] text-(--color-outl-fg) outline-none focus:border-(--color-outl-accent)"
-            />
-          </label>
-
-          {/* Primary action: scan the host's QR. */}
-          <button
-            type="button"
-            onClick={handleScan}
-            disabled={scanning() || busy()}
-            class="mb-3 flex w-full items-center justify-center gap-2 rounded-xl bg-(--color-outl-accent) px-4 py-3 text-[16px] font-semibold text-(--color-outl-accent-fg) active:opacity-80 disabled:opacity-50"
-          >
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2" />
-              <rect x="7" y="7" width="10" height="10" rx="1" />
-            </svg>
-            {scanning() ? "Scanning…" : "Scan QR"}
-          </button>
-
-          {/* Secondary: show this device's QR so another can scan it. */}
-          <button
-            type="button"
-            onClick={handleShowMyQr}
-            disabled={busy() || scanning()}
-            class="mb-5 w-full rounded-xl border border-(--color-outl-border) px-4 py-2.5 text-[15px] font-medium text-(--color-outl-accent) active:opacity-60 disabled:opacity-50"
-          >
-            {hostTicket() ? "Hide my QR" : "Show my QR"}
-          </button>
+          <TitleRow
+            scanning={scanning()}
+            busy={busy()}
+            qrShowing={hostTicket() !== null}
+            onScan={() => void handleScan()}
+            onMyQr={handleMyQr}
+          />
 
           <Show when={hostTicket()}>
             {(ticket) => (
@@ -456,31 +418,25 @@ export function DevicesSheet(props: DevicesSheetProps) {
             )}
           </Show>
 
-          <SyncFeed peers={peers()} />
-
-          <div class="mb-2 text-[13px] font-semibold uppercase tracking-wider text-(--color-outl-fg-dim)">
-            Paired devices
-          </div>
-          <PeerList
+          <SyncStatus
             peers={peers()}
-            statusByNodeId={statusMap()}
-            onRemove={handleRemove}
-            emptyState={
-              <div class="rounded-xl bg-(--color-outl-bg-elev)/60 px-4 py-6 text-center text-[14px] text-(--color-outl-fg-dim)">
-                No paired devices yet. Scan a QR to add one.
-              </div>
-            }
-          />
-        </div>
-        <div class="mt-2 rounded-xl bg-(--color-outl-bg-elev)/60 px-4 pb-4 pt-1">
-          <h4 class="outl-trust-heading">Changes in this workspace, by device</h4>
-          <Show when={activity()} fallback={<p class="text-[13px] opacity-60">Reading the op log…</p>}>
-            {(a) => <DeviceActivityList activity={a()} />}
-          </Show>
-          <h4 class="outl-trust-heading">Edits merged from other devices</h4>
-          <MergedEditsPanel load={mergedEdits} undo={undoMergedEdit} />
-          <h4 class="outl-trust-heading">Your notes</h4>
-          <ExportCard onExport={() => exportMarkdown()} />
+            statuses={statuses()}
+            actors={loadedActivity() ? (loadedActivity()!.actors ?? []) : undefined}
+            onSynced={refreshAfterSync}
+          >
+            {/* This device's advertised name: what the other device shows in
+                its paired list. Remembered per install. */}
+            <DeviceNameRow value={deviceName()} onCommit={updateDeviceName} />
+            <PairedDevices
+              peers={peers()}
+              statusByNodeId={statusMap()}
+              onRemove={(id) => void handleRemove(id)}
+            />
+          </SyncStatus>
+
+          <WorkspaceChanges activity={loadedActivity()} />
+          <MergedEditsSection load={mergedEdits} undo={undoMergedEdit} />
+          <ExportRow onExport={() => exportMarkdown()} />
         </div>
       </div>
 

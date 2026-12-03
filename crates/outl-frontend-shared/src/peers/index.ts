@@ -12,7 +12,7 @@
 export { PairingQR } from "./PairingQR";
 export { PeerList } from "./PeerList";
 export { ticketToSvg, type TicketQrOptions } from "./qr";
-export { peersAfterFailedProbe, peersOnline } from "./status";
+export { peersAfterFailedProbe, peersOnline, pendingLabel } from "./status";
 export {
   SYNC_STATES,
   syncState,

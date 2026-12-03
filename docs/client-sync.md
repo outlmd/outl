@@ -161,6 +161,7 @@ See `crates/outl-sync-iroh/CLAUDE.md` → "One endpoint per identity, elected no
 
 Desktop's Sync panel and mobile's Devices sheet both show a live feed while a sync pass runs against a paired device.
 It reads a `sync-progress` Tauri event the iroh transport emits as the pass advances — connecting, pulling a snapshot, ingesting or pushing ops, done or failed.
+Mobile shows the current phase in the status card at the top of the sheet and the recent feed under it; an interrupted pass reads "went away, will retry" in amber.
 This is purely cosmetic: a dropped update never breaks anything, because the actual "reload the workspace" trigger is a separate, load-bearing signal the progress feed never touches.
 
 What each phase shows:

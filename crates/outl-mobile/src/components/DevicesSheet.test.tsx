@@ -22,7 +22,7 @@ const bridge = vi.hoisted(() => ({
   hostname: vi.fn(async () => "phone"),
   peerList: vi.fn(async () => []),
   peerStatus: vi.fn(async () => []),
-  deviceActivity: vi.fn(async () => []),
+  deviceActivity: vi.fn(async () => ({ actors: [], complete: true })),
 }));
 
 vi.mock("@tauri-apps/api/event", () => ({ listen: bridge.listen }));

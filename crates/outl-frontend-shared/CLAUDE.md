@@ -145,7 +145,7 @@ crates/outl-frontend-shared/
     │   ├── storage.ts       # internal: defensive localStorage wrapper shared by mfu + lock
     │   └── index.ts         # barrel (@outl/shared/toolbar)
     └── peers/
-        ├── index.ts        # PairingQR, PeerList, ticketToSvg (barrel)
+        ├── index.ts        # PairingQR, PeerList, ticketToSvg, syncState, pendingLabel (barrel)
         ├── PairingQR.tsx    # ticket → scannable QR (owns its own encoding; no invoke)
         ├── PeerList.tsx     # pure list of paired devices (data + onRemove via props)
         ├── qr.ts            # ticketToSvg — pure ticket → SVG string (wraps `qrcode`)

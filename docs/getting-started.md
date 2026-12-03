@@ -270,7 +270,7 @@ The mental model, which saves you from the one common mistake:
 
 | Joining device | On the host | On the joiner |
 |---|---|---|
-| Phone | Desktop: **Settings → Sync → Pair a new device…** shows a QR. Terminal: `outl peer pair` | **Settings → Devices and sync → Scan QR** |
+| Phone | Desktop: **Settings → Sync → Pair a new device…** shows a QR. Terminal: `outl peer pair` | **Settings → Devices and sync → Scan** |
 | Another computer | `outl peer pair` prints a QR and a ticket | `outl peer pair --ticket <ticket>` from an empty folder |
 | Server replica | `outl peer pair` | [Self-hosting](self-hosting.md) |
 

@@ -72,6 +72,11 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Changed
 
+- **The mobile Devices sheet leads with a status card.**
+  One card says whether a device is reachable, or shows the live progress while a pass runs, with the latest change underneath.
+  Below it: the device name edited in place, compact cards for paired devices (status, changes waiting, remove), a bar and a card per device for the changes in the workspace, merged edits only when there are any, and a quiet Export as Markdown row.
+  The long explanations are gone from the screen; what removing a device does is behind an info button ([Devices sheet](docs/mobile.md#pair-a-phone-with-your-laptop)).
+
 - **In the TUI, `n` / `N` repeat whichever search ran last.**
   After `Ctrl+F` they walk the page's matches (`match 2/5`); after `*`, `#` or `/search` they walk the workspace hits (`hit 2/5`), as before ([TUI](docs/tui.md#finding-and-jumping)).
 

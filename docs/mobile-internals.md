@@ -320,7 +320,10 @@ See [`outl-sync-iroh/CLAUDE.md`](../crates/outl-sync-iroh/CLAUDE.md) for what th
 ## Trust surfaces
 
 - **Page history**: `components/HistorySheet.tsx`, opened from the page properties sheet (long-press the title, then "Page history"). Same `restorePlan` and `DiffText` as the desktop `TimelinePanel`; restores are new ops.
-- **Devices sheet** shows per-device op counts (`device_activity`), the session's merged edits with an undo, and the Markdown export (`export_markdown`).
+- **Devices sheet** is a stack of small views under `components/devices/`: a status card (`heroModel`, built from `syncState()`, the `sync-progress` feed and the one `deviceActivity()` read), the paired cards, a compact activity list, a contribution bar plus one card per op-log actor (`device_activity`), the session's merged edits with an undo (only when there are any), and the Markdown export row (`export_markdown`).
+  The only `createSyncProgress()` call is in `SyncStatus.tsx`, so the subscription lives and dies with the open sheet.
+  A `synced` event re-reads the peer list and status at most once a second, and only while the sheet is open.
+  The op log cannot tell which actor is which paired device, so the per-device cards and the paired cards are separate lists.
   The export lands in the **parent of the workspace folder**, which on the default local root is inside the app's own storage.
   `Info.plist` sets neither `UIFileSharingEnabled` nor `LSSupportsOpeningDocumentsInPlace`, so the Files app does not list it.
   The old line here said it shows up in Files through iCloud Drive; that only held when the workspace lived in an iCloud container, which no build offers now.
