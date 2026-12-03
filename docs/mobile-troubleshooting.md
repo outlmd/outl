@@ -85,9 +85,9 @@ Full explanation: [sync.md → Troubleshooting sync](sync.md#troubleshooting-syn
 
 ## Pairing
 
-### Scan QR says camera access is off
+### Scan says camera access is off
 
-Settings → outl → **Camera**, turn it on, come back, tap **Scan QR** again.
+Settings → outl → **Camera**, turn it on, come back, tap **Scan** again.
 The camera is used only to read the code.
 
 ### Pairing times out
@@ -103,7 +103,7 @@ The camera is used only to read the code.
 
 ### The pairing code does not show on the phone
 
-Use **Show my QR** on the phone and scan it from the other device.
+Use **My QR** on the phone and scan it from the other device.
 It works both ways.
 
 ---

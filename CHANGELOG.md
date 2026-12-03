@@ -104,6 +104,11 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Changed
 
+- **The mobile Devices sheet leads with a status card.**
+  One card says whether a device is reachable, or shows the live progress while a pass runs, with the latest change underneath.
+  Below it: the device name edited in place, compact cards for paired devices (status, changes waiting, remove), a bar and a card per device for the changes in the workspace, merged edits only when there are any, and a quiet Export as Markdown row.
+  The long explanations are gone from the screen; what removing a device does is behind an info button ([Devices sheet](docs/mobile.md#pair-a-phone-with-your-laptop)).
+
 - **The desktop and the phone stopped behaving like a web page.**
   Dragging the mouse over the sidebar, the page header, a toolbar or a dialog no longer highlights it, and a long-press on a phone's chrome opens no text selection.
   Block text stays selectable on the desktop, and every field still selects and pastes as before.

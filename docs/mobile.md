@@ -337,23 +337,25 @@ Two devices that you paired exchange changes directly, over your Wi-Fi when they
 ### Pair a phone with your laptop
 
 1. On the laptop, show a pairing code: the desktop app's Sync panel (pair a new device), or `outl peer pair` in a terminal, which prints it as a QR.
-2. On the phone, open **Settings → Devices and sync** (or press and hold the sync dot) and tap **Scan QR**.
+2. On the phone, open **Settings → Devices and sync** (or press and hold the sync dot) and tap **Scan**.
 3. Allow the camera when asked, and point it at the code.
 4. The device appears in the list.
    Notes start to move.
 
-Going the other way works too: **Show my QR** on the phone, scan it from the other device.
+Going the other way works too: **My QR** on the phone, scan it from the other device.
 Pairing codes are single use and expire.
 The first time outl looks for devices on your Wi-Fi, iOS asks for **Local Network** access.
 Allow it, or the phone cannot find a laptop on the same network.
 
 The Devices sheet also shows:
 
-- a name for this device (what your other devices call it);
-- live sync progress;
-- who wrote what: a count of changes per device;
-- the concurrent edits outl merged this session, each with a word diff and an **Undo**;
-- **Export as Markdown**, which copies every page and attachment into a new folder next to the workspace.
+- a status card at the top: whether a device is reachable, or a live progress bar while a pass runs;
+- a name for this device (what your other devices call it), edited in place;
+- the paired devices, each with its status and how many changes it is still waiting for;
+- a short activity list while a pass runs;
+- who wrote what: a bar and a card per device with its count of changes;
+- the concurrent edits outl merged this session, each with a word diff and an **Undo**, only when there are any;
+- **Export as Markdown**, a quiet row at the bottom that copies every page and attachment into a new folder next to the workspace.
 
 ### The sync dot
 

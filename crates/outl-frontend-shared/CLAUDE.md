@@ -153,9 +153,11 @@ crates/outl-frontend-shared/
     │   ├── storage.ts       # internal: defensive localStorage wrapper shared by mfu + lock
     │   └── index.ts         # barrel (@outl/shared/toolbar)
     └── peers/
-        ├── index.ts        # PairingQR, PeerList, ticketToSvg (barrel)
+        ├── index.ts        # PairingQR, PeerList, ticketToSvg, syncState, pendingLabel (barrel)
         ├── PairingQR.tsx    # ticket → scannable QR (owns its own encoding; no invoke)
         ├── PeerList.tsx     # pure list of paired devices (data + onRemove via props)
+        ├── RemoveScopeNote.tsx  # what Remove does (issue 158), one sentence for both device lists
+        ├── sync-labels.ts   # phaseLabel / feedDetail / aliasFor / fmtBytes / fmtCount: the words for a sync pass
         ├── qr.ts            # ticketToSvg — pure ticket → SVG string (wraps `qrcode`)
         └── styles.css       # neutral baseline (@outl/shared/peers/styles)
 ```

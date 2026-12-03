@@ -567,7 +567,7 @@ Someone who learns your device's address during the pairing window — but never
 Treat the code itself as a password for its two-minute life: anyone who photographs or copies it can use it. Generate a new one rather than re-sending an old.
 
 The same read/probe operations are exposed to the GUI clients as Tauri commands — `outl_peer_list`, `outl_peer_remove`, `outl_peer_status` — so the mobile and desktop apps can show and prune the peer list and surface live status.
-Both apps also pair, through the live sync endpoint: the desktop hosts (Settings, Sync, **Pair a new device…** shows a QR and a ticket), the phone hosts or joins (Settings, **Devices and sync**, **Scan QR** or **Show my QR**).
+Both apps also pair, through the live sync endpoint: the desktop hosts (Settings, Sync, **Pair a new device…** shows a QR and a ticket), the phone hosts or joins (Settings, **Devices and sync**, **Scan** or **My QR**).
 The desktop app has no join flow, so joining a desktop to another device is `outl peer pair --ticket` in a terminal.
 The pairing handshake itself is not a wrapper in `catalog.rs`: `pair_host`, `pair_join` and `sync_now` need the concrete transport, so each client wires them by hand.
 

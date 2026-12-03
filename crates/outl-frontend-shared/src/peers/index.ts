@@ -11,8 +11,9 @@
 
 export { PairingQR } from "./PairingQR";
 export { PeerList } from "./PeerList";
+export { RemoveScopeNote } from "./RemoveScopeNote";
 export { ticketToSvg, type TicketQrOptions } from "./qr";
-export { peersAfterFailedProbe, peersOnline } from "./status";
+export { peersAfterFailedProbe, peersOnline, pendingLabel } from "./status";
 export {
   SYNC_STATES,
   syncState,
@@ -23,4 +24,5 @@ export {
 } from "./status";
 export { SyncDot } from "./SyncDot";
 export { SyncProgressView } from "./SyncProgressView";
+export { aliasFor, feedDetail, fmtBytes, fmtCount, phaseLabel, shortNodeId } from "./sync-labels";
 export { createSyncProgress, type SyncFeedEntry, type SyncProgressState } from "./sync-progress";

@@ -12,6 +12,7 @@ export { createSavedMarks, type SavedMarks } from "./saved";
 export { DiffText } from "./DiffText";
 export { DeviceActivityList } from "./DeviceActivityList";
 export { ExportCard } from "./ExportCard";
+export { createExportAction, exportDoneText, type ExportAction } from "./export";
 export { MergedEditsList, MergedEditsPanel } from "./MergedEditsList";
 export { visibleMerges, withoutMerge } from "./merges";
 export { createTrashRestore, deletedAgo, TRASH_EMPTY_TEXT, type TrashRestore } from "./trash";

@@ -1,29 +1,17 @@
 /**
  * "Your notes are yours": the one-click plain Markdown export. Pure:
- * the client passes the call, this owns the busy / done / failed states
- * so both apps say the same thing the same way.
+ * the client passes the call; the busy / done / failed states and the
+ * report sentence come from `./export`, which the phone's compact row
+ * uses too, so both apps say the same thing the same way.
  */
 
-import { Show, createSignal } from "solid-js";
+import { Show } from "solid-js";
 
 import type { ExportReport } from "../api/trust";
+import { createExportAction, exportDoneText } from "./export";
 
 export function ExportCard(props: { onExport: () => Promise<ExportReport> }) {
-  const [busy, setBusy] = createSignal(false);
-  const [report, setReport] = createSignal<ExportReport | null>(null);
-  const [error, setError] = createSignal<string | null>(null);
-
-  const run = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      setReport(await props.onExport());
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const { busy, report, error, run } = createExportAction(() => props.onExport());
 
   return (
     <div class="outl-export">
@@ -37,9 +25,7 @@ export function ExportCard(props: { onExport: () => Promise<ExportReport> }) {
       <Show when={report()}>
         {(r) => (
           <p class="outl-export-done" role="status">
-            {r().pages} {r().pages === 1 ? "page" : "pages"}
-            {r().assets ? ` and ${r().assets} attachments` : ""} copied to{" "}
-            <code>{r().dir}</code>
+            {exportDoneText(r())} <code>{r().dir}</code>
           </p>
         )}
       </Show>
