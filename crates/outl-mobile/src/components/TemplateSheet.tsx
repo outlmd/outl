@@ -103,7 +103,7 @@ export function TemplateSheet(props: TemplateSheetProps): JSX.Element {
           </span>
 
           <div class="px-4 pb-1 pt-1">
-            <span class="text-[13px] font-semibold uppercase tracking-wide text-(--color-outl-fg-dim)">
+            <span class="text-footnote font-semibold uppercase tracking-wide text-(--color-outl-fg-dim)">
               Insert template
             </span>
           </div>
@@ -117,15 +117,15 @@ export function TemplateSheet(props: TemplateSheetProps): JSX.Element {
                   onClick={() => void pick(template)}
                   class="flex w-full flex-col items-start gap-0.5 border-t border-(--color-outl-border)/30 px-4 py-3.5 text-left active:bg-(--color-outl-border)/30 disabled:opacity-50"
                 >
-                  <span class="text-[16px] font-medium text-(--color-outl-fg)">
+                  <span class="text-callout font-medium text-(--color-outl-fg)">
                     {template.name}
                     <Show when={template.duplicate}>
-                      <span class="ml-1.5 text-[12px] font-normal text-(--color-outl-fg-dim)">
+                      <span class="ml-1.5 text-caption1 font-normal text-(--color-outl-fg-dim)">
                         (duplicate name)
                       </span>
                     </Show>
                   </span>
-                  <span class="font-mono text-[11px] text-(--color-outl-fg-dim)/70">
+                  <span class="font-mono text-caption2 text-(--color-outl-fg-dim)/70">
                     {template.slug}
                   </span>
                 </button>
@@ -133,7 +133,7 @@ export function TemplateSheet(props: TemplateSheetProps): JSX.Element {
             </For>
 
             <Show when={!loading() && templates().length === 0}>
-              <div class="border-t border-(--color-outl-border)/30 px-4 py-6 text-center text-[14px] text-(--color-outl-fg-dim)">
+              <div class="border-t border-(--color-outl-border)/30 px-4 py-6 text-center text-code text-(--color-outl-fg-dim)">
                 No templates yet. Create a page with a{" "}
                 <span class="font-mono">template::</span> property.
               </div>
@@ -144,7 +144,7 @@ export function TemplateSheet(props: TemplateSheetProps): JSX.Element {
         <button
           type="button"
           onClick={props.onClose}
-          class="mx-3 rounded-2xl bg-(--color-outl-bg-elev)/95 py-3.5 text-center text-[16px] font-semibold text-(--color-outl-accent) shadow-[var(--shadow-capsule)] backdrop-blur-2xl active:bg-(--color-outl-border)/30"
+          class="mx-3 rounded-2xl bg-(--color-outl-bg-elev)/95 py-3.5 text-center text-callout font-semibold text-(--color-outl-accent) shadow-[var(--shadow-capsule)] backdrop-blur-2xl active:bg-(--color-outl-border)/30"
         >
           Cancel
         </button>

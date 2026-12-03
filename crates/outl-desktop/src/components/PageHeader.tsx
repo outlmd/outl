@@ -6,6 +6,7 @@ import { HistoryIcon, PageGlyph, PaperclipIcon } from "@outl/shared/icons";
 
 import { pageHeaderKeydown } from "../lib/keyboard-reach";
 import { appState, setAppState } from "../lib/store";
+import { dragRegion } from "../lib/window-chrome";
 import { PageTitleEditor } from "./PageTitleEditor";
 import { PagePropertyBand } from "./PagePropertyBand";
 import { ZoomTitle } from "./ZoomTitle";
@@ -42,8 +43,17 @@ export function PageHeader(props: {
   // No rule under the header: a full-width border read as two stacked
   // panes, not as a title naming the outline below it. `pt-16` clears
   // the chrome capsule, like the sidebar does.
+  //
+  // On macOS the title bar is an overlay, so the header's own padding and
+  // the eyebrow's empty space are where the window drags from
+  // (`lib/window-chrome.ts`). Bare attribute: the title, the slug and the
+  // buttons are their own targets and stay clickable.
   return (
-    <header class="px-12 pt-16 pb-3" onKeyDown={pageHeaderKeydown}>
+    <header
+      class="px-12 pt-16 pb-3"
+      data-tauri-drag-region={dragRegion()}
+      onKeyDown={pageHeaderKeydown}
+    >
       <div class="mx-auto max-w-3xl">
         {/*
          * When zoomed (Roam/Workflowy focus) the header becomes the
@@ -68,7 +78,10 @@ export function PageHeader(props: {
                * `<h1>` title down — a visible layout shift. A stable
                * slot keeps the title pinned from the first frame.
                */}
-              <div class="mb-2 flex min-h-5 items-baseline gap-1.5 text-[12.5px] text-(--color-outl-fg-dim)">
+              <div
+                class="mb-2 flex min-h-5 items-baseline gap-1.5 text-chrome-secondary text-(--color-outl-fg-dim)"
+                data-tauri-drag-region={dragRegion()}
+              >
                 <Show when={appState.page}>
                   <PageGlyph
                     icon={appState.page?.icon}
@@ -140,7 +153,7 @@ export function PageHeader(props: {
                */}
               <nav
                 aria-label="Zoom path"
-                class="mb-2 flex flex-wrap items-center gap-1 text-[12.5px] text-(--color-outl-fg-dim)"
+                class="mb-2 flex flex-wrap items-center gap-1 text-chrome-secondary text-(--color-outl-fg-dim)"
               >
                 <button
                   type="button"
@@ -205,8 +218,8 @@ export function PageHeader(props: {
             pageTitle={appState.page?.title ?? ""}
             onCommit={props.onSetPageProperty}
             onError={(msg) => setAppState("lastError", msg)}
-            chipClass="rounded bg-(--color-outl-fg)/8 px-1.5 py-0.5 text-xs opacity-70 hover:opacity-100"
-            inputClass="rounded border border-(--color-outl-accent)/50 bg-(--color-outl-bg) px-1.5 py-0.5 text-xs outline-none"
+            chipClass="rounded bg-(--color-outl-fg)/8 px-1.5 py-0.5 text-chrome-secondary opacity-70 hover:opacity-100"
+            inputClass="rounded border border-(--color-outl-accent)/50 bg-(--color-outl-bg) px-1.5 py-0.5 text-chrome-secondary outline-none"
           />
         </Show>
       </div>

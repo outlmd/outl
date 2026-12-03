@@ -12,13 +12,15 @@
  *
  * So the native side measures the insets (iOS `safeAreaInsets`, Android
  * `WindowInsets` system bars + display cutout) and hands them over, in
- * CSS pixels, through `window.__outlSafeArea` / `window.__outlApplySafeArea`.
+ * CSS pixels, through the `SafeArea` bridge (`lib/native-bridge.ts`).
  * This module writes them onto `:root` as `--safe-area-inset-*`. The
  * stylesheet declares those same properties with an `env()` fallback
  * (`styles.css`), so a browser, the dev mock, or a platform that never
  * calls in still resolves to whatever `env()` says. Components read the
  * variable, never `env()` directly.
  */
+
+import { installNativeBridge, type NativeBridgeGlobals } from "./native-bridge";
 
 export type SafeAreaInsets = {
   top: number;
@@ -34,20 +36,8 @@ export function safeAreaProperty(side: (typeof SIDES)[number]): string {
   return `--safe-area-inset-${side}`;
 }
 
-/** The native bridge as the page sees it. All members are optional: a
- *  browser has none of them. */
-export type SafeAreaGlobals = {
-  /** Last value the native side pushed. Survives until JS boots. */
-  __outlSafeArea?: unknown;
-  /** Installed by {@link installSafeArea}; native calls it on every change. */
-  __outlApplySafeArea?: (raw: unknown) => void;
-  /** Android: `@JavascriptInterface` returning the current insets as JSON. */
-  OutlSafeArea?: { get?: () => string };
-  /** iOS: the `WKScriptMessageHandler` that answers with a push. */
-  webkit?: {
-    messageHandlers?: { outlSafeArea?: { postMessage?: (m: unknown) => void } };
-  };
-};
+/** The native bridge as the page sees it (see `lib/native-bridge.ts`). */
+export type SafeAreaGlobals = NativeBridgeGlobals<"SafeArea">;
 
 /**
  * Reads a native payload (an object, or the JSON string Android returns)
@@ -88,36 +78,17 @@ export function applySafeAreaInsets(
 }
 
 /**
- * Wires the bridge once, at app boot. Applies whatever the native side
- * already pushed or can answer synchronously, asks iOS to push if it has
- * not, and registers the hook native calls on every later change
- * (rotation, multitasking, display-cutout or system-bar changes).
+ * Wires the bridge once, at app boot, through the shared handshake
+ * (`lib/native-bridge.ts`). Native pushes again on every rotation,
+ * multitasking resize, display-cutout or system-bar change.
  */
 export function installSafeArea(
-  win: Window & SafeAreaGlobals = window as Window & SafeAreaGlobals,
+  win: Window = window,
   root: HTMLElement = win.document.documentElement,
 ): void {
-  const apply = (raw: unknown) => applySafeAreaInsets(parseSafeAreaInsets(raw), root);
-  win.__outlApplySafeArea = (raw) => {
-    win.__outlSafeArea = raw;
-    apply(raw);
-  };
-
-  let initial: unknown = win.__outlSafeArea;
-  if (initial === undefined) {
-    try {
-      initial = win.OutlSafeArea?.get?.();
-    } catch {
-      initial = undefined;
-    }
-  }
-  if (initial !== undefined) apply(initial);
-
-  // iOS cannot be read synchronously; the handler replies through
-  // `__outlApplySafeArea`, which is already installed above.
-  try {
-    win.webkit?.messageHandlers?.outlSafeArea?.postMessage?.(null);
-  } catch {
-    // Handler not registered yet: native pushes when it registers.
-  }
+  installNativeBridge(
+    "SafeArea",
+    (raw) => applySafeAreaInsets(parseSafeAreaInsets(raw), root),
+    win,
+  );
 }

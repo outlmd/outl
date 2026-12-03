@@ -127,7 +127,7 @@ function DialogBody(props: {
       onClose={props.onClose}
     >
       <>
-        <div class="px-4 pt-3 text-[11px] font-medium text-(--color-outl-fg-dimmer)">
+        <div class="px-4 pt-3 text-chrome-secondary font-medium text-(--color-outl-fg-dimmer)">
           {isRename ? `Rename "${sourceLabel()}"` : `Merge "${sourceLabel()}" into`}
         </div>
         <input
@@ -148,13 +148,13 @@ function DialogBody(props: {
                   type="button"
                   onClick={() => pickTarget(page)}
                   onMouseMove={() => setHighlight(idx())}
-                  class={`flex w-full items-center gap-2 rounded-md px-3 py-1.5 text-left text-[13px] ${
-                    idx() === highlight() ? "bg-(--color-outl-accent)/15" : ""
+                  class={`flex w-full items-center gap-2 rounded-md px-3 py-1.5 text-left text-chrome ${
+                    idx() === highlight() ? "bg-selected/20" : ""
                   }`}
                 >
                   <PageGlyph icon={page.icon} kind={page.kind} class="opacity-70" />
                   <span class="truncate">{page.title || page.slug}</span>
-                  <span class="ml-auto shrink-0 font-mono text-[11px] text-(--color-outl-fg-dimmer)">
+                  <span class="ml-auto shrink-0 font-mono text-chrome-secondary text-(--color-outl-fg-dimmer)">
                     {page.slug}
                   </span>
                 </button>
@@ -162,7 +162,7 @@ function DialogBody(props: {
             </For>
           </div>
         </Show>
-        <div class="border-t border-(--color-outl-fg)/10 px-4 py-1.5 text-[10px] opacity-50">
+        <div class="border-t border-(--color-outl-fg)/10 px-4 py-1.5 text-chrome-tertiary opacity-50">
           {isRename ? "⏎ rename · Esc cancel" : "↑/↓ navigate · ⏎ merge · Esc cancel"}
         </div>
       </>

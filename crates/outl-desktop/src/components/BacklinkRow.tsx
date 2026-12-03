@@ -149,7 +149,7 @@ function RowBody(props: RowProps) {
                 when={link().source_page}
                 fallback={
                   <div
-                    class="truncate px-1 pt-0.5 text-xs opacity-40"
+                    class="truncate px-1 pt-0.5 text-chrome-secondary opacity-40"
                     title={crumbTrailText(link().ancestors)}
                   >
                     <CrumbTrail crumbs={link().ancestors} />
@@ -160,7 +160,7 @@ function RowBody(props: RowProps) {
                   role="link"
                   tabindex="0"
                   data-backlink-crumb
-                  class="cursor-pointer truncate rounded px-1 pt-0.5 text-xs opacity-40 hover:bg-(--color-outl-fg)/5 hover:opacity-70 focus-visible:opacity-70"
+                  class="cursor-pointer truncate rounded px-1 pt-0.5 text-chrome-secondary opacity-40 hover:opacity-70 focus-visible:opacity-70"
                   title={crumbTrailText(link().ancestors)}
                   onClick={() => props.onCrumbClick(link())}
                   onKeyDown={(e) => {
@@ -198,7 +198,7 @@ function RowBody(props: RowProps) {
                 type="button"
                 data-todo={todo() ?? "none"}
                 onClick={() => props.onToggle(link(), node())}
-                class={`mt-[2px] mr-2 w-3 shrink-0 cursor-pointer text-center text-[13px] leading-none hover:opacity-70 ${
+                class={`mt-[2px] mr-2 w-3 shrink-0 text-center text-[13px] leading-none hover:opacity-70 ${
                   todo() === "DONE"
                     ? "text-(--color-outl-todo-done-fg)"
                     : todo() === "TODO" || todo() === "DOING"

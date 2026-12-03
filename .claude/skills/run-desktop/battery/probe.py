@@ -9,6 +9,12 @@ under the cursor, which collapses the row, which moves it back.
 That shipped once (`PropertyEditor`'s `+ prop`, measured at 18px per
 hover), which is why this is a battery and not a comment.
 
+A second question rides along: **does dragging over the chrome select
+it?** A web page lets you highlight its own sidebar and header; an app
+does not (`DESIGN.md` → Native feel). The drag starts in the sidebar and
+ends over the page header, so it crosses both, and a selection would
+paint a highlight that the frame taken before the drag does not have.
+
 Mouse only, deliberately. Keys reach a focused field in this container
 through the GTK input method without producing a JS `keydown`, so
 document-level handlers never fire and a keyboard assertion here would
@@ -34,6 +40,7 @@ SETTLE = 0.45  # a hover transition is ~150ms; this clears it
 def sh(*args: str) -> str:
     return subprocess.run(
         args,
+        check=False,
         capture_output=True,
         text=True,
         env={"DISPLAY": DISPLAY, "PATH": "/usr/bin:/bin"},
@@ -60,6 +67,37 @@ def shot(win: str, name: str) -> Image.Image:
 def hover(x: int, y: int) -> None:
     sh("xdotool", "mousemove", str(x), str(y))
     time.sleep(SETTLE)
+
+
+def drag(x0: int, y0: int, x1: int, y1: int, steps: int = 12) -> None:
+    """Press, move in steps (a single jump selects nothing in WebKitGTK),
+    release. Press and release land on different elements, so no click
+    fires and nothing navigates."""
+    sh("xdotool", "mousemove", str(x0), str(y0))
+    sh("xdotool", "mousedown", "1")
+    for i in range(1, steps + 1):
+        x = x0 + (x1 - x0) * i // steps
+        y = y0 + (y1 - y0) * i // steps
+        sh("xdotool", "mousemove", str(x), str(y))
+        time.sleep(0.03)
+    sh("xdotool", "mouseup", "1")
+    time.sleep(SETTLE)
+
+
+def chrome_selects(win: str, top_row: int) -> int:
+    """Pixels that changed across a drag over the sidebar and the header.
+
+    Compared over the band above the first outline row and left of the
+    top-right capsule, where the sync dot animates on its own.
+    """
+    full = shot(win, "battery-drag-before")
+    w = full.size[0]
+    band = (0, 0, int(w * 0.6), max(top_row - 12, 40))
+    before = np.asarray(full.crop(band), dtype=np.int16)
+    drag(12, 48, int(w * 0.55), max(top_row - 24, 30))
+    hover(*PARK)
+    after = np.asarray(shot(win, "battery-drag-after").crop(band), dtype=np.int16)
+    return int((np.abs(after - before).sum(axis=2) > 24).sum())
 
 
 def ink_profile(im: Image.Image) -> np.ndarray:
@@ -251,6 +289,16 @@ def main() -> int:
         return 1
 
     print("\nPASS: pointing at a row moves nothing.")
+
+    # Last, so a selection it leaves behind cannot skew the hover rows.
+    painted = chrome_selects(win, rows[0])
+    print(f"\ndrag over sidebar + header: {painted} px changed")
+    if painted:
+        print("FAIL: dragging over the chrome selected it.")
+        print("Chrome is `user-select: none` in @outl/shared/native/styles;")
+        print("something re-enabled it. /out/battery-drag-{before,after}.png")
+        return 1
+    print("PASS: dragging over the chrome selects nothing.")
     return 0
 
 

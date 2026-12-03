@@ -390,7 +390,7 @@ export function InlineBacklinks() {
         <div class="border-t border-(--color-outl-border) opacity-60" />
 
         <header class="mt-3 mb-2 flex items-baseline justify-between gap-2">
-          <span class="flex items-baseline gap-2 text-xs font-semibold uppercase tracking-wide opacity-60">
+          <span class="flex items-baseline gap-2 text-chrome-secondary font-semibold uppercase tracking-wide opacity-60">
             {/* Always a real count: the section is only on screen once
                 a scan has produced rows, so this never stands in for a
                 pending one (`0 refs` would be a wrong answer). */}
@@ -422,7 +422,7 @@ export function InlineBacklinks() {
                 ? "Newest first — click for oldest first"
                 : "Oldest first — click for newest first"
             }
-            class="flex items-center gap-1 rounded px-1.5 py-0.5 text-xs opacity-60 hover:bg-(--color-outl-fg)/5 hover:opacity-100"
+            class="flex items-center gap-1 rounded px-1.5 py-0.5 text-chrome-secondary opacity-60 active:bg-(--color-outl-fg)/5 hover:opacity-100"
           >
             <span aria-hidden="true">
               {appState.backlinksOrder === "newest" ? "↓" : "↑"}
@@ -448,7 +448,7 @@ export function InlineBacklinks() {
                             gkey === "__orphan__" ? undefined : gkey,
                           )
                         }
-                        class="flex w-full items-baseline gap-2 rounded px-1 py-0.5 text-left text-sm font-semibold hover:bg-(--color-outl-fg)/5"
+                        class="flex w-full items-baseline gap-2 rounded px-1 py-0.5 text-left text-chrome font-semibold active:bg-(--color-outl-fg)/5"
                       >
                         <PageGlyph
                           icon={g().icon}
@@ -456,7 +456,7 @@ export function InlineBacklinks() {
                           class="self-center"
                         />
                         <span>{g().title}</span>
-                        <span class="text-xs opacity-50">
+                        <span class="text-chrome-secondary opacity-50">
                           {g().rootKeys.length}
                         </span>
                       </button>

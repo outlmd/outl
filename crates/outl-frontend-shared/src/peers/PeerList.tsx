@@ -1,6 +1,7 @@
 /**
- * `<PeerList />` — pure presentational list of paired devices, shared by
- * mobile + desktop.
+ * `<PeerList />` — pure presentational list of paired devices, for the
+ * desktop's Sync panel. The phone draws its own compact cards and takes
+ * the shared pieces (`pendingLabel`, `<RemoveScopeNote />`) from here.
  *
  * Strictly **dumb**: it takes the peer rows and an optional status map
  * as data, and emits a `onRemove(nodeId)` callback. It never calls a
@@ -19,6 +20,7 @@ import { For, Show, type JSX } from "solid-js";
 
 import type { PeerDto, PeerStatusDto } from "../api/types";
 import { pendingLabel } from "./status";
+import { RemoveScopeNote } from "./RemoveScopeNote";
 
 interface PeerListProps {
   /** Paired devices, e.g. from `peerList()`. */
@@ -107,11 +109,7 @@ export function PeerList(props: PeerListProps): JSX.Element {
         </For>
       </ul>
       <Show when={props.onRemove}>
-        <p class="outl-peer-list__scope-note">
-          Removing a device only stops <em>this</em> device syncing with it. Your
-          other devices keep their own list — remove it there too. It also keeps
-          the copy of your notes it already has.
-        </p>
+        <RemoveScopeNote class="outl-peer-list__scope-note" />
       </Show>
     </Show>
   );

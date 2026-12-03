@@ -43,6 +43,8 @@
         [OutlBackgroundRefresh install];
         [OutlBrandChrome install];
         [OutlSafeArea install];
+        [OutlTextScale install];
+        [OutlContextMenu install];
         [OutlOpsWatcher install];
         [OutlCaptureInbox install];
     });

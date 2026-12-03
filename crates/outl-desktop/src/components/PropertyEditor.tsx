@@ -62,7 +62,7 @@ export interface PropertyEditorProps {
   onAddOpenChange?: (open: boolean) => void;
   /**
    * `"hover"` keeps the `+` out of the reading surface until the
-   * parent `.group` is hovered (block rows, where a permanently
+   * parent `.group` row is selected or holds focus (block rows, where a permanently
    * visible button on every line is noise). `"always"` pins it — the
    * page header has one row, and a hidden affordance there is the
    * undiscoverable gesture this component exists to remove.
@@ -217,13 +217,16 @@ export function PropertyEditor(props: PropertyEditorProps): JSX.Element {
       } ${
         chips().length > 0 || adding() || props.addAffordance === "always"
           ? "mt-0.5 flex"
-          : // A hover affordance must not move the page: `hidden` ->
-            // `flex` added 18pt to the block and pushed every row below
-            // it down. Anchored to the end of the row's first line
-            // instead — `BlockRow` is `relative` and already positions
-            // two controls this way — with its own background, since a
-            // long first line runs under it. Pinned by the tests.
-            "absolute top-[3px] right-6 z-10 hidden rounded bg-(--color-outl-bg-elev) group-hover:flex"
+          : // The affordance must not move the page: `hidden` -> `flex`
+            // added 18pt to the block and pushed every row below it
+            // down. Anchored to the end of the row's first line instead
+            // — `BlockRow` is `relative` and already positions two
+            // controls this way — with its own background, since a long
+            // first line runs under it. It shows on the row you are on
+            // (selected, or holding focus), never on a hover: a button
+            // blinking in under every row the pointer crosses reads as a
+            // web form. Pinned by the tests.
+            "absolute top-[3px] right-6 z-10 hidden rounded bg-(--color-outl-bg-elev) group-data-[selected=true]:flex group-focus-within:flex"
       }`}
       onClick={(e) => {
         // The row underneath selects / edits the block. Anything in
@@ -246,7 +249,7 @@ export function PropertyEditor(props: PropertyEditorProps): JSX.Element {
                   <button
                     type="button"
                     class={props.chipClass}
-                    title={`${chip.key}:: ${chip.value} — click to edit`}
+                    title={`${chip.key}:: ${chip.value}`}
                     onClick={() => {
                       startEdit(chip);
                     }}
@@ -347,9 +350,7 @@ export function PropertyEditor(props: PropertyEditorProps): JSX.Element {
         fallback={
           <button
             type="button"
-            class={`rounded px-1.5 py-0.5 text-xs leading-none opacity-40 hover:bg-(--color-outl-fg)/10 hover:opacity-100 focus:opacity-100 ${
-              props.addAffordance === "always" ? "" : "opacity-40 group-hover:opacity-70"
-            }`}
+            class="rounded px-1.5 py-0.5 text-xs leading-none opacity-40 hover:bg-(--color-outl-fg)/10 hover:opacity-100 focus:opacity-100"
             aria-label={`Add ${noun()}`}
             title={`Add a ${noun()} (Cmd/Ctrl+Shift+P)`}
             onClick={openAdd}

@@ -40,14 +40,14 @@ export function SyncHero(props: { model: HeroModel }) {
         <span
           role="status"
           aria-live="polite"
-          class="block text-[16px] font-semibold leading-snug text-(--color-outl-fg)"
+          class="block text-callout font-semibold leading-snug text-(--color-outl-fg)"
         >
           {props.model.title}
         </span>
         <Show when={props.model.subtitle}>
           {(text) => (
             <p
-              class="mt-0.5 break-words text-[13px]"
+              class="mt-0.5 break-words text-footnote"
               style={{
                 color:
                   props.model.subtitleTone === "warn"
@@ -76,7 +76,7 @@ export function SyncHero(props: { model: HeroModel }) {
                   style={{ width: `${p().pct}%`, background: tone() }}
                 />
               </div>
-              <p class="mt-1 text-right text-[11px] tabular-nums text-(--color-outl-fg-dim)">
+              <p class="mt-1 text-right text-caption2 tabular-nums text-(--color-outl-fg-dim)">
                 {p().received} / {p().total}
               </p>
             </div>

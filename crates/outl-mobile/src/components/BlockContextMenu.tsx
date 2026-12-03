@@ -1,7 +1,10 @@
-import { For, JSX, Show } from "solid-js";
+import { For, JSX, Show, createComputed, createSignal, on, untrack } from "solid-js";
 import { createSheetDrag } from "../lib/sheet-drag";
 import { haptic } from "../lib/haptics";
 import { armKeyboard } from "../lib/keyboard-keeper";
+import { lastLongPressAnchor } from "../lib/long-press";
+import { openNativeMenu } from "../lib/native-menu";
+import type { ContextSection } from "@outl/shared/context-actions";
 
 export interface BlockContextAction {
   id: string;
@@ -10,6 +13,10 @@ export interface BlockContextAction {
   iconPath: string;
   /** When `true`, label + icon turn destructive red. */
   destructive?: boolean;
+  /** Where a native menu files a row `@outl/shared/context-actions` has
+   *  no spec for, and its SF Symbol. A shared action's own win. */
+  section?: ContextSection;
+  symbol?: string;
   /**
    * `true` for an action that ends with the cursor in a text field.
    * The keyboard then has to be raised from inside the tap's own
@@ -38,6 +45,13 @@ interface BlockContextMenuProps {
  *
  * Drag-to-dismiss uses the same hook as `PageSwitcher` / `Calendar`
  * so the gesture feels identical across every sheet in the app.
+ *
+ * **On a device the OS draws it instead** (`lib/native-menu.ts`): the
+ * system context menu on iOS (the row lifts, sections, a Copy submenu),
+ * a popup menu on Android. The rows and what they do stay here; native
+ * only answers with the id picked. The sheet below
+ * is the fallback for everywhere native is not (a browser, Vitest, a
+ * bridge that is missing or throws), so no action is ever unreachable.
  */
 export function BlockContextMenu(props: BlockContextMenuProps): JSX.Element {
   const drag = createSheetDrag(() => props.onClose());
@@ -54,8 +68,44 @@ export function BlockContextMenu(props: BlockContextMenuProps): JSX.Element {
     queueMicrotask(action.onSelect);
   }
 
+  // Native took this opening of the menu, so the sheet stays unmounted.
+  // A computed, not an effect: it settles before the `<Show>` below is
+  // evaluated, so the sheet never flashes on its way to the OS menu.
+  const [native, setNative] = createSignal(false);
+  createComputed(
+    on(
+      () => props.open,
+      (open) => {
+        if (!open) {
+          setNative(false);
+          return;
+        }
+        // Read once per opening: a refresh of the rows while the OS menu
+        // is up must not present it a second time.
+        const actions = untrack(() =>
+          props.actions.filter((a) => a.enabled?.() ?? true),
+        );
+        setNative(
+          openNativeMenu(
+            actions.map((a) => ({
+              id: a.id,
+              label: a.label,
+              destructive: a.destructive,
+              section: a.section,
+              symbol: a.symbol,
+              // Synchronous inside native's answer, which is what lets
+              // `armKeyboard` still count as the user's tap.
+              onSelect: () => fire(a),
+            })),
+            { anchor: lastLongPressAnchor(), onCancel: () => props.onClose() },
+          ),
+        );
+      },
+    ),
+  );
+
   return (
-    <Show when={props.open}>
+    <Show when={props.open && !native()}>
       <div
         class="outl-fade-in fixed inset-0 z-[55] bg-black/40 backdrop-blur-md"
         onClick={props.onClose}
@@ -109,7 +159,7 @@ export function BlockContextMenu(props: BlockContextMenuProps): JSX.Element {
                       action.destructive,
                   }}
                 >
-                  <span class="text-[16px] font-medium">{action.label}</span>
+                  <span class="text-callout font-medium">{action.label}</span>
                   <svg
                     width="20"
                     height="20"
@@ -135,7 +185,7 @@ export function BlockContextMenu(props: BlockContextMenuProps): JSX.Element {
         <button
           type="button"
           onClick={props.onClose}
-          class="mx-3 rounded-2xl bg-(--color-outl-bg-elev)/95 py-3.5 text-center text-[16px] font-semibold text-(--color-outl-accent) shadow-[var(--shadow-capsule)] backdrop-blur-2xl active:bg-(--color-outl-border)/30"
+          class="mx-3 rounded-2xl bg-(--color-outl-bg-elev)/95 py-3.5 text-center text-callout font-semibold text-(--color-outl-accent) shadow-[var(--shadow-capsule)] backdrop-blur-2xl active:bg-(--color-outl-border)/30"
         >
           Cancel
         </button>

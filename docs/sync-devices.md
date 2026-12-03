@@ -37,7 +37,7 @@ For `file`, every device opens the same synced folder as its workspace, for exam
 | CLI | `outl peer pair` | `outl peer pair --ticket <ticket>` | `outl peer list`, `outl peer status` | `outl sync` | `outl peer remove <id>` |
 | TUI | Run `outl peer pair` in a shell | Run `outl peer pair --ticket` in a shell | `:sync` panel | `:sync` panel | `outl peer remove` in a shell |
 | Desktop | Settings, Sync, **Pair a new device…** | Not in the app. Use `outl peer pair --ticket` | Settings, Sync | Sync dot click, or **Refresh** | Settings, Sync |
-| Mobile | Settings, **Devices and sync**, **My QR** | **Scan** (camera) | Devices sheet | Devices sheet, pull to refresh | Devices sheet |
+| Mobile | Settings, **Devices and sync**, **My QR** | **Scan** (camera) | Devices sheet | Pull down on the journal | Devices sheet |
 
 The sync dot in the top bar of the desktop and mobile apps summarizes this at a glance: green means at least one paired device is reachable, orange means none is.
 

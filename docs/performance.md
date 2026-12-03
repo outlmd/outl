@@ -66,7 +66,8 @@ Three changes, in order of how much they bought:
    That one change was 100 ms → 38 ms; the parallel read across actors on top of it is worth ~10 %, because a single actor holds 68 % of the ops ("the ceiling is one file, not the thread count", as `index_load.rs` already said).
 
 Plus the client half: `peer_status(with_pending)`.
-`pending_ops` is the only field that reads the op log and `pendingLabel` renders it in exactly one place — the Sync panel's device list.
+`pending_ops` is the only field that reads the op log, and `pendingLabel` renders it only where a device list is on screen: the desktop's Sync panel and the phone's Devices sheet.
+The sheet re-reads it after a pass that moved data, never after an idle one, because the journal's 3 s poll runs an idle pass against every peer.
 The always-visible status dot reads `online` alone, so it asks for reachability (an in-memory read of the transport's own dials) and nothing else.
 
 Result, on the same workspace:

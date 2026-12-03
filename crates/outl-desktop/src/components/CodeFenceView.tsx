@@ -167,7 +167,7 @@ export function CodeFenceView(props: {
       </div>
       <Switch
         fallback={
-          <div onClick={props.onEdit} class="cursor-text">
+          <div onClick={props.onEdit} class="outl-selectable cursor-text">
             <HighlightedCode
               language={props.language}
               code={props.body || " "}
@@ -181,7 +181,7 @@ export function CodeFenceView(props: {
               parser here (root CLAUDE.md forbids a parallel
               implementation of `outl_md`); a transformer that wants rich
               formatting emits `kind: "rich"` HTML instead. */}
-          <div class="cursor-text whitespace-pre-wrap break-words px-2 py-1 leading-snug">
+          <div class="outl-selectable cursor-text whitespace-pre-wrap break-words px-2 py-1 leading-snug">
             {result()?.content ?? ""}
           </div>
         </Match>
@@ -194,7 +194,7 @@ export function CodeFenceView(props: {
             onOpenPage={props.onRefClick}
             onLinkClick={props.onLinkClick}
             fallback={
-              <div onClick={props.onEdit} class="cursor-text">
+              <div onClick={props.onEdit} class="outl-selectable cursor-text">
                 <HighlightedCode
                   language={props.language}
                   code={props.body || " "}

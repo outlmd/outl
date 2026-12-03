@@ -80,7 +80,7 @@ export function QuickCapture(props: {
           aria-label="Quick capture"
           class="mt-24 w-[520px] max-w-[90vw] overflow-hidden rounded-pop border border-(--color-outl-border)/60 bg-(--color-outl-bg-elev) shadow-pop"
         >
-          <div class="px-4 pt-3 text-[11px] font-medium text-(--color-outl-fg-dimmer)">
+          <div class="px-4 pt-3 text-chrome-secondary font-medium text-(--color-outl-fg-dimmer)">
             Add to today
           </div>
           <textarea
@@ -94,11 +94,11 @@ export function QuickCapture(props: {
             class="block w-full resize-none bg-transparent px-4 py-2 text-[15px] outline-none"
           />
           <Show when={failure()}>
-            <div role="alert" class="px-4 pb-2 text-[12px] text-(--color-outl-destructive)">
+            <div role="alert" class="px-4 pb-2 text-chrome-secondary text-(--color-outl-destructive)">
               Not saved: {failure()}
             </div>
           </Show>
-          <div class="border-t border-(--color-outl-fg)/10 px-4 py-1.5 text-[10px] opacity-50">
+          <div class="border-t border-(--color-outl-fg)/10 px-4 py-1.5 text-chrome-tertiary opacity-50">
             {saved() ? "✓ Added to today's journal" : "⏎ save · ⇧⏎ new line · Esc close"}
           </div>
         </div>

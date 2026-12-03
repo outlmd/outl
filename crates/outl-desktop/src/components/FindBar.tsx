@@ -192,7 +192,7 @@ function OpenFindBar(props: { origin: FindOrigin }) {
         placeholder="Find in page"
         spellcheck={false}
         autocomplete="off"
-        class="w-56 bg-transparent px-1.5 py-1 text-sm text-(--color-outl-fg) outline-none placeholder:text-(--color-outl-fg-dim)"
+        class="w-56 bg-transparent px-1.5 py-1 text-chrome text-(--color-outl-fg) outline-none placeholder:text-(--color-outl-fg-dim)"
         value={query()}
         onInput={(e) => {
           setPinned(null);
@@ -203,7 +203,7 @@ function OpenFindBar(props: { origin: FindOrigin }) {
       <span
         aria-live="polite"
         data-testid="find-counter"
-        class="min-w-12 px-1 text-right text-xs whitespace-nowrap text-(--color-outl-fg-dim) tabular-nums"
+        class="min-w-12 px-1 text-right text-chrome-secondary whitespace-nowrap text-(--color-outl-fg-dim) tabular-nums"
       >
         {counter()}
       </span>

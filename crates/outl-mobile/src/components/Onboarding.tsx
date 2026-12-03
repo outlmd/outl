@@ -59,10 +59,10 @@ export function Onboarding(props: { onFinish: () => void }) {
         {/* ---- Step 1: storage ---- */}
         <Show when={step() === "storage"}>
           <div class="flex flex-1 flex-col">
-            <h1 class="mb-2 text-[28px] font-bold leading-tight">
+            <h1 class="mb-2 text-title1 font-bold leading-tight">
               {STORAGE_STEP.title}
             </h1>
-            <p class="mb-8 text-[15px] text-(--color-outl-fg-dim)">
+            <p class="mb-8 text-subheadline text-(--color-outl-fg-dim)">
               {STORAGE_STEP.body}
             </p>
 
@@ -72,10 +72,10 @@ export function Onboarding(props: { onFinish: () => void }) {
                 onClick={continueToSync}
                 class="flex w-full flex-col items-start gap-1 rounded-2xl bg-(--color-outl-accent) px-5 py-4 text-left active:opacity-80"
               >
-                <span class="text-[17px] font-semibold text-(--color-outl-accent-fg)">
+                <span class="text-body font-semibold text-(--color-outl-accent-fg)">
                   Keep on this device
                 </span>
-                <span class="text-[13px] text-(--color-outl-accent-fg)/80">
+                <span class="text-footnote text-(--color-outl-accent-fg)/80">
                   Works offline, syncs peer-to-peer — no account, no cloud
                 </span>
               </button>
@@ -86,16 +86,16 @@ export function Onboarding(props: { onFinish: () => void }) {
         {/* ---- Step 2: optional sync ---- */}
         <Show when={step() === "sync"}>
           <div class="flex flex-1 flex-col">
-            <h1 class="mb-2 text-[28px] font-bold leading-tight">
+            <h1 class="mb-2 text-title1 font-bold leading-tight">
               {SYNC_STEP.title}
             </h1>
-            <p class="mb-5 text-[15px] text-(--color-outl-fg-dim)">
+            <p class="mb-5 text-subheadline text-(--color-outl-fg-dim)">
               {SYNC_STEP.body}
             </p>
 
             <ul class="mb-6 flex flex-col gap-2.5">
               {SYNC_STEP.bullets.map((line) => (
-                <li class="flex gap-2.5 text-[14px] text-(--color-outl-fg-dim)">
+                <li class="flex gap-2.5 text-code text-(--color-outl-fg-dim)">
                   <span
                     aria-hidden="true"
                     class="text-(--color-outl-accent)"
@@ -115,7 +115,7 @@ export function Onboarding(props: { onFinish: () => void }) {
                   haptic("light");
                   setDevicesOpen(true);
                 }}
-                class="w-full rounded-xl border border-(--color-outl-border) px-4 py-3 text-[16px] font-medium text-(--color-outl-accent) active:opacity-60"
+                class="w-full rounded-xl border border-(--color-outl-border) px-4 py-3 text-callout font-medium text-(--color-outl-accent) active:opacity-60"
               >
                 {SYNC_STEP.pairCta}
               </button>
@@ -123,7 +123,7 @@ export function Onboarding(props: { onFinish: () => void }) {
               <button
                 type="button"
                 onClick={finish}
-                class="w-full rounded-xl bg-(--color-outl-accent) px-4 py-3 text-[16px] font-semibold text-(--color-outl-accent-fg) active:opacity-80"
+                class="w-full rounded-xl bg-(--color-outl-accent) px-4 py-3 text-callout font-semibold text-(--color-outl-accent-fg) active:opacity-80"
               >
                 {FINISH_CTA}
               </button>
@@ -131,7 +131,7 @@ export function Onboarding(props: { onFinish: () => void }) {
               <button
                 type="button"
                 onClick={finish}
-                class="py-1 text-center text-[14px] text-(--color-outl-fg-dimmer) active:opacity-60"
+                class="py-1 text-center text-code text-(--color-outl-fg-dimmer) active:opacity-60"
               >
                 {SYNC_STEP.skipCta}
               </button>

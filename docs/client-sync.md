@@ -188,6 +188,6 @@ A freshly paired device pulls the whole log in one bulk pass, so naming every pa
 
 Implementation: `outl_actions::SyncProgress` (`crates/outl-actions/src/sync.rs`) is the wire payload, threaded through `SyncTransport::set_progress_sink` and bridged to the `sync-progress` Tauri event by
 `outl-tauri-shared`'s `iroh_sync::start_with_reload_bridge`.
-`@outl/shared/peers` (`createSyncProgress` + `<SyncProgressView />`) is the one shared implementation both clients render, so the two panels can't drift.
+`@outl/shared/peers` owns the subscription (`createSyncProgress`) and the words (`phaseLabel`, `feedDetail`, `aliasFor`, `fmtBytes`), so the two panels can't drift: the desktop renders `<SyncProgressView />`, and the phone's Devices sheet draws its compact status card and feed from the same state and the same sentences.
 
 See `crates/outl-mobile/CLAUDE.md` for the full bundle ID, signing team, container ID set required to build it, and the `NSFileCoordinator`-based peer-file materialisation step that has to run before any read of a peer `ops-*.jsonl`.

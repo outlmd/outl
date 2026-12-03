@@ -50,7 +50,8 @@ export function peerRemove(id: string): Promise<boolean> {
  * `withPending` asks for the `pending_ops` column as well, and it is
  * **off by default on purpose**: reachability is an in-memory read,
  * while `pending_ops` counts the op log. Only `pendingLabel` renders
- * that number — the Sync panel's device list — and the always-visible
+ * that number, on the device lists (the desktop's Sync panel, the
+ * phone's Devices sheet), and the always-visible
  * status dot polls this on the catch-up cadence plus once per
  * `peer-ops-changed`, so asking for it there spent a full census per
  * poll on a number that was not on screen.

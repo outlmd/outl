@@ -159,7 +159,7 @@ export function PagePropertyBand(props: {
             <Show
               when={pref().expanded()}
               fallback={
-                <div class="mt-1 flex items-center gap-2 text-[12.5px] leading-[1.35]">
+                <div class="mt-1 flex items-center gap-2 text-chrome leading-[1.35]">
                   <button
                     ref={summaryToggle}
                     type="button"
@@ -208,7 +208,7 @@ export function PagePropertyBand(props: {
                   </button>
                   <button
                     type="button"
-                    class="shrink-0 rounded px-1.5 py-0.5 text-xs leading-none opacity-40 hover:bg-(--color-outl-fg)/10 hover:opacity-100 focus:opacity-100"
+                    class="shrink-0 rounded px-1.5 py-0.5 text-chrome-secondary leading-none opacity-40 active:bg-(--color-outl-fg)/10 hover:opacity-100 focus:opacity-100"
                     aria-label="Add page property"
                     title="Add a page property"
                     onClick={() => {
@@ -229,7 +229,7 @@ export function PagePropertyBand(props: {
                   aria-expanded="true"
                   aria-label="Hide page properties"
                   title="Hide page properties"
-                  class="text-[12.5px] leading-[1.35] text-(--color-outl-fg-dimmer) hover:text-(--color-outl-fg)"
+                  class="text-chrome leading-[1.35] text-(--color-outl-fg-dimmer) hover:text-(--color-outl-fg)"
                   onClick={(e) => setExpanded(false, e)}
                 >
                   Properties ▾

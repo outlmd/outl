@@ -101,7 +101,7 @@ export function SwipeRow(props: SwipeRowProps): JSX.Element {
           clipping parent instead does NOT fix this — it only widens the
           same leak to the full row. */}
       <div
-        class="absolute inset-y-px right-0 flex items-center justify-end bg-(--color-outl-destructive) px-5 text-[15px] font-semibold text-(--color-outl-destructive-fg)"
+        class="absolute inset-y-px right-0 flex items-center justify-end bg-(--color-outl-destructive) px-5 text-subheadline font-semibold text-(--color-outl-destructive-fg)"
         style={{ width: `${threshold()}px` }}
       >
         {props.leftActionLabel ?? "Delete"}

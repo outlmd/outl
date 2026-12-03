@@ -7,6 +7,38 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Added
 
+- **Drag across blocks with the mouse to select them, on the desktop.**
+  A drag inside one block still selects its text.
+  Once it crosses into another block the text selection is dropped and the blocks it covers become a range, the same one `Shift+↓` and `V` make, so `Cmd/Ctrl+C`, `Backspace`, indent and move all act on it.
+  Dragging past the top or bottom of the outline scrolls the page, Shift+click extends the range, and neither gesture opens the editor ([Selecting blocks with the mouse](docs/desktop-ux.md#selecting-blocks-with-the-mouse)).
+
+- **`Cmd/Ctrl+A` outside a block selects every visible block on the desktop.**
+  It used to select the whole window as page text, sidebar and header included.
+  The result is one Visual range, so `y`, `d`, `>` and `<` act on it, and inside a text field `Cmd/Ctrl+A` still selects that field's text.
+  On macOS, Edit → Select All does the same thing ([Desktop keybindings](docs/desktop-keybindings.md)).
+
+- **Right-click opens a native menu on the desktop.**
+  The webview's Reload / Inspect / Look Up menu is gone.
+  A block row offers Copy block ref and Copy block embed, a Visual range offers Copy, Indent, Outdent and Delete, a link offers Open link and Copy link address, a `[[ref]]` or a `#tag` offers open and copy, and a sidebar page offers Rename, Merge and Delete.
+  A text field keeps its own menu, and Copy Image is no longer offered ([Right-click menus](docs/desktop-ux.md#right-click-menus-are-the-oss)).
+
+- **The long-press menu on the phone is the system's own.**
+  On iPhone and iPad a hold on a block, a backlink row or a page in the switcher lifts the row and opens the iOS context menu: compact rows with icons, grouped by what they do, Copy text, Copy block, Copy block ref and Copy block embed in one Copy submenu, and Delete last, in red.
+  The hold's timing and buzz are the system's, the menu keeps the same order whichever side of the row it opens on, and a right-click on an iPad row opens it too.
+  On Android it is a popup menu over the block's bullet (at the finger on a page row), with a divider between the same groups.
+  A hold inside a block you are editing still selects text and offers Paste, and the rows are the same ones the app's sheet offered.
+  Where the native menu is not available the app's own sheet still opens ([The long-press menu is the OS's](docs/mobile-ux.md#the-long-press-menu-is-the-oss)).
+
+- **Tap an image in a block on the phone to see it full screen.**
+  Pinch zooms, one finger pans and double tap toggles between fit and 2.5x.
+  It closes from the Close button, never from a single tap ([Images](docs/mobile-ux.md#images-tap-to-view-pinch-inside-the-viewer)).
+
+- **Mobile text follows the system text size.**
+  Dynamic Type on iOS and the font scale on Android both reach the app now, including a change made while it is open.
+  Content scales up to 2x, and the bars and sheet headers up to 1.3x so their controls still fit.
+
+- **The client parity table records dragging across blocks to select them and the text size setting**, so a client that lacks either says what to do instead ([Client parity](docs/client-parity.md)).
+
 - **Find text in the open page, in the TUI and on the desktop.**
   Press `/` in Normal mode or `Ctrl+F`, or run `/find-in-page`, type, and the selection jumps to the first match as you type, with every match highlighted and a `3/12` count beside the query.
   On the desktop on a Mac `Cmd+F` works too.
@@ -77,6 +109,45 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
   Below it: the device name edited in place, compact cards for paired devices (status, changes waiting, remove), a bar and a card per device for the changes in the workspace, merged edits only when there are any, and a quiet Export as Markdown row.
   The long explanations are gone from the screen; what removing a device does is behind an info button ([Devices sheet](docs/mobile.md#pair-a-phone-with-your-laptop)).
 
+- **The desktop and the phone stopped behaving like a web page.**
+  Dragging the mouse over the sidebar, the page header, a toolbar or a dialog no longer highlights it, and a long-press on a phone's chrome opens no text selection.
+  Block text stays selectable on the desktop, and every field still selects and pastes as before.
+  Buttons and bullets keep the arrow pointer, the hand is only on links, refs and tags, an image no longer drags a ghost of itself, and a flick past the end of the outline no longer bounces the whole desktop window.
+  F6 into the outline no longer draws a ring around the whole column ([Native feel](DESIGN.md#native-feel)).
+
+- **On macOS the desktop window reads as a Mac app, not a page in a frame.**
+  The title bar is an overlay, the traffic lights share a row with the sidebar toggle, and the sidebar shows the system material through a tint of your theme.
+  Drag the window from the empty strip at the top of the sidebar or the page.
+  Linux and Windows keep the window they had ([Native feel](DESIGN.md#native-feel)).
+
+- **Desktop chrome follows the macOS type scale.**
+  Sidebar rows, buttons and dialogs are 13px, labels and the status line 11px, badges 10px, from three tokens instead of a dozen sizes.
+  Block text is not chrome and keeps its own size.
+
+- **Desktop buttons show a press instead of lighting up under the pointer.**
+  Only rows you pick from a list still track the pointer.
+  The open page, a highlighted list row, the viewed calendar day and a toggle that is on paint in your theme's accent, on every platform.
+
+- **Desktop tooltips stay only on icon buttons, as the action plus its chord.**
+  The bullet no longer explains its click, a link no longer repeats its URL on hover, and the page title no longer says "Click to rename".
+  An empty block no longer shows "Click to add text…", and the property `+` appears on the selected or focused row instead of every hovered one.
+
+- **Links, refs and tags in block text are coloured and no longer underlined at rest.**
+  On the desktop the underline appears under the pointer.
+
+- **A long-press on the phone opens the app's menu, never the system's text selection or callout.**
+  That holds on a title, a block, a backlink and a page row.
+  Every hold the app times itself lands at 450 ms with one buzz, including page rows in the switcher, which used to wait 500 ms.
+  On iPhone and iPad a hold on a block, a backlink or a page row uses the system's timing and buzz instead (see the entry above).
+  Inside the editor a long-press still selects and offers Paste.
+  Double-tap no longer zooms, and a long-press on a link no longer opens a link preview.
+
+- **The phone no longer pinch-zooms the whole page.**
+  Text size belongs to Dynamic Type and the Android font scale now, and an image you want to read closer opens in its own viewer.
+
+- **Mobile search fields show a Search key and stop autocorrecting queries.**
+  The block editor's return key reads as a newline, and a property key is never autocorrected.
+
 - **In the TUI, `n` / `N` repeat whichever search ran last.**
   After `Ctrl+F` they walk the page's matches (`match 2/5`); after `*`, `#` or `/search` they walk the workspace hits (`hit 2/5`), as before ([TUI](docs/tui.md#finding-and-jumping)).
 
@@ -118,6 +189,16 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
   A rebuild binds a new port, the other daemon recorded it, and that write made it rebuild in turn, without end.
   Each rebuild closes every connection, so a transfer to a third device on a slow link was cut before it completed.
   The daemon now rebuilds only when a device is paired or removed.
+
+- **Haptics on the phone actually buzz.**
+  The old helper went through the Web Vibration API, which WKWebView ignores, so every tap, swipe and toggle on iOS was silent.
+  It now goes through `tauri-plugin-haptics`: impact, notification and selection feedback on iOS, and a distinct waveform per style on Android.
+
+- **`F5`, `Ctrl+R` and the other browser keys no longer reload, print or open devtools in the desktop window**, so a draft in a block survives them on Windows.
+  The mouse back button no longer walks the webview's own history.
+
+- **The rename, remind and plugin sheets stay on screen with the keyboard up on the phone, in landscape too.**
+  The plugin search field no longer sits behind the keyboard.
 
 - **`o` on a reference in "Linked from" opens a new block under it, on every client.**
   It used to create an empty sibling on the page that cites yours, where no row shows it, so the key looked like it did nothing.

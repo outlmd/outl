@@ -276,6 +276,9 @@ pub fn run() {
     // `cfg(mobile)` so the desktop/host build of this crate stays clean.
     #[cfg(mobile)]
     let builder = builder.plugin(tauri_plugin_barcode_scanner::init());
+    // Haptics: same mobile-only gate. `src/lib/haptics.ts` is a no-op off Tauri.
+    #[cfg(mobile)]
+    let builder = builder.plugin(tauri_plugin_haptics::init());
 
     builder
         .setup(|app| {

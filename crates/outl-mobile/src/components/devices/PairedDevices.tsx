@@ -4,14 +4,14 @@
  *
  * Removal is per-device (issue 158): it stops *this* device syncing with
  * the other and nothing more. A bare "Remove" reads as "cut it off", which
- * is a promise no client can keep, so the scope note stays, behind an info
- * button instead of in front of the list.
+ * is a promise no client can keep, so the shared scope note stays, behind
+ * an info button instead of in front of the list.
  */
 
 import { For, Show, createSignal } from "solid-js";
 
 import type { PeerDto, PeerStatusDto } from "@outl/shared/api/types";
-import { pendingLabel } from "@outl/shared/peers";
+import { RemoveScopeNote, pendingLabel } from "@outl/shared/peers";
 
 import { peerDotColor } from "./devices-model";
 import { InfoIcon } from "./icons";
@@ -30,14 +30,14 @@ export function PairedDevices(props: PairedDevicesProps) {
     <Show
       when={props.peers.length > 0}
       fallback={
-        <p class="mb-5 text-[13px] text-(--color-outl-fg-dim)">
+        <p class="mb-5 text-footnote text-(--color-outl-fg-dim)">
           No paired devices yet. Tap Scan to add one.
         </p>
       }
     >
       <section class="mb-5" aria-label="Paired devices">
         <div class="mb-2 flex items-center justify-between">
-          <h3 class="text-[11px] font-semibold uppercase tracking-wider text-(--color-outl-fg-dim)">
+          <h3 class="text-caption2 font-semibold uppercase tracking-wider text-(--color-outl-fg-dim)">
             Paired
           </h3>
           <button
@@ -64,8 +64,8 @@ export function PairedDevices(props: PairedDevicesProps) {
                     aria-hidden="true"
                   />
                   <span class="min-w-0 flex-1">
-                    <span class="block truncate text-[15px] font-medium">{name()}</span>
-                    <span class="block text-[12px] text-(--color-outl-fg-dim)">
+                    <span class="block truncate text-subheadline font-medium">{name()}</span>
+                    <span class="block text-caption1 text-(--color-outl-fg-dim)">
                       {pendingLabel(status())}
                       <Show when={status()?.online && status()?.rtt_ms != null}>
                         <span class="tabular-nums">
@@ -79,7 +79,7 @@ export function PairedDevices(props: PairedDevicesProps) {
                     type="button"
                     aria-label={`Remove ${name()}`}
                     onClick={() => props.onRemove(peer.node_id)}
-                    class="min-h-11 px-3 text-[13px] font-medium text-(--color-outl-destructive) active:opacity-60"
+                    class="min-h-11 px-3 text-footnote font-medium text-(--color-outl-destructive) active:opacity-60"
                   >
                     Remove
                   </button>
@@ -88,13 +88,10 @@ export function PairedDevices(props: PairedDevicesProps) {
             }}
           </For>
         </ul>
-        <Show when={noteOpen()}>
-          <p id={NOTE_ID} class="mt-2 text-[12px] text-(--color-outl-fg-dim)">
-            Removing a device only stops <em>this</em> device syncing with it. Your other
-            devices keep their own list, so remove it there too. It also keeps the copy of
-            your notes it already has.
-          </p>
-        </Show>
+        {/* Always in the DOM so `aria-controls` names a real element. */}
+        <div hidden={!noteOpen()}>
+          <RemoveScopeNote id={NOTE_ID} class="mt-2 text-caption1 text-(--color-outl-fg-dim)" />
+        </div>
       </section>
     </Show>
   );

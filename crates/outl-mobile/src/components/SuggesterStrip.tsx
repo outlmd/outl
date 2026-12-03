@@ -40,7 +40,7 @@ export function SuggesterStrip(): JSX.Element {
                 // it the tap blurs the textarea and drops the keyboard.
                 onPointerDown={(e) => e.preventDefault()}
                 onClick={() => pick(item.slug, item.kind)}
-                class="shrink-0 rounded-full px-3 py-1 text-[15px] text-(--color-outl-fg) active:bg-(--color-outl-border)/30"
+                class="shrink-0 rounded-full px-3 py-1 text-subheadline text-(--color-outl-fg) active:bg-(--color-outl-border)/30"
               >
                 {item.title}
               </button>

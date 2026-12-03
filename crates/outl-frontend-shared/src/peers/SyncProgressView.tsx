@@ -18,6 +18,7 @@ import { For, Show, type JSX } from "solid-js";
 
 import type { PeerDto, SyncProgress } from "../api/types";
 import type { SyncFeedEntry } from "./sync-progress";
+import { aliasFor, feedDetail, fmtBytes, phaseLabel } from "./sync-labels";
 
 interface SyncProgressViewProps {
   /** Latest phase (from `createSyncProgress().current()`). `null` = idle. */
@@ -26,52 +27,6 @@ interface SyncProgressViewProps {
   feed: SyncFeedEntry[];
   /** Paired devices, to resolve a short node id to its alias. */
   peers: PeerDto[];
-}
-
-/** Short, human-glanceable prefix of a long hex node id. */
-function shortNodeId(nodeId: string): string {
-  return nodeId.length <= 10 ? nodeId : nodeId.slice(0, 10);
-}
-
-/** Friendly name for a peer's short node id, falling back to the short id. */
-function aliasFor(peers: PeerDto[], shortId: string): string {
-  const match = peers.find((p) => p.node_id.startsWith(shortId));
-  return match?.alias ?? shortNodeId(shortId);
-}
-
-/** Bytes → a compact `8.4 MB` / `912 KB` label. */
-function fmtBytes(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)} MB`;
-  if (n >= 1_000) return `${Math.round(n / 1_000)} KB`;
-  return `${n} B`;
-}
-
-/** Integer with thousands separators (locale-aware). */
-function fmtCount(n: number): string {
-  return n.toLocaleString();
-}
-
-/** One-line human label for the current phase (drives the pill + status text). */
-function phaseLabel(p: SyncProgress, peers: PeerDto[]): string {
-  const who = aliasFor(peers, p.peer);
-  switch (p.phase) {
-    case "connecting":
-      return `Connecting to ${who}…`;
-    case "snapshot":
-      return `Downloading snapshot from ${who}`;
-    case "asset":
-      return `Downloading file from ${who}`;
-    case "received-ops":
-      return `Receiving ${fmtCount(p.count)} changes from ${who}`;
-    case "pushed-ops":
-      return `Sending ${fmtCount(p.count)} changes to ${who}`;
-    case "synced":
-      return "Synced";
-    case "interrupted":
-      return `${who} went away — will retry`;
-    case "failed":
-      return "Sync failed";
-  }
 }
 
 /**
@@ -88,22 +43,6 @@ function pillState(
   if (phase === "failed") return "error";
   if (phase === "interrupted") return "interrupted";
   return "running";
-}
-
-/** The trailing detail text for a feed line. */
-function feedDetail(event: SyncProgress): string {
-  switch (event.phase) {
-    case "received-ops":
-      return `${fmtCount(event.count)} ops`;
-    case "pushed-ops":
-      return `${fmtCount(event.count)} ops sent`;
-    case "synced":
-      return "synced";
-    case "failed":
-      return event.error;
-    default:
-      return "";
-  }
 }
 
 export function SyncProgressView(props: SyncProgressViewProps): JSX.Element {

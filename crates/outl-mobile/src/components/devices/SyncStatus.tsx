@@ -20,7 +20,7 @@ import type { PeerDto, PeerStatusDto } from "@outl/shared/api/types";
 import { createSyncProgress } from "@outl/shared/peers";
 
 import { ActivityFeed } from "./ActivityFeed";
-import { heroModel } from "./devices-model";
+import { heroModel, movedData } from "./devices-model";
 import { SyncHero } from "./SyncHero";
 
 interface SyncStatusProps {
@@ -29,7 +29,7 @@ interface SyncStatusProps {
   statuses: readonly PeerStatusDto[] | null;
   /** `undefined` while the op-log read is in flight. */
   actors: readonly ActorActivity[] | undefined;
-  /** A pass just finished; the host may want to refresh pending counts. */
+  /** A pass that moved data just ended; pending counts are stale. */
   onSynced: () => void;
   /** Rendered between the hero and the activity list. */
   children?: JSX.Element;
@@ -63,8 +63,21 @@ export function SyncStatus(props: SyncStatusProps) {
     }),
   );
 
+  // Peers whose running pass moved something. The journal's 3 s poll
+  // runs a pass against every peer, and on a converged device nearly all
+  // of them connect, send nothing and end `synced`; refreshing on each of
+  // those re-counted the whole op log every three seconds while the sheet
+  // was open. Only a pass that moved data changes what is pending.
+  const moved = new Set<string>();
   createEffect(() => {
-    if (sync.current()?.phase === "synced") props.onSynced();
+    const p = sync.current();
+    if (!p) return;
+    if (movedData(p)) {
+      moved.add(p.peer);
+      return;
+    }
+    const ended = p.phase === "synced" || p.phase === "failed" || p.phase === "interrupted";
+    if (ended && moved.delete(p.peer)) props.onSynced();
   });
 
   return (

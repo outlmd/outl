@@ -391,11 +391,12 @@ export function createBacklinkRowOps(deps: BacklinkRowOpsDeps) {
 
     /** Long press. Refused on an orphan (nothing to offer) and while a
      *  write is in flight (the same concurrent-write defect through a
-     *  different door). */
-    openMenu(row: BacklinkRow) {
-      if (!backlinkEditTargetFor(row.link, row.node) || busy()) return;
-      haptic("medium");
+     *  different door). Returns whether a sheet opened, so the long-press
+     *  recogniser (which owns the buzz) stays silent on a refusal. */
+    openMenu(row: BacklinkRow): boolean {
+      if (!backlinkEditTargetFor(row.link, row.node) || busy()) return false;
       setMenuRow(row);
+      return true;
     },
     closeMenu() {
       setMenuRow(null);

@@ -1,12 +1,12 @@
 import { Show } from "solid-js";
 
-import type { BlockNode } from "@outl/shared/api/types";
 import { visualRangeSet } from "@outl/shared/outline";
 
+import { rangeHasNestedChildren } from "../lib/block-menu";
 import { askConfirm } from "../lib/confirm";
 import { isMac } from "../lib/palette-results";
 import type { ActionHandlers } from "../lib/shortcuts";
-import { appState } from "../lib/store";
+import { appState, visibleRoots } from "../lib/store";
 import { BarButton, BarDivider, FloatingBar } from "./FloatingBar";
 
 /**
@@ -35,21 +35,18 @@ export function BatchToolbar(props: { handlers: ActionHandlers }) {
     visualRangeSet(
       appState.visualAnchorId,
       appState.selectedBlockId,
-      appState.outline,
+      visibleRoots(),
     );
   const count = () => rangeSet()?.size ?? 0;
   const active = () => appState.mode === "vim-visual" && count() > 0;
 
   /** Does any block in the range carry children (a nested subtree the
-   *  batch delete would take with it, possibly hidden behind a fold)? */
+   *  batch delete would take with it, possibly hidden behind a fold)?
+   *  The right-click menu's Delete asks the same function, so the two
+   *  cannot disagree about when to confirm. */
   function anyHasDescendants(): boolean {
     const set = rangeSet();
-    if (!set) return false;
-    const has = (nodes: BlockNode[]): boolean =>
-      nodes.some(
-        (n) => (set.has(n.id) && n.children.length > 0) || has(n.children),
-      );
-    return has(appState.outline);
+    return set ? rangeHasNestedChildren(set, appState.outline) : false;
   }
 
   const run = (kind: keyof ActionHandlers) => () => {
@@ -74,7 +71,7 @@ export function BatchToolbar(props: { handlers: ActionHandlers }) {
   return (
     <Show when={active()}>
       <FloatingBar>
-        <span class="px-2 text-sm font-medium text-(--color-outl-fg)">
+        <span class="px-2 text-chrome font-medium text-(--color-outl-fg)">
           {count()} selected
         </span>
         <BarDivider />

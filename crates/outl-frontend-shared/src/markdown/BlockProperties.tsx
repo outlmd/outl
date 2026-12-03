@@ -33,7 +33,7 @@ export interface BlockPropertiesProps {
  * That bug is what this whole shape replaced.
  */
 const LINE_LAYOUT =
-  "mt-px flex items-center gap-1.5 overflow-hidden whitespace-nowrap text-[12.5px] leading-[1.35]";
+  "mt-px flex items-center gap-1.5 overflow-hidden whitespace-nowrap text-[length:calc(12.5px*var(--outl-type-scale,1))] leading-[1.35]";
 
 /** The tap target inside the line, sized by the line above it. */
 const INNER_LAYOUT = "flex min-w-0 items-center gap-1.5 overflow-hidden";

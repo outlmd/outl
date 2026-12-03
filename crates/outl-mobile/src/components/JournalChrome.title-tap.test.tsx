@@ -3,21 +3,22 @@
  * properties. Two gestures on one element, so what these pin is the
  * split rather than either half.
  *
- * The sharp edge is `consumedClick()`: it clears the flag as it answers
- * (`lib/long-press.ts`), so a second reader in the same click sees
- * `false`. Two readers means the rename sheet opens on top of the
- * properties sheet the hold just opened — which is why the guard and the
- * tap live in ONE handler, and why that is asserted here.
+ * The sharp edge is the click a completed hold leaves behind: let it
+ * through and the rename sheet opens on top of the properties sheet the
+ * hold just opened. The recogniser eats it in the capture phase
+ * (`lib/long-press.ts` → `bind()`), so the title's own handler never
+ * sees it; these run the real recogniser to prove it.
  *
  * A journal is exempt on both counts: its tap is already "back to
  * today", and its slug is its date, so it must never be renameable.
  */
 
 import { render } from "solid-js/web";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../lib/haptics", () => ({ haptic: () => {} }));
 
+import { createLongPress } from "../lib/long-press";
 import { JournalChrome } from "./JournalChrome";
 
 let dispose: (() => void) | undefined;
@@ -32,8 +33,6 @@ function pageView(kind: "page" | "journal", title = "Reading list") {
 
 interface MountOpts {
   view?: ReturnType<typeof pageView> | null;
-  /** What a completed hold would answer; read-once is the point. */
-  consumed?: boolean;
 }
 
 function mount(opts: MountOpts = {}) {
@@ -41,19 +40,8 @@ function mount(opts: MountOpts = {}) {
   document.body.appendChild(host);
   const onRenameTitle = vi.fn();
   const onJumpToday = vi.fn();
-  // Counts how many times the click handler asked. The real recogniser
-  // clears on read, so more than one reader is a bug the stub can see.
-  let reads = 0;
-  const lp = {
-    onPointerDown: noop,
-    onPointerMove: noop,
-    onPointerUp: noop,
-    cancel: noop,
-    consumedClick: () => {
-      reads += 1;
-      return reads === 1 ? (opts.consumed ?? false) : false;
-    },
-  };
+  const onHold = vi.fn();
+  const lp = createLongPress({ onLongPress: onHold });
   dispose = render(
     () => (
       <JournalChrome
@@ -80,7 +68,7 @@ function mount(opts: MountOpts = {}) {
     ),
     host,
   );
-  return { host, onRenameTitle, onJumpToday, reads: () => reads };
+  return { host, onRenameTitle, onJumpToday, onHold };
 }
 
 /** The title region: the element carrying both gestures. */
@@ -92,7 +80,10 @@ function titleRegion(host: HTMLElement): HTMLElement {
   return region as HTMLElement;
 }
 
+beforeEach(() => vi.useFakeTimers());
+
 afterEach(() => {
+  vi.useRealTimers();
   dispose?.();
   dispose = undefined;
   document.body.innerHTML = "";
@@ -106,21 +97,36 @@ describe("JournalChrome: tapping a page title", () => {
     expect(onRenameTitle).toHaveBeenCalledTimes(1);
   });
 
-  it("asks the recogniser exactly once per click", () => {
-    const { host, reads } = mount();
-    titleRegion(host).click();
-
-    expect(reads()).toBe(1);
-  });
-
   /** The hold already opened the properties sheet; the click it produced
    *  must not then open the rename sheet over it. */
   it("swallows the click a completed hold produced", () => {
-    const { host, onRenameTitle, reads } = mount({ consumed: true });
-    titleRegion(host).click();
+    const { host, onRenameTitle, onHold } = mount();
+    const region = titleRegion(host);
+    region.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    vi.advanceTimersByTime(500);
+    region.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+    region.click();
 
+    expect(onHold).toHaveBeenCalledTimes(1);
     expect(onRenameTitle).not.toHaveBeenCalled();
-    expect(reads()).toBe(1);
+  });
+
+  it("swallows it before a journal's own tap sees it too", () => {
+    const { host, onJumpToday } = mount({ view: pageView("journal") });
+    const region = titleRegion(host);
+    region.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    vi.advanceTimersByTime(500);
+    region.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+    (host.querySelector("h1") as HTMLElement).click();
+
+    expect(onJumpToday).not.toHaveBeenCalled();
+  });
+
+  it("refuses the system callout over the title", () => {
+    const { host } = mount();
+    const e = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    titleRegion(host).dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(true);
   });
 
   it("advertises the gesture with a glyph beside the title", () => {

@@ -122,8 +122,6 @@
 .outl-reading {
   line-height: var(--outl-read-leading);
   font-feature-settings: "kern", "liga", "calt";
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
   font-variant-numeric: proportional-nums;
 }
 .outl-reading .outl-row {

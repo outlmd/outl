@@ -64,6 +64,13 @@ Everything under `gen/android/app/build/` is **build output** — never edit it.
 
 ---
 
+## Font scale
+
+`OutlTextScale.kt` reports `applyDimension(SP, 17) / applyDimension(DIP, 17)`, which already carries Android 14's non-linear curve.
+`MainActivity` pins `webView.settings.textZoom = 100`, because the WebView otherwise scales text by the font scale itself and the page would grow twice.
+`fontScale` is in the manifest's `configChanges`, so a size change reaches `onConfigurationChanged` and is pushed to the page instead of recreating the activity.
+Verify at font scale 2.0.
+
 ## JNI bootstrap (why the app used to `SIGABRT` on launch)
 
 iroh's relay client verifies certificates through `rustls-platform-verifier`, which calls into the JVM (the Android KeyStore) and reads a process-wide handle that nothing else primes.

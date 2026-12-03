@@ -11,6 +11,9 @@
 import type { ActorActivity } from "@outl/shared/api/trust";
 import type { PeerDto, PeerStatusDto, SyncProgress } from "@outl/shared/api/types";
 import {
+  fmtBytes,
+  fmtCount,
+  phaseLabel,
   syncState,
   syncStateColor,
   syncStateLabel,
@@ -19,11 +22,15 @@ import {
 } from "@outl/shared/peers";
 import { relativeAgo } from "@outl/shared/trust";
 
-import { aliasFor, fmtBytes, phaseLabel } from "./sync-labels";
-
-/** Phases that mean "a pass is running right now". */
+/**
+ * Phases that mean "a pass is moving data right now".
+ *
+ * `connecting` is left out on purpose: every exchange opens with one,
+ * including the idle pass the journal's 3 s poll starts against a
+ * converged peer, so counting it turned the hero (a live region) into
+ * "Syncing…" and back every three seconds with nothing to sync.
+ */
 const SYNCING_PHASES: ReadonlySet<SyncProgress["phase"]> = new Set([
-  "connecting",
   "snapshot",
   "asset",
   "received-ops",
@@ -33,6 +40,16 @@ const SYNCING_PHASES: ReadonlySet<SyncProgress["phase"]> = new Set([
 /** `synced`, `failed`, `interrupted` and no event at all are not syncing. */
 export function isSyncingPhase(p: SyncProgress | null): boolean {
   return p !== null && SYNCING_PHASES.has(p.phase);
+}
+
+/**
+ * Did this event move data? A pass that only connected and found nothing
+ * to send leaves every peer's pending count where it was, so it is not
+ * worth the `O(total ops)` census a recount costs.
+ */
+export function movedData(p: SyncProgress | null): boolean {
+  if (!isSyncingPhase(p)) return false;
+  return !("count" in p! && p.count === 0);
 }
 
 /** Real transfer progress, for the snapshot and asset phases only. */
@@ -110,8 +127,7 @@ export function heroModel(input: HeroInput): HeroModel {
     return { ...base, subtitle: current.error, subtitleTone: "warn" };
   }
   if (current?.phase === "interrupted") {
-    const who = aliasFor(input.peers, current.peer);
-    return { ...base, subtitle: `${who} went away, will retry`, subtitleTone: "warn" };
+    return { ...base, subtitle: phaseLabel(current, input.peers), subtitleTone: "warn" };
   }
   if (current && isSyncingPhase(current)) {
     const subtitle = phaseLabel(current, input.peers);
@@ -178,7 +194,7 @@ export function segmentColors(actors: readonly ActorActivity[] | undefined): str
 
 /** "8,084 changes" / "1 change". */
 export function formatTotalChanges(n: number): string {
-  return `${n.toLocaleString("en-US")} ${n === 1 ? "change" : "changes"}`;
+  return `${fmtCount(n)} ${n === 1 ? "change" : "changes"}`;
 }
 
 /** Sum of ops across actors. */

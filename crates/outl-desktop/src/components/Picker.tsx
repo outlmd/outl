@@ -239,7 +239,7 @@ export function Picker(props: {
               {(item, idx) => (
                 <>
                   <Show when={idx() === 0 || sectionOf(results()[idx() - 1]) !== sectionOf(item)}>
-                    <div class="px-3 pt-2 pb-1 text-[11px] font-medium text-(--color-outl-fg-dimmer)">
+                    <div class="px-3 pt-2 pb-1 text-chrome-secondary font-medium text-(--color-outl-fg-dimmer)">
                       {sectionOf(item)}
                     </div>
                   </Show>
@@ -247,8 +247,8 @@ export function Picker(props: {
                     type="button"
                     onClick={() => void choose(item)}
                     onMouseMove={() => setHighlight(idx())}
-                    class={`flex w-full items-center gap-2 rounded-md px-3 py-1.5 text-left text-[13px] ${
-                      idx() === highlight() ? "bg-(--color-outl-accent)/15" : ""
+                    class={`flex w-full items-center gap-2 rounded-md px-3 py-1.5 text-left text-chrome ${
+                      idx() === highlight() ? "bg-selected/20" : ""
                     }`}
                   >
                     <PaletteRow item={item} />
@@ -266,14 +266,14 @@ export function Picker(props: {
               <button
                 type="button"
                 onClick={() => void pick(query().trim())}
-                class="block w-full rounded-md px-3 py-1.5 text-left text-[13px] hover:bg-(--color-outl-fg)/5"
+                class="block w-full rounded-md px-3 py-1.5 text-left text-chrome hover:bg-(--color-outl-fg)/5"
               >
                 <span class="opacity-60">Create new page </span>
                 <span class="font-medium">"{query().trim()}"</span>
               </button>
             </Show>
           </div>
-          <div class="border-t border-(--color-outl-fg)/10 px-4 py-1.5 text-[10px] opacity-50">
+          <div class="border-t border-(--color-outl-fg)/10 px-4 py-1.5 text-chrome-tertiary opacity-50">
             ↑/↓ navigate · ⏎ open · &gt; actions · Esc close
           </div>
         </div>
@@ -289,7 +289,7 @@ function PaletteRow(props: { item: PaletteItem<Chord> }) {
       <>
         <PageGlyph icon={item.page.icon} kind={item.page.kind} class="opacity-70" />
         <span class="truncate">{item.page.title}</span>
-        <span class="ml-auto shrink-0 font-mono text-[11px] text-(--color-outl-fg-dimmer)">
+        <span class="ml-auto shrink-0 font-mono text-chrome-secondary text-(--color-outl-fg-dimmer)">
           {item.page.slug}
         </span>
       </>
@@ -305,7 +305,7 @@ function PaletteRow(props: { item: PaletteItem<Chord> }) {
           {item.state === "done" ? "☑" : item.state === "doing" ? "◐" : "☐"}
         </span>
         <span class={`truncate ${item.state === "done" ? "line-through opacity-60" : ""}`}>{item.hit.text}</span>
-        <span class="ml-auto shrink-0 font-mono text-[11px] text-(--color-outl-fg-dimmer)">
+        <span class="ml-auto shrink-0 font-mono text-chrome-secondary text-(--color-outl-fg-dimmer)">
           {item.hit.source_slug}
         </span>
       </>
@@ -318,7 +318,7 @@ function PaletteRow(props: { item: PaletteItem<Chord> }) {
           •
         </span>
         <span class="truncate">{item.hit.text}</span>
-        <span class="ml-auto shrink-0 font-mono text-[11px] text-(--color-outl-fg-dimmer)">
+        <span class="ml-auto shrink-0 font-mono text-chrome-secondary text-(--color-outl-fg-dimmer)">
           {item.hit.source_slug}
         </span>
       </>
@@ -329,7 +329,7 @@ function PaletteRow(props: { item: PaletteItem<Chord> }) {
       <span class="truncate">{item.label}</span>
       <Show when={item.chord}>
         {(chord) => (
-          <kbd class="ml-auto shrink-0 rounded border border-(--color-outl-border)/60 px-1.5 font-mono text-[11px] text-(--color-outl-fg-dim)">
+          <kbd class="ml-auto shrink-0 rounded border border-(--color-outl-border)/60 px-1.5 font-mono text-chrome-secondary text-(--color-outl-fg-dim)">
             {formatSequence(chord())}
           </kbd>
         )}

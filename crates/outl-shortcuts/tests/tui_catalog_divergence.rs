@@ -245,6 +245,16 @@ const KNOWN_DIVERGENCES: &[Divergence] = &[
         note: "Mirror of `Shift+Down`.",
     },
     Divergence {
+        chord: "Ctrl+a",
+        mode: Mode::Normal,
+        catalog: Action::SelectAllBlocks,
+        tui_does: "enters Insert after the cursor — `KeyCode::Char('a')` is unguarded, so \
+              it catches `Ctrl+A` too",
+        harm: Harm::Different,
+        note: "The binding is the desktop's select-all on Linux and Windows. support.rs \
+              records the TUI as Missing and names `g g`, `V`, `j` instead.",
+    },
+    Divergence {
         chord: "Ctrl+z",
         mode: Mode::Normal,
         catalog: Action::Undo,
@@ -416,7 +426,7 @@ fn the_divergence_list_has_not_silently_shrunk() {
     // one is a single keystroke. Pin the shape of the list.
     assert_eq!(
         KNOWN_DIVERGENCES.len(),
-        21,
+        22,
         "the known-divergence list changed size — if a divergence was genuinely \
          resolved, move the chord to AGREED and update this count in the same edit",
     );

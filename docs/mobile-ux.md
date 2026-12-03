@@ -156,10 +156,97 @@ Three things it does not do, each deliberate:
 The sheet is `PageNameSheet` with `submitUnchanged`, the one prop this flow added.
 A rename refuses a name equal to what it opened with, because that write does nothing; a create prefilled from the search box is exactly the case where submitting it unchanged is the point.
 
-## Page switcher — long-press to delete
+## Long-press: one recogniser, and the system callout loses
 
-`PageSwitcher.tsx` renders each page as a row button; spreading `longPressHandlers(p)` arms a 500 ms sustained-touch detector (canceled if the finger moves more than 10 px).
-On fire, `handleDelete(p)` runs `window.confirm(...)` → `deletePage(slug)` → navigates to the returned today's journal → refetches the list.
+Every hold on this client goes through `createLongPress` (`src/lib/long-press.ts`): a block row, a backlink row, the page title, the sync dot and a page row in the switcher.
+A hold lands at **450 ms**, inside iOS's own ~500 ms, so ours never feels slower than the system's, and a finger may drift 8 px before it counts as a scroll.
+The page switcher used to carry a second detector at 500 ms and 10 px, so the same gesture felt slower there than on a block for no reason the user could name.
+
+The recogniser owns everything a hold is, and a caller says only what the hold opens:
+
+- **The buzz.** A completed hold fires `haptic("medium")` from the recogniser, once. A caller whose `onLongPress` returns `false` (there is nothing to open, such as the title before a page loads) gets no buzz, because a haptic says something opened.
+- **The click it leaves behind.** `bind()` eats it in the capture phase, so no child sees it. That is what keeps a hold on the bullet from also zooming, a hold on a page row from also opening the page, and a hold on the journal title from also jumping back to today.
+- **The system callout.** `bind()` refuses `contextmenu` over the element, except inside a field.
+
+A press the caller does not own (a ref, a link, a row in edit) is skipped with `ignore`, and `disabled` turns the gesture off entirely while a range selection is active.
+
+`src/lib/native-touch.ts`, installed at boot beside the safe area, is the document-wide half.
+It refuses the system callout everywhere but a text field, so a long-press on chrome opens nothing of the OS's, and it adds a passive `touchstart` listener so iOS paints `:active` press states.
+**Fields are the exception on purpose:** inside the editing textarea a long-press is select, the loupe and Paste, and taking that away would make the editor worse than a plain notes app.
+The CSS baseline (`@outl/shared/native/styles`) stops the selection itself; this stops the callout, which the selection rules do not reach on Android.
+
+The shell carries the rest:
+
+- `touch-action: manipulation` on `html` turns off double-tap zoom, and the 300 ms the browser waits to tell a double tap apart. Page pinch is off too (the viewport sets `user-scalable=no`): text size follows the system setting, and a block image opens a viewer that pinches.
+- `"allowLinkPreview": false` on the main window in `tauri.conf.json`, so a hold on a link does not open WKWebView's preview.
+- `MainActivity.onWebViewCreate` sets `OVER_SCROLL_NEVER` on the root WebView, which never scrolls. No long-click listener there, because it would take select and Paste away from the editor.
+
+What only a device proves (the iOS simulator through argent is enough): a hold on the journal title and on a block opens the app's menu with no selection, loupe or callout, a hold inside the textarea in edit still selects and offers Paste, and a double tap does not zoom.
+
+## The long-press menu is the OS's
+
+A hold on a block, a backlink row or a page in the switcher opens the system's own menu.
+On iOS and iPad that is the context menu: the held row lifts over a blurred page, and the rows come in sections with SF Symbols, a Copy submenu and Delete last, in red.
+On Android it is a popup menu at the finger, with a divider between sections.
+All three mount `<BlockContextMenu>`, and that component makes the choice once for all of them.
+
+**JS stays the owner of the actions.**
+The rows are built exactly as before (`Journal.context-actions.ts`, `buildBacklinkContextActions`, `PageSwitcher.page-actions.tsx`), with labels from `@outl/shared/context-actions`.
+`onSelect` never crosses the bridge, so a new row needs no Swift or Kotlin.
+`setNativeMenuBackend` is the test seam, as on the desktop.
+
+**Where a row sits is decided once, in `@outl/shared/context-actions`.**
+Every action carries a `section` and an SF Symbol name (`symbol`), and `layoutContextMenu` draws the bands in `CONTEXT_SECTIONS` order: Toggle TODO and Select blocks, then the inserts (New block above, Remind me, Properties, Insert template, Attach file), then the clipboard (a Copy submenu with Copy text, Copy block, Copy block ref and Copy block embed, then Cut block), then the structure rows (Indent, Outdent, Move up / down), then Delete.
+A group with one row present is drawn as that row.
+A row the catalog has no spec for (mobile's "Run js") says its own section and glyph.
+The HTML fallback sheet keeps the caller's order and its own SVG glyphs.
+The desktop's menus are two to four rows, already end on a separated Delete, and are not sectioned.
+
+**iOS recognises the hold itself** (`OutlContextMenu.swift`, a `UIContextMenuInteraction` on the webview).
+Its delegate has to answer synchronously whether a point gets a menu, before any message from that touch could reach it: a trackpad's secondary click on an iPad asks at mouse-down, and a touch asks while WebKit is still delivering the `pointerdown`.
+So the page keeps native told where the targets are, ahead of any touch.
+Every `createLongPress({ menu })` registers its element (`registerNativeMenuTarget`, through the binding's `ref`) for as long as its owner lives, and the page posts `{ targets: [{ id, kind, x, y, width, height }] }` in document CSS px.
+Only targets that are on screen, enabled and not covered are listed: a row being edited is `disabled`, so a hold in its textarea returns `nil` and WebKit keeps selection and Paste; a row under a sheet fails an `elementFromPoint` at its centre; a row half scrolled out of its `.ios-scroll` container is clipped to it.
+The list is re-sent 80 ms after a mutation, a scroll or a resize settles, only once the shell announced the interaction, and only when it changed.
+Rows the `IntersectionObserver` reported off screen are not measured, so one publish reads the rects of what is visible, not of the page.
+
+When the menu opens, a `UIDeferredMenuElement` asks `window.__outlContextMenuRows(id, x, y)` for the rows, with the held point in document px.
+The page hit-tests that point again and takes the target under it, because the list may be one layout old: a hold on a row disposed mid-hold (a peer edit re-keying the backlinks), covered or now in edit answers `null`, and the menu closes.
+A hold on a link or a ref inside a row opens that row's menu, because the interaction decides per row.
+Otherwise it runs the target's `onLongPress`, which opens `<BlockContextMenu>` exactly as the JS hold does, and `openNativeMenu` hands its rows back as sections instead of posting them.
+`BlockContextMenu.native-chain.test.tsx` drives that whole chain through the real component, so an open path that stops being synchronous fails there.
+The configuration sets `preferredMenuElementOrder = .fixed`, so the order the page sent is the order drawn even when the menu opens above the row, and Delete stays last.
+Rows that come back after the menu already ended are answered "dismissed" instead of shown, so the caller's menu state does not stay open.
+The preview is a snapshot of the target's rect with rounded corners, so the row is what lifts.
+
+Native announces the interaction through the bridge handshake (`{ interaction: true }`).
+While it is on, the JS hold of a menu target starts no timer and fires no haptic, since the interaction gives its own timing and buzz.
+The click a hold leaves behind is still eaten: the request marks the recogniser fired when the menu opens.
+Without it (a browser, Vitest, Android, an older iOS shell) the JS hold opens the menu as before.
+The holds that open a sheet rather than a menu (the journal title, the sync dot) keep the JS recogniser everywhere.
+
+- **Android** (`OutlContextMenu.kt`): the JS hold, then a `PopupMenu` on a transparent anchor view placed over the block's bullet (or the finger on a page row), one group per section, flat (no submenu).
+- **Both**: rows hidden by `enabled()` are never sent.
+
+**The pick runs inside native's answer, synchronously.**
+`window.__outlApplyContextMenu` is evaluated script, which WKWebView runs as a user gesture, and the rows that end in a text field (New block above, Rename page) still call `armKeyboard()` from there.
+A promise in between would move the pick out of that window.
+UIKit may report the menu ending before it calls the chosen action, so a dismissal is not final: a pick that lands after it still runs, once.
+
+**Anywhere native is not, the HTML sheet is.**
+A browser, Vitest, a bridge not registered yet, or one that throws makes `openNativeMenu` answer `false` and the sheet renders as before, so no action becomes unreachable.
+On a shell with the interaction, a menu opened outside native's request also gets the sheet, because that shell draws no menu on request.
+`BlockContextMenu.native.test.tsx` and `lib/native-menu.test.ts` pin both halves.
+The choice is a `createComputed`, so the sheet never flashes on its way to the OS menu, and the rows are read once per opening, so a refresh while the menu is up does not present it twice.
+
+What only a device proves: the row lifts and the menu shows its sections and the Copy submenu, a hold inside the textarea in edit still selects and offers Paste, a hold on a row behind an open sheet opens none, a right-click on an iPad row opens its menu on the first click, a hold on a bullet or a checkbox neither zooms nor toggles when the finger lifts, the menu opens with no loading row on a quiet main thread, and a pick of New block above raises the keyboard.
+
+On Android, only a device proves the popup over the bullet (at the finger on a page row), that dismissing it by tapping outside closes the menu state, and that New block above and Rename page still bring the keyboard up when picked from it.
+
+## Page switcher — long-press for page actions
+
+`PageSwitcher.tsx` renders each page as a row button and spreads `longPressHandlers(p, openActions)` onto it, which is the shared recogniser above, bound.
+On fire it opens the page's actions sheet (rename, merge, delete); delete still asks before it writes.
 Journals are excluded — only regular pages can be deleted from the switcher.
 The backend command is the shared `outl_tauri_shared::commands::page::delete_page` body — no mobile-specific logic.
 `Action::DeletePage` carries a `g d` chord in the shared catalog (Normal mode), but mobile has no keyboard surface — long-press in the page switcher remains the only trigger on touch devices.
@@ -317,6 +404,21 @@ A commit, a background poll, a peer reload and a capture into today keep it: non
 
 Convention: [`docs/client-editing.md` → Zoom / focus on a block](client-editing.md#zoom--focus-on-a-block-roamworkflowy).
 
+## Images: tap to view, pinch inside the viewer
+
+The page does not pinch-zoom (`index.html`: `maximum-scale=1, user-scalable=no`).
+Text size is Dynamic Type's job on iOS and font scale's on Android (`src/lib/text-scale.ts`), so a pinch that also zoomed the chrome off screen had nothing left to do except show an image's detail.
+That moved into `ImageViewer`: a tap on a block image opens it full screen.
+Two fingers zoom around their midpoint, from 1x to 5x, one finger pans a zoomed image, and double tap toggles between fit and 2.5x.
+It closes from the Close button or Escape, never from a single tap, so a slow double tap cannot close the image the user meant to zoom into.
+While a range selection is active the tap extends the range instead, like a tap on a ref.
+`viewport.html.test.ts` pins the lock and the viewer together, because a lock without the viewer is a lost feature.
+The math lives in `src/lib/pinch-zoom.ts`.
+Which image is open is `src/lib/image-viewer.tsx`'s, drawn by a root of its own, not by the row: a background reload (the peer poll, a plugin reply, a capture drain) remounts every row, and a viewer owned by the row closed mid-pinch whenever a peer edited the page.
+Text inside a block body, inline code, refs, embeds, tables and the property line included, multiplies by the same `--outl-type-scale`, so nothing in a block is left at a size only the old page pinch could reach.
+The viewer stops every event it receives, because Solid's delegated events climb out of a `<Portal>` back to the block row and would start an edit underneath.
+A diagram cannot be opened in the viewer yet, so on the phone it is drawn at the row's width and not magnified.
+
 ## The bullet opens the menu too
 
 A **hold on the bullet** (or on a task's checkbox) raises the same `<BlockContextMenu>` a hold on the row's text does.
@@ -327,10 +429,9 @@ The exemption is that control alone — `[data-block-bullet]`, set in `BlockMark
 A ref, a tag, a link, inline `code`, the fold triangle and the textarea each still handle their own touch, and a hold on any of them still opens nothing.
 
 **A tap is unchanged**: the dot zooms (or marks TODO where zoom is not wired), the checkbox cycles task state.
-What the hold needed was a second reader of `consumedClick()`.
 Those two buttons `stopPropagation` unconditionally, so the row's `onClick` never sees their click and cannot swallow the one a completed hold produces.
-Without it, holding the bullet opened the menu *and* zoomed on the way out.
-`BlockBody`'s `bulletTap` is that reader, which keeps it at exactly one per gesture.
+Without a swallow, holding the bullet opened the menu *and* zoomed on the way out.
+The recogniser's `bind()` eats that click in the capture phase on the row, before the bullet is reached, so no per-control reader is needed.
 
 ## Copy block ref / Copy block embed
 
@@ -433,6 +534,19 @@ A modified arrow never walks, and an arrow with text selected collapses the sele
 
 The soft keyboard has no arrow keys, so on a bare phone none of this is reachable — which is why it is not in the accessory bar either (that catalog is the `window.__outlToolbar` wire contract shared with Swift, and adding a row to it is a change to both).
 Decision shared with the desktop in `@outl/shared/caret-nav`, including the one limit: a *line* is a logical `\n` line, not a soft-wrapped visual one.
+
+## Sheets with a text field, and how the keyboard is configured
+
+A sheet that holds a text field bounds its height with `keyboardAwareMaxHeight` (`src/lib/sheet-bounds.ts`), never a plain `max-h-[Nvh]`.
+The card pads its bottom by the keyboard inset, and that padding counts inside its max-height, so a `vh` cap lost the whole keyboard from the rows: in landscape the keyboard is taller than the cap and the field had no height left.
+The bound adds the inset back and stops the card's top at the status bar.
+`sheets.bounded.test.ts` pins it as the `keyboard-dvh` bound for `PageNameSheet`, `RemindSheet` and `PluginSheet`.
+
+The soft keyboard is configured on the field, and `components/input-attributes.test.ts` pins each choice.
+The block textarea says `enterkeyhint="enter"` and keeps autocorrect on, because QuickType is the bar the user types with and `OutlSwizzle` already kills smart punctuation.
+Search fields are `type="search"` with `enterkeyhint="search"`, and autocorrect, autocapitalize and spellcheck off.
+The page switcher hides WebKit's clear button, because it draws its own.
+The page name field says `done`, and the property key field is never corrected and says `next`.
 
 ## Keyboard accessory bar (Android web bar / iOS native bar)
 

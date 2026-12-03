@@ -1,22 +1,22 @@
 /**
- * Sentences for the sync-progress feed, as the phone's compact Devices
- * sheet words them.
- *
- * `SyncProgressView` (shared, desktop) keeps these private, and the sheet
- * redesign was told to leave that component alone, so the phone carries
- * its own copy of the four small pure helpers. They are pinned to the
- * same strings by `sync-labels.test.ts`; the one deliberate difference is
- * the interrupted wording, which is built in `devices-model.ts` without a
- * dash. Promote them to `@outl/shared/peers` when the desktop view is next
- * touched, and delete this file.
+ * The words for a sync pass: who it is with, what phase it is in, how
+ * much moved. One owner for both clients, because the desktop's
+ * `<SyncProgressView />` and the phone's Devices sheet describe the same
+ * `sync-progress` events, and two copies of these sentences had already
+ * drifted on the thousands separator.
  */
 
-import type { PeerDto, SyncProgress } from "@outl/shared/api/types";
+import type { PeerDto, SyncProgress } from "../api/types";
 
-/** Friendly name for a peer's short node id, falling back to a short id. */
+/** Short, human-glanceable prefix of a long hex node id. */
+export function shortNodeId(nodeId: string): string {
+  return nodeId.length <= 10 ? nodeId : nodeId.slice(0, 10);
+}
+
+/** Friendly name for a peer's short node id, falling back to the short id. */
 export function aliasFor(peers: readonly PeerDto[], shortId: string): string {
   const match = peers.find((p) => p.node_id.startsWith(shortId));
-  return match?.alias ?? (shortId.length <= 10 ? shortId : shortId.slice(0, 10));
+  return match?.alias ?? shortNodeId(shortId);
 }
 
 /** Bytes to a compact `8.4 MB` / `912 KB` label. */
@@ -26,17 +26,13 @@ export function fmtBytes(n: number): string {
   return `${n} B`;
 }
 
-/** Integer with thousands separators. */
+/** Integer with thousands separators (locale-aware). */
 export function fmtCount(n: number): string {
-  return n.toLocaleString("en-US");
+  return n.toLocaleString();
 }
 
-/**
- * One-line label for a phase that is in flight. `synced`, `failed` and
- * `interrupted` are not "in flight" and the hero words them itself, so
- * they return `null` here.
- */
-export function phaseLabel(p: SyncProgress, peers: readonly PeerDto[]): string | null {
+/** One-line human label for a phase. */
+export function phaseLabel(p: SyncProgress, peers: readonly PeerDto[]): string {
   const who = aliasFor(peers, p.peer);
   switch (p.phase) {
     case "connecting":
@@ -49,8 +45,12 @@ export function phaseLabel(p: SyncProgress, peers: readonly PeerDto[]): string |
       return `Receiving ${fmtCount(p.count)} changes from ${who}`;
     case "pushed-ops":
       return `Sending ${fmtCount(p.count)} changes to ${who}`;
-    default:
-      return null;
+    case "synced":
+      return "Synced";
+    case "interrupted":
+      return `${who} went away, will retry`;
+    case "failed":
+      return "Sync failed";
   }
 }
 

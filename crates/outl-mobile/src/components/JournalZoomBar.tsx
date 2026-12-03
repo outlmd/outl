@@ -18,7 +18,7 @@ export function JournalZoomBar(props: {
         type="button"
         aria-label="Zoom out"
         onClick={props.onZoomOut}
-        class="flex shrink-0 items-center gap-1 rounded-full py-0.5 pr-2 pl-1 text-[13px] font-medium text-(--color-outl-accent) active:opacity-50"
+        class="flex shrink-0 items-center gap-1 rounded-full py-0.5 pr-2 pl-1 text-footnote font-medium text-(--color-outl-accent) active:opacity-50"
       >
         <ChevronLeft />
         Back
@@ -26,13 +26,13 @@ export function JournalZoomBar(props: {
       <For each={props.breadcrumb}>
         {(crumb) => (
           <>
-            <span aria-hidden="true" class="shrink-0 text-[12px] text-(--color-outl-fg-dimmer)">
+            <span aria-hidden="true" class="shrink-0 text-caption1 text-(--color-outl-fg-dimmer)">
               /
             </span>
             <button
               type="button"
               onClick={() => props.onZoomTo(crumb.id)}
-              class="max-w-[12rem] shrink-0 truncate text-[13px] text-(--color-outl-fg-dim) active:opacity-50"
+              class="max-w-[12rem] shrink-0 truncate text-footnote text-(--color-outl-fg-dim) active:opacity-50"
             >
               {crumb.text || "Untitled"}
             </button>

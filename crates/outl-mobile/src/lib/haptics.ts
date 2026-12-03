@@ -1,29 +1,49 @@
 /**
- * Lightweight haptic feedback helper. Falls back silently when the
- * Web Vibration API is missing (desktop, simulator). Real iOS haptic
- * support will require a Tauri plugin; until then we use the
- * Vibration API which WKWebView exposes.
+ * Haptic feedback through `tauri-plugin-haptics`: a real
+ * `UIImpactFeedbackGenerator` / `UINotificationFeedbackGenerator` /
+ * `UISelectionFeedbackGenerator` on iOS, a distinct waveform per style on
+ * Android. The Web Vibration API this replaced does nothing in WKWebView,
+ * so every `haptic()` was silent on the iPhone.
+ *
+ * Fire-and-forget: a tap handler never waits on the bridge, and a failed
+ * call is dropped, because a missing buzz is not worth an error toast.
+ * Outside Tauri (the browser, Vitest) it is a no-op.
  */
 
-export type HapticStyle = "light" | "medium" | "heavy" | "success" | "warning";
+import { isTauri } from "@tauri-apps/api/core";
+import {
+  impactFeedback,
+  notificationFeedback,
+  selectionFeedback,
+} from "@tauri-apps/plugin-haptics";
 
-const PATTERNS: Record<HapticStyle, number[]> = {
-  light: [8],
-  medium: [14],
-  heavy: [22],
-  success: [10, 30, 10],
-  warning: [20, 40, 20],
-};
+export type HapticStyle =
+  | "light"
+  | "medium"
+  | "heavy"
+  | "success"
+  | "warning"
+  | "selection";
 
-type VibrateFn = (pattern: number | number[]) => boolean;
+function fire(style: HapticStyle): Promise<unknown> {
+  switch (style) {
+    case "light":
+    case "medium":
+    case "heavy":
+      return impactFeedback(style);
+    case "success":
+    case "warning":
+      return notificationFeedback(style);
+    case "selection":
+      return selectionFeedback();
+  }
+}
 
-export function haptic(style: HapticStyle = "light") {
-  if (typeof navigator === "undefined") return;
-  const v = (navigator as Navigator & { vibrate?: VibrateFn }).vibrate;
-  if (typeof v !== "function") return;
+export function haptic(style: HapticStyle = "light"): void {
+  if (!isTauri()) return;
   try {
-    v.call(navigator, PATTERNS[style]);
+    void fire(style).catch(() => {});
   } catch {
-    // best effort
+    // best effort: a bridge that throws synchronously is as silent as one that rejects
   }
 }

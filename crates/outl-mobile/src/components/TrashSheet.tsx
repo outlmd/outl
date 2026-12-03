@@ -49,7 +49,7 @@ export function TrashSheet(props: {
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        <header class="px-4 pt-3 pb-2">
+        <header class="outl-chrome-type px-4 pt-3 pb-2">
           <span
             class="mx-auto block h-3 w-16 cursor-grab py-1"
             style={{ "touch-action": "none" }}
@@ -63,10 +63,10 @@ export function TrashSheet(props: {
             <span aria-hidden="true" class="mx-auto block h-1 w-10 rounded-full bg-(--color-outl-border)" />
           </span>
           <div class="mt-2 flex items-baseline justify-between">
-            <h2 class="text-[22px] font-semibold tracking-tight">Trash</h2>
+            <h2 class="text-title2 font-semibold tracking-tight">Trash</h2>
             <Show when={t.rows()}>
               {(rows) => (
-                <span class="text-[13px] text-(--color-outl-fg-dim) tabular-nums">
+                <span class="text-footnote text-(--color-outl-fg-dim) tabular-nums">
                   {rows().length} deleted
                 </span>
               )}
@@ -78,7 +78,7 @@ export function TrashSheet(props: {
             when={(t.rows()?.length ?? 0) > 0}
             fallback={
               <Show when={!t.rows.loading}>
-                <p class="py-16 text-center text-[15px] text-(--color-outl-fg-dim)">
+                <p class="py-16 text-center text-subheadline text-(--color-outl-fg-dim)">
                   {TRASH_EMPTY_TEXT}
                 </p>
               </Show>
@@ -89,12 +89,12 @@ export function TrashSheet(props: {
                 {(entry) => (
                   <li class="flex items-start gap-3 border-b border-(--color-outl-border)/50 px-3 py-2.5 last:border-b-0">
                     <div class="min-w-0 flex-1">
-                      <p class="truncate text-[15px] leading-snug">
+                      <p class="truncate text-subheadline leading-snug">
                         <Show when={entry.page} fallback={entry.text}>
                           {(slug) => <>page <code class="font-mono">{slug()}</code></>}
                         </Show>
                       </p>
-                      <p class="mt-0.5 text-[12px] text-(--color-outl-fg-dim)">
+                      <p class="mt-0.5 text-caption1 text-(--color-outl-fg-dim)">
                         {deletedAgo(entry.deleted_at_ms)}
                         <Show when={entry.blocks > 1}>
                           {" · "}
@@ -105,14 +105,14 @@ export function TrashSheet(props: {
                           through to the attempt's notice. */}
                       <Show when={entry.refusal || t.notice(entry)}>
                         {(why) => (
-                          <p class="mt-1 text-[12px] leading-snug text-(--color-outl-todo-open-fg)">{why()}</p>
+                          <p class="mt-1 text-caption1 leading-snug text-(--color-outl-todo-open-fg)">{why()}</p>
                         )}
                       </Show>
                     </div>
                     <Show
                       when={!entry.refusal}
                       fallback={
-                        <span class="shrink-0 pt-0.5 text-[11px] font-medium uppercase text-(--color-outl-fg-dimmer)">
+                        <span class="shrink-0 pt-0.5 text-caption2 font-medium uppercase text-(--color-outl-fg-dimmer)">
                           Can't restore
                         </span>
                       }
@@ -120,7 +120,7 @@ export function TrashSheet(props: {
                       <button
                         type="button"
                         disabled={t.busy() === entry.id}
-                        class="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg px-3 text-[15px] font-medium text-(--color-outl-accent) active:bg-(--color-outl-border)/40 disabled:opacity-50"
+                        class="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg px-3 text-subheadline font-medium text-(--color-outl-accent) active:bg-(--color-outl-border)/40 disabled:opacity-50"
                         onClick={() => void restore(entry)}
                       >
                         {t.busy() === entry.id ? "Restoring…" : "Restore"}

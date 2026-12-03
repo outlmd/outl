@@ -181,7 +181,7 @@ export function BacklinksSection(props: BacklinksSectionProps): JSX.Element {
           <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
           <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
         </svg>
-        <p class="text-[12px] font-medium uppercase tracking-wider">
+        <p class="text-caption1 font-medium uppercase tracking-wider">
           Linked from {props.backlinks.length}
         </p>
         {/* Direction toggle (issue #142): ↓ newest-on-top, ↑ oldest. */}
@@ -196,7 +196,7 @@ export function BacklinksSection(props: BacklinksSectionProps): JSX.Element {
             // handler — recording an exception to a rule this card
             // states is worse than honouring it.
             onClick={() => void ops.runReorder(props.onToggleOrder)}
-            class="ml-auto flex items-center gap-1 rounded-full px-2 py-0.5 text-[12px] font-medium active:opacity-60"
+            class="ml-auto flex items-center gap-1 rounded-full px-2 py-0.5 text-caption1 font-medium active:opacity-60"
           >
             <span aria-hidden="true">
               {props.order === "newest" ? "↓" : "↑"}
@@ -209,10 +209,10 @@ export function BacklinksSection(props: BacklinksSectionProps): JSX.Element {
         when={props.backlinks.length > 0}
         fallback={
           <div class="overflow-hidden rounded-2xl bg-(--color-outl-bg-elev) px-4 py-5 text-center">
-            <p class="text-[13px] text-(--color-outl-fg-dim)">
+            <p class="text-footnote text-(--color-outl-fg-dim)">
               No backlinks yet.
             </p>
-            <p class="mt-1 text-[12px] text-(--color-outl-fg-dimmer)">
+            <p class="mt-1 text-caption1 text-(--color-outl-fg-dimmer)">
               Pages that link here with{" "}
               <code class="font-mono text-(--color-outl-accent)">
                 [[this page]]
@@ -236,10 +236,10 @@ export function BacklinksSection(props: BacklinksSectionProps): JSX.Element {
                   class="flex w-full items-center gap-2 px-4 pt-3 pb-1 text-left active:opacity-60"
                 >
                   <PageGlyph icon={group.icon} kind={group.kind} class="self-center" />
-                  <span class="flex-1 text-[13px] font-medium text-(--color-outl-accent)">
+                  <span class="flex-1 text-footnote font-medium text-(--color-outl-accent)">
                     {group.title}
                   </span>
-                  <span class="text-[12px] text-(--color-outl-fg-dimmer)">
+                  <span class="text-caption1 text-(--color-outl-fg-dimmer)">
                     {group.entries.length}
                   </span>
                 </button>
@@ -351,9 +351,15 @@ function BacklinkRowView(props: {
 }): JSX.Element {
   // Touch has no right-click, so the hold is how this row reaches the
   // structural ops — mobile has no chord surface at all.
+  // A hold that starts on a ref or a link is that token's gesture, the
+  // rule the outline's `BlockBody` keeps. The click a completed hold
+  // produces is eaten by `bind()`, or every hold would also drop into
+  // Insert.
   const press = createLongPress({
     onLongPress: () => props.ops.openMenu(props.row),
+    menu: "backlink",
     disabled: () => props.ops.editing() === props.row.key,
+    ignore: (e) => pressedChild(e, rowEl),
   });
   // Every `page_backlinks` reply hands `<For>` fresh objects, so a peer
   // edit landing under a held finger disposes this row — and the hold
@@ -396,7 +402,7 @@ function BacklinkRowView(props: {
             borrows the row's own top padding (`-mt-3` cancels the row's
             `py-3`: change one, change the other). */}
         <p
-          class="truncate text-[12px] text-(--color-outl-fg-dimmer)"
+          class="truncate text-caption1 text-(--color-outl-fg-dimmer)"
           classList={{
             "-mt-3 flex min-h-11 items-center active:opacity-60": canJump(),
             "mb-1": !canJump(),
@@ -446,19 +452,8 @@ function BacklinkRowView(props: {
               tabindex="0"
               data-backlink-row={props.row.node.id}
               data-backlink-key={props.row.key}
-              onPointerDown={(e) => {
-                // A hold that starts on a ref or a link is that token's
-                // gesture, the rule the outline's `BlockBody` keeps.
-                if (pressedChild(e, rowEl)) return;
-                press.onPointerDown(e);
-              }}
-              onPointerMove={press.onPointerMove}
-              onPointerUp={press.onPointerUp}
-              onPointerCancel={press.onPointerUp}
+              {...press.bind()}
               onClick={() => {
-                // A completed hold produces a click too; without this
-                // every long press would also drop into Insert.
-                if (press.consumedClick()) return;
                 // A tap a child handled never gets here: a ref, a tag, a
                 // link and a diagram's link all `stopPropagation` when
                 // their handler is set. So a tap on a ref navigates and

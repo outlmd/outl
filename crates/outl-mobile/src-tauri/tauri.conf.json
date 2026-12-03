@@ -14,7 +14,8 @@
         "title": "outl",
         "label": "main",
         "width": 390,
-        "height": 844
+        "height": 844,
+        "allowLinkPreview": false
       }
     ],
     "security": {

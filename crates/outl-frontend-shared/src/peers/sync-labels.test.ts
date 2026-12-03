@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { PeerDto } from "@outl/shared/api/types";
+import type { PeerDto } from "../api/types";
 
 import { aliasFor, feedDetail, fmtBytes, phaseLabel } from "./sync-labels";
 
@@ -19,7 +19,7 @@ describe("sync labels", () => {
     expect(fmtBytes(8_400_000)).toBe("8.4 MB");
   });
 
-  it("words each in-flight phase and nothing else", () => {
+  it("words every phase", () => {
     const peer = "abcdef01";
     expect(phaseLabel({ phase: "connecting", peer }, peers)).toBe("Connecting to MacBook…");
     expect(phaseLabel({ phase: "snapshot", peer, received: 1, total: 2 }, peers)).toBe(
@@ -29,13 +29,16 @@ describe("sync labels", () => {
       "Downloading file from MacBook",
     );
     expect(phaseLabel({ phase: "received-ops", peer, count: 1200, nodes: [] }, peers)).toBe(
-      "Receiving 1,200 changes from MacBook",
+      `Receiving ${(1200).toLocaleString()} changes from MacBook`,
     );
     expect(phaseLabel({ phase: "pushed-ops", peer, count: 3 }, peers)).toBe(
       "Sending 3 changes to MacBook",
     );
-    expect(phaseLabel({ phase: "synced", peer }, peers)).toBeNull();
-    expect(phaseLabel({ phase: "interrupted", peer, reason: "closed" }, peers)).toBeNull();
+    expect(phaseLabel({ phase: "synced", peer }, peers)).toBe("Synced");
+    expect(phaseLabel({ phase: "interrupted", peer, reason: "closed" }, peers)).toBe(
+      "MacBook went away, will retry",
+    );
+    expect(phaseLabel({ phase: "failed", peer, error: "boom" }, peers)).toBe("Sync failed");
   });
 
   it("gives a feed line its detail", () => {

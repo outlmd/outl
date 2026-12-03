@@ -8,6 +8,8 @@
     "log:default",
     "core:window:allow-close",
     "core:window:allow-set-focus",
+    "core:window:allow-start-dragging",
+    "core:window:allow-internal-toggle-maximize",
     "os:allow-hostname",
     "deep-link:default",
     "dialog:default",

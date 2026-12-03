@@ -91,7 +91,7 @@ describe("backlink breadcrumb tap", () => {
     const el = crumb(host)!;
     expect(el.getAttribute("role")).toBe("link");
     expect(el.className).toContain("min-h-11");
-    expect(el.className).toContain("text-[12px]");
+    expect(el.className).toContain("text-caption1");
     el.click();
     expect(onJumpToCrumb).toHaveBeenCalledWith(l);
   });

@@ -3,6 +3,7 @@ import { For, Show, createEffect, createSignal } from "solid-js";
 import { formatRemindRule, parseRemindRule } from "@outl/shared/api/commands";
 import type { RemindFields } from "@outl/shared/api/types";
 
+import { keyboardAwareMaxHeight } from "../lib/sheet-bounds";
 import { createSheetDrag } from "../lib/sheet-drag";
 import { useKeyboardInset } from "../lib/viewport";
 import {
@@ -102,7 +103,7 @@ export function RemindSheet(props: {
   const rowClass =
     "flex min-h-12 items-center justify-between gap-3 border-t border-(--color-outl-border)/30 px-4";
   const pickerClass =
-    "rounded-lg bg-(--color-outl-border)/40 px-2 py-1.5 text-[15px] text-(--color-outl-fg)";
+    "rounded-lg bg-(--color-outl-border)/40 px-2 py-1.5 text-subheadline text-(--color-outl-fg)";
 
   return (
     <Show when={props.open}>
@@ -111,8 +112,9 @@ export function RemindSheet(props: {
         onClick={props.onCancel}
       />
       <div
-        class="outl-sheet-up fixed inset-x-0 bottom-0 z-[56] max-h-[85vh] overflow-y-auto rounded-t-2xl bg-(--color-outl-bg-elev) pt-3 shadow-2xl"
+        class="outl-sheet-up fixed inset-x-0 bottom-0 z-[56] overflow-y-auto rounded-t-2xl bg-(--color-outl-bg-elev) pt-3 shadow-2xl"
         style={{
+          "max-height": keyboardAwareMaxHeight(keyboardInset(), 85),
           "padding-bottom": `max(var(--safe-area-inset-bottom), ${keyboardInset()}px, 12px)`,
           transform: `translateY(${drag.translateY()}px)`,
           transition: drag.dragging() ? "none" : "transform 220ms var(--ease-spring-in)",
@@ -136,7 +138,7 @@ export function RemindSheet(props: {
             class="mx-auto block h-1 w-10 rounded-full bg-(--color-outl-border)"
           />
         </span>
-        <h2 class="px-4 pt-2 pb-3 text-[17px] font-semibold">Remind me</h2>
+        <h2 class="px-4 pt-2 pb-3 text-body font-semibold">Remind me</h2>
 
         <Show
           when={!rawMode()}
@@ -144,7 +146,7 @@ export function RemindSheet(props: {
             <div class="px-4 pb-1">
               <label
                 for="remind-raw"
-                class="block pb-1 text-[13px] text-(--color-outl-fg-dim)"
+                class="block pb-1 text-footnote text-(--color-outl-fg-dim)"
               >
                 Rule, in its own words — e.g. 3pm every 1h until DONE
               </label>
@@ -162,7 +164,7 @@ export function RemindSheet(props: {
                   e.preventDefault();
                   void save();
                 }}
-                class="min-h-12 w-full rounded-xl bg-(--color-outl-bg) px-3 text-[16px] outline-none"
+                class="min-h-12 w-full rounded-xl bg-(--color-outl-bg) px-3 text-callout outline-none"
               />
             </div>
           }
@@ -171,7 +173,7 @@ export function RemindSheet(props: {
               time picker is hidden rather than left showing a value
               the rule will not carry. */}
           <div class={rowClass}>
-            <span class="text-[15px]">Starts</span>
+            <span class="text-subheadline">Starts</span>
             <div class="flex shrink-0 items-center gap-2">
               <Show when={fields().anchor === "at"}>
                 <input
@@ -191,7 +193,7 @@ export function RemindSheet(props: {
                 onClick={() =>
                   patch({ anchor: fields().anchor === "now" ? "at" : "now" })
                 }
-                class="min-h-11 rounded-lg px-2 text-[15px] font-medium"
+                class="min-h-11 rounded-lg px-2 text-subheadline font-medium"
                 classList={{
                   "bg-(--color-outl-accent) text-(--color-outl-accent-fg)":
                     fields().anchor === "now",
@@ -206,7 +208,7 @@ export function RemindSheet(props: {
           {/* Repeat. An interval the list does not offer keeps its own
               label rather than reading as "Once" — see `repeatLabel`. */}
           <div class={rowClass}>
-            <label for="remind-repeat" class="text-[15px]">
+            <label for="remind-repeat" class="text-subheadline">
               Repeat
             </label>
             <select
@@ -240,7 +242,7 @@ export function RemindSheet(props: {
               single shot is a control with nothing to stop. */}
           <Show when={fields().every_minutes !== null}>
             <div class={rowClass}>
-              <label for="remind-until" class="text-[15px]">
+              <label for="remind-until" class="text-subheadline">
                 Until
               </label>
               <div class="flex shrink-0 items-center gap-2">
@@ -308,7 +310,7 @@ export function RemindSheet(props: {
             setRaw(await formatRemindRule(fields()).catch(() => raw()));
             setRawMode(true);
           }}
-          class="min-h-12 w-full border-t border-(--color-outl-border)/30 px-4 text-left text-[15px] text-(--color-outl-accent) active:bg-(--color-outl-border)/20"
+          class="min-h-12 w-full border-t border-(--color-outl-border)/30 px-4 text-left text-subheadline text-(--color-outl-accent) active:bg-(--color-outl-border)/20"
         >
           {rawMode() ? "Use the pickers" : "Edit as text"}
         </button>
@@ -321,7 +323,7 @@ export function RemindSheet(props: {
             type="button"
             onClick={() => props.onSubmit("")}
             disabled={props.rule.trim() === ""}
-            class="min-h-12 rounded-xl px-2 text-[16px] font-medium text-(--color-outl-destructive) active:opacity-70 disabled:opacity-30"
+            class="min-h-12 rounded-xl px-2 text-callout font-medium text-(--color-outl-destructive) active:opacity-70 disabled:opacity-30"
           >
             Remove
           </button>
@@ -329,7 +331,7 @@ export function RemindSheet(props: {
           <button
             type="button"
             onClick={props.onCancel}
-            class="min-h-12 rounded-xl px-3 text-[16px] font-medium text-(--color-outl-accent) active:bg-(--color-outl-border)/30"
+            class="min-h-12 rounded-xl px-3 text-callout font-medium text-(--color-outl-accent) active:bg-(--color-outl-border)/30"
           >
             Cancel
           </button>
@@ -337,7 +339,7 @@ export function RemindSheet(props: {
             type="button"
             disabled={saving() || (rawMode() && raw().trim() === "")}
             onClick={() => void save()}
-            class="min-h-12 rounded-xl bg-(--color-outl-accent) px-4 text-[16px] font-semibold text-(--color-outl-accent-fg) active:opacity-80 disabled:opacity-40"
+            class="min-h-12 rounded-xl bg-(--color-outl-accent) px-4 text-callout font-semibold text-(--color-outl-accent-fg) active:opacity-80 disabled:opacity-40"
           >
             Save
           </button>

@@ -9,7 +9,7 @@ import { SwipeRow } from "./SwipeRow";
  * sites on purpose. Tailwind's JIT scans source text, so a class built
  * by interpolation (`w-[${LABEL_W}px]`) is never generated and the
  * column silently collapses to its content — the same trap that
- * killed `text-[11px]` on the old chips. A constant would read better
+ * killed `text-caption2` on the old chips. A constant would read better
  * and would not survive the build.
  */
 
@@ -76,12 +76,12 @@ export function PropertyFieldList(props: PropertyFieldListProps): JSX.Element {
               }}
             >
               <span
-                class="w-[104px] shrink-0 truncate font-mono text-[13px] text-(--color-outl-fg-dimmer)"
+                class="w-[104px] shrink-0 truncate font-mono text-footnote text-(--color-outl-fg-dimmer)"
               >
                 {key}
               </span>
               <span
-                class="min-w-0 flex-1 truncate text-[15px]"
+                class="min-w-0 flex-1 truncate text-subheadline"
                 classList={{
                   "text-(--color-outl-fg-dim)": stamp(key, value),
                   "text-(--color-outl-fg)": !stamp(key, value),
@@ -94,7 +94,7 @@ export function PropertyFieldList(props: PropertyFieldListProps): JSX.Element {
                   stays out of the accessibility tree. */}
               <span
                 aria-hidden="true"
-                class="shrink-0 text-[15px] leading-none text-(--color-outl-fg-dimmer)/70"
+                class="shrink-0 text-subheadline leading-none text-(--color-outl-fg-dimmer)/70"
               >
                 ›
               </span>
@@ -104,7 +104,7 @@ export function PropertyFieldList(props: PropertyFieldListProps): JSX.Element {
       </For>
 
       <Show when={props.properties.length === 0}>
-        <div class="bg-(--color-outl-bg-elev) px-4 py-6 text-center text-[14px] text-(--color-outl-fg-dim)">
+        <div class="bg-(--color-outl-bg-elev) px-4 py-6 text-center text-code text-(--color-outl-fg-dim)">
           No properties yet.
         </div>
       </Show>
@@ -125,11 +125,11 @@ export function PropertyFieldList(props: PropertyFieldListProps): JSX.Element {
       >
         <span
           aria-hidden="true"
-          class="w-[104px] shrink-0 text-[17px] leading-none text-(--color-outl-accent)"
+          class="w-[104px] shrink-0 text-body leading-none text-(--color-outl-accent)"
         >
           +
         </span>
-        <span class="min-w-0 flex-1 text-[15px] font-medium text-(--color-outl-accent)">
+        <span class="min-w-0 flex-1 text-subheadline font-medium text-(--color-outl-accent)">
           Add property
         </span>
       </button>

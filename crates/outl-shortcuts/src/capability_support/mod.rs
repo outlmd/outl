@@ -15,7 +15,7 @@
 use crate::support::{ClientSupport, Support};
 use crate::Capability;
 
-use Support::{Full, Missing, NotApplicable, Partial};
+use Support::{Full, Missing, Native, NotApplicable, Partial};
 
 // Shared with `support.rs`'s `OpenTaskList` row; the rest of `why` stays private.
 pub(crate) use why::NO_TASK_LIST;
@@ -508,6 +508,44 @@ pub fn capability_support(cap: Capability) -> ClientSupport {
         Capability::PasteUrlOverSelection => ClientSupport {
             tui: Full,
             desktop: Full,
+            mobile: Full,
+        },
+
+        // Desktop: `lib/block-drag-select.ts` turns a drag that crosses
+        // a row's edge into the Visual range. Mobile grows the same
+        // range by touch (`lib/block-selection.ts`). The TUI drags too
+        // (`actions/mouse.rs`), behind the opt-in `[tui] mouse_capture`.
+        Capability::DragToSelectBlocks => ClientSupport {
+            tui: Partial(why::TUI_DRAG_NEEDS_MOUSE_CAPTURE),
+            desktop: Full,
+            mobile: Partial(why::MOBILE_SELECTS_BY_LONG_PRESS),
+        },
+
+        // Mobile scales its type tokens by the system text size
+        // (`lib/text-scale.ts`, fed by `OutlTextScale` on iOS and
+        // Android). The desktop's Settings → Font size is saved and
+        // never applied (issue #631), so it cannot claim the row.
+        Capability::TextSize => ClientSupport {
+            tui: Native(why::THE_TERMINAL_OWNS_THE_FONT),
+            desktop: Missing(why::DESKTOP_FONT_SIZE_NOT_APPLIED),
+            mobile: Full,
+        },
+
+        // Desktop: the right-click rows on a link, a ref and a tag
+        // (`lib/block-menu.ts`). Mobile's long-press sheet is a block
+        // menu and has no inline rows, and the TUI has no menu at all.
+        Capability::CopyInlineTarget => ClientSupport {
+            tui: Missing(why::TUI_COPIES_THE_WHOLE_BLOCK),
+            desktop: Full,
+            mobile: Missing(why::MOBILE_COPY_A_LINK_BY_EDITING),
+        },
+
+        // Mobile: a tap on a block image opens `ImageViewer.tsx` (pinch,
+        // pan, double-tap). The desktop leaves images inert, and a
+        // terminal cannot draw one.
+        Capability::ImageViewer => ClientSupport {
+            tui: NotApplicable(why::NO_IMAGES_IN_THE_TERMINAL),
+            desktop: Missing(why::DESKTOP_IMAGES_HAVE_NO_VIEWER),
             mobile: Full,
         },
     }

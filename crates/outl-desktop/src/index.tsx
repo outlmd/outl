@@ -5,6 +5,7 @@ import { bootMark } from "@outl/shared/boot";
 
 import App from "./App";
 import { AboutWindow } from "./components/AboutWindow";
+import { installWindowChrome } from "./lib/window-chrome";
 import "./styles.css";
 
 const root = () => document.getElementById("root") as HTMLElement;
@@ -27,6 +28,11 @@ function bootApp() {
   // Reported here rather than in a component's `onMount` so the number
   // brackets Solid's own mount cost instead of hiding it.
   bootMark("html_parsed");
+
+  // The macOS window chrome mark goes on `<html>` before the shell renders,
+  // sidebar open or not: the left capsule clears the traffic lights from
+  // the first frame of the app.
+  installWindowChrome();
 
   // Forward Rust logs (the `Webview` target of tauri-plugin-log) into the browser
   // console, so backend `log::` lines show up in the webview devtools alongside

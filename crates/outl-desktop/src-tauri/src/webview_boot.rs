@@ -70,6 +70,9 @@
 
 #![cfg_attr(not(any(windows, test)), allow(dead_code))]
 
+#[cfg(windows)]
+mod accelerators;
+
 /// Microsoft's WebView2 page.
 /// It is the download for the Evergreen runtime (bootstrapper and standalone
 /// installer). The same URL is what Tauri's own Windows dialog names.
@@ -352,7 +355,8 @@ pub(crate) fn open_main_window(app: &tauri::AppHandle) {
 #[cfg(windows)]
 fn build_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
     let config = main_window_config(app)?;
-    tauri::WebviewWindowBuilder::from_config(app, &config)?.build()?;
+    let window = tauri::WebviewWindowBuilder::from_config(app, &config)?.build()?;
+    accelerators::disable(&window);
     Ok(())
 }
 

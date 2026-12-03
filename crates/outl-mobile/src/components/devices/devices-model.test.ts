@@ -48,10 +48,9 @@ function hero(over: Partial<HeroInput> = {}) {
 }
 
 describe("isSyncingPhase", () => {
-  it("is true only for phases that mean a pass is running", () => {
+  it("is true only for phases that mean a pass is moving data", () => {
     const peer = "abcdef01";
     const running: SyncProgress[] = [
-      { phase: "connecting", peer },
       { phase: "snapshot", peer, received: 0, total: 1 },
       { phase: "asset", peer, received: 0, total: 1 },
       { phase: "received-ops", peer, count: 1, nodes: [] },
@@ -59,6 +58,8 @@ describe("isSyncingPhase", () => {
     ];
     for (const p of running) expect(isSyncingPhase(p)).toBe(true);
     for (const p of [
+      // Every exchange opens with one, idle passes included.
+      { phase: "connecting", peer },
       { phase: "synced", peer },
       { phase: "failed", peer, error: "x" },
       { phase: "interrupted", peer },
@@ -70,6 +71,12 @@ describe("isSyncingPhase", () => {
 });
 
 describe("heroModel", () => {
+  it("stays on reachable through an idle pass that only connects", () => {
+    const m = hero({ current: { phase: "connecting", peer: "abcdef01" } });
+    expect(m.state).not.toBe("syncing");
+    expect(m.spinner).toBe(false);
+  });
+
   it("is checking before the first peerStatus answer", () => {
     const m = hero({ statuses: null });
     expect(m.state).toBe("checking");

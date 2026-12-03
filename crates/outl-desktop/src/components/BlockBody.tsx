@@ -118,20 +118,27 @@ export function BlockBody(props: {
   return (
     <>
       <div
-        class="cursor-text whitespace-pre-wrap break-words"
+        class="outl-selectable cursor-text whitespace-pre-wrap break-words"
         onClick={props.onStartEdit}
         data-find-body={props.block.id}
       >
         <Show
           when={renderedTokens && renderedTokens.length > 0}
           fallback={
-            <span class={!hasContent ? "opacity-30" : ""}>
-              {hasContent
-                ? split.quoted
-                  ? split.body
-                  : props.block.text
-                : "Click to add text…"}
-            </span>
+            <Show
+              when={hasContent}
+              fallback={
+                // An empty block is an empty line, not a form field: no
+                // grey "Click to add text…". A zero-width space keeps
+                // one line box, so the row stays a line tall and a
+                // click on it still lands in `onStartEdit`.
+                <span aria-hidden="true" data-empty-line="">
+                  {"\u200b"}
+                </span>
+              }
+            >
+              <span>{split.quoted ? split.body : props.block.text}</span>
+            </Show>
           }
         >
           <MarkdownInline

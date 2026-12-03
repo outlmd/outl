@@ -56,9 +56,9 @@ export function BarButton(props: {
         if (props.keepFocus) e.preventDefault();
       }}
       onClick={() => props.onClick()}
-      class="rounded-md px-2 py-1 text-sm text-(--color-outl-fg) hover:bg-(--color-outl-accent)/[0.12]"
+      class="rounded-md px-2 py-1 text-chrome text-(--color-outl-fg) active:bg-(--color-outl-accent)/[0.12]"
       classList={{
-        "text-(--color-outl-destructive) hover:bg-(--color-outl-destructive)/[0.12]":
+        "text-(--color-outl-destructive) active:bg-(--color-outl-destructive)/[0.12]":
           props.danger,
       }}
     >

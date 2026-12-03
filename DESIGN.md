@@ -442,12 +442,24 @@ The scale, as it actually appears in the code:
 | Body | 17px / 1.5 | mobile `BlockBody` and `BlockTextarea`; desktop has no CSS base and takes `DesktopSettings.font_size`, default `15`. The ratio is one shared token, `--outl-block-leading` in `@outl/shared/polish` — the same value on a row and on its edit textarea, so a row does not re-flow when it enters edit mode, and pinned in both clients by `polish/parity.test.ts`. Mobile's `body` still declares 17px / 1.4 as the page default |
 | Ref / tag chip, resolved block ref (mobile) | 15px, weight 500 | `MarkdownInline.tsx` `pill` variant |
 | Inline code, file / asset chip | 14px | `MarkdownInline.tsx` — `` `code` `` and `FileChip` |
-| Popover row, orphaned block ref, embed | 13px | one `SuggestPopup` shell in `SuggestPopups.tsx` serves all four desktop dropdowns; an unresolved `((ref))` is 13px mono |
+| Desktop chrome, primary | 13px, `text-chrome` | what you read in chrome: a sidebar row, a button, a dialog's body, a popover row, a palette result, a field. The macOS size for the same controls |
+| Popover row (desktop), orphaned block ref, embed | 13px | the popover rows read `text-chrome`, one `SuggestPopup` shell in `SuggestPopups.tsx` serves all four desktop dropdowns; an unresolved `((ref))` is 13px mono |
 | Secondary meta | 12px, mono | truncated paths, the mobile date line |
-| Desktop secondary chrome | 12.5px | the page eyebrow, the zoom path, sidebar page rows and buttons. Half a pixel, deliberately: at 13px a sidebar row competes with a block, at 12px it reads as disabled |
-| Chrome label | 11px | status bar body, popover group headings, `kbd` chips, `.outl-trust-heading`, mobile's `PageHeader` eyebrow (uppercase) |
-| Chrome label, mono | 10px, uppercase | the code-fence language label and the vim mode badge |
-| Gutter | 9px, mono | `BlockRow.tsx` left gutter. The sidebar calendar's weekday header is 9.5px uppercase, the only other fractional size |
+| Desktop chrome, secondary | 11px, `text-chrome-secondary` | what labels chrome: the page eyebrow, the zoom path, section and group headings, a chord, the status line, a hint under a setting, the sidebar calendar's days |
+| Chrome label (mobile) | 11px | `.outl-trust-heading`, mobile's `PageHeader` eyebrow (uppercase) |
+| Desktop chrome, tertiary | 10px, `text-chrome-tertiary` | the smallest marks: a section header in caps, a badge, the vim mode badge, a weekday, a footer hint, the code-fence language label |
+| Gutter | 9px, mono | `BlockRow.tsx` left gutter. |
+
+The desktop's three chrome sizes are tokens in `src/styles.css`'s `@theme` (`--text-chrome`, `--text-chrome-secondary`, `--text-chrome-tertiary`), never a `text-[Npx]` in a component.
+They set the size and nothing else, so a row keeps the line height its container gives it.
+Block text is not chrome: it takes `DesktopSettings.font_size`, and the files that paint it are outside the rule.
+`components/chrome-native.test.ts` refuses a raw chrome size and lists the few lines that keep one, each with its reason.
+
+Mobile type follows the system text size.
+A size is one of the tokens named after the iOS text styles: `micro` 10, `caption2` 11, `caption1` 12, `footnote` 13, `code` 14, `subheadline` 15, `callout` 16, `body` 17, `title2` 22, `title1` 28, each multiplied by `--outl-type-scale`.
+A pixel size in a class is a size the user's Settings cannot reach, so `text-[Npx]` is banned on mobile (`lib/text-scale.css.test.ts`).
+Content scales from 0.82 to 2.0, and chrome with a fixed set of controls (`.outl-chrome-type`) stops at 1.3, the way UIKit bars do.
+A row that holds text takes `min-h-*`, so a larger size wraps instead of clipping.
 
 Chrome icons are line SVGs from `@outl/shared/icons`, hand-drawn on a 24px grid with a 1.75 stroke, rendered at 14px by default and stroked in `currentColor` so they take the palette token of the text next to them.
 Sixteen of them, in the spirit of Lucide (ISC) rather than copied from it.
@@ -603,8 +615,8 @@ border, elevation, row size, active-row treatment — is declared once, because 
 inside `BlockRow.tsx` is what it used to be, and a fix applied to one had to be re-applied to the other
 three by hand.
 
-Translucent chrome derives from `fg`, not from a dedicated token — `bg-(--color-outl-fg)/10`,
-`border-(--color-outl-fg)/15`, `hover:bg-(--color-outl-fg)/20`. That is why chrome inverts correctly on a
+Translucent chrome derives from `fg`, not from a dedicated token: `bg-(--color-outl-fg)/10`,
+`border-(--color-outl-fg)/15`, `active:bg-(--color-outl-fg)/20`. That is why chrome inverts correctly on a
 light preset with no `dark:` variant anywhere.
 
 Desktop has one more, for the popover:
@@ -736,6 +748,82 @@ It lives in each client's `BlockRow.tsx` rather than in `polish/styles.css`, bec
 It is a place marker, not an interaction response, and it is the only motion here that outlasts a second: do not cite it for a new one.
 The terminal has no flash; the selection is the marker there.
 
+## Native feel
+
+outl ships in a webview, and nothing on screen should say so.
+`@outl/shared/native/styles` is the one owner of the rules below, imported by both GUI clients right after `tailwindcss` and kept inside `@layer base` so a utility can still override it.
+`native.test.ts` beside it pins the import, the layer and the two bans at the end of this section.
+
+**Chrome is not text.**
+`html` is `user-select: none`, so a drag across the sidebar, the page header, a toolbar, a dialog or a toast selects nothing, and a long-press on a phone opens the app's menu instead of the iOS loupe.
+Text that is the user's content opts back in with `.outl-selectable`: a desktop block in read mode, a code fence, a table, the error toast's message, the About window's version line.
+Every field (`textarea`, `input`, `[contenteditable]`) opts back in unconditionally, because WebKit can refuse typing into a field that inherits `none`.
+Mobile does not mark read-mode blocks selectable: long-press there is the block menu, and "Copy text" is in it.
+
+**The pointer is an arrow.**
+A button, a bullet, a chevron and a row are controls, and a native control does not turn the pointer into a hand.
+The pointing hand is for what reads as a link in text: a `[[ref]]`, a `#tag`, a URL, an embed title, a backlink's breadcrumb, a code fence's template name.
+A block in read mode shows the I-beam, since a click there starts editing.
+
+**Nothing drags a ghost of itself.**
+Images and icons are `-webkit-user-drag: none`, and inline `<img>` is `draggable={false}`.
+Dropping a file onto the app is untouched: that is `@outl/shared/drag-drop`, not a DOM drag.
+
+**The window does not bounce.**
+`overscroll-behavior: none` on `html`, and on the desktop `overflow: hidden` too, so a flick past the end of the outline does not rubber-band the whole window.
+The scrollers inside keep their own elastic edge, which is what a native scroll view does.
+
+**One text rendering everywhere.**
+Font smoothing and `text-rendering` sit on `html`, not only on the outline column, so the sidebar and a dialog no longer render a different weight from the text beside them.
+
+**On macOS the window is the material, not a frame around a page.**
+The title bar is an overlay, the traffic lights sit in the sidebar's top row beside the chrome capsule, and the sidebar shows the system Sidebar material through a tint of `--color-outl-bg`.
+The tint is not decoration: the material follows the OS appearance, not the outl theme, and without it a dark theme on a light Mac puts light text on a light sidebar.
+The outline column stays the opaque theme background.
+The page goes transparent only while the shell's sidebar is mounted: the loading screen, the workspace picker and onboarding have no tinted region, so they keep the opaque theme background.
+All of it keys on `<html data-window-chrome="mac-vibrant">`, which only a macOS Tauri webview sets (`lib/window-chrome.ts`), so Linux, Windows and a browser keep the opaque page.
+The window drags from the empty strip above the sidebar and the page header, never from a control or the title.
+
+**A button does not light up under the pointer.**
+A native button shows a press, not a hover, so desktop chrome uses `active:bg-*` where it used `hover:bg-*`.
+A hover background is kept only on a row that is a list item picked by pointing: the autocomplete popup's rows, the palette's create row, and a backlink's body, which a click opens for editing.
+Nothing a hover changes may change a row's height.
+
+**Selected is the theme accent.**
+The open page in the sidebar, the highlighted row of a list, the day being viewed and a toggle that is on all paint with `--color-selected` / `--color-selected-fg`.
+They are aliases of the theme's `accent` / `accent_fg` and resolve to nothing else.
+The system `AccentColor` is refused on purpose: WKWebView knows it and WebView2 and WebKitGTK may not, so one name would paint two colours across platforms and the theme would stop deciding what selected looks like (invariant 13).
+A list row takes a 20% wash of it and keeps its text colours.
+A single cell, like a calendar day or a toggle, takes the solid fill and the paired text colour.
+
+**A tooltip names an icon, nothing else.**
+`title=` becomes a native AppKit tooltip on the desktop, so it stays only on a control with no words of its own, spelled as the action and its chord: "Add a property (Cmd/Ctrl+Shift+P)".
+A control never explains how to click it, a link never repeats its URL on hover, and an `aria-hidden` mark carries no tooltip at all.
+`tooltip.test.ts` beside the baseline refuses `title="Click to …"`, `title={…href}` and a title on an `aria-hidden` element.
+
+**A link is coloured, and underlined only under the pointer.**
+A `[[ref]]`, a `#tag` and a URL in block text are drawn in their link colour with no underline at rest, and the underline appears on hover, the way a native text view draws a link.
+Tailwind's `hover:` only applies where the device can hover, so on a phone the colour alone carries it, which is the same rule and not a second one.
+
+**An empty block is an empty line.**
+No grey "Click to add text…": a placeholder in every empty row reads as a form field.
+The property `+` on a block row appears only on the selected or focused row, anchored at the end of its first line, so it never takes a line of its own and nothing moves when it shows.
+
+**Right-click menus are the OS's.**
+The desktop opens every context menu through `lib/native-menu.ts`, and `lib/context-menu-guard.ts` is the one place allowed to cancel a `contextmenu`.
+A text field keeps the webview's own menu, because spelling and Paste are what a field needs.
+
+**Haptics follow the platform's meaning, not a strength scale.**
+`selection` is for a value changing under the finger (a picker, a segmented control, a day in the calendar).
+`light` / `medium` / `heavy` are impacts, for something landing or snapping into place.
+`success` / `warning` report the outcome of an action.
+An ordinary button press gets no haptic on iOS, so neither does ours.
+
+**Do** reach for `.outl-selectable` when a piece of chrome holds text the user will paste somewhere else.
+**Don't** add `select-none`: chrome already is, and the test refuses the utility.
+**Don't** add `cursor-pointer` to a control. The test holds an allowlist of the files that render links, and a new file in it needs that argument.
+**Don't** add `hover:bg-*` to a desktop control. `chrome-native.test.ts` lists the rows allowed to keep one, each with its reason.
+
 ## Components
 
 The component surface is deliberately unequal across clients, and that inequality is a recorded fact,
@@ -752,12 +840,12 @@ What follows here is only what those components look like.
 Pure, stateless, identical on both GUI clients. Chrome stays in the client.
 
 `MarkdownInline.tsx` is the single owner of inline token painting. It takes a `variant` prop with two
-values — `"inline"` (desktop: underlined text, mouse-hover affordances) and `"pill"` (mobile: filled chips
+values, `"inline"` (both clients' block text: coloured text, underlined only on hover) and `"pill"` (mobile: filled chips
 sized for a fingertip). Same tokens, two treatments, one component:
 
 | Token | `inline` | `pill` |
 |---|---|---|
-| `[[ref]]` | `text-(--color-outl-ref-link-fg) underline decoration-(--color-outl-ref-link-fg)/40 underline-offset-2 hover:decoration-(--color-outl-ref-link-fg)` — the 40 % decoration makes the underline read as an affordance, not as emphasis, and hover resolves it to full | `rounded-md bg-(--color-outl-accent)/12 px-1.5 py-0.5 text-[15px] font-medium text-(--color-outl-accent) active:opacity-60` |
+| `[[ref]]` | `text-(--color-outl-ref-link-fg) decoration-(--color-outl-ref-link-fg)/60 underline-offset-2 hover:underline`. No underline at rest: the colour says it is a link, and hover draws the underline ([Native feel](#native-feel)) | `rounded-md bg-(--color-outl-accent)/12 px-1.5 py-0.5 text-[15px] font-medium text-(--color-outl-accent) active:opacity-60` |
 | `#tag` | same pattern on `--color-outl-tag-link-fg` | `text-(--color-outl-accent) active:opacity-60` |
 | `[text](url)` | same pattern on `--color-outl-md-link-fg` | `text-(--color-outl-accent) underline active:opacity-60` |
 | `` `code` `` | `rounded bg-(--color-outl-border)/30 px-1 py-0.5 font-mono text-[14px]` | identical |
@@ -765,7 +853,7 @@ sized for a fingertip). Same tokens, two treatments, one component:
 | `**bold**` | `font-semibold` — weight only, no colour override | identical |
 | `*italic*` | `italic` | identical |
 | `~~strike~~` | `line-through opacity-70` | identical |
-| `((block-ref))`, resolved | `text-(--color-outl-ref-link-fg) underline decoration-(--color-outl-ref-link-fg)/40 underline-offset-2` — the `[[ref]]` treatment without the `hover:` and without a click handler, since there is nowhere to go | `rounded-md bg-(--color-outl-accent)/12 px-1.5 py-0.5 text-[15px] font-medium text-(--color-outl-accent)`, the ref chip minus `active:opacity-60` for the same reason |
+| `((block-ref))`, resolved | `text-(--color-outl-ref-link-fg)`, the `[[ref]]` colour without the hover underline and without a click handler, since there is nowhere to go | `rounded-md bg-(--color-outl-accent)/12 px-1.5 py-0.5 text-[15px] font-medium text-(--color-outl-accent)`, the ref chip minus `active:opacity-60` for the same reason |
 | `((block-ref))`, orphaned | `rounded bg-(--color-outl-border)/30 px-1 font-mono text-[13px] text-(--color-outl-fg-dim)` | identical |
 | `!((embed))`, unresolved | `rounded bg-(--color-outl-accent)/12 px-1 font-mono text-[13px] text-(--color-outl-accent)` | identical |
 

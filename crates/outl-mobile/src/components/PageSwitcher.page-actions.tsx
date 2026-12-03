@@ -2,6 +2,7 @@ import { Show, createEffect, createSignal } from "solid-js";
 import type { PageMeta } from "@outl/shared/api/types";
 import { deletePage, openRef } from "@outl/shared/api/commands";
 import { createConfirmQueue } from "@outl/shared/confirm";
+import { CONTEXT_ACTIONS } from "@outl/shared/context-actions";
 import {
   mergeConfirmMessage,
   mergeInto,
@@ -11,6 +12,7 @@ import {
   renameSummary,
   type RenameMergeResult,
 } from "@outl/shared/pages/rename-merge";
+import { createLongPress } from "../lib/long-press";
 import { BlockContextMenu, type BlockContextAction } from "./BlockContextMenu";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { PageNameSheet } from "./PageNameSheet";
@@ -161,10 +163,10 @@ export function createPageActions(deps: PageActionDeps) {
       // defers `onSelect`. It worked without it only by coincidence —
       // the switcher's search box is `autofocus`, so the keyboard was
       // already up — and that coincidence is not a mechanism.
-      { id: "rename", label: "Rename page...", iconPath: RENAME_ICON, armsKeyboard: true, onSelect: () => setRenaming(p) },
+      { id: "renamePage", label: CONTEXT_ACTIONS.renamePage.label, iconPath: RENAME_ICON, armsKeyboard: true, onSelect: () => setRenaming(p) },
       {
-        id: "merge",
-        label: "Merge into...",
+        id: "mergePage",
+        label: CONTEXT_ACTIONS.mergePage.label,
         iconPath: MERGE_ICON,
         onSelect: () => {
           deps.clearQuery();
@@ -172,10 +174,10 @@ export function createPageActions(deps: PageActionDeps) {
         },
       },
       {
-        id: "delete",
-        label: "Delete page",
+        id: "deletePage",
+        label: CONTEXT_ACTIONS.deletePage.label,
         iconPath: DELETE_ICON,
-        destructive: true,
+        destructive: CONTEXT_ACTIONS.deletePage.destructive,
         onSelect: () => void remove(p),
       },
     ];
@@ -235,57 +237,15 @@ export function createPageActions(deps: PageActionDeps) {
 export type PageActions = ReturnType<typeof createPageActions>;
 
 /**
- * Long-press detector for page rows (not journals). iOS context
- * menus fire on a sustained touch (~500ms) without significant
- * movement - the same gesture UIKit uses for interactive menus.
- * Returns Solid `onPointer*` handlers to spread onto the row.
+ * The long-press on a page row (never a journal), which opens its
+ * actions menu. The gesture is `lib/long-press.ts`'s, so a page row
+ * holds for as long as a block does and buzzes the same way. The
+ * click the hold leaves behind is eaten there too, so `onPick` does
+ * not also run. Spread the result onto the row.
  */
 export function longPressHandlers(p: PageMeta, onLongPress: (p: PageMeta) => void) {
   if (p.kind === "journal") return {};
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let start: { x: number; y: number } | undefined;
-  // Set when the long-press fires so the subsequent `click` event
-  // (the browser always emits one when the finger lifts, even
-  // after a sustained hold) is suppressed. Without this, both
-  // the actions menu and `onPick` fire on the same gesture.
-  let suppressedClick = false;
-  const LONG_PRESS_MS = 500;
-  const MOVE_TOLERANCE = 10;
-  const cancel = () => {
-    if (timer) clearTimeout(timer);
-    timer = undefined;
-  };
-  return {
-    onPointerDown(e: PointerEvent) {
-      start = { x: e.clientX, y: e.clientY };
-      timer = setTimeout(() => {
-        timer = undefined;
-        suppressedClick = true;
-        onLongPress(p);
-      }, LONG_PRESS_MS);
-    },
-    onPointerMove(e: PointerEvent) {
-      if (!start || !timer) return;
-      const dx = Math.abs(e.clientX - start.x);
-      const dy = Math.abs(e.clientY - start.y);
-      if (dx > MOVE_TOLERANCE || dy > MOVE_TOLERANCE) cancel();
-    },
-    onPointerUp: cancel,
-    onPointerCancel: cancel,
-    // Solid ignores `onClickCapture`; `on:click` with `capture` is the
-    // way to run before the row's delegated `onClick`. Eats the click
-    // that follows a long-press so `onPick` doesn't also run.
-    "on:click": {
-      capture: true,
-      handleEvent(e: MouseEvent) {
-        if (suppressedClick) {
-          e.preventDefault();
-          e.stopPropagation();
-          suppressedClick = false;
-        }
-      },
-    },
-  };
+  return createLongPress({ onLongPress: () => onLongPress(p), menu: "page" }).bind();
 }
 
 /** The banner above the list while it is picking a merge target, with its way out. */
@@ -294,14 +254,14 @@ export function MergeBanner(props: { actions: PageActions }) {
     <Show when={props.actions.mergeSource()}>
       {(source) => (
         <div class="mx-4 mb-1 flex items-center gap-3 rounded-xl bg-(--color-outl-accent)/10 px-3 py-1">
-          <p class="min-w-0 flex-1 text-[14px] leading-snug">
+          <p class="min-w-0 flex-1 text-code leading-snug">
             Merge <span class="font-semibold">{source().title || source().slug}</span> into which
             page?
           </p>
           <button
             type="button"
             onClick={() => props.actions.setMergeSource(null)}
-            class="min-h-11 shrink-0 px-2 text-[15px] font-medium text-(--color-outl-accent) active:opacity-60"
+            class="min-h-11 shrink-0 px-2 text-subheadline font-medium text-(--color-outl-accent) active:opacity-60"
           >
             Cancel
           </button>

@@ -9,6 +9,7 @@
 import { For, Show, createMemo } from "solid-js";
 
 import type { DeviceActivity } from "@outl/shared/api/trust";
+import { fmtCount } from "@outl/shared/peers";
 import { deviceLabel, relativeAgo } from "@outl/shared/trust";
 
 import {
@@ -37,18 +38,18 @@ export function WorkspaceChanges(props: WorkspaceChangesProps) {
   return (
     <section class="mb-5" aria-label="Changes in this workspace">
       <div class="mb-2 flex items-baseline justify-between gap-3">
-        <h3 class="text-[11px] font-semibold uppercase tracking-wider text-(--color-outl-fg-dim)">
+        <h3 class="text-caption2 font-semibold uppercase tracking-wider text-(--color-outl-fg-dim)">
           Changes in this workspace
         </h3>
         <Show when={props.activity && actors().length > 0}>
-          <span class="text-[12px] tabular-nums text-(--color-outl-fg-dim)">
+          <span class="text-caption1 tabular-nums text-(--color-outl-fg-dim)">
             {formatTotalChanges(totalOps(actors()))}
           </span>
         </Show>
       </div>
       <Show
         when={props.activity}
-        fallback={<p class="text-[13px] text-(--color-outl-fg-dim)">Reading the op log…</p>}
+        fallback={<p class="text-footnote text-(--color-outl-fg-dim)">Reading the op log…</p>}
       >
         <Show when={actors().length > 0}>
           <div
@@ -81,10 +82,10 @@ export function WorkspaceChanges(props: WorkspaceChangesProps) {
                     <span class="text-(--color-outl-fg-dim)">
                       {a.is_local ? <PhoneIcon /> : <DeviceSquareIcon />}
                     </span>
-                    <span class="min-w-0 flex-1 truncate text-[14px] font-medium">
+                    <span class="min-w-0 flex-1 truncate text-code font-medium">
                       {deviceLabel(a)}
                     </span>
-                    <span class="shrink-0 text-[12px] text-(--color-outl-fg-dim)">
+                    <span class="shrink-0 text-caption1 text-(--color-outl-fg-dim)">
                       {relativeAgo(a.last_at_ms, props.nowMs)}
                     </span>
                   </div>
@@ -105,8 +106,8 @@ export function WorkspaceChanges(props: WorkspaceChangesProps) {
                         }}
                       />
                     </div>
-                    <span class="min-w-10 text-right text-[12px] tabular-nums text-(--color-outl-fg-dim)">
-                      {a.ops.toLocaleString("en-US")}
+                    <span class="min-w-10 text-right text-caption1 tabular-nums text-(--color-outl-fg-dim)">
+                      {fmtCount(a.ops)}
                     </span>
                   </div>
                 </li>
@@ -114,7 +115,7 @@ export function WorkspaceChanges(props: WorkspaceChangesProps) {
             </For>
           </ul>
           <Show when={!props.activity!.complete}>
-            <p class="mt-2 flex items-center gap-1 text-[11px] text-(--color-outl-fg-dim)">
+            <p class="mt-2 flex items-center gap-1 text-caption2 text-(--color-outl-fg-dim)">
               <InfoIcon size={12} />
               Counts since the last snapshot on this device.
             </p>

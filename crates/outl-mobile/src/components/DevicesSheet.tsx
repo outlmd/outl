@@ -175,10 +175,14 @@ export function DevicesSheet(props: DevicesSheetProps) {
       setPeers(list);
     } catch (e) {
       setToast(`Could not load devices: ${String(e)}`);
+      // Without a list there is nothing to probe, but the status card
+      // still needs a verdict, or it says "Checking for devices…" until
+      // the next refresh, which a sheet with no peers never gets.
+      setStatuses((prev) => peersAfterFailedProbe(prev));
       return;
     }
     try {
-      // `true`: this sheet renders `pending_ops` through `<PeerList>`, so
+      // `true`: this sheet renders `pending_ops` on the paired cards, so
       // it is the one that pays for counting the op log. The header dot's
       // 3s poll does not.
       setStatuses(await peerStatus(true));
@@ -190,9 +194,10 @@ export function DevicesSheet(props: DevicesSheetProps) {
     }
   }
 
-  // A finished pass changes what each peer still has to receive, so the
-  // pending counts are re-read. Trailing and at most one per second: a
-  // burst of `synced` events is one refresh, and a closed sheet never asks.
+  // A pass that moved data changes what each peer still has to receive,
+  // so the pending counts are re-read (`SyncStatus` skips idle passes).
+  // Trailing and at most one per second: a burst of passes is one
+  // refresh, and a closed sheet never asks.
   let syncedTimer: ReturnType<typeof setTimeout> | undefined;
   function refreshAfterSync() {
     if (!props.open || syncedTimer !== undefined) return;
@@ -207,7 +212,7 @@ export function DevicesSheet(props: DevicesSheetProps) {
   }
 
   // Pairing succeeded on the host side — refresh so the new device shows
-  // up. (Mobile is usually the joiner, but if the user used "Show my QR"
+  // up. (Mobile is usually the joiner, but if the user tapped "My QR"
   // this is how the row appears once the other device connects.)
   let unlistenPaired: (() => void) | undefined;
   let unlistenFailed: (() => void) | undefined;
@@ -370,7 +375,7 @@ export function DevicesSheet(props: DevicesSheetProps) {
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        <header class="flex items-center px-4 py-3">
+        <header class="outl-chrome-type flex items-center px-4 py-3">
           <span
             class="mx-auto block h-3 w-16 cursor-grab py-1 active:cursor-grabbing"
             style={{ "touch-action": "none" }}
@@ -403,14 +408,14 @@ export function DevicesSheet(props: DevicesSheetProps) {
                 <div class="rounded-2xl bg-white p-4 shadow-sm">
                   <PairingQR ticket={ticket()} />
                 </div>
-                <p class="text-center text-[13px] text-(--color-outl-fg-dim)">
+                <p class="text-center text-footnote text-(--color-outl-fg-dim)">
                   Scan this code from your other device. Waiting for a
                   connection…
                 </p>
                 <button
                   type="button"
                   onClick={() => setHostTicket(null)}
-                  class="text-[14px] font-medium text-(--color-outl-accent) active:opacity-60"
+                  class="text-code font-medium text-(--color-outl-accent) active:opacity-60"
                 >
                   Cancel
                 </button>

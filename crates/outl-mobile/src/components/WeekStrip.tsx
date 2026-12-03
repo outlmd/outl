@@ -46,7 +46,7 @@ export function WeekStrip(props: {
 
   return (
     <div
-      class="px-3 pt-1"
+      class="outl-chrome-type px-3 pt-1"
       onTouchStart={swipe.onTouchStart}
       onTouchEnd={swipe.onTouchEnd}
       onTouchCancel={swipe.onTouchCancel}
@@ -58,7 +58,7 @@ export function WeekStrip(props: {
           aria-label={`Open the calendar, showing ${month()}`}
           class="flex items-center gap-1 rounded-full py-1 font-medium text-(--color-outl-fg-dim) active:opacity-60"
         >
-          <span class="text-[13px]">{month()}</span>
+          <span class="text-footnote">{month()}</span>
           <ChevronDownIcon size={13} />
         </button>
         <Show when={props.todaySlug && props.todaySlug !== props.selectedSlug}>
@@ -67,7 +67,7 @@ export function WeekStrip(props: {
             onClick={props.onToday}
             class="rounded-full bg-(--color-outl-accent)/12 px-2.5 py-1 font-medium text-(--color-outl-accent) active:opacity-60"
           >
-            <span class="text-[12px]">Today</span>
+            <span class="text-caption1">Today</span>
           </button>
         </Show>
       </div>
@@ -102,7 +102,7 @@ export function WeekStrip(props: {
                   is a colour that can be wrong again.
                 */}
                 <span
-                  class="text-[11px] font-medium"
+                  class="text-caption2 font-medium"
                   classList={{
                     "text-(--color-outl-accent-fg)": selected(),
                     "text-(--color-outl-fg-dimmer)": !selected(),
@@ -111,7 +111,7 @@ export function WeekStrip(props: {
                   {DAY_LABELS[i()]}
                 </span>
                 <span
-                  class="text-[16px] font-semibold tabular-nums leading-none"
+                  class="text-callout font-semibold tabular-nums leading-none"
                   classList={{
                     "text-(--color-outl-accent-fg)": selected(),
                     "text-(--color-outl-accent)": today() && !selected(),

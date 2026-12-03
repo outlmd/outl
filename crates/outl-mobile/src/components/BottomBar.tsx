@@ -43,21 +43,21 @@ export function BottomBar(props: {
       aria-label={t.label}
       aria-current={props.active === t.id ? "page" : undefined}
       onClick={() => props.onTab(t.id)}
-      class="outl-press flex h-12 flex-1 flex-col items-center justify-center gap-0.5"
+      class="outl-press flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5"
       classList={{
         "text-(--color-outl-accent)": props.active === t.id,
         "text-(--color-outl-fg-dim)": props.active !== t.id,
       }}
     >
       {t.icon()}
-      <span class="text-[10px] font-medium leading-none">{t.label}</span>
+      <span class="text-micro font-medium leading-none">{t.label}</span>
     </button>
   );
   return (
     <Show when={!props.hidden}>
       <nav
         aria-label="Main"
-        class="outl-fade-in outl-focus-hide fixed inset-x-3 z-30 flex items-center rounded-[22px] border border-(--color-outl-border)/60 bg-(--color-outl-bg-elev)/90 px-1 shadow-[var(--shadow-capsule)] backdrop-blur-xl"
+        class="outl-chrome-type outl-fade-in outl-focus-hide fixed inset-x-3 z-30 flex items-center rounded-[22px] border border-(--color-outl-border)/60 bg-(--color-outl-bg-elev)/90 px-1 shadow-[var(--shadow-capsule)] backdrop-blur-xl"
         style="bottom: max(var(--safe-area-inset-bottom), 12px);"
       >
         <For each={left}>{item}</For>

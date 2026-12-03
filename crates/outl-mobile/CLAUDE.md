@@ -214,6 +214,15 @@ Before adding a helper that walks blocks, normalises text, or maps a cursor acro
 
 Only write a helper directly under `outl-mobile/src/lib/` when it's genuinely mobile-specific (touch gestures, iOS UIKit bridges, haptics, viewport math).
 
+`src/lib/haptics.ts` is the only door to `tauri-plugin-haptics`.
+A component calls `haptic(style)` and never imports the plugin, so browser and Vitest runs stay no-ops behind the one `isTauri()` guard.
+The plugin has no default permission set, so a new feedback kind needs its `haptics:allow-*` line in `capabilities/mobile.json`, or it fails silently on the device.
+
+Every press-and-hold goes through `createLongPress(...).bind()` (`src/lib/long-press.ts`), which owns the timing, the haptic, the swallowed click and the callout refusal.
+A caller never calls `haptic` for a hold and never reads `consumedClick()` by hand; an `onLongPress` that opened nothing returns `false`, so the hold stays silent.
+`src/lib/native-touch.ts` is the document-wide half, installed from `index.tsx`.
+The behaviour and the device checks live in [`docs/mobile-ux.md` → Long-press](../../docs/mobile-ux.md#long-press-one-recogniser-and-the-system-callout-loses).
+
 Workspace-level policy: [`CLAUDE.md`](../../CLAUDE.md#reuse-first).
 Frontend-specific policy: [`outl-frontend-shared/CLAUDE.md`](../outl-frontend-shared/CLAUDE.md).
 
@@ -242,12 +251,24 @@ So there is one source: `OutlSafeArea.swift` (iOS, a probe view's `safeAreaInset
 Load order is covered both ways: native pushes on change and when the webview appears, the page pulls (iOS `outlSafeArea` message handler, Android `window.OutlSafeArea.get()`).
 Only a device can show the numbers, so check a notched iPhone in both orientations and an Android phone with gesture and three-button navigation before calling it done.
 
+The handshake itself is `src/lib/native-bridge.ts`, shared by every value native hands the page.
+`installNativeBridge("<Name>", apply)` installs `window.__outlApply<Name>`, reads `window.__outl<Name>` or Android's `window.Outl<Name>.get()` at boot, and posts to iOS's `outl<Name>` message handler.
+A new native value is a new name, never a second copy of the handshake.
+
 **A correct inset is half of it: the chrome also has to stay where the inset put it.**
 The WKWebView scrolls the *document* on its own, and the journal header is ordinary content above the outline, so a document scroll takes it under the status bar and the header reads as having lost its inset when it has not.
 That scroll is not CSS overflow (measured: `scrollTop` 384 with `scrollHeight === clientHeight === 874`), so `overflow: hidden` does not stop it, and neither does `position: fixed` on `#root`, because iOS moves fixed boxes with the visual viewport.
 `src/lib/document-scroll-lock.ts` is the owner of the rule: with nothing focused for text entry, the document sits at the origin; while a text field holds the scroll it is left alone, because that is what keeps the caret above the keyboard.
 `styles.css`'s `html, body { overflow: hidden }` is the other half, against a box that grows instead.
 **Before blaming the inset for a header in the wrong place, read `document.scrollingElement.scrollTop`.**
+
+## Text size: the system decides, the page multiplies
+
+A webview ignores Dynamic Type and Android's font scale, so `OutlTextScale.swift` (`UIFontMetrics(.body).scaledValue(for: 17) / 17`, re-pushed on `UIContentSizeCategory.didChangeNotification`) and `OutlTextScale.kt` (`applyDimension(SP, 17)` over DIP, re-pushed from `MainActivity.onConfigurationChanged`) send the ratio through the `TextScale` bridge.
+`src/lib/text-scale.ts` writes `--outl-type-scale` (clamped 0.82..2.0) and `--outl-chrome-scale` (capped at 1.3) on `:root`.
+Every size is a type token from `styles.css`'s `@theme inline` block (`text-micro` 10 through `text-title1` 28, named after the iOS text styles), and `text-[Npx]` fails `lib/text-scale.css.test.ts`.
+Fixed-width chrome (bottom bar, journal header, week strip, sheet headers) adds `.outl-chrome-type`, and a row that holds text uses `min-h-*`, never `h-*`.
+**On Android, `webView.settings.textZoom = 100` and `fontScale` in `configChanges` ship with the bridge or not at all**: without the first the text grows twice, without the second a size change reloads the page.
 
 ## Per-feature behaviour lives in `docs/mobile-ux.md`
 

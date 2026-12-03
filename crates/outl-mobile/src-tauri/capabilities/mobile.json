@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/mobile-schema.json",
   "identifier": "mobile",
-  "description": "Mobile-only capabilities (camera/QR scanning for device pairing).",
+  "description": "Mobile-only capabilities (camera/QR scanning for device pairing, haptic feedback).",
   "windows": ["main"],
   "platforms": ["iOS", "android"],
   "permissions": [
@@ -9,6 +9,9 @@
     "barcode-scanner:allow-scan",
     "barcode-scanner:allow-cancel",
     "barcode-scanner:allow-check-permissions",
-    "barcode-scanner:allow-request-permissions"
+    "barcode-scanner:allow-request-permissions",
+    "haptics:allow-impact-feedback",
+    "haptics:allow-notification-feedback",
+    "haptics:allow-selection-feedback"
   ]
 }

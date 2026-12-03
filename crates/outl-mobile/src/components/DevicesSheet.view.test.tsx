@@ -18,10 +18,11 @@ const bridge = vi.hoisted(() => ({
   exportMarkdown: vi.fn(),
   mergedEdits: vi.fn(),
   undoMergedEdit: vi.fn(),
+  hostname: vi.fn(),
 }));
 
 vi.mock("@tauri-apps/api/event", () => ({ listen: bridge.listen }));
-vi.mock("@tauri-apps/plugin-os", () => ({ hostname: vi.fn(async () => "phone") }));
+vi.mock("@tauri-apps/plugin-os", () => ({ hostname: bridge.hostname }));
 vi.mock("@tauri-apps/plugin-barcode-scanner", () => ({
   scan: vi.fn(),
   cancel: vi.fn(async () => {}),
@@ -89,6 +90,7 @@ beforeEach(() => {
   bridge.exportMarkdown.mockReset();
   bridge.mergedEdits.mockReset().mockResolvedValue([]);
   bridge.undoMergedEdit.mockReset();
+  bridge.hostname.mockReset().mockResolvedValue("phone");
   store = new Map();
   vi.stubGlobal("localStorage", {
     getItem: (k: string) => store.get(k) ?? null,
@@ -131,11 +133,21 @@ describe("status card", () => {
     expect(text()).toContain("Checking for devices…");
   });
 
+  it("leaves checking when the device list cannot be read", async () => {
+    // A thrown peerList used to return before the status probe, so the
+    // card sat on "Checking for devices…" for the rest of the open.
+    bridge.peerList.mockRejectedValue(new Error("boom"));
+    mount();
+    await flush();
+    expect(text()).not.toContain("Checking for devices…");
+  });
+
   it("keeps the last verdict when a later probe fails", async () => {
     mount();
     await flush();
     bridge.peerStatus.mockRejectedValue(new Error("boom"));
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    emit({ phase: "received-ops", peer: "abcdef01", count: 1, nodes: [] });
     emit({ phase: "synced", peer: "abcdef01" });
     await vi.advanceTimersByTimeAsync(1100);
     expect(bridge.peerStatus).toHaveBeenCalledTimes(2);
@@ -217,12 +229,15 @@ describe("paired devices", () => {
   it("hides the scope note until the info button is pressed", async () => {
     mount();
     await flush();
-    expect(text()).not.toContain("Removing a device only stops");
     const info = button("What removing a device does");
+    const note = () => document.getElementById(info.getAttribute("aria-controls")!);
+    // Present while closed, so `aria-controls` points at something.
+    expect(note()?.textContent).toContain("Removing a device only stops");
+    expect(note()?.parentElement?.hidden).toBe(true);
     expect(info.getAttribute("aria-expanded")).toBe("false");
     info.click();
     await flush();
-    expect(text()).toContain("Removing a device only stops");
+    expect(note()?.parentElement?.hidden).toBe(false);
     expect(info.getAttribute("aria-expanded")).toBe("true");
   });
 
@@ -273,6 +288,14 @@ describe("merged edits", () => {
     expect(text()).not.toContain("Merged edits");
   });
 
+  it("shows a load error without the empty-list sentence under it", async () => {
+    bridge.mergedEdits.mockRejectedValue(new Error("log unreadable"));
+    mount();
+    await flush();
+    expect(text()).toContain("log unreadable");
+    expect(text()).not.toContain("No merged edits");
+  });
+
   it("lists a merge and drops it after Undo", async () => {
     bridge.mergedEdits.mockResolvedValue([
       {
@@ -306,7 +329,7 @@ describe("export row", () => {
     buttonWithText("Export as Markdown").click();
     await flush();
     expect(bridge.exportMarkdown).toHaveBeenCalledTimes(1);
-    expect(text()).toContain("2 pages and 1 attachments copied to /x");
+    expect(text()).toContain("2 pages and 1 attachment copied to /x");
   });
 
   it("shows the failure", async () => {
@@ -347,6 +370,23 @@ describe("device name", () => {
     expect(store.get("outl.deviceName")).toBe("Pocket");
     expect(text()).toContain("Pocket");
   });
+
+  it("keeps what the user is typing when the OS name lands mid-edit", async () => {
+    let resolveHost: (name: string) => void = () => {};
+    bridge.hostname.mockReturnValue(new Promise<string>((r) => (resolveHost = r)));
+    mount();
+    await flush();
+    button("Edit this device's name").click();
+    await flush();
+    const input = document.body.querySelector<HTMLInputElement>('input[aria-label="This device\'s name"]')!;
+    input.value = "Pocket";
+    resolveHost("phone");
+    await flush();
+    expect(input.value).toBe("Pocket");
+    input.blur();
+    await flush();
+    expect(store.get("outl.deviceName")).toBe("Pocket");
+  });
 });
 
 describe("refresh after a finished pass", () => {
@@ -355,14 +395,36 @@ describe("refresh after a finished pass", () => {
     await flush();
     const before = bridge.peerList.mock.calls.length;
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    emit({ phase: "synced", peer: "abcdef01" });
+    const pass = () => {
+      emit({ phase: "received-ops", peer: "abcdef01", count: 3, nodes: [] });
+      emit({ phase: "synced", peer: "abcdef01" });
+    };
+    pass();
     await vi.advanceTimersByTimeAsync(100);
-    emit({ phase: "synced", peer: "abcdef01" });
+    pass();
     await vi.advanceTimersByTimeAsync(400);
-    emit({ phase: "synced", peer: "abcdef01" });
+    pass();
     expect(bridge.peerList.mock.calls.length).toBe(before);
     await vi.advanceTimersByTimeAsync(1100);
     expect(bridge.peerList.mock.calls.length).toBe(before + 1);
+  });
+
+  it("does not recount after an idle pass that moved nothing", async () => {
+    // The journal's 3 s poll runs one of these against every peer; a
+    // recount each time is a full op-log census every three seconds.
+    mount();
+    await flush();
+    const lists = bridge.peerList.mock.calls.length;
+    const statuses = bridge.peerStatus.mock.calls.length;
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    for (let i = 0; i < 3; i++) {
+      emit({ phase: "connecting", peer: "abcdef01" });
+      emit({ phase: "pushed-ops", peer: "abcdef01", count: 0 });
+      emit({ phase: "synced", peer: "abcdef01" });
+      await vi.advanceTimersByTimeAsync(3000);
+    }
+    expect(bridge.peerList.mock.calls.length).toBe(lists);
+    expect(bridge.peerStatus.mock.calls.length).toBe(statuses);
   });
 
   it("does not ask the backend for more than the open refresh at rest", async () => {

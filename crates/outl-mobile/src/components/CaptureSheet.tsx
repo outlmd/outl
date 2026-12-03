@@ -70,13 +70,13 @@ export function CaptureSheet(props: {
           <span aria-hidden="true" class="mx-auto block h-1 w-10 rounded-full bg-(--color-outl-border)" />
         </span>
         <div class="flex items-center justify-between">
-          <span class="text-[13px] font-medium text-(--color-outl-fg-dim)">{props.target}</span>
+          <span class="text-footnote font-medium text-(--color-outl-fg-dim)">{props.target}</span>
           <button
             type="button"
             onClick={props.onClose}
             class="py-1 font-medium text-(--color-outl-accent) active:opacity-60"
           >
-            <span class="text-[15px]">Done</span>
+            <span class="text-subheadline">Done</span>
           </button>
         </div>
         <div class="mt-2 flex items-end gap-2">
@@ -92,15 +92,15 @@ export function CaptureSheet(props: {
               }
             }}
             placeholder="What's on your mind?"
-            class="min-h-[52px] flex-1 resize-none rounded-xl bg-(--color-outl-bg) px-3 py-2.5 text-[17px] leading-snug outline-none placeholder:text-(--color-outl-fg-dimmer)"
+            class="min-h-[52px] flex-1 resize-none rounded-xl bg-(--color-outl-bg) px-3 py-2.5 text-body leading-snug outline-none placeholder:text-(--color-outl-fg-dimmer)"
           />
           <button
             type="button"
             onClick={() => void send()}
             disabled={!text().trim() || sending()}
-            class="h-11 shrink-0 rounded-full bg-(--color-outl-accent) px-4 font-semibold text-(--color-outl-accent-fg) active:opacity-70 disabled:opacity-40"
+            class="min-h-11 shrink-0 rounded-full bg-(--color-outl-accent) px-4 font-semibold text-(--color-outl-accent-fg) active:opacity-70 disabled:opacity-40"
           >
-            <span class="text-[15px]">Add</span>
+            <span class="text-subheadline">Add</span>
           </button>
         </div>
       </div>
