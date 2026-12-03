@@ -12,18 +12,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../lib/haptics", () => ({ haptic: () => {} }));
 
 import type { PageView } from "@outl/shared";
+import { createLongPress } from "../lib/long-press";
 import { JournalChrome } from "./JournalChrome";
 
 let dispose: (() => void) | undefined;
 
 const noop = () => {};
-const lp = {
-  onPointerDown: noop,
-  onPointerMove: noop,
-  onPointerUp: noop,
-  cancel: noop,
-  consumedClick: () => false,
-};
+const lp = createLongPress({ onLongPress: noop });
 
 function mount(
   opts: {

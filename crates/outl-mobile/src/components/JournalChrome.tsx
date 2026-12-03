@@ -103,16 +103,13 @@ export function JournalChrome(props: {
     return today === null ? "" : (journalHeading(today, today)?.title ?? "");
   };
   const devicesLongPress = createLongPress({
-    onLongPress: () => {
-      haptic("medium");
-      props.onOpenDevices();
-    },
+    onLongPress: () => props.onOpenDevices(),
   });
   onCleanup(() => devicesLongPress.cancel());
 
   return (
     <header
-      class="outl-focus-hide z-30 shrink-0 bg-(--color-outl-bg)/80 pb-3 backdrop-blur-xl"
+      class="outl-chrome-type outl-focus-hide z-30 shrink-0 bg-(--color-outl-bg)/80 pb-3 backdrop-blur-xl"
       style="padding-top: max(var(--safe-area-inset-top), 12px); padding-left: max(var(--safe-area-inset-left), 12px); padding-right: max(var(--safe-area-inset-right), 12px);"
     >
       <div class="grid grid-cols-[auto_auto_1fr] items-center gap-2">
@@ -219,23 +216,12 @@ export function JournalChrome(props: {
         <div
           data-outl-title
           class="min-w-0 -my-1 py-1"
-          onPointerDown={props.titleLongPress.onPointerDown}
-          onPointerMove={props.titleLongPress.onPointerMove}
-          onPointerUp={props.titleLongPress.onPointerUp}
-          onPointerCancel={props.titleLongPress.onPointerUp}
-          onClick={(e) => {
-            // ONE read of `consumedClick()` per click, and this is it.
-            // It clears the flag as it answers (`lib/long-press.ts`), so
-            // a second reader anywhere in this handler would see `false`
-            // and open the rename sheet on top of the properties sheet
-            // the hold just opened.
-            if (props.titleLongPress.consumedClick()) {
-              // Swallow the click the completed hold produces, or the
-              // journal header would also step a day.
-              e.preventDefault();
-              e.stopPropagation();
-              return;
-            }
+          // The click a completed hold produces is eaten in the capture
+          // phase, before the `<h1>` or this handler sees it, so the hold
+          // neither steps the journal back to today nor opens the rename
+          // sheet over the properties sheet it just opened.
+          {...props.titleLongPress.bind()}
+          onClick={() => {
             // A journal keeps its own tap (the `<h1>`'s "back to today",
             // which ran before this), and the boot placeholder has no
             // page to rename yet.
@@ -324,7 +310,7 @@ export function JournalChrome(props: {
                 aria-label={btn.title ?? `Plugin: ${btn.command_id}`}
                 title={btn.title ?? btn.command_id}
                 onClick={() => props.onRunToolbarButton(btn)}
-                class="flex h-9 w-9 items-center justify-center rounded-full text-[17px] leading-none text-(--color-outl-accent) active:bg-(--color-outl-border)/40"
+                class="flex h-9 w-9 items-center justify-center rounded-full text-body leading-none text-(--color-outl-accent) active:bg-(--color-outl-border)/40"
               >
                 {btn.icon}
               </button>
@@ -370,14 +356,8 @@ export function JournalChrome(props: {
             aria-label="Sync now. Press and hold for devices"
             aria-busy={syncBusy()}
             title="Sync now"
-            onPointerDown={devicesLongPress.onPointerDown}
-            onPointerMove={devicesLongPress.onPointerMove}
-            onPointerUp={devicesLongPress.onPointerUp}
-            onPointerCancel={devicesLongPress.cancel}
-            onPointerLeave={devicesLongPress.cancel}
-            onContextMenu={(e) => e.preventDefault()}
+            {...devicesLongPress.bind()}
             onClick={() => {
-              if (devicesLongPress.consumedClick()) return;
               // A pass is already running: ignore the tap instead of
               // stacking another dial behind it.
               if (syncBusy()) return;

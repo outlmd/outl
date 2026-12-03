@@ -90,6 +90,12 @@ Four things in this crate that are easy to undo:
 - **`window_paint::window_background` repaints the native window from the theme on disk.**
   `tauri.conf.json`'s static `backgroundColor` covers the brand default; this is what stops a light-theme user opening outl with a dark rectangle. It **cannot** resolve `mode = "auto"` (the OS appearance setting is the webview's question), so `auto` takes the dark side and `index.html`'s cached-palette script corrects it one frame later.
   **`tauri.windows.conf.json` mirrors the window entry**, and `webview_boot`'s parity test fails when it does not.
+  **`tauri.macos.conf.json` mirrors it too**, plus the window chrome keys (overlay title bar, `transparent`, `windowEffects`).
+  `tests/window_chrome_config.rs` fails when the two entries differ by anything else, and when `app.macOSPrivateApi` and the `macos-private-api` Cargo feature disagree.
+  The private-API flag lives in the base config on purpose: the Tauri CLI rewrites the `tauri` dependency's features from the config it reads, and on Linux it would strip a feature only the macOS file asked for.
+  A transparent page is only safe where the material exists, so `styles.css` goes transparent under `data-window-chrome` and nowhere else; `index.tsx` sets the mark before the first render.
+  It also waits for the shell's sidebar (`:has([data-outl-region="sidebar"])`): the loading screen, the workspace picker and onboarding have no tinted region, and theme text on the bare material is unreadable when the OS appearance and the theme disagree.
+  The drag strips need `core:window:allow-start-dragging` and `allow-internal-toggle-maximize` in `capabilities/default.json`, which `core:default` does not grant; `capabilities.test.ts` pins both.
 
 The four marks the frontend reports (`html_parsed` in `index.tsx`, `theme_applied` after `installTheme`, `first_content` off whichever cold-start target won, `interactive` at the end of `AppShell`'s mount) are `@outl/shared/boot`'s.
 `first_content` rides the deep-link and open-file paths too, and fires even when the target **failed**: the shell is mounted and the error is on screen, so holding the mark back would hold sync behind a state nothing resolves on its own.
@@ -117,9 +123,12 @@ The one rule here: **nothing about when a reminder fires is computed in the fron
 - The saved mark: `savedMarks` in `lib/store.ts`, written when `edit_block` resolves and rendered by `BlockRow` as a fading dot.
   Do not mark before the command resolves — the mark means "the op is on disk".
 - **A `Full` cell in `outl_shortcuts::support` promises the action, not a chord.**
-  `CopyBlockRef` / `CopyBlockEmbed` therefore ship twice: as handlers in `lib/clipboard-handlers.ts`, and as rows of the bullet's right-click menu (`components/BlockContextMenu.tsx`, built by `menuActions()` in `BlockRow.tsx`).
-  Both paths call the same command through the same `copyBlockHandleToClipboard`, so a row and a chord cannot drift — add an option to the array, never a second copy of the round-trip.
-  The menu is the client's own chrome and its labels are not: they are mobile's, because one action with two labels reads as two actions ([`docs/desktop-ux.md`](../../docs/desktop-ux.md#right-click-a-bullet--copy-a-block-ref-or-an-embed)).
+  `CopyBlockRef` / `CopyBlockEmbed` therefore ship twice: as handlers in `lib/clipboard-handlers.ts`, and as rows of the row's native right-click menu (`lib/block-menu.ts`, opened by `BlockRow.tsx` through `lib/native-menu.ts`).
+  Both paths call the same command through the same `copyBlockHandleToClipboard`, so a row and a chord cannot drift: add a row to `blockMenuRows`, never a second copy of the round-trip.
+  Labels come from `@outl/shared/context-actions`, the table mobile's sheet reads too, because one action with two labels reads as two actions ([`docs/desktop-ux.md`](../../docs/desktop-ux.md#right-click-menus-are-the-oss)).
+  **`lib/context-menu-guard.ts` is the only code that cancels a `contextmenu`**, installed in `AppShell`.
+  A component opens its menu and leaves the event alone; a second `preventDefault` is a second opinion about when the webview's menu may show.
+  Cancelling it also takes the webview's Copy away, so where no app menu opened (`nativeMenuRequests` did not move) and the user right-clicked text selected in an `.outl-selectable` element, the guard opens the OS menu with the predefined Copy row itself.
   **Every OS clipboard read and write goes through `lib/os-clipboard.ts`** (the clipboard plugin, backend `arboard`); `navigator.clipboard` is not used.
   The web API is gated on a user gesture in WKWebView: a write after an IPC round-trip was refused and the refusal swallowed, so `yy` copied nothing.
   The module keeps one queue for both directions, so a `p` right after `yy` waits for the yank's write, and it rejects instead of swallowing, so a caller hands the failure to `deps.setError`.
@@ -140,6 +149,20 @@ The one rule here: **nothing about when a reminder fires is computed in the fron
   The bar and the batch toolbar share `components/FloatingBar.tsx`, the one shell `DESIGN.md` names.
   The page-change close is keyed through `createPageKey`: a mutation reply assigns a fresh `PageMeta`, and an unkeyed `on()` closed the bar on it.
   What it does for the user: [`docs/desktop-ux.md` → Find in page](../../docs/desktop-ux.md#find-in-page).
+- Mouse block selection is `lib/block-drag-select.ts`, wired on the outline scroller in `OutlineView.tsx`.
+  It writes the Visual range (`visualAnchorId` + `selectedBlockId` + `mode = "vim-visual"`) and nothing else, so every Visual op and `Cmd+C` work on a dragged range unchanged.
+  **Do not add a second "selected blocks" field for the mouse.**
+  The `onStartEdit` wrapper asks `allowEdit(id)` first: a click ending a text selection, a block drag or a Shift+click opening the textarea would throw the selection away.
+  Only a selection touching that block's row vetoes it, because html is `user-select: none` and pressing a control does not clear a selection left in another block.
+  **A yes leaves Visual.** A press inside the range keeps it so a drag can start there, but `detectMode` checks Visual before focus, so an editor opened under it sent every key to the range ops (`d` deleted the range being typed in).
+  Only ids in `flattenVisible(appState.outline)` and outside `[data-backlink-row]` count, the rule `extendVisualRange` keeps for the keyboard.
+- **The webview never answers a browser key.**
+  `lib/browser-guard.ts` is a capture-phase `keydown` listener, installed in `AppShell` next to `installMouseNav`, that calls `preventDefault` on the chords in `lib/browser-guard.chords.json` (reload, print, devtools, `Alt+←`, …) and on `auxclick` for mouse buttons 3 / 4.
+  It **never** calls `stopPropagation`: the dispatcher still runs the chord or shows the nudge.
+  The table is the catalog's wire `Chord` shape so `src-tauri/tests/browser_guard.rs` can read it against `default_bindings()`: a guarded chord bound to an action the desktop does not perform fails, because the dispatcher leaves that key to the platform on purpose.
+  Devtools rows are released in a dev build; `Alt+←/→` are released inside a text field, where macOS moves by word.
+  Never add `Cmd/Ctrl+A`: select-all is `SelectAllBlocks` and the field's.
+  On Windows release builds `webview_boot/accelerators.rs` also turns off WebView2's accelerators through `with_webview`, since Tauri has no config for it.
 - Motion, focus mode and the first-run tips come from `@outl/shared/polish`: [`docs/desktop-ux.md`](../../docs/desktop-ux.md#motion-focus-mode-first-run-tips).
 
 ## The `/date` picker
@@ -285,11 +308,16 @@ Behaviour and the frontend half: [`docs/desktop-ux.md`](../../docs/desktop-ux.md
 
 - **The Rust side only emits `menu://switch-workspace`.**
   The dialog, `set_workspace` and the store reset are `lib/switch-workspace.ts`, so no workspace logic sits behind a menu click or a button.
-- **`build` and `on_event` are `cfg(target_os = "macos")`; `event_for` and the constants are not**, so Linux CI still runs `menu.rs`'s tests.
+- **`build` and `on_event` are `cfg(target_os = "macos")`; `action_for` and the constants are not**, so Linux CI still runs `menu.rs`'s tests.
   Do not add a Windows / Linux branch to `build`.
 - **It replaces the default menu, so it has to carry what the default carried.**
   The Edit items are what route `Cmd+C` / `Cmd+V` / `Cmd+A` to the webview; dropping them breaks text editing.
   A new predefined item belongs in `build`, not in a second menu.
+- **Edit → Select All is a custom `MenuItem` (`CmdOrCtrl+A`), the one Edit item that is not predefined.**
+  `PredefinedMenuItem::select_all` sends `selectAll:` to the webview, and outside a text field that selects the whole window as page text.
+  Ours emits `menu://select-all`; `lib/select-all.ts` selects the focused field's text, or runs `SelectAllBlocks` when no field has focus, and does nothing under an overlay.
+  `installShortcuts` registers that listener with the same handler map the `Cmd/Ctrl+A` chord uses, so the menu and the key cannot select different things.
+  Do not swap it back to the predefined item: that is the web-page select-all the native-feel work removed.
 - **The label is written twice** (`SWITCH_WORKSPACE_LABEL` and `switchWorkspaceHint` in `lib/switch-workspace.ts`); `menu.rs`'s test pins the Rust side.
   The hint must not mention a File menu off macOS.
 - **No chord, no palette row.**

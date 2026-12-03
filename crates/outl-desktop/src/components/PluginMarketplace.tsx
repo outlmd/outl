@@ -107,19 +107,19 @@ export function PluginMarketplace() {
           <header class="flex items-center gap-3 border-b border-(--color-outl-fg)/10 px-5 py-3">
             <h2 class="text-lg font-semibold">Plugin marketplace</h2>
             <Show when={loading()}>
-              <span class="text-xs opacity-50">loading…</span>
+              <span class="text-chrome-secondary opacity-50">loading…</span>
             </Show>
             <input
               type="text"
               placeholder="Search…"
               value={query()}
               onInput={(e) => setQuery(e.currentTarget.value)}
-              class="ml-auto w-44 rounded border border-(--color-outl-fg)/15 bg-(--color-outl-bg) px-2 py-1 text-sm outline-none"
+              class="ml-auto w-44 rounded border border-(--color-outl-fg)/15 bg-(--color-outl-bg) px-2 py-1 text-chrome outline-none"
             />
           </header>
 
           <Show when={error()}>
-            <div class="border-b border-(--color-outl-fg)/10 bg-(--color-outl-destructive)/10 px-5 py-2 text-xs text-(--color-outl-destructive)">
+            <div class="border-b border-(--color-outl-fg)/10 bg-(--color-outl-destructive)/10 px-5 py-2 text-chrome-secondary text-(--color-outl-destructive)">
               {error()}
             </div>
           </Show>
@@ -134,7 +134,7 @@ export function PluginMarketplace() {
                       <span class="font-medium">{i.name}</span>
                       <Show when={i.installed}>
                         <span
-                          class={`rounded px-1.5 py-0.5 text-[10px] ${
+                          class={`rounded px-1.5 py-0.5 text-chrome-tertiary ${
                             i.enabled
                               ? "bg-(--color-outl-accent)/20 text-(--color-outl-accent)"
                               : "bg-(--color-outl-fg)/10 opacity-60"
@@ -144,18 +144,18 @@ export function PluginMarketplace() {
                         </span>
                       </Show>
                     </div>
-                    <p class="mt-0.5 text-sm opacity-70">{i.description}</p>
+                    <p class="mt-0.5 text-chrome opacity-70">{i.description}</p>
                     <div class="mt-1 flex flex-wrap gap-1">
                       <For each={i.capabilities}>
                         {(c) => (
-                          <span class="rounded bg-(--color-outl-fg)/8 px-1.5 py-0.5 font-mono text-[10px] opacity-70">
+                          <span class="rounded bg-(--color-outl-fg)/8 px-1.5 py-0.5 font-mono text-chrome-tertiary opacity-70">
                             {c}
                           </span>
                         )}
                       </For>
                     </div>
                     <Show when={i.permissions.length > 0}>
-                      <div class="mt-1 font-mono text-[10px] opacity-50">
+                      <div class="mt-1 font-mono text-chrome-tertiary opacity-50">
                         permissions: {i.permissions.join(", ")}
                       </div>
                     </Show>
@@ -169,7 +169,7 @@ export function PluginMarketplace() {
                           type="button"
                           disabled={busyId() === i.id}
                           onClick={() => void install(i)}
-                          class="rounded bg-(--color-outl-accent) px-3 py-1 text-sm font-medium text-(--color-outl-accent-fg) hover:opacity-90 disabled:opacity-50"
+                          class="rounded bg-(--color-outl-accent) px-3 py-1 text-chrome font-medium text-(--color-outl-accent-fg) hover:opacity-90 disabled:opacity-50"
                         >
                           {busyId() === i.id ? "installing…" : "Install"}
                         </button>
@@ -178,7 +178,7 @@ export function PluginMarketplace() {
                       <button
                         type="button"
                         onClick={() => toggleSettings(i.id)}
-                        class="rounded border border-(--color-outl-fg)/20 px-2 py-1 text-xs hover:bg-(--color-outl-fg)/5"
+                        class="rounded border border-(--color-outl-fg)/20 px-2 py-1 text-chrome-secondary active:bg-(--color-outl-fg)/5"
                       >
                         {settingsFor() === i.id ? "Close" : "Settings"}
                       </button>
@@ -186,7 +186,7 @@ export function PluginMarketplace() {
                         type="button"
                         disabled={busyId() === i.id}
                         onClick={() => void toggle(i)}
-                        class="rounded border border-(--color-outl-fg)/20 px-2 py-1 text-xs hover:bg-(--color-outl-fg)/5 disabled:opacity-50"
+                        class="rounded border border-(--color-outl-fg)/20 px-2 py-1 text-chrome-secondary active:bg-(--color-outl-fg)/5 disabled:opacity-50"
                       >
                         {i.enabled ? "Disable" : "Enable"}
                       </button>
@@ -194,7 +194,7 @@ export function PluginMarketplace() {
                         type="button"
                         disabled={busyId() === i.id}
                         onClick={() => void remove(i)}
-                        class="rounded px-2 py-1 text-xs text-(--color-outl-destructive) hover:bg-(--color-outl-destructive)/10 disabled:opacity-50"
+                        class="rounded px-2 py-1 text-chrome-secondary text-(--color-outl-destructive) active:bg-(--color-outl-destructive)/10 disabled:opacity-50"
                       >
                         Remove
                       </button>
@@ -211,7 +211,7 @@ export function PluginMarketplace() {
             </For>
 
             <Show when={!loading() && filtered().length === 0}>
-              <div class="px-5 py-10 text-center text-sm opacity-60">
+              <div class="px-5 py-10 text-center text-chrome opacity-60">
                 <Show when={error()} fallback="No plugins match.">
                   Couldn't reach the registry.
                 </Show>
@@ -219,7 +219,7 @@ export function PluginMarketplace() {
             </Show>
           </div>
 
-          <div class="border-t border-(--color-outl-fg)/10 px-5 py-1.5 text-[10px] opacity-50">
+          <div class="border-t border-(--color-outl-fg)/10 px-5 py-1.5 text-chrome-tertiary opacity-50">
             Official plugins from plugins.outl.app · unlisted plugins install
             via the CLI · Esc close
           </div>

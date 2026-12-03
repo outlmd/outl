@@ -258,7 +258,7 @@ export function SettingsModal(props: {
               onKeyDown={(e) => rovingKeydown(e, "vertical", { includeFields: true })}
             >
               <Show when={managed()}>
-                <div class="rounded border border-(--color-outl-fg)/15 bg-(--color-outl-fg)/5 px-3 py-2 text-xs leading-relaxed">
+                <div class="rounded border border-(--color-outl-fg)/15 bg-(--color-outl-fg)/5 px-3 py-2 text-chrome-secondary leading-relaxed">
                   These settings are managed externally (by Nix / home-manager),
                   so changes made here are not saved. Edit them in your Nix
                   config —{" "}
@@ -269,8 +269,8 @@ export function SettingsModal(props: {
               </Show>
               <label class="flex items-center justify-between gap-4">
                 <div>
-                  <div class="text-sm font-medium">Vim mode</div>
-                  <div class="text-xs opacity-60">
+                  <div class="text-chrome font-medium">Vim mode</div>
+                  <div class="text-chrome-secondary opacity-60">
                     Modal keybindings inside the block editor. Off by default.
                   </div>
                 </div>
@@ -285,10 +285,10 @@ export function SettingsModal(props: {
               </label>
 
               <div>
-                <div class="mb-1 text-sm font-medium">Theme</div>
+                <div class="mb-1 text-chrome font-medium">Theme</div>
 
                 <label class="mb-2 block">
-                  <div class="mb-1 text-xs opacity-60">Mode</div>
+                  <div class="mb-1 text-chrome-secondary opacity-60">Mode</div>
                   <select
                     value={draft()!.theme_mode}
                     onChange={(e) => {
@@ -298,7 +298,7 @@ export function SettingsModal(props: {
                       setDraft(next);
                       void previewTheme(themeConfig(next));
                     }}
-                    class="w-full rounded border border-(--color-outl-fg)/15 bg-(--color-outl-fg)/5 px-2 py-1 text-sm outline-none focus:border-(--color-outl-fg)/30"
+                    class="w-full rounded border border-(--color-outl-fg)/15 bg-(--color-outl-fg)/5 px-2 py-1 text-chrome outline-none focus:border-(--color-outl-fg)/30"
                   >
                     <option value="auto">Auto — follow the OS appearance</option>
                     <option value="light">Light</option>
@@ -308,7 +308,7 @@ export function SettingsModal(props: {
 
                 <div class="grid grid-cols-2 gap-3">
                   <label class="block">
-                    <div class="mb-1 text-xs opacity-60">
+                    <div class="mb-1 text-chrome-secondary opacity-60">
                       Light
                       <Show when={renderedSide() === "light"}> — active</Show>
                     </div>
@@ -320,7 +320,7 @@ export function SettingsModal(props: {
                         setDraft(updated);
                         void previewTheme(themeConfig(updated));
                       }}
-                      class="w-full rounded border border-(--color-outl-fg)/15 bg-(--color-outl-fg)/5 px-2 py-1 text-sm outline-none focus:border-(--color-outl-fg)/30"
+                      class="w-full rounded border border-(--color-outl-fg)/15 bg-(--color-outl-fg)/5 px-2 py-1 text-chrome outline-none focus:border-(--color-outl-fg)/30"
                     >
                       <For each={themes() ?? []}>
                         {(name) => <option value={name}>{name}</option>}
@@ -329,7 +329,7 @@ export function SettingsModal(props: {
                   </label>
 
                   <label class="block">
-                    <div class="mb-1 text-xs opacity-60">
+                    <div class="mb-1 text-chrome-secondary opacity-60">
                       Dark
                       <Show when={renderedSide() === "dark"}> — active</Show>
                     </div>
@@ -341,7 +341,7 @@ export function SettingsModal(props: {
                         setDraft(updated);
                         void previewTheme(themeConfig(updated));
                       }}
-                      class="w-full rounded border border-(--color-outl-fg)/15 bg-(--color-outl-fg)/5 px-2 py-1 text-sm outline-none focus:border-(--color-outl-fg)/30"
+                      class="w-full rounded border border-(--color-outl-fg)/15 bg-(--color-outl-fg)/5 px-2 py-1 text-chrome outline-none focus:border-(--color-outl-fg)/30"
                     >
                       <For each={themes() ?? []}>
                         {(name) => <option value={name}>{name}</option>}
@@ -350,7 +350,7 @@ export function SettingsModal(props: {
                   </label>
                 </div>
 
-                <div class="mt-1 text-xs opacity-50">
+                <div class="mt-1 text-chrome-secondary opacity-50">
                   Live preview — pick to see, Save to persist, Cancel to revert.
                   "Active" marks the side currently on screen for the chosen
                   mode.
@@ -358,7 +358,7 @@ export function SettingsModal(props: {
               </div>
 
               <label class="block">
-                <div class="mb-1 text-sm font-medium">Diagrams</div>
+                <div class="mb-1 text-chrome font-medium">Diagrams</div>
                 <select
                   aria-label="Diagrams"
                   value={draft()!.diagrams === "off" ? "off" : "pele"}
@@ -367,18 +367,18 @@ export function SettingsModal(props: {
                     setDraft({ ...draft()!, diagrams });
                     setDiagramsMode(diagrams);
                   }}
-                  class="w-full rounded border border-(--color-outl-fg)/15 bg-(--color-outl-fg)/5 px-2 py-1 text-sm outline-none focus:border-(--color-outl-fg)/30"
+                  class="w-full rounded border border-(--color-outl-fg)/15 bg-(--color-outl-fg)/5 px-2 py-1 text-chrome outline-none focus:border-(--color-outl-fg)/30"
                 >
                   <option value="pele">Pele</option>
                   <option value="off">Off</option>
                 </select>
-                <div class="mt-1 text-xs opacity-50">
+                <div class="mt-1 text-chrome-secondary opacity-50">
                   Mermaid fences. Off leaves the highlighted source. Applies as you pick it. Cancel puts the previous choice back.
                 </div>
               </label>
 
               <label class="block">
-                <div class="mb-1 text-sm font-medium">Font size (px)</div>
+                <div class="mb-1 text-chrome font-medium">Font size (px)</div>
                 <input
                   type="number"
                   min={10}
@@ -390,33 +390,33 @@ export function SettingsModal(props: {
                       font_size: Number(e.currentTarget.value) || 15,
                     })
                   }
-                  class="w-24 rounded border border-(--color-outl-fg)/15 bg-(--color-outl-fg)/5 px-2 py-1 text-sm outline-none focus:border-(--color-outl-fg)/30"
+                  class="w-24 rounded border border-(--color-outl-fg)/15 bg-(--color-outl-fg)/5 px-2 py-1 text-chrome outline-none focus:border-(--color-outl-fg)/30"
                 />
               </label>
 
               <div>
-                <div class="text-sm font-medium">Workspace</div>
+                <div class="text-chrome font-medium">Workspace</div>
                 <div class="mt-1 flex items-center gap-2">
-                  <div class="min-w-0 flex-1 truncate rounded bg-(--color-outl-fg)/5 px-2 py-1 font-mono text-xs opacity-70">
+                  <div class="min-w-0 flex-1 truncate rounded bg-(--color-outl-fg)/5 px-2 py-1 font-mono text-chrome-secondary opacity-70">
                     {draft()!.last_workspace ?? "(none)"}
                   </div>
                   <button
                     type="button"
                     onClick={() => void switchWorkspace()}
-                    class="shrink-0 rounded bg-(--color-outl-fg)/15 px-3 py-1 text-xs font-medium hover:bg-(--color-outl-fg)/25"
+                    class="shrink-0 rounded bg-(--color-outl-fg)/15 px-3 py-1 text-chrome-secondary font-medium active:bg-(--color-outl-fg)/25"
                   >
                     Switch…
                   </button>
                 </div>
-                <div class="mt-1 text-xs opacity-50">
+                <div class="mt-1 text-chrome-secondary opacity-50">
                   {switchWorkspaceHint()}
                 </div>
               </div>
 
               <label class="flex items-center justify-between gap-4">
                 <div>
-                  <div class="text-sm font-medium">Reminder notifications</div>
-                  <div class="text-xs opacity-60">
+                  <div class="text-chrome font-medium">Reminder notifications</div>
+                  <div class="text-chrome-secondary opacity-60">
                     Deliver <code class="font-mono">remind::</code> rules as OS
                     notifications on this device. The system asks for permission
                     the first time one fires. Turn it off to keep the rules
@@ -437,7 +437,7 @@ export function SettingsModal(props: {
               </label>
 
               <label class="block">
-                <div class="mb-1 text-sm font-medium">Quiet hours</div>
+                <div class="mb-1 text-chrome font-medium">Quiet hours</div>
                 <input
                   type="text"
                   placeholder="22:00-07:00"
@@ -448,16 +448,16 @@ export function SettingsModal(props: {
                       reminders_quiet_hours: e.currentTarget.value,
                     })
                   }
-                  class="w-40 rounded border border-(--color-outl-fg)/15 bg-(--color-outl-fg)/5 px-2 py-1 font-mono text-sm outline-none focus:border-(--color-outl-fg)/30"
+                  class="w-40 rounded border border-(--color-outl-fg)/15 bg-(--color-outl-fg)/5 px-2 py-1 font-mono text-chrome outline-none focus:border-(--color-outl-fg)/30"
                 />
-                <div class="mt-1 text-xs opacity-50">
+                <div class="mt-1 text-chrome-secondary opacity-50">
                   A reminder landing inside this window waits for the window to
                   end — it is never dropped. Leave empty for none.
                 </div>
               </label>
 
               <label class="block">
-                <div class="mb-1 text-sm font-medium">Sync transport</div>
+                <div class="mb-1 text-chrome font-medium">Sync transport</div>
                 <select
                   value={draft()!.sync_transport}
                   onChange={(e) =>
@@ -466,12 +466,12 @@ export function SettingsModal(props: {
                       sync_transport: e.currentTarget.value,
                     })
                   }
-                  class="w-full rounded border border-(--color-outl-fg)/15 bg-(--color-outl-fg)/5 px-2 py-1 text-sm outline-none focus:border-(--color-outl-fg)/30"
+                  class="w-full rounded border border-(--color-outl-fg)/15 bg-(--color-outl-fg)/5 px-2 py-1 text-chrome outline-none focus:border-(--color-outl-fg)/30"
                 >
                   <option value="iroh">iroh — direct P2P (default)</option>
                   <option value="file">file — iCloud / shared folder</option>
                 </select>
-                <div class="mt-1 text-xs opacity-50">
+                <div class="mt-1 text-chrome-secondary opacity-50">
                   iroh syncs device-to-device over QUIC; file relies on a synced
                   folder. Takes effect after the app restarts.
                 </div>
@@ -486,10 +486,10 @@ export function SettingsModal(props: {
                   sentences, and three of outl's privacy declarations go
                   to an app store, so a client must not phrase it. */}
               <div>
-                <div class="mb-1 text-sm font-medium">Privacy</div>
+                <div class="mb-1 text-chrome font-medium">Privacy</div>
                 <label class="flex items-center justify-between gap-4">
                   <div>
-                    <div class="text-sm font-medium">
+                    <div class="text-chrome font-medium">
                       {CRASH_REPORTS_SETTING.title}
                     </div>
                     {/* An unchecked box is a claim, and on a failed read
@@ -497,7 +497,7 @@ export function SettingsModal(props: {
                         "off, and locked" is the one thing this row must
                         never say. The sentence is the catalog's, so both
                         clients fail the same way. */}
-                    <div class="text-xs opacity-60">
+                    <div class="text-chrome-secondary opacity-60">
                       <Show
                         when={!telemetryError()}
                         fallback={CRASH_REPORTS_SETTING.unavailable}
@@ -516,7 +516,7 @@ export function SettingsModal(props: {
                     class="h-4 w-4"
                   />
                 </label>
-                <div class="mt-1 text-xs opacity-50">
+                <div class="mt-1 text-chrome-secondary opacity-50">
                   Saved as soon as you flip it — this one is not part of
                   Save or Cancel.
                 </div>
@@ -528,7 +528,7 @@ export function SettingsModal(props: {
             <button
               type="button"
               onClick={() => close()}
-              class="rounded px-3 py-1 text-sm opacity-70 hover:opacity-100"
+              class="rounded px-3 py-1 text-chrome opacity-70 hover:opacity-100"
             >
               Cancel
             </button>
@@ -537,7 +537,7 @@ export function SettingsModal(props: {
               onClick={() => void save()}
               disabled={busy() || !draft() || managed()}
               title={managed() ? "Managed externally by Nix / home-manager" : undefined}
-              class="rounded bg-(--color-outl-fg)/15 px-3 py-1 text-sm font-medium hover:bg-(--color-outl-fg)/25 disabled:opacity-50"
+              class="rounded bg-(--color-outl-fg)/15 px-3 py-1 text-chrome font-medium active:bg-(--color-outl-fg)/25 disabled:opacity-50"
             >
               {busy() ? "Saving…" : "Save"}
             </button>

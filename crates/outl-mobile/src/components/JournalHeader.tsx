@@ -40,7 +40,7 @@ export function JournalHeader(props: {
           <ChevronLeft />
         </button>
         <h1
-          class="cursor-pointer whitespace-nowrap text-[17px] font-semibold leading-tight tracking-tight active:opacity-60"
+          class="cursor-pointer whitespace-nowrap text-body font-semibold leading-tight tracking-tight active:opacity-60"
           classList={{ "text-(--color-outl-accent)": isToday() }}
           onClick={props.onToday}
           title={props.slug}
@@ -58,7 +58,7 @@ export function JournalHeader(props: {
       </div>
       {/* The date line is on every day, so the header keeps one height
           across day navigation and the outline below never jumps. */}
-      <p class="mt-0.5 text-center text-[12px] text-(--color-outl-fg-dim) tabular-nums">
+      <p class="mt-0.5 text-center text-caption1 text-(--color-outl-fg-dim) tabular-nums">
         {heading()?.date ?? "\u00a0"}
       </p>
     </div>
@@ -89,11 +89,11 @@ export function PageHeader(props: {
 }) {
   return (
     <div class="min-w-0 text-center">
-      <p class="text-[11px] font-medium uppercase tracking-wider text-(--color-outl-fg-dimmer)">
+      <p class="text-caption2 font-medium uppercase tracking-wider text-(--color-outl-fg-dimmer)">
         {props.kind === "journal" ? "Journal" : "Page"}
       </p>
       <div class="flex min-w-0 items-center justify-center gap-1">
-        <h1 class="truncate text-[17px] font-semibold leading-tight tracking-tight">
+        <h1 class="truncate text-body font-semibold leading-tight tracking-tight">
           {props.title}
         </h1>
         <Show when={props.renamable}>

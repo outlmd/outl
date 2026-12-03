@@ -12,11 +12,11 @@ import { FirstRunTips } from "@outl/shared/polish";
 export function JournalLoadFailed(props: { onRetry: () => void }) {
   return (
     <div class="flex flex-col items-center px-5 py-12 text-center">
-      <p class="text-[15px] text-(--color-outl-fg-dim)">Couldn't open the workspace.</p>
+      <p class="text-subheadline text-(--color-outl-fg-dim)">Couldn't open the workspace.</p>
       <button
         type="button"
         onClick={props.onRetry}
-        class="mt-3 rounded-full bg-(--color-outl-accent) px-5 py-2 text-[14px] font-medium text-(--color-outl-accent-fg) active:opacity-70"
+        class="mt-3 rounded-full bg-(--color-outl-accent) px-5 py-2 text-code font-medium text-(--color-outl-accent-fg) active:opacity-70"
       >
         Retry
       </button>
@@ -51,8 +51,8 @@ export function JournalStartWriting(props: { onStart: () => void }) {
         <path d="M12 20h9" />
         <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z" />
       </svg>
-      <p class="text-[15px] text-(--color-outl-fg-dim)">Nothing here yet.</p>
-      <p class="mt-1 text-[13px] text-(--color-outl-accent)">Tap to start writing</p>
+      <p class="text-subheadline text-(--color-outl-fg-dim)">Nothing here yet.</p>
+      <p class="mt-1 text-footnote text-(--color-outl-accent)">Tap to start writing</p>
     </button>
     </>
   );
@@ -72,7 +72,7 @@ export function JournalEmptyPage(props: {
       <div class="w-full px-5">
         <FirstRunTips client="mobile" onStart={props.onAddBlock} />
       </div>
-      <p class="text-[15px] text-(--color-outl-fg-dim)">
+      <p class="text-subheadline text-(--color-outl-fg-dim)">
         <Show when={props.journal} fallback="This page is empty">
           Nothing written this day
         </Show>
@@ -81,19 +81,19 @@ export function JournalEmptyPage(props: {
         <button
           type="button"
           onClick={props.onAddBlock}
-          class="rounded-full bg-(--color-outl-accent) px-4 py-2 text-[15px] font-medium text-(--color-outl-accent-fg) active:opacity-70"
+          class="rounded-full bg-(--color-outl-accent) px-4 py-2 text-subheadline font-medium text-(--color-outl-accent-fg) active:opacity-70"
         >
           Add a block
         </button>
         <button
           type="button"
           onClick={props.onProperties}
-          class="rounded-full bg-(--color-outl-bg-elev) px-4 py-2 text-[15px] text-(--color-outl-fg) active:opacity-70"
+          class="rounded-full bg-(--color-outl-bg-elev) px-4 py-2 text-subheadline text-(--color-outl-fg) active:opacity-70"
         >
           Properties
         </button>
       </div>
-      <p class="max-w-[16rem] text-[13px] text-(--color-outl-fg-dimmer)">
+      <p class="max-w-[16rem] text-footnote text-(--color-outl-fg-dimmer)">
         Hold the title to edit page properties from anywhere.
       </p>
     </div>

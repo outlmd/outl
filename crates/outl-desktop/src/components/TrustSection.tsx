@@ -16,7 +16,7 @@ export function TrustSection() {
       <h4 class="outl-trust-heading">Changes in this workspace, by device</h4>
       <Show
         when={activity()}
-        fallback={<p class="text-xs opacity-60">{activity.error ? String(activity.error) : "Reading the op log…"}</p>}
+        fallback={<p class="text-chrome-secondary opacity-60">{activity.error ? String(activity.error) : "Reading the op log…"}</p>}
       >
         {(a) => <DeviceActivityList activity={a()} />}
       </Show>

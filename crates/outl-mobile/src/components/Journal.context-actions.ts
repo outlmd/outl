@@ -18,6 +18,7 @@ import {
   backlinkEditTargetFor,
 } from "@outl/shared/backlink-edit";
 import { detectFence } from "@outl/shared/highlight";
+import { CONTEXT_ACTIONS } from "@outl/shared/context-actions";
 import { findBlock } from "@outl/shared/outline";
 import type { BlockContextAction } from "./BlockContextMenu";
 
@@ -45,27 +46,27 @@ const SHARED_ROWS: Record<
   SharedRowId,
   { label: string; iconPath: string; destructive?: boolean }
 > = {
-  toggleTodo: { label: "Toggle TODO", iconPath: "M5 12l4 4 10-10" },
+  toggleTodo: { label: CONTEXT_ACTIONS.toggleTodo.label, iconPath: "M5 12l4 4 10-10" },
   // Plus above a rule / below a rule — "insert before" and "insert
   // after". Only `newBlockAbove` has an outline twin: the outline
   // reaches "below" through Enter at the end of a block.
-  newBlockAbove: { label: "New block above", iconPath: "M12 4v8 M8 8h8 M4 20h16" },
-  newBlockBelow: { label: "New block below", iconPath: "M4 4h16 M12 12v8 M8 16h8" },
+  newBlockAbove: { label: CONTEXT_ACTIONS.newBlockAbove.label, iconPath: "M12 4v8 M8 8h8 M4 20h16" },
+  newBlockBelow: { label: CONTEXT_ACTIONS.newBlockBelow.label, iconPath: "M4 4h16 M12 12v8 M8 16h8" },
   indent: {
-    label: "Indent",
+    label: CONTEXT_ACTIONS.indent.label,
     iconPath: "M3 5h12M3 12h8M3 19h12M15 9l3 3-3 3",
   },
   outdent: {
-    label: "Outdent",
+    label: CONTEXT_ACTIONS.outdent.label,
     iconPath: "M3 5h12M3 12h8M3 19h12M21 9l-3 3 3 3",
   },
-  moveUp: { label: "Move up", iconPath: "M12 19V5M5 12l7-7 7 7" },
-  moveDown: { label: "Move down", iconPath: "M12 5v14M19 12l-7 7-7-7" },
+  moveUp: { label: CONTEXT_ACTIONS.moveUp.label, iconPath: "M12 19V5M5 12l7-7 7 7" },
+  moveDown: { label: CONTEXT_ACTIONS.moveDown.label, iconPath: "M12 5v14M19 12l-7 7-7-7" },
   delete: {
-    label: "Delete",
+    label: CONTEXT_ACTIONS.delete.label,
     iconPath:
       "M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m-9 0v14a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V6",
-    destructive: true,
+    destructive: CONTEXT_ACTIONS.delete.destructive,
   },
 };
 
@@ -171,6 +172,9 @@ export function buildContextActions(
           {
             id: "runCode",
             label: `Run ${fence.language}`,
+            // Mobile's own row, so it says where a native menu files it.
+            section: "mark",
+            symbol: "play.fill",
             // SF-Symbols-equivalent "play.fill" — filled right
             // triangle, matches the desktop's `▶ Run` chip.
             iconPath: "M8 5v14l11-7z",
@@ -190,7 +194,7 @@ export function buildContextActions(
     // competing with long-press-for-menu and swipe-for-delete.
     {
       id: "selectBlocks",
-      label: "Select blocks",
+      label: CONTEXT_ACTIONS.selectBlocks.label,
       // Checklist glyph — three ticked rows, reads as "act on more
       // than one block".
       iconPath:
@@ -201,7 +205,7 @@ export function buildContextActions(
       ? [
           {
             id: "reselectSelection",
-            label: "Reselect last selection",
+            label: CONTEXT_ACTIONS.reselectSelection.label,
             // Circular-arrow "restore" glyph.
             iconPath:
               "M3 12a9 9 0 1 1 3 6.7 M3 12v5 M3 17h5",
@@ -211,7 +215,7 @@ export function buildContextActions(
       : []),
     {
       id: "copy",
-      label: "Copy text",
+      label: CONTEXT_ACTIONS.copy.label,
       iconPath:
         "M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2 M9 2h6a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z",
       onSelect: () => handlers.copy(blockId),
@@ -225,7 +229,7 @@ export function buildContextActions(
     // `CopyBlock` / `PasteBlock`).
     {
       id: "cutBlock",
-      label: "Cut block",
+      label: CONTEXT_ACTIONS.cutBlock.label,
       // Scissors glyph.
       iconPath:
         "M6 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M20 4L8.5 15.5 M14.5 14.5L20 20 M8.5 8.5L10 10",
@@ -233,7 +237,7 @@ export function buildContextActions(
     },
     {
       id: "copyBlock",
-      label: "Copy block",
+      label: CONTEXT_ACTIONS.copyBlock.label,
       // Two overlapping rectangles — the "duplicate" glyph, distinct
       // from "Copy text"'s single-document icon above.
       iconPath:
@@ -244,7 +248,7 @@ export function buildContextActions(
       ? [
           {
             id: "pasteBlock",
-            label: "Paste block",
+            label: CONTEXT_ACTIONS.pasteBlock.label,
             // Clipboard glyph.
             iconPath:
               "M9 5h6a1 1 0 0 1 1 1v1H8V6a1 1 0 0 1 1-1z M8 4h8a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z",
@@ -254,7 +258,7 @@ export function buildContextActions(
       : []),
     {
       id: "copyBlockRef",
-      label: "Copy block ref",
+      label: CONTEXT_ACTIONS.copyBlockRef.label,
       // Link/chain glyph — reads as "copy a reference", distinct from
       // both the document (Copy text) and duplicate (Copy block) icons.
       iconPath:
@@ -263,7 +267,7 @@ export function buildContextActions(
     },
     {
       id: "copyBlockEmbed",
-      label: "Copy block embed",
+      label: CONTEXT_ACTIONS.copyBlockEmbed.label,
       // Arrows pushing out to the corners — "this one expands where you
       // paste it". The ref row above points at the block; this one
       // unfolds it, so the two glyphs have to differ as much as the
@@ -281,7 +285,7 @@ export function buildContextActions(
     },
     {
       id: "remindMe",
-      label: "Remind me…",
+      label: CONTEXT_ACTIONS.remindMe.label,
       // "bell" — the reminders affordance, same glyph as the bottom
       // bar's Reminders tab that opens the list.
       iconPath:
@@ -290,7 +294,7 @@ export function buildContextActions(
     },
     {
       id: "properties",
-      label: "Properties…",
+      label: CONTEXT_ACTIONS.properties.label,
       // "tag" glyph — a `key:: value` is the block's metadata, and the
       // sheet behind it is the only GUI place to create one.
       iconPath:
@@ -299,7 +303,7 @@ export function buildContextActions(
     },
     {
       id: "insertTemplate",
-      label: "Insert template",
+      label: CONTEXT_ACTIONS.insertTemplate.label,
       // "doc.on.doc"-style stacked pages — reads as "stamp a template".
       iconPath:
         "M9 3H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h4 M15 7h4a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z",
@@ -307,7 +311,7 @@ export function buildContextActions(
     },
     {
       id: "attachFile",
-      label: "Attach file",
+      label: CONTEXT_ACTIONS.attachFile.label,
       // "paperclip" — reads as "attach an uploaded file".
       iconPath:
         "M21 11.5l-9 9a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8",

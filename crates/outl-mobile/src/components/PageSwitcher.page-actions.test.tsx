@@ -37,6 +37,8 @@ const armKeyboard = vi.fn(() => {
   return true;
 });
 vi.mock("../lib/keyboard-keeper", () => ({ armKeyboard: () => armKeyboard() }));
+const haptic = vi.fn();
+vi.mock("../lib/haptics", () => ({ haptic: (...a: unknown[]) => haptic(...a) }));
 
 import { mergeConfirmMessage, nameTakenMessage, renameSummary } from "@outl/shared/pages/rename-merge";
 import { PageSwitcher } from "./PageSwitcher";
@@ -134,6 +136,37 @@ describe("PageSwitcher: page actions menu", () => {
     expect(button("Merge into...")).toBeDefined();
     expect(button("Delete page")).toBeDefined();
     expect(onPick).not.toHaveBeenCalled();
+  });
+
+  it("holds as long as a block does: 450ms, not its own 500ms", async () => {
+    // The page row used to carry a second recogniser with its own
+    // numbers, so the same gesture felt slower here than on a block.
+    vi.useFakeTimers();
+    try {
+      mount();
+      await vi.advanceTimersByTimeAsync(0);
+      const el = row("Inbox");
+      el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: 1, clientY: 1 }));
+      await vi.advanceTimersByTimeAsync(460);
+      expect(button("Rename page...")).toBeDefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("buzzes once when the hold opens the menu", async () => {
+    mount();
+    await settle();
+    await longPress(row("Inbox"));
+    expect(haptic).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses the system callout over the row", async () => {
+    mount();
+    await settle();
+    const e = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    row("Inbox").dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(true);
   });
 
   it("a journal row gets no actions menu at all", async () => {
@@ -395,7 +428,7 @@ describe("PageSwitcher: New page", () => {
     openRef.mockResolvedValue({ page: { slug: "ideas", kind: "page" } });
     mount();
     await settle();
-    const search = document.querySelector('input[type="text"]') as HTMLInputElement;
+    const search = document.querySelector('input[type="search"]') as HTMLInputElement;
     search.value = "Ideas";
     search.dispatchEvent(new Event("input", { bubbles: true }));
     await settle();

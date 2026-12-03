@@ -36,7 +36,7 @@ function SuggestPopup<T>(props: {
   return (
     <Show when={props.items.length > 0}>
       <ul
-        class={`absolute top-full left-0 z-30 mt-1 max-h-56 overflow-y-auto rounded-pop border border-(--color-outl-border)/60 bg-(--color-outl-bg-elev) p-1 text-[13px] shadow-pop ${props.widthClass}`}
+        class={`absolute top-full left-0 z-30 mt-1 max-h-56 overflow-y-auto rounded-pop border border-(--color-outl-border)/60 bg-(--color-outl-bg-elev) p-1 text-chrome shadow-pop ${props.widthClass}`}
         role="listbox"
       >
         <For each={props.items}>
@@ -51,7 +51,7 @@ function SuggestPopup<T>(props: {
                 onMouseEnter={() => props.onHover(i())}
                 class={`flex w-full items-center rounded-md px-2 py-1.5 text-left ${props.gapClass} ${
                   i() === props.activeIndex
-                    ? "bg-(--color-outl-accent)/15 text-(--color-outl-fg)"
+                    ? "bg-selected/20 text-(--color-outl-fg)"
                     : "hover:bg-(--color-outl-fg)/5"
                 }`}
               >
@@ -119,7 +119,7 @@ export function BlockSuggestPopup(props: {
           <span class="min-w-0 flex-1 truncate">
             {hit.text || "(empty block)"}
           </span>
-          <span class="shrink-0 truncate text-[11px] opacity-60">
+          <span class="shrink-0 truncate text-chrome-secondary opacity-60">
             {hit.source_slug}
           </span>
         </>
@@ -153,7 +153,7 @@ export function EmojiSuggestPopup(props: {
           <span aria-hidden="true" class="shrink-0 text-base">
             {hit.glyph}
           </span>
-          <span class="truncate font-mono text-[12px] opacity-80">
+          <span class="truncate font-mono text-chrome-secondary opacity-80">
             :{hit.shortcode}:
           </span>
         </>
@@ -184,7 +184,7 @@ export function SlashCommandPopup(props: {
       gapClass="gap-2"
       row={(cmd) => (
         <>
-          <span class="shrink-0 font-mono text-[12px]">/{cmd.command_id}</span>
+          <span class="shrink-0 font-mono text-chrome-secondary">/{cmd.command_id}</span>
           <span class="truncate opacity-70">{cmd.title}</span>
         </>
       )}

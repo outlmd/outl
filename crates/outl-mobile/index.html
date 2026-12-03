@@ -2,23 +2,25 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <!-- maximum-scale + user-scalable=no were removed: blocking zoom
-         violates WCAG 1.4.4 / Apple HIG accessibility guidance, and
-         iOS Safari already suppresses focus-zoom on inputs whose
-         font-size is >= 16px (body is 17px, see styles.css). -->
+    <!-- Page zoom is locked: an app scales its text with the system
+         setting, not with a pinch that also zooms the chrome away.
+         Text size follows Dynamic Type on iOS and font scale on
+         Android (src/lib/text-scale.ts), which is what WCAG 1.4.4
+         asks for. Pinch to read an image's detail lives inside the
+         full-screen viewer a tap on the image opens
+         (src/components/ImageViewer.tsx). viewport.html.test.ts pins
+         both halves. -->
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content"
     />
     <!-- Status bar / browser chrome adapt to the OS color scheme.
          Dark: brand purple #0c0814 + white text. Light: paper white
-         #ffffff + dark text. Safari iOS honors the `media` attribute
-         on both `theme-color` and the apple status-bar meta. -->
+         #ffffff + dark text. The `apple-mobile-web-app-*` metas are
+         gone: they only act on a page saved to the home screen, and
+         this is an app, so they never did anything here. -->
     <meta name="theme-color" content="#0c0814" media="(prefers-color-scheme: dark)" />
     <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" media="(prefers-color-scheme: dark)" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="default" media="(prefers-color-scheme: light)" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
     <link rel="icon" type="image/png" sizes="192x192" href="/logo-192.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />

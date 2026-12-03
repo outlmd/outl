@@ -113,52 +113,31 @@ export function BlockBody(props: {
     return !!target?.closest("a,button,[role='button'],code,textarea,input");
   }
 
-  // Hold timing / drift tolerance are shared with the page title's
-  // gesture — one recogniser, so the two never feel different.
+  // Hold timing, drift tolerance, the buzz, the click a hold leaves
+  // behind and the system callout are all the recogniser's
+  // (`lib/long-press.ts`), shared with the page title and the page
+  // rows, so no two of them feel different.
   // `disabled` suppresses the whole gesture while a range selection
   // is active: opening the context menu mid-batch-op would let the
   // user fire a single-block action (delete, indent, …) that only
   // touches the long-pressed row while the toolbar implies it acts
   // on the whole range — a correctness trap, not just a UX wrinkle.
+  // A row in edit is `disabled` too, which keeps it out of the targets
+  // iOS's own hold hit-tests, so its textarea keeps selection and Paste.
+  // `ignore` leaves a press to a child that handles its own touch.
+  //
+  // The bullet and the checkbox `stopPropagation` their taps, so the
+  // row's `onClick` never sees theirs. That is why the click a hold
+  // produces is eaten in the capture phase (`bind()`): it is gone
+  // before the bullet can zoom or mark TODO on the way out.
   const longPress = createLongPress({
     onLongPress: () => props.onLongPress(),
-    disabled: () => props.selectionMode ?? false,
+    menu: "block",
+    disabled: () => (props.selectionMode ?? false) || props.editing,
+    ignore: (e) => pressedInteractive(e),
   });
-  let skipGesture = false;
-
-  /**
-   * Wrap a bullet tap so a completed hold doesn't also fire it.
-   *
-   * The row's `onClick` already swallows the click a long press
-   * produces, but the bullet and the checkbox `stopPropagation`
-   * unconditionally, so that handler never sees theirs. Without this,
-   * holding the bullet opened the menu *and* zoomed (or marked TODO) on
-   * the way out. Reading the flag here is what keeps exactly one reader
-   * per gesture: the row's handler for a press on the text, this one
-   * for a press on the bullet.
-   */
-  const bulletTap = (run: () => void) => () => {
-    if (longPress.consumedClick()) return;
-    run();
-  };
-
-  function onPointerDown(e: PointerEvent) {
-    skipGesture = props.editing || pressedInteractive(e);
-    if (skipGesture) return;
-    longPress.onPointerDown(e);
-  }
-  function onPointerMove(e: PointerEvent) {
-    if (skipGesture) return;
-    longPress.onPointerMove(e);
-  }
-  function onPointerUp() {
-    longPress.onPointerUp();
-  }
 
   function onClick(e: MouseEvent) {
-    if (longPress.consumedClick()) {
-      return;
-    }
     // While a selection is active, every tap on the row body (or any
     // interactive span whose own handler we've turned off — see the
     // `selectionMode ? undefined : …` wiring in `BlockReadBody`)
@@ -206,10 +185,7 @@ export function BlockBody(props: {
           (props.selectionMode ?? false) && (props.selected ?? false),
       }}
       style={{ "padding-left": `${padLeft()}px` }}
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
-      onPointerCancel={onPointerUp}
+      {...longPress.bind()}
       onClick={onClick}
     >
       <CollapseTriangle
@@ -236,27 +212,25 @@ export function BlockBody(props: {
         const bullet = (
           <BulletOrCheckbox
             todo={props.editing ? null : props.block.todo}
-            onToggle={bulletTap(() => {
+            onToggle={() => {
               if (props.selectionMode) {
                 props.onSelectTap?.();
                 return;
               }
               props.onToggleTodo();
-            })}
+            }}
             // In selection mode the bullet always extends the range —
             // routed through `onFocus` so `<BulletOrCheckbox>` takes
             // that branch regardless of whether zoom (`onFocusBlock`)
-            // is wired for this row. The ternary stays a ternary rather
-            // than collapsing into `bulletTap`: whether this prop is
-            // `undefined` is what decides the dot's aria-label and
-            // which branch it takes, so a wrapper handed over an unset
-            // `onFocusBlock` would silently turn "Mark as TODO" into
-            // "Zoom into block".
+            // is wired for this row. Whether this prop is `undefined` is
+            // what decides the dot's aria-label and which branch it
+            // takes, so an always-set wrapper would silently turn
+            // "Mark as TODO" into "Zoom into block".
             onFocus={
               props.selectionMode
                 ? () => props.onSelectTap?.()
                 : props.onFocusBlock
-                  ? bulletTap(() => props.onFocusBlock?.())
+                  ? () => props.onFocusBlock?.()
                   : undefined
             }
           />

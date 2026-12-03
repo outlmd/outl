@@ -15,6 +15,9 @@ If you want to know what to press rather than how the keystroke is resolved, rea
 - `Cmd/Ctrl+X`, `C` and `V` mean text inside a block and whole blocks outside one.
 - The `Vim mode` setting changes none of this ([desktop settings](desktop-settings.md#vim-mode)).
 
+Before the dispatcher runs, `lib/browser-guard.ts` calls `preventDefault` on keys the embedded browser would act on (`F5`, `Ctrl+R`, `Ctrl+P`, `F12`, `Alt+←`, …).
+It never stops propagation, so every chord in the catalog still resolves here exactly as before.
+
 Moved out of [`crates/outl-desktop/CLAUDE.md`](../crates/outl-desktop/CLAUDE.md), which is loaded into the model's context on every session in that crate.
 These sections are reference: you read one when you touch that part of the client.
 The rules that hold whatever you are editing stayed in `CLAUDE.md`.
@@ -97,6 +100,15 @@ The cost is macOS forward-char (`Ctrl+F` in a textarea), the same trade `Ctrl+P`
 While a modal is up (the picker, Settings, a panel, quick capture, a confirm dialog) `openFind` does nothing: the dispatcher still prevents the default, and a bar opened under the modal's backdrop would take its focus.
 Inside the bar every key is `stopPropagation`ed before the window dispatcher sees it (the `<ConfirmDialog />` pattern), so `↓` does not also move the selection.
 That also keeps the dispatcher from preventing the default, so a second `Cmd/Ctrl+F` in the bar is kept from WebView2 by the bar's own `preventDefault`, and it selects the query instead.
+
+### Select all blocks (Normal and Visual)
+
+`Cmd+A` / `Ctrl+A` with no textarea focused selects every visible block as one Visual range (`SelectAllBlocks`), the way the chord selects every item in a native list.
+The rows are `Normal` and `Visual` only, never `Insert`, so inside a block the chord still reaches the textarea and selects its text.
+It selects every row `j` / `k` can reach, from the first visible block to the last, which is the range `V` then `G` builds, so `y`, `d`, `>` and `<` act on it unchanged.
+A zoom limits it to the zoomed subtree, and the children of a collapsed block stay out.
+The catalog rows live in `crates/outl-shortcuts/src/defaults/visual.rs`; the handler belongs in `lib/visual-handlers.ts`.
+The TUI and mobile have no select-all, and their sentence is the catalog's ([`client-parity.md`](client-parity.md)).
 
 ### Undo / redo (Normal mode — fire when no textarea is focused)
 

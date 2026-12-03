@@ -262,7 +262,7 @@ export function SyncPanel() {
     <div class="space-y-3 border-t border-(--color-outl-fg)/10 pt-4">
       <div class="flex items-center justify-between">
         <div>
-          <div class="flex items-center gap-1.5 text-sm font-medium">
+          <div class="flex items-center gap-1.5 text-chrome font-medium">
             {/* Mesh status dot, derived identically to mobile via the
                 shared `peersOnline` helper: green when at least one iroh
                 peer is reachable, orange when none are (no peers paired,
@@ -288,7 +288,7 @@ export function SyncPanel() {
             />
             <span>Sync</span>
           </div>
-          <div class="text-xs opacity-60">
+          <div class="text-chrome-secondary opacity-60">
             Paired devices share this workspace over the local network.
           </div>
         </div>
@@ -296,7 +296,7 @@ export function SyncPanel() {
           type="button"
           onClick={() => void forceSync()}
           disabled={loading()}
-          class="rounded border border-(--color-outl-fg)/15 px-2 py-1 text-xs hover:bg-(--color-outl-fg)/10 disabled:opacity-50"
+          class="rounded border border-(--color-outl-fg)/15 px-2 py-1 text-chrome-secondary active:bg-(--color-outl-fg)/10 disabled:opacity-50"
         >
           {loading() ? "Refreshing…" : "Refresh"}
         </button>
@@ -318,7 +318,7 @@ export function SyncPanel() {
           statusByNodeId={statuses()}
           onRemove={(nodeId) => void remove(nodeId)}
           emptyState={
-            <div class="py-2 text-xs opacity-60">
+            <div class="py-2 text-chrome-secondary opacity-60">
               No paired devices yet. Pair one below.
             </div>
           }
@@ -332,20 +332,20 @@ export function SyncPanel() {
         when={pair().phase !== "idle"}
         fallback={
           <div class="flex flex-col gap-2">
-            <label class="flex flex-col gap-1 text-xs opacity-70">
+            <label class="flex flex-col gap-1 text-chrome-secondary opacity-70">
               <span>This device's name (shown on your other devices)</span>
               <input
                 type="text"
                 value={deviceName()}
                 onInput={(e) => updateDeviceName(e.currentTarget.value)}
                 placeholder="desktop"
-                class="rounded border border-(--color-outl-fg)/15 bg-(--color-outl-fg)/[0.03] px-2 py-1 text-sm text-(--color-outl-fg) outline-none focus:border-(--color-outl-fg)/30"
+                class="rounded border border-(--color-outl-fg)/15 bg-(--color-outl-fg)/[0.03] px-2 py-1 text-chrome text-(--color-outl-fg) outline-none focus:border-(--color-outl-fg)/30"
               />
             </label>
             <button
               type="button"
               onClick={() => void startPairing()}
-              class="self-start rounded bg-(--color-outl-fg)/15 px-3 py-1.5 text-sm font-medium hover:bg-(--color-outl-fg)/25"
+              class="self-start rounded bg-(--color-outl-fg)/15 px-3 py-1.5 text-chrome font-medium active:bg-(--color-outl-fg)/25"
             >
               Pair a new device…
             </button>
@@ -354,7 +354,7 @@ export function SyncPanel() {
       >
         <div class="rounded border border-(--color-outl-fg)/15 bg-(--color-outl-fg)/[0.03] p-4">
           <Show when={pair().phase === "starting"}>
-            <div class="flex items-center gap-2 text-sm opacity-70">
+            <div class="flex items-center gap-2 text-chrome opacity-70">
               <Spinner />
               <span>Starting pairing session…</span>
             </div>
@@ -367,22 +367,22 @@ export function SyncPanel() {
               return (
                 <div class="flex flex-col items-center gap-3">
                   <PairingQR ticket={ticket} />
-                  <div class="flex items-center gap-2 text-sm opacity-70">
+                  <div class="flex items-center gap-2 text-chrome opacity-70">
                     <Spinner />
                     <span>Waiting for device to scan…</span>
                   </div>
                   <div class="w-full">
-                    <div class="mb-1 text-xs opacity-60">
+                    <div class="mb-1 text-chrome-secondary opacity-60">
                       Or type this ticket on the other device:
                     </div>
                     <div class="flex items-stretch gap-2">
-                      <code class="min-w-0 flex-1 truncate rounded bg-(--color-outl-fg)/10 px-2 py-1 font-mono text-xs">
+                      <code class="min-w-0 flex-1 truncate rounded bg-(--color-outl-fg)/10 px-2 py-1 font-mono text-chrome-secondary">
                         {ticket}
                       </code>
                       <button
                         type="button"
                         onClick={() => void copyTicket(ticket)}
-                        class="shrink-0 rounded border border-(--color-outl-fg)/15 px-2 py-1 text-xs hover:bg-(--color-outl-fg)/10"
+                        class="shrink-0 rounded border border-(--color-outl-fg)/15 px-2 py-1 text-chrome-secondary active:bg-(--color-outl-fg)/10"
                       >
                         {copied() ? "Copied" : "Copy"}
                       </button>
@@ -391,7 +391,7 @@ export function SyncPanel() {
                   <button
                     type="button"
                     onClick={cancelPairing}
-                    class="text-xs opacity-60 hover:opacity-100"
+                    class="text-chrome-secondary opacity-60 hover:opacity-100"
                   >
                     Cancel
                   </button>
@@ -411,11 +411,11 @@ export function SyncPanel() {
               return (
                 <div class="flex flex-col items-center gap-3 text-center">
                   <div class="text-2xl">✓</div>
-                  <div class="text-sm font-medium">Paired with {label}</div>
+                  <div class="text-chrome font-medium">Paired with {label}</div>
                   <button
                     type="button"
                     onClick={() => setPair({ phase: "idle" })}
-                    class="rounded border border-(--color-outl-fg)/15 px-3 py-1 text-sm hover:bg-(--color-outl-fg)/10"
+                    class="rounded border border-(--color-outl-fg)/15 px-3 py-1 text-chrome active:bg-(--color-outl-fg)/10"
                   >
                     Done
                   </button>
@@ -430,21 +430,21 @@ export function SyncPanel() {
                 .message;
               return (
                 <div class="flex flex-col gap-3">
-                  <div class="text-sm text-(--color-outl-warn)">
+                  <div class="text-chrome text-(--color-outl-warn)">
                     Pairing failed: {message}
                   </div>
                   <div class="flex gap-2">
                     <button
                       type="button"
                       onClick={() => void startPairing()}
-                      class="rounded bg-(--color-outl-fg)/15 px-3 py-1 text-sm font-medium hover:bg-(--color-outl-fg)/25"
+                      class="rounded bg-(--color-outl-fg)/15 px-3 py-1 text-chrome font-medium active:bg-(--color-outl-fg)/25"
                     >
                       Try again
                     </button>
                     <button
                       type="button"
                       onClick={() => setPair({ phase: "idle" })}
-                      class="rounded px-3 py-1 text-sm opacity-70 hover:opacity-100"
+                      class="rounded px-3 py-1 text-chrome opacity-70 hover:opacity-100"
                     >
                       Dismiss
                     </button>

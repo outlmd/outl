@@ -39,7 +39,7 @@ export function CollapseTriangle(props: {
         }}
         class="relative z-10 -my-1.5 flex h-[30px] w-[18px] shrink-0 items-center justify-center text-(--color-outl-fg-dimmer)"
       >
-        <span aria-hidden="true" class="text-[10px] leading-none">
+        <span aria-hidden="true" class="text-micro leading-none">
           {props.collapsed ? "▶" : "▼"}
         </span>
       </button>

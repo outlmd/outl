@@ -86,7 +86,7 @@ export function ConfirmDialog() {
             {/* `whitespace-pre-line`: the sentences carry their own
              *  paragraph breaks, which a native dialog rendered and a
              *  `<p>` would otherwise collapse. */}
-            <p class="whitespace-pre-line text-[13px] leading-snug text-(--color-outl-fg)">
+            <p class="whitespace-pre-line text-chrome leading-snug text-(--color-outl-fg)">
               {req().message}
             </p>
             <div class="mt-4 flex items-center justify-end gap-2">
@@ -94,7 +94,7 @@ export function ConfirmDialog() {
                 ref={cancelBtn}
                 type="button"
                 onClick={() => close(false)}
-                class="rounded-md px-3 py-1.5 text-[13px] text-(--color-outl-fg-dim) hover:bg-(--color-outl-fg)/10 hover:text-(--color-outl-fg)"
+                class="rounded-md px-3 py-1.5 text-chrome text-(--color-outl-fg-dim) active:bg-(--color-outl-fg)/10 hover:text-(--color-outl-fg)"
               >
                 Cancel
               </button>
@@ -102,7 +102,7 @@ export function ConfirmDialog() {
                 ref={actBtn}
                 type="button"
                 onClick={() => close(true)}
-                class="rounded-md px-3 py-1.5 text-[13px] font-medium"
+                class="rounded-md px-3 py-1.5 text-chrome font-medium"
                 classList={{
                   "bg-(--color-outl-destructive) text-(--color-outl-destructive-fg) hover:opacity-90":
                     req().destructive === true,

@@ -144,20 +144,18 @@ export function PageTitleEditor(props: {
               data-outl-page-title
               data-outl-header-stop
               aria-label={`Rename page "${label()}"`}
-              title="Click to rename this page"
               onClick={openEditor}
               // `cursor-text` and a hover wash are the whole
               // affordance: a title that looks like a button stops
               // reading as the page's name. The negative margin keeps
               // the padded hover box from moving the title's left edge.
-              class="-mx-1 cursor-text rounded px-1 text-left hover:bg-(--color-outl-fg)/[0.06]"
+              class="-mx-1 cursor-text rounded px-1 text-left"
             >
               <PageTitle page={props.page} />
             </button>
             <Show when={pending()}>
               <span
                 aria-hidden="true"
-                title="Renaming…"
                 class="ml-2 h-1.5 w-1.5 shrink-0 animate-pulse self-center rounded-full bg-(--color-outl-accent)"
               />
             </Show>

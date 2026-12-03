@@ -45,7 +45,12 @@ dirs = { workspace = true }
 # webview asset protocol) panic at boot. `run()` installs `ring` explicitly.
 rustls = { workspace = true }
 
-tauri = { workspace = true }
+# `macos-private-api`: the macOS window is transparent so the sidebar can show
+# the system material (`tauri.macos.conf.json`, `windowEffects`). Tauri gates a
+# transparent macOS window behind this feature; it compiles to nothing elsewhere.
+# `app.macOSPrivateApi` in `tauri.conf.json` is the config half, and
+# `tests/window_chrome_config.rs` pins that the two agree.
+tauri = { workspace = true, features = ["macos-private-api"] }
 tauri-plugin-log = { workspace = true }
 log = { workspace = true }
 tauri-plugin-dialog = "2"
@@ -84,6 +89,14 @@ tauri-plugin-global-shortcut = "2"
 [target.'cfg(unix)'.dependencies]
 # `run` repeats SIG_IGN for SIGPIPE. Direct, not transitive: the call is ours.
 libc = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+# `webview_boot::disable_browser_accelerators` turns off WebView2's own
+# F5 / Ctrl+R / Ctrl+P / F12 handling, which Tauri does not expose.
+# Same versions `wry` already links (Cargo.lock), so the
+# `ICoreWebView2Controller` Tauri hands us is the type these name.
+webview2-com = "0.39"
+windows-core = "0.62"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # `run` calls `gtk::init` before the crash reporter starts, so a machine with no

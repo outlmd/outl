@@ -39,6 +39,7 @@ import { detectMode } from "./mode";
 import { editorOwnsHold, setEditorOwnsHold } from "./move-gate";
 import { paletteActions } from "./palette-results";
 import { playPluginViews } from "./plugin-views";
+import { installMenuSelectAll } from "./select-all";
 import { actionSlashCommands } from "@outl/shared/slash";
 import { appState, setAppState, setOutline } from "./store";
 import { createYankEcho } from "./yank-echo";
@@ -464,8 +465,11 @@ export async function installShortcuts(
   };
 
   window.addEventListener("keydown", onKey);
+  // Edit → Select All (macOS) shares this handler map with `Cmd/Ctrl+A`.
+  const disposeMenuSelectAll = installMenuSelectAll(handlers);
   return () => {
     window.removeEventListener("keydown", onKey);
+    disposeMenuSelectAll();
     resetPending();
     yankEcho.reset();
     liveSlashActions = null;

@@ -107,8 +107,8 @@ function ChromeToggle(props: {
       onClick={props.onToggle}
       class={`flex h-8 w-8 items-center justify-center rounded-full text-[14px] leading-none transition-colors ${
         props.active
-          ? "bg-(--color-outl-accent) text-(--color-outl-accent-fg)"
-          : "text-(--color-outl-accent) hover:bg-(--color-outl-border)/40"
+          ? "bg-selected text-selected-fg"
+          : "text-(--color-outl-accent) active:bg-(--color-outl-border)/40"
       }`}
     >
       <span aria-hidden="true">{props.glyph}</span>
@@ -163,7 +163,7 @@ function PluginToolbarButton(props: { entry: ToolbarButtonEntry }) {
       title={label()}
       disabled={busy()}
       onClick={() => void run()}
-      class="flex h-8 w-8 items-center justify-center rounded-full text-[14px] leading-none text-(--color-outl-accent) transition-colors hover:bg-(--color-outl-border)/40 disabled:opacity-50"
+      class="flex h-8 w-8 items-center justify-center rounded-full text-[14px] leading-none text-(--color-outl-accent) transition-colors active:bg-(--color-outl-border)/40 disabled:opacity-50"
     >
       <span aria-hidden="true">{props.entry.icon}</span>
     </button>
@@ -214,6 +214,7 @@ export function ChromeToggleBar(props: { handlers?: ActionHandlers | null }) {
       <div
         class={`${capsule} left-3`}
         data-testid="chrome-left"
+        data-outl-chrome="window"
         data-outl-region="chrome"
         role="toolbar"
         aria-label="Window"

@@ -57,7 +57,6 @@
   color: inherit;
   font-size: 1.25rem;
   line-height: 1;
-  cursor: pointer;
   padding: 0.25rem 0.5rem;
   border-radius: 0.25rem;
   opacity: 0.7;
@@ -95,11 +94,6 @@
   padding: 0.125rem 0;
   text-align: left;
   font: inherit;
-  cursor: pointer;
-}
-
-.outl-parse-warnings-banner__row:disabled {
-  cursor: default;
 }
 
 .outl-parse-warnings-banner__row:not(:disabled):hover,

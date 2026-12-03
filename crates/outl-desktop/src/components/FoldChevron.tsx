@@ -26,9 +26,7 @@ export function FoldChevron(props: {
     <button
       type="button"
       data-fold-chevron
-      class={`select-none whitespace-nowrap text-left text-[9px] font-mono min-w-[16px] ${
-        live() ? "cursor-pointer" : ""
-      } disabled:cursor-default ${props.class ?? ""}`}
+      class={`whitespace-nowrap text-left text-[9px] font-mono min-w-[16px] ${props.class ?? ""}`}
       disabled={!live()}
       onClick={(e) => {
         // The row behind it selects or starts an edit on click.

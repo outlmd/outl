@@ -73,10 +73,10 @@ describe("SuggestPopups — the shared shell", () => {
       "false",
     ]);
     const active = rows[1].querySelector("button");
-    expect(active?.className).toContain("bg-(--color-outl-accent)");
-    expect(rows[0].querySelector("button")?.className).not.toContain(
-      "bg-(--color-outl-accent)",
-    );
+    // The selected token, so the row takes the system accent where the
+    // webview knows it (DESIGN.md → Native feel).
+    expect(active?.className).toContain("bg-selected");
+    expect(rows[0].querySelector("button")?.className).not.toContain("bg-selected");
   });
 
   it("picks on mousedown with the default prevented, not on click", () => {

@@ -131,7 +131,6 @@
   font: inherit;
   font-size: 0.8125rem;
   padding: 0.25rem 0.625rem;
-  cursor: pointer;
 }
 
 .outl-peer-list__remove:hover,

@@ -143,6 +143,13 @@ If that answer changes, the key changes with it.
 
 ---
 
+## Dynamic Type
+
+`OutlTextScale.swift` reports `UIFontMetrics(forTextStyle: .body).scaledValue(for: 17) / 17` to the page and pushes again on `UIContentSizeCategory.didChangeNotification`, so a change from Control Center applies without a relaunch.
+It registers the `outlTextScale` message handler through a private bridge object, for the same `outl-Swift.h` reason as `OutlSafeArea`.
+The page clamps the ratio (`src/lib/text-scale.ts`), so AX5's ~3.1 draws at 2.0.
+Verify on a device or simulator at xSmall and at AX3.
+
 ## Background sync (iOS)
 
 iOS suspends the app's sockets shortly after it backgrounds, so there is **no continuous background P2P**.

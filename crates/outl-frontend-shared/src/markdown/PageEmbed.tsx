@@ -87,7 +87,7 @@ export function PageEmbedTitle(props: PageEmbedTitleProps): JSX.Element {
         // literal is what tells the user which name did not resolve.
         <span
           title={`![[${props.name}]]`}
-          class="rounded bg-(--color-outl-border)/30 px-1 font-mono text-[13px] text-(--color-outl-fg-dim)"
+          class="rounded bg-(--color-outl-border)/30 px-1 font-mono text-[length:calc(13px*var(--outl-type-scale,1))] text-(--color-outl-fg-dim)"
         >
           {`![[${props.name}]]`}
         </span>

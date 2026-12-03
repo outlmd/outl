@@ -75,7 +75,7 @@ function SyncFeed(props: { peers: PeerDto[] }) {
   const sync = createSyncProgress();
   return (
     <Show when={sync.current() || sync.feed().length > 0}>
-      <div class="mb-2 text-[13px] font-semibold uppercase tracking-wider text-(--color-outl-fg-dim)">
+      <div class="mb-2 text-footnote font-semibold uppercase tracking-wider text-(--color-outl-fg-dim)">
         Syncing
       </div>
       <div class="mb-4">
@@ -359,7 +359,7 @@ export function DevicesSheet(props: DevicesSheetProps) {
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        <header class="flex items-center px-4 py-3">
+        <header class="outl-chrome-type flex items-center px-4 py-3">
           <span
             class="mx-auto block h-3 w-16 cursor-grab py-1 active:cursor-grabbing"
             style={{ "touch-action": "none" }}
@@ -378,8 +378,8 @@ export function DevicesSheet(props: DevicesSheetProps) {
         </header>
 
         <div class="ios-scroll flex-1 overflow-y-auto px-5 pb-6">
-          <h2 class="mb-1 text-[22px] font-bold">Devices</h2>
-          <p class="mb-4 text-[14px] text-(--color-outl-fg-dim)">
+          <h2 class="mb-1 text-title2 font-bold">Devices</h2>
+          <p class="mb-4 text-code text-(--color-outl-fg-dim)">
             Pair this device with another to sync your workspace
             peer-to-peer.
           </p>
@@ -387,7 +387,7 @@ export function DevicesSheet(props: DevicesSheetProps) {
           {/* This device's advertised name — what the other device shows in
               its paired list. Defaults to "mobile", editable, remembered. */}
           <label class="mb-3 block">
-            <span class="mb-1 block text-[13px] text-(--color-outl-fg-dim)">
+            <span class="mb-1 block text-footnote text-(--color-outl-fg-dim)">
               This device's name
             </span>
             <input
@@ -397,7 +397,7 @@ export function DevicesSheet(props: DevicesSheetProps) {
               placeholder="mobile"
               autocapitalize="none"
               autocorrect="off"
-              class="w-full rounded-xl border border-(--color-outl-border) bg-(--color-outl-bg-elev)/60 px-3 py-2.5 text-[16px] text-(--color-outl-fg) outline-none focus:border-(--color-outl-accent)"
+              class="w-full rounded-xl border border-(--color-outl-border) bg-(--color-outl-bg-elev)/60 px-3 py-2.5 text-callout text-(--color-outl-fg) outline-none focus:border-(--color-outl-accent)"
             />
           </label>
 
@@ -406,7 +406,7 @@ export function DevicesSheet(props: DevicesSheetProps) {
             type="button"
             onClick={handleScan}
             disabled={scanning() || busy()}
-            class="mb-3 flex w-full items-center justify-center gap-2 rounded-xl bg-(--color-outl-accent) px-4 py-3 text-[16px] font-semibold text-(--color-outl-accent-fg) active:opacity-80 disabled:opacity-50"
+            class="mb-3 flex w-full items-center justify-center gap-2 rounded-xl bg-(--color-outl-accent) px-4 py-3 text-callout font-semibold text-(--color-outl-accent-fg) active:opacity-80 disabled:opacity-50"
           >
             <svg
               width="20"
@@ -430,7 +430,7 @@ export function DevicesSheet(props: DevicesSheetProps) {
             type="button"
             onClick={handleShowMyQr}
             disabled={busy() || scanning()}
-            class="mb-5 w-full rounded-xl border border-(--color-outl-border) px-4 py-2.5 text-[15px] font-medium text-(--color-outl-accent) active:opacity-60 disabled:opacity-50"
+            class="mb-5 w-full rounded-xl border border-(--color-outl-border) px-4 py-2.5 text-subheadline font-medium text-(--color-outl-accent) active:opacity-60 disabled:opacity-50"
           >
             {hostTicket() ? "Hide my QR" : "Show my QR"}
           </button>
@@ -441,14 +441,14 @@ export function DevicesSheet(props: DevicesSheetProps) {
                 <div class="rounded-2xl bg-white p-4 shadow-sm">
                   <PairingQR ticket={ticket()} />
                 </div>
-                <p class="text-center text-[13px] text-(--color-outl-fg-dim)">
+                <p class="text-center text-footnote text-(--color-outl-fg-dim)">
                   Scan this code from your other device. Waiting for a
                   connection…
                 </p>
                 <button
                   type="button"
                   onClick={() => setHostTicket(null)}
-                  class="text-[14px] font-medium text-(--color-outl-accent) active:opacity-60"
+                  class="text-code font-medium text-(--color-outl-accent) active:opacity-60"
                 >
                   Cancel
                 </button>
@@ -458,7 +458,7 @@ export function DevicesSheet(props: DevicesSheetProps) {
 
           <SyncFeed peers={peers()} />
 
-          <div class="mb-2 text-[13px] font-semibold uppercase tracking-wider text-(--color-outl-fg-dim)">
+          <div class="mb-2 text-footnote font-semibold uppercase tracking-wider text-(--color-outl-fg-dim)">
             Paired devices
           </div>
           <PeerList
@@ -466,7 +466,7 @@ export function DevicesSheet(props: DevicesSheetProps) {
             statusByNodeId={statusMap()}
             onRemove={handleRemove}
             emptyState={
-              <div class="rounded-xl bg-(--color-outl-bg-elev)/60 px-4 py-6 text-center text-[14px] text-(--color-outl-fg-dim)">
+              <div class="rounded-xl bg-(--color-outl-bg-elev)/60 px-4 py-6 text-center text-code text-(--color-outl-fg-dim)">
                 No paired devices yet. Scan a QR to add one.
               </div>
             }
@@ -474,7 +474,7 @@ export function DevicesSheet(props: DevicesSheetProps) {
         </div>
         <div class="mt-2 rounded-xl bg-(--color-outl-bg-elev)/60 px-4 pb-4 pt-1">
           <h4 class="outl-trust-heading">Changes in this workspace, by device</h4>
-          <Show when={activity()} fallback={<p class="text-[13px] opacity-60">Reading the op log…</p>}>
+          <Show when={activity()} fallback={<p class="text-footnote opacity-60">Reading the op log…</p>}>
             {(a) => <DeviceActivityList activity={a()} />}
           </Show>
           <h4 class="outl-trust-heading">Edits merged from other devices</h4>

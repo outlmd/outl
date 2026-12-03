@@ -72,7 +72,7 @@ export function AboutWindow() {
 
   return (
     <div
-      class="flex h-full flex-col items-center bg-(--color-outl-bg) px-8 pt-9 pb-6 text-center select-none"
+      class="flex h-full flex-col items-center bg-(--color-outl-bg) px-8 pt-9 pb-6 text-center"
       data-testid="about-window"
     >
       {/* The brand mark (`assets/brand/mark-*.svg`), painted in the
@@ -92,7 +92,7 @@ export function AboutWindow() {
 
       <Show when={version()}>
         {(v) => (
-          <p class="mt-1 font-mono text-xs text-(--color-outl-fg-dim)">
+          <p class="outl-selectable mt-1 font-mono text-chrome-secondary text-(--color-outl-fg-dim)">
             Version {v()}
           </p>
         )}
@@ -100,7 +100,7 @@ export function AboutWindow() {
 
       {/* The README's first two sentences, which are the project's own
           description. Kept short enough to read in one pass. */}
-      <p class="mt-4 text-sm leading-relaxed text-(--color-outl-fg-dim)">
+      <p class="mt-4 text-chrome leading-relaxed text-(--color-outl-fg-dim)">
         Local-first outliner. Markdown is the source of truth, and your
         devices sync straight to each other.
       </p>
@@ -110,7 +110,7 @@ export function AboutWindow() {
           {(link) => (
             <button
               type="button"
-              class="w-full rounded-md border border-(--color-outl-fg)/15 bg-(--color-outl-fg)/5 px-3 py-2 text-sm transition-colors hover:border-(--color-outl-accent)/50 hover:bg-(--color-outl-fg)/10 focus:border-(--color-outl-accent)/50 focus:outline-none"
+              class="w-full rounded-md border border-(--color-outl-fg)/15 bg-(--color-outl-fg)/5 px-3 py-2 text-chrome transition-colors hover:border-(--color-outl-accent)/50 active:bg-(--color-outl-fg)/10 focus:border-(--color-outl-accent)/50 focus:outline-none"
               onClick={() => {
                 void openUrl(link.url).catch(() => {
                   // A browser that refuses to launch. The window stays
@@ -125,7 +125,7 @@ export function AboutWindow() {
         </For>
       </nav>
 
-      <p class="mt-auto pt-6 text-xs text-(--color-outl-fg-dimmer)">
+      <p class="mt-auto pt-6 text-chrome-secondary text-(--color-outl-fg-dimmer)">
         MIT licensed · Avelino and contributors
       </p>
     </div>

@@ -196,7 +196,7 @@ Settings has a switch and a quiet-hours window.
 ### Properties
 
 Any line of the form `key:: value` under a block is a property, drawn as a chip.
-`+ prop` at the end of the chip row (visible on hover), or `Cmd/Ctrl+Shift+P`, adds one.
+A `+` at the end of the selected block's first line, or `Cmd/Ctrl+Shift+P`, adds one.
 The key field completes from the keys your workspace already uses.
 `×` on a chip removes it.
 Page properties are one summary line under the page title; click it to open one row per property.

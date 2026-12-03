@@ -56,12 +56,12 @@ export function DatePickerPopup(props: {
   const dayClass = (slug: string) => {
     const base = "h-7 w-full rounded-sm font-mono tabular-nums leading-7 transition-colors";
     if (slug === props.cursor) {
-      return `${base} bg-(--color-outl-accent)/15 font-semibold text-(--color-outl-accent)`;
+      return `${base} bg-selected font-semibold text-selected-fg`;
     }
     if (slug === props.todaySlug) {
       return `${base} font-semibold text-(--color-outl-fg) ring-1 ring-(--color-outl-accent)/50`;
     }
-    return `${base} text-(--color-outl-fg) hover:bg-(--color-outl-fg)/5`;
+    return `${base} text-(--color-outl-fg) active:bg-(--color-outl-fg)/5`;
   };
 
   return (
@@ -69,13 +69,13 @@ export function DatePickerPopup(props: {
       role="dialog"
       aria-label="Insert a date"
       onMouseDown={(e) => e.preventDefault()}
-      class="absolute top-full left-0 z-30 mt-1 w-64 rounded-pop border border-(--color-outl-border)/60 bg-(--color-outl-bg-elev) p-2 text-[12px] shadow-pop"
+      class="absolute top-full left-0 z-30 mt-1 w-64 rounded-pop border border-(--color-outl-border)/60 bg-(--color-outl-bg-elev) p-2 text-chrome-secondary shadow-pop"
     >
       <div class="mb-1 text-center font-medium text-(--color-outl-fg-dim)">{label()}</div>
       <div role="status" aria-live="polite" class="sr-only">
         {cursorLabel()}
       </div>
-      <div class="grid grid-cols-7 gap-[2px] text-center text-[9.5px] uppercase tracking-wider text-(--color-outl-fg-dimmer)">
+      <div class="grid grid-cols-7 gap-[2px] text-center text-chrome-tertiary uppercase tracking-wider text-(--color-outl-fg-dimmer)">
         <For each={dayLabels()}>{(d) => <div class="py-[2px]">{d}</div>}</For>
       </div>
       <div class="grid grid-cols-7 gap-[2px] text-center">
@@ -99,7 +99,7 @@ export function DatePickerPopup(props: {
           }
         </For>
       </div>
-      <div class="mt-2 text-center text-[10.5px] text-(--color-outl-fg-dimmer)">
+      <div class="mt-2 text-center text-chrome-tertiary text-(--color-outl-fg-dimmer)">
         ←/→ day · ↑/↓ week · PgUp/PgDn month · t today · Enter pick · Esc close
       </div>
     </div>

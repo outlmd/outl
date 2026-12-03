@@ -238,3 +238,53 @@ pub const MOBILE_SLASH_MENU_NOT_IN_LINKED_ROWS: &str =
 pub const MOBILE_DATE_PICKER_NOT_IN_LINKED_ROWS: &str =
     "`/date` opens the calendar in a page's own blocks. In a block you edit from \"Linked \
      from\", open the block's page first, or type the day as `[[YYYY-MM-DD]]`.";
+
+/// The TUI ships the drag (`outl-tui/src/actions/mouse.rs` turns a
+/// left drag into `Mode::Visual` and copies the range on release), but
+/// only with `[tui] mouse_capture` on, which is off by default because
+/// capturing the mouse takes the terminal's own text selection away.
+pub const TUI_DRAG_NEEDS_MOUSE_CAPTURE: &str =
+    "Dragging across blocks selects them once `[tui] mouse_capture = true` is set in \
+     `outl.toml`. It is off by default because it replaces the terminal's own text selection. \
+     Without it, press `V` to start a range and `j` / `k` to grow it.";
+
+/// Mobile grows a range by tapping (`lib/block-selection.ts`), not by
+/// dragging, because a drag on a phone is the page scrolling.
+pub const MOBILE_SELECTS_BY_LONG_PRESS: &str =
+    "On the phone a drag scrolls the page. Long-press a block, choose \"Select blocks\", then \
+     tap another block to grow the range.";
+
+/// The terminal draws whatever font and size it was given; outl only
+/// sends characters.
+pub const THE_TERMINAL_OWNS_THE_FONT: &str =
+    "The terminal sets the text size. Change the font size in your terminal's settings.";
+
+/// `editor.font_size` reaches the desktop's Settings and its config,
+/// and nothing reads it when the outline is drawn (issue #631).
+pub const DESKTOP_FONT_SIZE_NOT_APPLIED: &str =
+    "Settings → Font size is saved but the desktop doesn't apply it yet (issue #631). The text \
+     stays at its default size until that lands.";
+
+/// The TUI has no menu on an inline token, so the copy it can offer is
+/// the block's, or the terminal's own selection.
+pub const TUI_COPIES_THE_WHOLE_BLOCK: &str =
+    "There's no copy for one link, ref or tag here. `yy` copies the whole block as markdown, \
+     and the terminal's own selection copies any part of it.";
+
+/// Mobile's long-press sheet acts on the block, not on the token under
+/// the finger, so copying one link goes through the editor.
+pub const MOBILE_COPY_A_LINK_BY_EDITING: &str =
+    "Long-press acts on the whole block, so there's no copy for one link, ref or tag yet. \
+     Tap the block to edit it, then select the text and copy it.";
+
+/// A terminal draws characters, so an image in a block is a 🖼
+/// placeholder (`outl-tui/src/view/inline.rs`).
+pub const NO_IMAGES_IN_THE_TERMINAL: &str =
+    "The terminal can't draw images, so a block shows a placeholder for one. Open the page \
+     in the desktop or mobile app to see it.";
+
+/// `imageOpenAttrs` returns no handler on the desktop, so a click on an
+/// image does nothing.
+pub const DESKTOP_IMAGES_HAVE_NO_VIEWER: &str =
+    "Clicking an image doesn't open a viewer on the desktop yet. Open the file from the \
+     workspace's `assets/` folder in another app to see it larger.";

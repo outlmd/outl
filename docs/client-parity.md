@@ -94,6 +94,7 @@ It is the string the client shows when the user reaches for the action, so it is
 | `ReselectLastVisual` | ✅ | ✅ | ✅ |
 | `IndentVisualRange` | ✅ | ✅ | ✅ |
 | `OutdentVisualRange` | ✅ | ✅ | ✅ |
+| `SelectAllBlocks` | ❌ The TUI has no select-all for blocks. Press `g g` to reach the first block, `V` to start a range, then `j` until the last block is in it. | ✅ | ❌ Mobile has no select-all for blocks. Long-press the first block, choose "Select blocks", then tap the last block to take everything between them. |
 | `NewBlockBelow` | ✅ | ✅ | ✅ |
 | `NewBlockAbove` | ✅ | ✅ | ✅ |
 | `IndentBlock` | ✅ | ✅ | ✅ |
@@ -198,6 +199,10 @@ the drift this RFC exists to prevent.
 | `BacklinkOpenContext` | ✅ | ✅ | ✅ |
 | `BlockquoteToggle` | ❌ There's no one-gesture blockquote here yet. Type `> ` at the front of a block to quote it, and delete those two characters to unquote it. On a task block it goes after the marker rather than before it, which is what keeps the checkbox. | ✅ | ✅ |
 | `PasteUrlOverSelection` | ✅ | ✅ | ✅ |
+| `DragToSelectBlocks` | ⚠️ Dragging across blocks selects them once `[tui] mouse_capture = true` is set in `outl.toml`. It is off by default because it replaces the terminal's own text selection. Without it, press `V` to start a range and `j` / `k` to grow it. | ✅ | ⚠️ On the phone a drag scrolls the page. Long-press a block, choose "Select blocks", then tap another block to grow the range. |
+| `TextSize` | ✅ _native — The terminal sets the text size. Change the font size in your terminal's settings._ | ❌ Settings → Font size is saved but the desktop doesn't apply it yet (issue #631). The text stays at its default size until that lands. | ✅ |
+| `CopyInlineTarget` | ❌ There's no copy for one link, ref or tag here. `yy` copies the whole block as markdown, and the terminal's own selection copies any part of it. | ✅ | ❌ Long-press acts on the whole block, so there's no copy for one link, ref or tag yet. Tap the block to edit it, then select the text and copy it. |
+| `ImageViewer` | — _The terminal can't draw images, so a block shows a placeholder for one. Open the page in the desktop or mobile app to see it._ | ❌ Clicking an image doesn't open a viewer on the desktop yet. Open the file from the workspace's `assets/` folder in another app to see it larger. | ✅ |
 <!-- END GENERATED: capability-parity -->
 
 ## What this table does not cover

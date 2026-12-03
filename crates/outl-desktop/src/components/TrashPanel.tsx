@@ -82,7 +82,7 @@ export function TrashPanel(props: TrashPanelDeps) {
         >
           <header class="flex items-baseline justify-between border-b border-(--color-outl-border) px-5 py-3">
             <h2 class="text-lg font-semibold">Trash</h2>
-            <span class="text-xs opacity-50">
+            <span class="text-chrome-secondary opacity-50">
               <Show when={t.rows()}>
                 {(rows) => <>{rows().length} deleted · </>}
               </Show>
@@ -108,7 +108,7 @@ export function TrashPanel(props: TrashPanelDeps) {
               when={(t.rows()?.length ?? 0) > 0}
               fallback={
                 <Show when={!t.rows.loading}>
-                  <p class="py-6 text-center text-sm opacity-60">
+                  <p class="py-6 text-center text-chrome opacity-60">
                     {TRASH_EMPTY_TEXT}
                   </p>
                 </Show>
@@ -151,12 +151,12 @@ export function TrashPanel(props: TrashPanelDeps) {
                         void restore(entry);
                       }}
                     >
-                      <p class="truncate text-sm">
+                      <p class="truncate text-chrome">
                         <Show when={entry.page} fallback={entry.text}>
                           {(slug) => <>page <code class="font-mono">{slug()}</code></>}
                         </Show>
                       </p>
-                      <p class="mt-0.5 text-xs opacity-50">
+                      <p class="mt-0.5 text-chrome-secondary opacity-50">
                         {deletedAgo(entry.deleted_at_ms)}
                         <Show when={entry.blocks > 1}>
                           {" · "}
@@ -175,14 +175,14 @@ export function TrashPanel(props: TrashPanelDeps) {
                           separate `Show`s did. */}
                       <Show when={entry.refusal || t.notice(entry)}>
                         {(why) => (
-                          <p class="mt-1 text-xs text-(--color-outl-todo-open-fg)">{why()}</p>
+                          <p class="mt-1 text-chrome-secondary text-(--color-outl-todo-open-fg)">{why()}</p>
                         )}
                       </Show>
                     </div>
                     <Show
                       when={!entry.refusal}
                       fallback={
-                        <span class="shrink-0 pt-0.5 text-xs uppercase opacity-40">
+                        <span class="shrink-0 pt-0.5 text-chrome-secondary uppercase opacity-40">
                           Can't restore
                         </span>
                       }
@@ -197,7 +197,7 @@ export function TrashPanel(props: TrashPanelDeps) {
                         // clicks it and the row's Enter does the same.
                         tabindex="-1"
                         disabled={t.busy() === entry.id}
-                        class="shrink-0 rounded border border-(--color-outl-border) px-2 py-1 text-xs hover:bg-(--color-outl-bg) disabled:opacity-50"
+                        class="shrink-0 rounded border border-(--color-outl-border) px-2 py-1 text-chrome-secondary active:bg-(--color-outl-bg) disabled:opacity-50"
                         onClick={() => void restore(entry)}
                       >
                         {t.busy() === entry.id ? "Restoring…" : "Restore"}

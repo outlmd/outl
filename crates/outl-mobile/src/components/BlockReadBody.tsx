@@ -13,6 +13,7 @@ import { DiagramFence, chooseFence, diagramsMode } from "@outl/shared/diagram";
 import { HighlightedCode, detectFence } from "@outl/shared/highlight";
 import { transformerFor } from "@outl/shared/plugins/transformer-registry";
 import { pageEmbedOnlyName } from "@outl/shared/outline";
+import { openImageViewer } from "../lib/image-viewer";
 import { PluginFence } from "./PluginFence";
 
 export interface BlockReadBodyProps {
@@ -67,6 +68,11 @@ export function BlockReadBody(props: BlockReadBodyProps): JSX.Element {
   // into "extend the range" instead of "follow this ref".
   const tap = (h?: (v: string) => void) =>
     props.selectionMode ? undefined : h;
+  // The viewport is locked against pinch (`index.html`), so a tap on a
+  // block image is how its detail is reached: full screen, with pinch
+  // inside the viewer. Withheld while selecting, like every tap above.
+  // The viewer is the app's (`lib/image-viewer.tsx`), not this row's: a
+  // background reload remounts the row, and must not close it mid-pinch.
   const fence = detectFence(props.block.text);
   if (fence) {
     const plainFence = () => (
@@ -135,7 +141,7 @@ export function BlockReadBody(props: BlockReadBodyProps): JSX.Element {
   return (
     <>
     <p
-      class="whitespace-pre-wrap break-words text-[17px] leading-(--outl-block-leading)"
+      class="whitespace-pre-wrap break-words text-body leading-(--outl-block-leading)"
       classList={{
         "text-(--color-outl-fg-dimmer) line-through":
           props.block.todo === "DONE",
@@ -158,6 +164,7 @@ export function BlockReadBody(props: BlockReadBodyProps): JSX.Element {
           onRefClick={tap(props.onRefClick)}
           onTagClick={tap(props.onTagClick)}
           onLinkClick={tap(props.onLinkClick)}
+          onImageOpen={props.selectionMode ? undefined : openImageViewer}
         />
       </Show>
     </p>
@@ -168,9 +175,8 @@ export function BlockReadBody(props: BlockReadBodyProps): JSX.Element {
         that only survives because nothing re-parses it.
 
         It owns its own type scale — see the component.
-        A `text-*` here would be dead anyway, since
-        `styles.css`'s unlayered `font-size: inherit`
-        outranks it on the button inside. */}
+        A `text-*` here would put a second owner on it
+        (`property-line.test.ts`). */}
     <BlockProperties
       properties={props.block.properties}
       label="Block properties"

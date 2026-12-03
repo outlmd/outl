@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "@outl/shared/native/styles";
 @import "@outl/shared/highlight/styles";
 @import "@outl/shared/warnings/styles";
 @import "@outl/shared/peers/styles";
@@ -86,6 +87,27 @@
   --font-sans:
     -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
     system-ui, "Helvetica Neue", Helvetica, Arial, sans-serif;
+
+  /*
+   * Chrome type scale, the macOS one: 13px for what you read (a sidebar
+   * row, a button, a dialog), 11px for what labels it (a section heading,
+   * a chord, the status line), 10px for the smallest marks (a badge, a
+   * weekday). Font size only: a row keeps the line height its container
+   * gives it. Block text is not chrome and does not take this scale.
+   */
+  --text-chrome: 13px;
+  --text-chrome-secondary: 11px;
+  --text-chrome-tertiary: 10px;
+
+  /*
+   * Selected state in chrome (the open page in the sidebar, the picked
+   * row of a list, a toggle that is on). An alias of the theme accent and
+   * nothing else: never the system `AccentColor`, which only some webviews
+   * know, so one name would paint two colours across platforms and the
+   * theme would stop deciding what "selected" looks like (invariant 13).
+   */
+  --color-selected: var(--color-outl-accent);
+  --color-selected-fg: var(--color-outl-accent-fg);
 }
 
 :root {
@@ -115,13 +137,16 @@
    * a fixed `height: 100%` is what makes the outline scroll
    * inside its column.
    *
-   * `overflow: hidden` on body/#root keeps the outer scrollbar
-   * out (the grid cell that wants to scroll opts in explicitly).
+   * `overflow: hidden` on html/body/#root keeps the outer scrollbar
+   * out (the grid cell that wants to scroll opts in explicitly). On
+   * `html` too, or a trackpad flick past the end of the outline
+   * rubber-bands the whole window on macOS, which no native app does.
    */
   html {
     background-color: var(--color-outl-bg);
     color: var(--color-outl-fg);
     height: 100%;
+    overflow: hidden;
   }
   body {
     margin: 0;
@@ -180,8 +205,13 @@
 /*
  * Keyboard focus ring. Only on :focus-visible, so a mouse click never
  * paints it, but Tab, arrows and F6 always show where you are.
+ *
+ * Not on `[tabindex="-1"]`: that is a region focused from code (the
+ * outline's `<main>` on F6 / Esc), and a ring around a whole column is
+ * a web page's focus, not an app's. Inside the outline the selected
+ * block's rail already says where you are.
  */
-:where(button, a[href], [role="button"], [role="toolbar"] *, [tabindex]):focus-visible {
+:where(button, a[href], [role="button"], [role="toolbar"] *, [tabindex]:not([tabindex="-1"])):focus-visible {
   outline: 2px solid var(--color-outl-accent);
   outline-offset: 2px;
 }
@@ -200,4 +230,53 @@
 ::highlight(outl-find-current) {
   background-color: var(--color-outl-accent);
   color: var(--color-outl-accent-fg);
+}
+
+/*
+ * macOS window chrome (`tauri.macos.conf.json`, `lib/window-chrome.ts`).
+ *
+ * The window there is transparent, with the system sidebar material behind
+ * the page and the traffic lights over its top-left corner. Everything here
+ * is keyed on `data-window-chrome`, which only a macOS Tauri webview sets,
+ * so Linux, Windows and a browser keep the opaque page below.
+ *
+ * Unlayered and `!important` on the three page backgrounds: `index.html`'s
+ * boot rule is unlayered, and `applyPaletteToRoot` writes the background
+ * inline on `<html>` and `<body>`. Those still paint the first frame, before
+ * the bundle sets the mark, which is what keeps that frame branded.
+ *
+ * Only while the shell's sidebar is mounted: the material follows the OS
+ * appearance, not the theme, and the loading screen, the workspace picker
+ * and onboarding have no tinted region, so their theme text would sit on
+ * the bare material. They keep the opaque theme background.
+ */
+:root[data-window-chrome="mac-vibrant"]:has([data-outl-region="sidebar"]),
+:root[data-window-chrome="mac-vibrant"]:has([data-outl-region="sidebar"]) body,
+:root[data-window-chrome="mac-vibrant"]:has([data-outl-region="sidebar"]) #root {
+  background-color: transparent !important;
+}
+
+/* The page itself stays the theme's opaque background. */
+:root[data-window-chrome="mac-vibrant"] [data-outl-region="outline"] {
+  background-color: var(--color-outl-bg);
+}
+
+/*
+ * The material follows the OS appearance, not the outl theme, so a dark
+ * theme on a light Mac would put light text on a light sidebar. A tint of
+ * the theme's own background over it keeps the contrast the theme chose and
+ * lets the desktop show through at the edges, the way Finder's sidebar does.
+ */
+:root[data-window-chrome="mac-vibrant"] [data-outl-region="sidebar"] {
+  background-color: color-mix(in srgb, var(--color-outl-bg) 72%, transparent);
+  border-right: 1px solid color-mix(in srgb, var(--color-outl-border) 50%, transparent);
+}
+
+/*
+ * The left chrome capsule (sidebar toggle) sits where the traffic lights
+ * now are. Moved past them, on the same row: the lights are 18px in and
+ * three buttons wide (`trafficLightPosition`).
+ */
+:root[data-window-chrome="mac-vibrant"] [data-outl-chrome="window"] {
+  left: 84px;
 }

@@ -57,7 +57,7 @@ export function PagePropertyRow(props: {
 
   return (
     <div
-      class="grid grid-cols-[7rem_minmax(0,1fr)_auto] items-baseline gap-x-2 text-[12.5px] leading-[1.35]"
+      class="grid grid-cols-[7rem_minmax(0,1fr)_auto] items-baseline gap-x-2 text-chrome leading-[1.35]"
       data-property-row={props.chip.key}
     >
       <span class="truncate text-(--color-outl-fg-dimmer)" title={props.chip.key}>
@@ -67,7 +67,7 @@ export function PagePropertyRow(props: {
         <button
           type="button"
           class={valueClass()}
-          title={`${props.chip.key}:: ${props.chip.value} — click to edit`}
+          title={`${props.chip.key}:: ${props.chip.value}`}
           onClick={props.edit}
         >
           {valueText()}
@@ -86,7 +86,7 @@ export function PagePropertyRow(props: {
       </span>
       <button
         type="button"
-        class="rounded px-1 text-xs leading-none opacity-50 hover:bg-(--color-outl-fg)/10 hover:opacity-100 focus:opacity-100"
+        class="rounded px-1 text-chrome-secondary leading-none opacity-50 active:bg-(--color-outl-fg)/10 hover:opacity-100 focus:opacity-100"
         aria-label={`Delete page property ${props.chip.key}`}
         title={`Delete ${props.chip.key}::`}
         onClick={props.remove}

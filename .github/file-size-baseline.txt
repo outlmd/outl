@@ -140,10 +140,10 @@
 657 crates/outl-md/src/matching.rs
 662 crates/outl-md/tests/inline.rs
 743 crates/outl-md/tests/mixed_version_sidecar.rs
-1646 crates/outl-mobile/src/components/Journal.tsx
+1645 crates/outl-mobile/src/components/Journal.tsx
 733 crates/outl-plugins/src/engine.rs
 636 crates/outl-plugins/src/host_tests.rs
-785 crates/outl-shortcuts/src/defaults.rs
+745 crates/outl-shortcuts/src/defaults.rs
 709 crates/outl-shortcuts/src/support.rs
 759 crates/outl-sync-iroh/src/engine_pairing.rs
 855 crates/outl-sync-iroh/src/engine.rs

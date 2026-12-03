@@ -313,7 +313,7 @@ export function PropertiesSheet(props: PropertiesSheetProps): JSX.Element {
           </span>
 
           <div class="px-4 pb-1 pt-1">
-            <span class="text-[13px] font-semibold uppercase tracking-wide text-(--color-outl-fg-dim)">
+            <span class="text-footnote font-semibold uppercase tracking-wide text-(--color-outl-fg-dim)">
               {title()}
             </span>
           </div>
@@ -333,7 +333,7 @@ export function PropertiesSheet(props: PropertiesSheetProps): JSX.Element {
                       haptic("light");
                       setScope(s);
                     }}
-                    class="flex-1 rounded-[7px] py-1.5 text-[13px] font-medium capitalize"
+                    class="flex-1 rounded-[7px] py-1.5 text-footnote font-medium capitalize"
                     classList={{
                       "bg-(--color-outl-bg-elev) text-(--color-outl-fg) shadow-sm":
                         scope() === s,
@@ -366,7 +366,7 @@ export function PropertiesSheet(props: PropertiesSheetProps): JSX.Element {
                 when={typingKey()}
                 fallback={
                   <div class="border-t border-(--color-outl-border)/30 px-4 py-3">
-                    <p class="mb-2 text-[13px] text-(--color-outl-fg-dim)">
+                    <p class="mb-2 text-footnote text-(--color-outl-fg-dim)">
                       Keys already used in this workspace
                     </p>
                     <div class="flex flex-wrap gap-2">
@@ -375,7 +375,7 @@ export function PropertiesSheet(props: PropertiesSheetProps): JSX.Element {
                           <button
                             type="button"
                             onClick={() => pickKey(key)}
-                            class="rounded-full bg-(--color-outl-border)/40 px-3 py-1.5 font-mono text-[13px] text-(--color-outl-fg) active:opacity-60"
+                            class="rounded-full bg-(--color-outl-border)/40 px-3 py-1.5 font-mono text-footnote text-(--color-outl-fg) active:opacity-60"
                           >
                             {key}
                           </button>
@@ -387,7 +387,7 @@ export function PropertiesSheet(props: PropertiesSheetProps): JSX.Element {
                           haptic("light");
                           setTypingKey(true);
                         }}
-                        class="rounded-full border border-(--color-outl-accent)/50 px-3 py-1.5 text-[13px] text-(--color-outl-accent) active:opacity-60"
+                        class="rounded-full border border-(--color-outl-accent)/50 px-3 py-1.5 text-footnote text-(--color-outl-accent) active:opacity-60"
                       >
                         Other…
                       </button>
@@ -401,8 +401,10 @@ export function PropertiesSheet(props: PropertiesSheetProps): JSX.Element {
                     // eslint-disable-next-line jsx-a11y/no-autofocus
                     autofocus
                     autocapitalize="none"
+                    autocorrect="off"
                     autocomplete="off"
                     spellcheck={false}
+                    enterkeyhint="next"
                     placeholder="property key"
                     aria-label="Property key"
                     value={keyDraft()}
@@ -413,13 +415,13 @@ export function PropertiesSheet(props: PropertiesSheetProps): JSX.Element {
                         pickKey(keyDraft());
                       }
                     }}
-                    class="w-full rounded-lg border border-(--color-outl-border) bg-(--color-outl-bg-elev) px-3 py-2 font-mono text-[15px] text-(--color-outl-fg) outline-none"
+                    class="w-full rounded-lg border border-(--color-outl-border) bg-(--color-outl-bg-elev) px-3 py-2 font-mono text-subheadline text-(--color-outl-fg) outline-none"
                   />
                   <div class="mt-3 flex gap-2">
                     <button
                       type="button"
                       onClick={() => setTypingKey(false)}
-                      class="flex-1 rounded-lg bg-(--color-outl-border)/40 py-2 text-[15px] font-medium text-(--color-outl-fg) active:opacity-60"
+                      class="flex-1 rounded-lg bg-(--color-outl-border)/40 py-2 text-subheadline font-medium text-(--color-outl-fg) active:opacity-60"
                     >
                       Back
                     </button>
@@ -427,7 +429,7 @@ export function PropertiesSheet(props: PropertiesSheetProps): JSX.Element {
                       type="button"
                       disabled={normalizeKey(keyDraft()) === ""}
                       onClick={() => pickKey(keyDraft())}
-                      class="flex-1 rounded-lg bg-(--color-outl-accent) py-2 text-[15px] font-semibold text-(--color-outl-accent-fg) active:opacity-70 disabled:opacity-40"
+                      class="flex-1 rounded-lg bg-(--color-outl-accent) py-2 text-subheadline font-semibold text-(--color-outl-accent-fg) active:opacity-70 disabled:opacity-40"
                     >
                       Next
                     </button>
@@ -440,7 +442,7 @@ export function PropertiesSheet(props: PropertiesSheetProps): JSX.Element {
             <Show when={mode().kind === "value" ? (mode() as Mode & { kind: "value" }) : null}>
               {(m) => (
                 <div class="border-t border-(--color-outl-border)/30 px-4 py-3">
-                  <p class="mb-2 font-mono text-[13px] text-(--color-outl-fg-dim)">
+                  <p class="mb-2 font-mono text-footnote text-(--color-outl-fg-dim)">
                     {m().key}::
                   </p>
                   <input
@@ -462,7 +464,7 @@ export function PropertiesSheet(props: PropertiesSheetProps): JSX.Element {
                         void write(m().key, valueDraft());
                       }
                     }}
-                    class="w-full rounded-lg border border-(--color-outl-border) bg-(--color-outl-bg-elev) px-3 py-2 text-[15px] text-(--color-outl-fg) outline-none"
+                    class="w-full rounded-lg border border-(--color-outl-border) bg-(--color-outl-bg-elev) px-3 py-2 text-subheadline text-(--color-outl-fg) outline-none"
                   />
 
                   {/* Page chips for the open `[[…]]`. Same detector and
@@ -475,7 +477,7 @@ export function PropertiesSheet(props: PropertiesSheetProps): JSX.Element {
                             type="button"
                             onPointerDown={(e) => e.preventDefault()}
                             onClick={() => acceptSuggestion(page)}
-                            class="shrink-0 rounded-full bg-(--color-outl-border)/40 px-3 py-1 text-[13px] text-(--color-outl-fg) active:opacity-60"
+                            class="shrink-0 rounded-full bg-(--color-outl-border)/40 px-3 py-1 text-footnote text-(--color-outl-fg) active:opacity-60"
                           >
                             {page.kind === "journal" ? page.slug : page.title}
                           </button>
@@ -488,7 +490,7 @@ export function PropertiesSheet(props: PropertiesSheetProps): JSX.Element {
                     type="button"
                     onPointerDown={(e) => e.preventDefault()}
                     onClick={insertRefTrigger}
-                    class="mt-2 text-[13px] text-(--color-outl-accent) active:opacity-60"
+                    class="mt-2 text-footnote text-(--color-outl-accent) active:opacity-60"
                   >
                     Link a page…
                   </button>
@@ -497,7 +499,7 @@ export function PropertiesSheet(props: PropertiesSheetProps): JSX.Element {
                     <button
                       type="button"
                       onClick={() => setMode({ kind: "list" })}
-                      class="flex-1 rounded-lg bg-(--color-outl-border)/40 py-2 text-[15px] font-medium text-(--color-outl-fg) active:opacity-60"
+                      class="flex-1 rounded-lg bg-(--color-outl-border)/40 py-2 text-subheadline font-medium text-(--color-outl-fg) active:opacity-60"
                     >
                       Cancel
                     </button>
@@ -506,7 +508,7 @@ export function PropertiesSheet(props: PropertiesSheetProps): JSX.Element {
                         type="button"
                         disabled={busy()}
                         onClick={() => void write(m().key, "")}
-                        class="flex-1 rounded-lg bg-(--color-outl-destructive)/15 py-2 text-[15px] font-semibold text-(--color-outl-destructive) active:opacity-60 disabled:opacity-40"
+                        class="flex-1 rounded-lg bg-(--color-outl-destructive)/15 py-2 text-subheadline font-semibold text-(--color-outl-destructive) active:opacity-60 disabled:opacity-40"
                       >
                         Delete
                       </button>
@@ -515,7 +517,7 @@ export function PropertiesSheet(props: PropertiesSheetProps): JSX.Element {
                       type="button"
                       disabled={busy()}
                       onClick={() => void write(m().key, valueDraft())}
-                      class="flex-1 rounded-lg bg-(--color-outl-accent) py-2 text-[15px] font-semibold text-(--color-outl-accent-fg) active:opacity-70 disabled:opacity-40"
+                      class="flex-1 rounded-lg bg-(--color-outl-accent) py-2 text-subheadline font-semibold text-(--color-outl-accent-fg) active:opacity-70 disabled:opacity-40"
                     >
                       Save
                     </button>
@@ -530,7 +532,7 @@ export function PropertiesSheet(props: PropertiesSheetProps): JSX.Element {
           <button
             type="button"
             onClick={() => (setHistoryFor(props.pageId), props.onClose())}
-            class="mx-3 mb-2 rounded-2xl bg-(--color-outl-bg-elev)/95 py-3.5 text-center text-[16px] text-(--color-outl-accent) shadow-[var(--shadow-capsule)] backdrop-blur-2xl active:bg-(--color-outl-border)/30"
+            class="mx-3 mb-2 rounded-2xl bg-(--color-outl-bg-elev)/95 py-3.5 text-center text-callout text-(--color-outl-accent) shadow-[var(--shadow-capsule)] backdrop-blur-2xl active:bg-(--color-outl-border)/30"
           >
             Page history
           </button>
@@ -538,7 +540,7 @@ export function PropertiesSheet(props: PropertiesSheetProps): JSX.Element {
         <button
           type="button"
           onClick={props.onClose}
-          class="mx-3 rounded-2xl bg-(--color-outl-bg-elev)/95 py-3.5 text-center text-[16px] font-semibold text-(--color-outl-accent) shadow-[var(--shadow-capsule)] backdrop-blur-2xl active:bg-(--color-outl-border)/30"
+          class="mx-3 rounded-2xl bg-(--color-outl-bg-elev)/95 py-3.5 text-center text-callout font-semibold text-(--color-outl-accent) shadow-[var(--shadow-capsule)] backdrop-blur-2xl active:bg-(--color-outl-border)/30"
         >
           Done
         </button>

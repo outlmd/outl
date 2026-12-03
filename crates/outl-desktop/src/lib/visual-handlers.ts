@@ -31,7 +31,7 @@ import { copySelectionToClipboard } from "./clipboard-handlers";
 import { type HandlerCtx } from "./handler-context";
 import { moveOnce } from "./move-gate";
 import { type ActionHandlers } from "./shortcuts";
-import { appState, setAppState } from "./store";
+import { appState, setAppState, visibleRoots } from "./store";
 
 /** Enter (from Normal) or extend (already in Visual) a contiguous
  *  block selection by one row, `dir` = +1 down / -1 up. The non-vim
@@ -53,6 +53,21 @@ function extendVisualRange(dir: 1 | -1) {
       ? nextVisibleId(cur, appState.outline)
       : previousVisibleId(cur, appState.outline);
   if (next) setAppState("selectedBlockId", next);
+}
+
+/** `Cmd/Ctrl+A` outside an editor: one Visual range over every row
+ *  `j` / `k` can reach (`visibleRoots`, so a zoom is honoured and a
+ *  collapsed parent's children stay out). It is the same state `V` +
+ *  `G` builds by hand, so `y`, `d`, `>` and the toolbar act on it with
+ *  no new code path. */
+function selectAllBlocks() {
+  const ids = flattenVisible(visibleRoots());
+  if (ids.length === 0) return;
+  setAppState({
+    visualAnchorId: ids[0],
+    selectedBlockId: ids[ids.length - 1],
+    mode: "vim-visual",
+  });
 }
 
 /** Capture the current range for `g v`, drop the anchor, and land
@@ -207,5 +222,6 @@ export function visualHandlers(ctx: HandlerCtx): ActionHandlers {
     // extending once the client is in Visual.
     SelectRangeDown: () => extendVisualRange(1),
     SelectRangeUp: () => extendVisualRange(-1),
+    SelectAllBlocks: selectAllBlocks,
   };
 }

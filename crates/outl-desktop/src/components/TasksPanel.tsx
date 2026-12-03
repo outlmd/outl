@@ -97,7 +97,7 @@ export function TasksPanel(props: TasksPanelDeps) {
         >
           <header class="flex items-baseline justify-between border-b border-(--color-outl-border) px-5 py-3">
             <h2 class="text-lg font-semibold">Tasks</h2>
-            <span class="text-xs opacity-50">
+            <span class="text-chrome-secondary opacity-50">
               <Show when={data()}>
                 {(d) => (
                   <>
@@ -130,7 +130,7 @@ export function TasksPanel(props: TasksPanelDeps) {
               when={groups().length > 0}
               fallback={
                 <Show when={!data.loading}>
-                  <p class="py-6 text-center text-sm opacity-60">
+                  <p class="py-6 text-center text-chrome opacity-60">
                     Nothing open. A block that starts with <code class="font-mono">TODO</code> shows up here.
                   </p>
                 </Show>
@@ -139,7 +139,7 @@ export function TasksPanel(props: TasksPanelDeps) {
               <For each={groups()}>
                 {(g) => (
                   <section class="mb-5">
-                    <h3 class="mb-2 text-sm font-semibold uppercase tracking-wide text-(--color-outl-help-title-fg)">
+                    <h3 class="mb-2 text-chrome font-semibold uppercase tracking-wide text-(--color-outl-help-title-fg)">
                       {label(g.slug)}
                     </h3>
                     <For each={g.tasks}>
@@ -153,13 +153,13 @@ export function TasksPanel(props: TasksPanelDeps) {
                           <button
                             type="button"
                             data-task-row
-                            class="block min-w-0 flex-1 truncate text-left text-sm hover:underline"
+                            class="block min-w-0 flex-1 truncate text-left text-chrome hover:underline"
                             onClick={() => void jumpTo(t)}
                           >
                             {t.text || "Untitled task"}
                           </button>
                           <Show when={t.status === "doing"}>
-                            <span class="shrink-0 pt-0.5 text-xs font-medium uppercase text-(--color-outl-todo-open-fg)">
+                            <span class="shrink-0 pt-0.5 text-chrome-secondary font-medium uppercase text-(--color-outl-todo-open-fg)">
                               Doing
                             </span>
                           </Show>

@@ -61,6 +61,10 @@ Clicking the menu item picks nothing in Rust; it emits `menu://switch-workspace`
 The menu item does nothing while `<Onboarding />` or the loading screen is up, because the picker is itself the screen then.
 It has no chord and no palette row: both would need a new `Action`, which every client has to declare a verdict for ([`client-parity.md`](client-parity.md)).
 
+Edit → Select All is outl's own item on macOS, not the system one.
+With a text field focused it selects that field's text, with none focused it selects every block, and under a modal with no field focused it does nothing.
+The system item would have selected the whole window, sidebar and header included.
+
 ## About window and the Help menu (macOS)
 
 **outl → About outl** opens a real window, not AppKit's standard panel.
@@ -242,7 +246,7 @@ The sequence is `openBacklinkContext` in `lib/backlink-jump.ts`, and the unfold 
 
 `components/PropertyEditor.tsx` renders the chip row and owns three verbs:
 
-- **Create** — `+ prop` at the end of the row, revealed by the block row's `.group` hover, or `Cmd/Ctrl+Shift+P` in Normal mode.
+- **Create**: `+` at the end of the block's first line, shown on the selected or focused row (never on hover), or `Cmd/Ctrl+Shift+P` in Normal mode.
 - **Delete** — `×` on each chip.
   Same backend call as emptying the value; the button exists because the gesture was undiscoverable.
 - **Key autocomplete** — `known_property_keys` (→ `outl_actions::known_keys`), most-used first, minus the keys the block already carries.
@@ -380,21 +384,54 @@ While a modal is up (the picker, Settings, a panel) the chord does nothing.
 
 The matcher is `@outl/shared/find`, the declared mirror of `outl_md::find`; both run `crates/outl-md/tests/fixtures/find_cases.json`.
 
-## Right-click a bullet — copy a block ref or an embed
+## Right-click menus are the OS's
 
-The bullet's left click is already taken (zoom on a neutral `•`, toggle the task state otherwise), so the menu rides the right button.
-It offers **Copy block ref** (`((blk-x))`, a link to the block) and **Copy block embed** (`!((blk-x))`, which expands the block inline where it is pasted) — the GUI's half of the TUI's `/refer` and `/refer-embed`, reachable without knowing a chord.
-Right-clicking also moves the selection cursor onto that block, because the rows act on it.
-It closes on Escape, on a click away, and once a row fires; the rows are reachable with Tab and the arrow keys, and nothing is focused on open so a menu summoned while another block is being edited does not blur that draft.
+A right-click opens a native menu drawn by the OS (`lib/native-menu.ts`, `@tauri-apps/api/menu`), never an HTML popover and never the webview's own Reload / Inspect / Look Up.
+What it offers depends on what is under the pointer:
 
-Both labels are **mobile's**, not this client's invention.
-The long-press sheet already ships "Copy block ref"; one action with two labels looks like two actions, and the user has no way to tell which one they meant.
+| Under the pointer | Rows |
+|---|---|
+| A block row (bullet, text, gutter) | **Copy block ref** (`((blk-x))`), **Copy block embed** (`!((blk-x))`) |
+| A block in the Visual range | **Copy**, **Indent**, **Outdent**, **Delete** |
+| A link | **Open link**, **Copy link address** |
+| A `[[ref]]` | **Open page**, **Copy page ref** (`[[name]]`) |
+| A `#tag` | **Open tag**, **Copy tag** |
+| A sidebar page row | **Rename page...**, **Merge into...**, **Delete page** |
 
-**The menu is a list of rows, never a component per item** (`<BlockContextMenu />`, fed by `menuActions()` in `BlockRow.tsx`), so a new option is one entry in that array.
-Each row is conditional on its callback, and with none of them answered no menu opens at all — the webview's own menu is better than ours showing nothing.
+Every menu but the range's leads with the OS **Copy** when text is selected.
+A destructive row is drawn last, after a separator, because a native menu cannot paint a row red.
+Right-clicking a block moves the selection cursor onto it, because the rows act on it; in Visual it does not, because that would stretch the range the menu acts on.
 
-The copy itself is the same round-trip the chord takes, down to the clipboard write, so a row and a chord cannot drift.
-A block created this session and not yet projected to disk has no handle yet, and that refusal ("no ref handle yet — save and retry") reaches the status line instead of leaving the clipboard silently unchanged.
+The block rows are the GUI's half of the TUI's `/refer` and `/refer-embed`, reachable without knowing a chord, and the copy is the same round-trip the chord takes.
+A block created this session and not yet projected to disk has no handle yet, and that refusal ("no ref handle yet — save and retry") reaches the status line.
+The range rows fire the same handlers as `y`, `>`, `<` and `d`, and Delete asks first when a selected block carries children, as the batch toolbar does.
+
+**Labels are `@outl/shared/context-actions`'**, the same table mobile's long-press sheet reads.
+One action with two labels looks like two actions.
+
+**`lib/context-menu-guard.ts` is the only code that cancels a `contextmenu`.**
+It keeps the webview's menu off everything except text fields, where spelling, Cut / Copy / Paste and Look Up still belong to the webview.
+In a dev build, Alt+right-click reaches Inspect and opens no app menu.
+
+What the webview's menu used to give, and where each went:
+
+- **A row with nothing to offer** (a backlink row, whose host wires neither copy) now opens nothing, where it used to fall back to the webview's menu.
+- **Copy of selected text** is the predefined OS Copy row: in a block row's menu, and, where no app menu opens (a backlink row, the error toast), in a menu the guard opens with that one row.
+- **Open / Copy link** is the link menu.
+- **Copy Image** is gone, on purpose: an image's markdown is in the block, and **Copy block ref** or Visual **Copy** reaches it.
+- **Inspect** is Alt+right-click, in a dev build only.
+- **The sync dot** keeps its own right-click into Settings → Sync.
+
+## Selecting blocks with the mouse
+
+A drag inside one block selects text, like any text view.
+Once the drag crosses into another block, the text selection is dropped and the drag becomes a block range: it starts on the block where you pressed and ends on the block under the pointer.
+The range is the same one `Shift+↓` and `V` make, so `Cmd/Ctrl+C`, `Backspace` / `Delete`, indent and move all act on it.
+Dragging past the top or bottom edge of the outline scrolls the page.
+Shift+click extends the range from the selected block, or from the block you are editing, which is saved first.
+A plain click outside the range leaves it.
+A drag or a Shift+click never opens the editor, and neither does the click that ends a text selection.
+Backlink rows are not part of the range, because a batch op has nothing to do on another page's block.
 
 ## Arrow keys walk between blocks in Insert mode
 

@@ -104,6 +104,7 @@ pub fn command_name(action: Action) -> &'static str {
         Action::ReselectLastVisual => "reselect-last-visual",
         Action::IndentVisualRange => "indent-visual-range",
         Action::OutdentVisualRange => "outdent-visual-range",
+        Action::SelectAllBlocks => "select-all-blocks",
 
         // ── block structure ──────────────────────────────────────
         Action::NewBlockBelow => "new-block-below",

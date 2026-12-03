@@ -93,11 +93,13 @@ export function EmbeddedSubtree(props: EmbeddedSubtreeProps): JSX.Element {
     <For each={props.nodes}>
       {(node) => (
         <div style={{ "padding-left": `${(depth() - 1) * INDENT_PX}px` }}>
-          <div class="flex gap-[6px] py-[2px] text-[13px] leading-(--outl-block-leading) text-(--color-outl-fg-dim)">
+          <div class="flex gap-[6px] py-[2px] text-[length:calc(13px*var(--outl-type-scale,1))] leading-(--outl-block-leading) text-(--color-outl-fg-dim)">
             {/* The outline's own bullet, not an arrow. It marks a row;
                 the rail marks the region. Fixed width so wrapped text
                 aligns under the first character, never under the
-                bullet. */}
+                bullet. `select-none` because the desktop draws this
+                inside `.outl-selectable` block text, and a copy must
+                not carry a stray `·` per embedded line. */}
             <span
               aria-hidden="true"
               class="w-[6px] shrink-0 select-none text-(--color-outl-fg-dimmer)"

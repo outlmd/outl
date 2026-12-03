@@ -418,6 +418,12 @@ A chord with no handler falls through without `preventDefault` — the textarea 
 key — *and* surfaces the nudge.
 Swallowing the key and saying nothing is the worst of both.
 
+The embedded browser is never the processor of a key.
+Reload, print, save page, view source, find next, caret browsing, devtools and history on `Alt+←` / `Alt+→` or the mouse back button belong to the webview, not to outl, so the desktop takes them away from it (`lib/browser-guard.ts`, plus WebView2's accelerators switched off in the Windows release build).
+That guard only calls `preventDefault`, and the key still reaches the dispatcher, which still runs its chord or shows the nudge.
+It sits outside the per-client verdicts because no `Action` exists for these keys: there is nothing a client could support or lack.
+A guarded chord may never take a key from a catalog binding the desktop leaves to the platform, and `src-tauri/tests/browser_guard.rs` checks that against the real catalog.
+
 ### Confirmation and destruction
 
 Confirm what cannot be undone from inside the product, and nothing else.
@@ -492,6 +498,27 @@ within 24 px of a screen edge, where iOS keeps its own back gesture.
 Choosing a block from search zooms into it when it has children, on both the phone and the desktop
 palette, so the hit is the whole view instead of one row on a long page.
 A leaf block opens in its page with the cursor on it.
+
+### Selection belongs to the app
+
+A drag or a long-press over chrome selects nothing.
+The sidebar, a page title, a toolbar or a sheet is something you act on, never text you copy, and a web page is the only kind of app that lets you highlight its menu.
+What the user wrote stays selectable where they read it on the desktop, and always inside a field.
+On a phone a long-press on a block opens its menu, so the block's text is copied from there.
+
+Selection on the desktop happens at the level of blocks.
+A drag that stays inside one block selects its text, and a drag that crosses a block boundary selects the blocks it covers.
+A selection gesture never opens the editor.
+
+On touch, a long-press belongs to the app everywhere but a text field.
+One recogniser (`outl-mobile/src/lib/long-press.ts`) owns the hold time, the drift, the buzz, the click a hold leaves behind and the refusal of the system callout, so no two holds feel different.
+Inside a field the long-press is the system's, because select and Paste are what an editor needs there.
+
+The mobile page never zooms.
+A gesture that scales the page also scales the chrome away, and text size already has an owner in the system setting.
+Detail that needs magnifying (an image) opens in its own viewer, where pinch is the point.
+
+The visual rules and the one stylesheet that owns them are [`DESIGN.md` → Native feel](DESIGN.md#native-feel).
 
 ### Getting around on a phone
 

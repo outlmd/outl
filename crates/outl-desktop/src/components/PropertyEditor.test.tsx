@@ -380,6 +380,23 @@ describe("the hover affordance does not move the page", () => {
     expect(row(host).className).not.toContain("mt-");
   });
 
+  it("appears on the selected or focused row, never on a hover", async () => {
+    knownPropertyKeys.mockResolvedValue([]);
+    const host = mount(() => (
+      <PropertyEditor properties={[]} onCommit={vi.fn()} />
+    ));
+    await flush();
+
+    // A button that blinks in under every row the pointer crosses reads
+    // as a form field. The row you are on is the one you act on.
+    const cls = row(host).className.split(/\s+/);
+    expect(cls).toContain("hidden");
+    expect(cls).toContain("group-data-[selected=true]:flex");
+    expect(cls).toContain("group-focus-within:flex");
+    const add = byLabel(host, "Add property");
+    expect(`${row(host).className} ${add.className}`).not.toContain("group-hover:");
+  });
+
   it("lays the row out normally once it has chips to show", async () => {
     knownPropertyKeys.mockResolvedValue([]);
     const host = mount(() => (

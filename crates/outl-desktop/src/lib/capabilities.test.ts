@@ -20,6 +20,17 @@ describe("capabilities/default.json", () => {
     expect(granted).toContain("clipboard-manager:allow-write-text");
   });
 
+  // `data-tauri-drag-region` (lib/window-chrome.ts) calls these two, and
+  // `core:default` grants neither: without them a press on the strip
+  // fails silently and the macOS window cannot be moved.
+  it("grants the window drag and the double-click zoom", () => {
+    const granted = capability.permissions.filter(
+      (p): p is string => typeof p === "string",
+    );
+    expect(granted).toContain("core:window:allow-start-dragging");
+    expect(granted).toContain("core:window:allow-internal-toggle-maximize");
+  });
+
   it("is scoped to the main window, where the clipboard is used", () => {
     expect(capability.windows).toEqual(["main"]);
   });

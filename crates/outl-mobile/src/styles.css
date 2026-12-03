@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "@outl/shared/native/styles";
 @import "@outl/shared/highlight/styles";
 @import "@outl/shared/warnings/styles";
 @import "@outl/shared/peers/styles";
@@ -35,6 +36,44 @@
   --safe-area-inset-right: env(safe-area-inset-right, 0px);
   --safe-area-inset-bottom: env(safe-area-inset-bottom, 0px);
   --safe-area-inset-left: env(safe-area-inset-left, 0px);
+}
+
+/* System text size (iOS Dynamic Type, Android font scale).
+   `src/lib/text-scale.ts` overwrites these inline on <html> with the ratio
+   the native shell measures: the content clamped to 0.82..2.0, the chrome
+   capped at 1.3. The 1 here is what a browser, the dev mock, or a native
+   side that never reports renders at: exactly the design sizes. */
+:root {
+  --outl-type-scale: 1;
+  --outl-chrome-scale: 1;
+}
+
+/* Fixed-width chrome (bottom bar, journal header, week strip, sheet
+   headers) holds the same controls at every size, so it grows less, the
+   way UIKit bars do. Re-pointing the scale here reaches every type token
+   below, because the tokens are `@theme inline` and resolve on the
+   element, not once on :root. */
+.outl-chrome-type {
+  --outl-type-scale: var(--outl-chrome-scale);
+}
+
+/* The type scale. Named after the iOS text style each size matches at
+   the default (Large) setting, plus `micro` (10) and `code` (14), so a
+   new size is a choice between styles rather than a new pixel value.
+   `text-[Npx]` is banned in this client (`lib/text-scale.css.test.ts`):
+   a pixel written into a class is a size the user's Settings cannot
+   reach. */
+@theme inline {
+  --text-micro: calc(10px * var(--outl-type-scale));
+  --text-caption2: calc(11px * var(--outl-type-scale));
+  --text-caption1: calc(12px * var(--outl-type-scale));
+  --text-footnote: calc(13px * var(--outl-type-scale));
+  --text-code: calc(14px * var(--outl-type-scale));
+  --text-subheadline: calc(15px * var(--outl-type-scale));
+  --text-callout: calc(16px * var(--outl-type-scale));
+  --text-body: calc(17px * var(--outl-type-scale));
+  --text-title2: calc(22px * var(--outl-type-scale));
+  --text-title1: calc(28px * var(--outl-type-scale));
 }
 
 @keyframes outl-spin {
@@ -245,7 +284,7 @@ html.barcode-scanning #root {
   margin: 0;
   color: #fff;
   font-weight: 600;
-  font-size: 15px;
+  font-size: calc(15px * var(--outl-chrome-scale));
   text-align: center;
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
 }
@@ -257,7 +296,7 @@ html.barcode-scanning #root {
   background: rgba(255, 255, 255, 0.96);
   color: #000;
   font-weight: 600;
-  font-size: 16px;
+  font-size: calc(16px * var(--outl-chrome-scale));
 }
 .scan-cancel:active {
   opacity: 0.8;
@@ -267,6 +306,11 @@ html {
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
   -webkit-touch-callout: none;
+  /* No double-tap zoom: a second tap on a row is a second tap, and the
+     300ms the browser waits to tell the two apart is lag on every tap.
+     Page pinch is off in the viewport (index.html); a block image's
+     viewer is where pinch lives. */
+  touch-action: manipulation;
 }
 
 body {
@@ -274,43 +318,24 @@ body {
   font-family: var(--font-sans);
   background: var(--color-outl-bg);
   color: var(--color-outl-fg);
-  font-size: 17px;
+  font-size: calc(17px * var(--outl-type-scale));
   line-height: 1.4;
   overscroll-behavior: none;
   font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
 }
 
 /*
- * Deliberately unlayered, and deliberately NOT carrying `color`.
+ * Form controls carry no unlayered `font-size: inherit` any more.
  *
  * An unlayered rule outranks every layered one regardless of specificity,
- * and Tailwind's utilities live in `@layer utilities` — so a `color` here
- * beats every `text-*` class a button carries. That is what made the week
- * strip's selected day paint its accent tile and then render near-black
- * text inside it: `text-(--color-outl-accent-fg)` on the <button> resolved
- * to nothing, and the spans inherited the canvas foreground from #root.
- * Every primary accent button on this client had the same silent failure.
- *
- * Nothing is lost by dropping it. Tailwind's preflight already sets
- * `button, input, select, optgroup, textarea { font: inherit; color:
- * inherit }` in `@layer base`, which overrides the UA's `buttontext` (an
- * author layer always beats the UA sheet) while still losing to a utility.
- *
- * `font-family` / `font-size` stay for now even though preflight's `font:
- * inherit` covers them too: unlayered, they also kill `text-[16px]` on a
- * button, so removing them is a typography change across the whole app
- * rather than part of this fix.
+ * and Tailwind's utilities live in `@layer utilities`, so that rule (and a
+ * `color` in it before that) silently beat every `text-*` class a control
+ * carried: the selected week day painted near-black on its accent tile,
+ * the property pills rendered at 17px, and no control could follow the
+ * system text size. Tailwind's preflight already sets `button, input,
+ * select, optgroup, textarea { font: inherit; color: inherit }` in
+ * `@layer base`, which overrides the UA sheet and still loses to a utility.
  */
-button,
-input,
-textarea {
-  font-family: inherit;
-  font-size: inherit;
-}
-
 textarea {
   resize: none;
 }
@@ -327,9 +352,10 @@ input {
   background: color-mix(in srgb, var(--color-outl-accent) 25%, transparent);
 }
 
-/* iOS momentum scroll polyfill */
+/* The scroll containers of this client. Momentum scrolling is the
+   default since iOS 13, so the old `-webkit-overflow-scrolling: touch`
+   was a no-op and is gone. */
 .ios-scroll {
-  -webkit-overflow-scrolling: touch;
   overflow-y: auto;
 }
 

@@ -144,7 +144,7 @@ export function Calendar(props: CalendarProps) {
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        <header class="flex items-center gap-3 px-4 py-3">
+        <header class="outl-chrome-type flex items-center gap-3 px-4 py-3">
           <span
             class="mx-auto block h-3 w-16 cursor-grab py-1 active:cursor-grabbing"
             style={{ "touch-action": "none" }}
@@ -163,7 +163,7 @@ export function Calendar(props: CalendarProps) {
         </header>
 
         <Show when={props.title}>
-          <h2 class="px-5 pb-1 text-center text-[13px] font-medium text-(--color-outl-fg-dim)">
+          <h2 class="px-5 pb-1 text-center text-footnote font-medium text-(--color-outl-fg-dim)">
             {props.title}
           </h2>
         </Show>
@@ -192,7 +192,7 @@ export function Calendar(props: CalendarProps) {
           <button
             type="button"
             onClick={jumpToTodayMonth}
-            class="text-[17px] font-semibold tabular-nums active:opacity-60"
+            class="text-body font-semibold tabular-nums active:opacity-60"
           >
             {MONTH_NAMES[month()]} {year()}
           </button>
@@ -218,7 +218,7 @@ export function Calendar(props: CalendarProps) {
           </button>
         </div>
 
-        <div class="mx-auto grid w-full max-w-[28rem] grid-cols-7 gap-1 px-3 pb-1 text-center text-[11px] font-medium uppercase tracking-wider text-(--color-outl-fg-dim)">
+        <div class="mx-auto grid w-full max-w-[28rem] grid-cols-7 gap-1 px-3 pb-1 text-center text-caption2 font-medium uppercase tracking-wider text-(--color-outl-fg-dim)">
           <For each={dayLabels()}>{(d) => <div>{d}</div>}</For>
         </div>
 
@@ -232,7 +232,7 @@ export function Calendar(props: CalendarProps) {
                 <button
                   type="button"
                   onClick={() => props.onPick(cell.slug)}
-                  class="relative flex aspect-square items-center justify-center rounded-full text-[15px] tabular-nums active:opacity-50"
+                  class="relative flex aspect-square items-center justify-center rounded-full text-subheadline tabular-nums active:opacity-50"
                   classList={{
                     "bg-(--color-outl-accent) text-(--color-outl-accent-fg) font-semibold":
                       isSelected,

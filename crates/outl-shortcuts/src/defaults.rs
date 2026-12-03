@@ -21,6 +21,7 @@ mod focus;
 mod move_block;
 mod overlay;
 mod tasks;
+mod visual;
 
 use chords::{
     ch, ctrl, ctrl_key, key, meta, meta_key, pair, pair_shift_second, shift, shift_ch,
@@ -736,49 +737,8 @@ pub fn default_bindings() -> Vec<Binding> {
             Action::CommitAndContinue,
             "Commit + new block below (Ctrl+Shift+Enter)",
         ),
-        // ── Visual mode ──────────────────────────────────────────
-        Binding::new(key(Key::Esc), Visual, Action::ExitInsert, "Leave Visual"),
-        Binding::new(ch('y'), Visual, Action::YankRange, "Yank range"),
-        // Without these, Visual `Ctrl+C` fell through to the Global
-        // `Quit` row and closed the window on Linux / Windows. The TUI
-        // is unaffected: its event loop handles `Ctrl+C` before Visual.
-        Binding::new(meta('c'), Visual, Action::YankRange, "Copy range (Cmd+C)"),
-        Binding::new(ctrl('c'), Visual, Action::YankRange, "Copy range (Ctrl+C)"),
-        Binding::new(ch('d'), Visual, Action::DeleteRange, "Delete range"),
-        // `Delete` / `Backspace` delete the range too — the vim-free
-        // way to erase a multi-selection (a non-vim user never reaches
-        // for `d`). The TUI keeps `d` / `x`; these are the desktop's
-        // standard-keyboard spellings of the same batch delete.
-        Binding::new(
-            key(Key::Delete),
-            Visual,
-            Action::DeleteRange,
-            "Delete range (Delete)",
-        ),
-        Binding::new(
-            key(Key::Backspace),
-            Visual,
-            Action::DeleteRange,
-            "Delete range (Backspace)",
-        ),
-        Binding::new(ch('j'), Visual, Action::SelectionDown, "Extend down"),
-        Binding::new(ch('k'), Visual, Action::SelectionUp, "Extend up"),
-        // `Shift+↓` / `Shift+↑` keep extending once selection mode is
-        // active (the non-vim entry chord stays consistent inside the
-        // range).
-        Binding::new(
-            shift(Key::Down),
-            Visual,
-            Action::SelectRangeDown,
-            "Extend down (Shift+Down)",
-        ),
-        Binding::new(
-            shift(Key::Up),
-            Visual,
-            Action::SelectRangeUp,
-            "Extend up (Shift+Up)",
-        ),
     ];
+    rows.extend(visual::bindings());
     rows.extend([overlay::bindings(), capture::bindings(), focus::bindings()].concat());
     rows.extend([tasks::bindings(), move_block::bindings(), find::bindings()].concat());
     rows

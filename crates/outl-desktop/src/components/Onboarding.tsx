@@ -59,10 +59,10 @@ export function Onboarding(props: {
         <div class="mx-auto flex h-full w-full max-w-md flex-col items-stretch justify-center gap-5 p-8">
           <div class="text-center">
             <h1 class="text-2xl font-semibold">{SYNC_STEP.title}</h1>
-            <p class="mt-2 text-sm opacity-70">{SYNC_STEP.body}</p>
+            <p class="mt-2 text-chrome opacity-70">{SYNC_STEP.body}</p>
           </div>
 
-          <ul class="space-y-1.5 text-sm opacity-70">
+          <ul class="space-y-1.5 text-chrome opacity-70">
             {SYNC_STEP.bullets.map((line) => (
               <li class="flex gap-2">
                 <span aria-hidden="true" class="opacity-60">
@@ -80,14 +80,14 @@ export function Onboarding(props: {
           <button
             type="button"
             onClick={() => props.onFinish()}
-            class="mt-2 rounded-md bg-(--color-outl-accent) px-4 py-2 text-sm font-medium text-(--color-outl-accent-fg) hover:opacity-90"
+            class="mt-2 rounded-md bg-(--color-outl-accent) px-4 py-2 text-chrome font-medium text-(--color-outl-accent-fg) hover:opacity-90"
           >
             {FINISH_CTA}
           </button>
           <button
             type="button"
             onClick={() => props.onFinish()}
-            class="text-center text-xs opacity-60 hover:opacity-100"
+            class="text-center text-chrome-secondary opacity-60 hover:opacity-100"
           >
             {SYNC_STEP.skipCta}
           </button>

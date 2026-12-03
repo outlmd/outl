@@ -96,7 +96,7 @@ function ToolbarButton(props: {
 function ToolbarGlyph(props: { action: ToolbarAction }): JSX.Element {
   const style = TOOLBAR_META[props.action].style;
   if (style.kind === "text") {
-    return <span class="font-mono text-[16px] font-medium">{style.glyph}</span>;
+    return <span class="font-mono text-callout font-medium">{style.glyph}</span>;
   }
   switch (style.symbol) {
     case "plus":
@@ -128,9 +128,9 @@ function ToolbarGlyph(props: { action: ToolbarAction }): JSX.Element {
     case "arrow.uturn.right":
       return <Svg>{<path d="M15 7l5 5-5 5M20 12H9a5 5 0 0 1 0-10h1" />}</Svg>;
     case "bold":
-      return <span class="text-[16px] font-bold">B</span>;
+      return <span class="text-callout font-bold">B</span>;
     case "italic":
-      return <span class="font-serif text-[16px] italic">I</span>;
+      return <span class="font-serif text-callout italic">I</span>;
     case "code":
       return (
         <Svg>
@@ -161,7 +161,7 @@ function ToolbarGlyph(props: { action: ToolbarAction }): JSX.Element {
         </Svg>
       );
     default:
-      return <span class="text-[16px]">?</span>;
+      return <span class="text-callout">?</span>;
   }
 }
 
