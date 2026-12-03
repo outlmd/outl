@@ -26,7 +26,11 @@ vi.mock("./api", () => ({
   undoPage: vi.fn(),
 }));
 
-import { moveBlockDown, moveBlockUp } from "@outl/shared/api/commands";
+import {
+  indentBlock,
+  moveBlockDown,
+  moveBlockUp,
+} from "@outl/shared/api/commands";
 
 import { buildHandlers } from "./action-handlers";
 import { appState, setAppState } from "./store";
@@ -180,6 +184,19 @@ describe("SelectAllBlocks", () => {
     h.SelectAllBlocks?.();
     expect(appState.visualAnchorId).toBe("d1");
     expect(appState.selectedBlockId).toBe("d2");
+  });
+
+  it("a range selected inside a collapsed zoom target is one the ops act on", async () => {
+    setAppState("outline", [
+      block("a"),
+      { ...block("d", [block("d1"), block("d2")]), collapsed: true },
+    ]);
+    setAppState("focusBlockId", "d");
+    vi.mocked(indentBlock).mockResolvedValue(view);
+    const h = buildHandlers({ applyView, setError });
+    h.SelectAllBlocks?.();
+    await h.IndentVisualRange?.();
+    expect(calls(indentBlock)).toEqual(["d1", "d2"]);
   });
 
   it("does nothing on an empty page", () => {

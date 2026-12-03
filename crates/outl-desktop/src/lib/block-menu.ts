@@ -29,7 +29,7 @@ import { askConfirm } from "./confirm";
 import type { NativeMenuRow } from "./native-menu";
 import { writeOsClipboard } from "./os-clipboard";
 import type { ActionHandlers } from "./shortcuts";
-import { appState, setAppState } from "./store";
+import { appState, setAppState, visibleRoots } from "./store";
 
 type RangeHandlers = Pick<
   ActionHandlers,
@@ -132,7 +132,7 @@ function rangeRows(): NativeMenuRow[] {
  * user never saw.
  */
 async function confirmRangeDelete(run: () => void | Promise<void>): Promise<void> {
-  const set = visualRangeSet(appState.visualAnchorId, appState.selectedBlockId, appState.outline);
+  const set = visualRangeSet(appState.visualAnchorId, appState.selectedBlockId, visibleRoots());
   if (!set) return;
   if (rangeHasNestedChildren(set, appState.outline)) {
     const ok = await askConfirm({

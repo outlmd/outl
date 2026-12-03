@@ -99,6 +99,25 @@ describe("no size escapes the scale", () => {
     expect(offenders).toEqual([]);
   });
 
+  // Page zoom is locked (index.html), so a fixed size in a shared
+  // stylesheet mobile imports (fenced code, the warning banners) has no
+  // way to grow at all.
+  it.each(["highlight/styles.css", "warnings/styles.css"])(
+    "every font-size in @outl/shared/%s follows the scale",
+    (rel) => {
+      const sheet = readFileSync(
+        join(src, "..", "..", "outl-frontend-shared", "src", rel),
+        "utf8",
+      );
+      const sizes = [...sheet.matchAll(/font-size:\s*([^;]+);/g)].map((m) => m[1]);
+      expect(sizes.length).toBeGreaterThan(0);
+      for (const size of sizes) {
+        if (size === "inherit") continue;
+        expect(size).toMatch(/^calc\([0-9.]+(px|rem) \* var\(--outl-type-scale, 1\)\)$/);
+      }
+    },
+  );
+
   it("no longer forces font-size on form controls outside a layer", () => {
     // The unlayered `button, input, textarea { font-size: inherit }` beat
     // every `text-*` utility on a control, so the scale never reached one.

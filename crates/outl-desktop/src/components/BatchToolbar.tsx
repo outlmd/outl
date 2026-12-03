@@ -6,7 +6,7 @@ import { rangeHasNestedChildren } from "../lib/block-menu";
 import { askConfirm } from "../lib/confirm";
 import { isMac } from "../lib/palette-results";
 import type { ActionHandlers } from "../lib/shortcuts";
-import { appState } from "../lib/store";
+import { appState, visibleRoots } from "../lib/store";
 import { BarButton, BarDivider, FloatingBar } from "./FloatingBar";
 
 /**
@@ -35,7 +35,7 @@ export function BatchToolbar(props: { handlers: ActionHandlers }) {
     visualRangeSet(
       appState.visualAnchorId,
       appState.selectedBlockId,
-      appState.outline,
+      visibleRoots(),
     );
   const count = () => rangeSet()?.size ?? 0;
   const active = () => appState.mode === "vim-visual" && count() > 0;

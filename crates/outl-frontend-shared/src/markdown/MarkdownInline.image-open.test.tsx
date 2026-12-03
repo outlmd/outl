@@ -81,6 +81,23 @@ describe("MarkdownInline — onImageOpen (mobile full-screen viewer)", () => {
     m.dispose();
   });
 
+  it("is a named, focusable button that Enter and Space open", () => {
+    const opened: string[] = [];
+    const m = mount(remote, (src) => opened.push(src));
+    const img = m.host.querySelector("img") as HTMLImageElement;
+    expect(img.getAttribute("role")).toBe("button");
+    expect(img.tabIndex).toBe(0);
+    expect(img.getAttribute("aria-label")).toBe("Open image: logo");
+    for (const key of ["Enter", " ", "a"]) {
+      img.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    }
+    expect(opened).toEqual([
+      "https://example.com/logo.png",
+      "https://example.com/logo.png",
+    ]);
+    m.dispose();
+  });
+
   it("leaves the image inert when no handler is passed (desktop unchanged)", () => {
     const m = mount(remote);
     const img = m.host.querySelector("img") as HTMLImageElement;

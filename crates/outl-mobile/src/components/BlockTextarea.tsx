@@ -15,6 +15,7 @@ import {
   linkOverSelection,
   utf16OffsetToCharOffset,
 } from "@outl/shared/paste";
+import { onTextScaleChange } from "../lib/text-scale";
 import { parkCaret, spliceText } from "../lib/textarea";
 
 /**
@@ -73,7 +74,12 @@ export function EditableTextarea(props: {
     });
   }
 
+  // A system text-size change re-sizes the text but not the pixel
+  // height set above, so the box re-measures without a remount.
+  const offTextScale = onTextScaleChange(autoResize);
+
   onCleanup(() => {
+    offTextScale();
     if (resizeRaf) window.cancelAnimationFrame(resizeRaf);
   });
 

@@ -50,8 +50,8 @@ function extendVisualRange(dir: 1 | -1) {
   if (!cur) return;
   const next =
     dir === 1
-      ? nextVisibleId(cur, appState.outline)
-      : previousVisibleId(cur, appState.outline);
+      ? nextVisibleId(cur, visibleRoots())
+      : previousVisibleId(cur, visibleRoots());
   if (next) setAppState("selectedBlockId", next);
 }
 
@@ -59,7 +59,10 @@ function extendVisualRange(dir: 1 | -1) {
  *  `j` / `k` can reach (`visibleRoots`, so a zoom is honoured and a
  *  collapsed parent's children stay out). It is the same state `V` +
  *  `G` builds by hand, so `y`, `d`, `>` and the toolbar act on it with
- *  no new code path. */
+ *  no new code path. Every reader of the range resolves it against
+ *  `visibleRoots()` too: zoomed into a collapsed block, its children
+ *  are on screen but hidden in `appState.outline`, and a range read
+ *  there would resolve to nothing. */
 function selectAllBlocks() {
   const ids = flattenVisible(visibleRoots());
   if (ids.length === 0) return;
@@ -77,7 +80,7 @@ export function exitVisual() {
   const range = visualRangeIds(
     appState.visualAnchorId,
     appState.selectedBlockId,
-    appState.outline,
+    visibleRoots(),
   );
   if (range) setAppState("lastVisualRange", range);
   setAppState("visualAnchorId", null);
@@ -101,7 +104,7 @@ export function visualHandlers(ctx: HandlerCtx): ActionHandlers {
     const slice = visibleRangeSlice(
       appState.visualAnchorId,
       appState.selectedBlockId,
-      appState.outline,
+      visibleRoots(),
     );
     if (!slice) return;
     await runEach(slice, (id) => op(pageId, id));
@@ -124,7 +127,7 @@ export function visualHandlers(ctx: HandlerCtx): ActionHandlers {
       const slice = visibleRangeSlice(
         appState.visualAnchorId,
         appState.selectedBlockId,
-        appState.outline,
+        visibleRoots(),
       );
       if (!slice) return;
       const targets = rangeMoveTargets(slice, appState.outline, dir);
@@ -155,7 +158,7 @@ export function visualHandlers(ctx: HandlerCtx): ActionHandlers {
       }
       // Verify both ids still exist in the outline (a peer might
       // have deleted them between sessions). Drop gracefully.
-      const ids = flattenVisible(appState.outline);
+      const ids = flattenVisible(visibleRoots());
       if (!ids.includes(range.lo) || !ids.includes(range.hi)) {
         deps.setError("previous selection no longer exists");
         return;
@@ -168,7 +171,7 @@ export function visualHandlers(ctx: HandlerCtx): ActionHandlers {
       const rangeIds = visibleRangeSlice(
         appState.visualAnchorId,
         appState.selectedBlockId,
-        appState.outline,
+        visibleRoots(),
       );
       if (!rangeIds) return;
       exitVisual();
@@ -185,7 +188,7 @@ export function visualHandlers(ctx: HandlerCtx): ActionHandlers {
       const rangeIds = visibleRangeSlice(
         appState.visualAnchorId,
         appState.selectedBlockId,
-        appState.outline,
+        visibleRoots(),
       );
       if (!rangeIds) return;
       // Snapshot the range as ids (NOT indices) up front. NodeIds are
@@ -201,7 +204,7 @@ export function visualHandlers(ctx: HandlerCtx): ActionHandlers {
       const targets = [...rangeIds].reverse();
       // Selection lands above the deleted range (first block if at top),
       // read from the PRE-delete ids: after applyView `rangeIds[0]` is gone.
-      const ids = flattenVisible(appState.outline);
+      const ids = flattenVisible(visibleRoots());
       const prev = ids[Math.max(ids.indexOf(rangeIds[0]) - 1, 0)];
       await runEach(targets, (id) => deleteBlock(pageId, id));
       exitVisual();

@@ -71,19 +71,35 @@ export function parseTextScale(raw: unknown): number | undefined {
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
+const listeners = new Set<() => void>();
+
+/**
+ * Calls `fn` after the effective content scale changes. A box sized in
+ * pixels from its own text (the editing textarea's `style.height`) does
+ * not follow a font-size change on its own, so it re-measures here.
+ * Returns the unsubscribe.
+ */
+export function onTextScaleChange(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
 /** Writes the clamped content and chrome ratios onto `root`, or clears both. */
 export function applyTextScale(
   scale: number | undefined,
   root: HTMLElement = document.documentElement,
 ): void {
+  const before = root.style.getPropertyValue(TYPE);
   if (scale === undefined) {
     root.style.removeProperty(TYPE);
     root.style.removeProperty(CHROME);
-    return;
+  } else {
+    const content = clamp(scale, CONTENT_MIN, CONTENT_MAX);
+    root.style.setProperty(TYPE, String(content));
+    root.style.setProperty(CHROME, String(Math.min(content, CHROME_MAX)));
   }
-  const content = clamp(scale, CONTENT_MIN, CONTENT_MAX);
-  root.style.setProperty(TYPE, String(content));
-  root.style.setProperty(CHROME, String(Math.min(content, CHROME_MAX)));
+  if (root.style.getPropertyValue(TYPE) === before) return;
+  for (const fn of listeners) fn();
 }
 
 /** Wires the `TextScale` bridge once, at app boot, before the first render. */

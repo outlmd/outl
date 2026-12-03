@@ -22,7 +22,7 @@
 import { blockIdFromElement } from "@outl/shared/drag-drop";
 import { flattenVisible, visualRangeSet } from "@outl/shared/outline";
 
-import { appState, setAppState } from "./store";
+import { appState, setAppState, visibleRoots } from "./store";
 import { exitVisual } from "./visual-handlers";
 
 /** Movement past which a press is a drag, not a click. */
@@ -181,7 +181,7 @@ export function createBlockDragSelect(opts: DragSelectOptions): BlockDragSelect 
   function track(x: number, y: number) {
     const g = gesture;
     if (!g) return;
-    const id = rowAt(x, y, flattenVisible(appState.outline));
+    const id = rowAt(x, y, flattenVisible(visibleRoots()));
     if (!id) return;
     if (!g.crossed) {
       if (id === g.startId) return;
@@ -255,7 +255,7 @@ export function createBlockDragSelect(opts: DragSelectOptions): BlockDragSelect 
     if (e.button !== 0) return;
     const target = e.target instanceof Element ? e.target : null;
     if (isTextField(target)) return;
-    const id = outlineBlockIdAt(target, flattenVisible(appState.outline));
+    const id = outlineBlockIdAt(target, flattenVisible(visibleRoots()));
     if (!id) return;
     outcome = null;
     if (e.shiftKey) return; // `onMouseDown` owns the extend.
@@ -263,7 +263,7 @@ export function createBlockDragSelect(opts: DragSelectOptions): BlockDragSelect 
       const range = visualRangeSet(
         appState.visualAnchorId,
         appState.selectedBlockId,
-        appState.outline,
+        visibleRoots(),
       );
       if (!range?.has(id)) exitVisual();
     }
@@ -287,7 +287,7 @@ export function createBlockDragSelect(opts: DragSelectOptions): BlockDragSelect 
     if (e.button !== 0 || !e.shiftKey) return;
     const target = e.target instanceof Element ? e.target : null;
     if (isTextField(target)) return;
-    const id = outlineBlockIdAt(target, flattenVisible(appState.outline));
+    const id = outlineBlockIdAt(target, flattenVisible(visibleRoots()));
     if (!id) return;
     // No native text-selection extend: the range is the answer.
     e.preventDefault();

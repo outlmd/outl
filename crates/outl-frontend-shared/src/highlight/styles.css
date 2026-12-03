@@ -13,6 +13,11 @@
  * and dark — they both read against the brand-dark canvas; light
  * mode users see brand-dark codeblocks too. Bear and Notion ship
  * single-theme code blocks for the same reason.
+ *
+ * Text sizes multiply by `--outl-type-scale` (mobile's system text size,
+ * `outl-mobile/src/lib/text-scale.ts`), which defaults to 1 where no
+ * client sets it. Mobile locks page zoom, so this is the only way code
+ * gets larger there.
  */
 
 .outl-codeblock {
@@ -23,7 +28,7 @@
   font-family:
     "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
     "Liberation Mono", "Courier New", monospace;
-  font-size: 13px;
+  font-size: calc(13px * var(--outl-type-scale, 1));
   line-height: 1.5;
   overflow-x: auto;
   white-space: pre;

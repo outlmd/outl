@@ -6,6 +6,7 @@ import {
   CONTENT_MAX,
   CONTENT_MIN,
   installTextScale,
+  onTextScaleChange,
   parseTextScale,
   type TextScaleGlobals,
 } from "./text-scale";
@@ -51,6 +52,19 @@ describe("parseTextScale", () => {
 });
 
 describe("applyTextScale", () => {
+  it("tells subscribers only when the effective size changes", () => {
+    const seen = vi.fn();
+    const off = onTextScaleChange(seen);
+    applyTextScale(1.2);
+    applyTextScale(1.2);
+    applyTextScale(5);
+    applyTextScale(6); // still clamped to the same content size
+    applyTextScale(undefined);
+    off();
+    applyTextScale(1.4);
+    expect(seen).toHaveBeenCalledTimes(3);
+  });
+
   it("writes the default size as 1 on both properties", () => {
     applyTextScale(1);
     expect(type()).toBe("1");

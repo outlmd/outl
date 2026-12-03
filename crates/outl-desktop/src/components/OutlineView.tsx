@@ -144,7 +144,7 @@ export function OutlineView() {
     return visualRangeSet(
       appState.visualAnchorId,
       appState.selectedBlockId,
-      appState.outline,
+      visibleRoots(),
     );
   });
 

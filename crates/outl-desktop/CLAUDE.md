@@ -155,7 +155,7 @@ The one rule here: **nothing about when a reminder fires is computed in the fron
   The `onStartEdit` wrapper asks `allowEdit(id)` first: a click ending a text selection, a block drag or a Shift+click opening the textarea would throw the selection away.
   Only a selection touching that block's row vetoes it, because html is `user-select: none` and pressing a control does not clear a selection left in another block.
   **A yes leaves Visual.** A press inside the range keeps it so a drag can start there, but `detectMode` checks Visual before focus, so an editor opened under it sent every key to the range ops (`d` deleted the range being typed in).
-  Only ids in `flattenVisible(appState.outline)` and outside `[data-backlink-row]` count, the rule `extendVisualRange` keeps for the keyboard.
+  Only ids in `flattenVisible(visibleRoots())` (the rows on screen, so a zoom into a collapsed block still counts its children) and outside `[data-backlink-row]` count, the rule `extendVisualRange` keeps for the keyboard.
 - **The webview never answers a browser key.**
   `lib/browser-guard.ts` is a capture-phase `keydown` listener, installed in `AppShell` next to `installMouseNav`, that calls `preventDefault` on the chords in `lib/browser-guard.chords.json` (reload, print, devtools, `Alt+←`, …) and on `auxclick` for mouse buttons 3 / 4.
   It **never** calls `stopPropagation`: the dispatcher still runs the chord or shows the nudge.
