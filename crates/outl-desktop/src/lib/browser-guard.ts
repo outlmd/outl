@@ -18,6 +18,7 @@
  */
 import type { Chord } from "./api";
 import table from "./browser-guard.chords.json";
+import { isTextFieldTarget } from "./context-menu-guard";
 import { eventToChord } from "./shortcuts";
 
 export interface GuardedChord {
@@ -37,14 +38,6 @@ function sameChord(a: Chord, b: Chord): boolean {
   return !("value" in a.key) || a.key.value === (b.key as typeof a.key).value;
 }
 
-function isTextField(target: EventTarget | null): boolean {
-  return (
-    target instanceof HTMLTextAreaElement ||
-    target instanceof HTMLInputElement ||
-    (target instanceof HTMLElement && target.isContentEditable)
-  );
-}
-
 /** Mouse back / forward. Navigation itself is `installMouseNav`'s. */
 const HISTORY_BUTTONS = new Set([3, 4]);
 
@@ -60,7 +53,7 @@ export function installBrowserGuard(opts: { dev: boolean }): () => void {
     if (!chord) return;
     const row = rows.find((r) => sameChord(r.chord, chord));
     if (!row) return;
-    if (row.outsideFields && isTextField(e.target)) return;
+    if (row.outsideFields && isTextFieldTarget(e.target)) return;
     e.preventDefault();
   };
   const onAux = (e: MouseEvent) => {

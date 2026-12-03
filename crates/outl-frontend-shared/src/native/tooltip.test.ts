@@ -33,13 +33,6 @@ const sources = () =>
     .filter((f) => /\.tsx$/.test(f))
     .filter((f) => !/\.test\.tsx$/.test(f));
 
-/**
- * Files that still carry a banned shape and belong to another change in
- * flight. Each entry is a debt, not an exemption: delete the line when
- * the file is fixed, and never add one.
- */
-const PENDING = new Set<string>([]);
-
 /** `title="Click to …"`, or a `{…}` expression with one in any branch
  *  of a ternary (the bullet spelled five of them across seven lines). */
 const INSTRUCTION = /title=(?:"|\{[^}]*["`])\s*Click to/i;
@@ -47,8 +40,7 @@ const INSTRUCTION = /title=(?:"|\{[^}]*["`])\s*Click to/i;
 function offenders(pattern: RegExp): string[] {
   return sources()
     .filter((f) => pattern.test(readFileSync(f, "utf8")))
-    .map((f) => relative(crates, f))
-    .filter((f) => !PENDING.has(f));
+    .map((f) => relative(crates, f));
 }
 
 describe("tooltip policy", () => {
@@ -66,14 +58,5 @@ describe("tooltip policy", () => {
     // can reach by keyboard and a screen reader never hears.
     const tag = /<\w+\b[^<>]*aria-hidden="true"[^<>]*\btitle=|<\w+\b[^<>]*\btitle=[^<>]*aria-hidden="true"/;
     expect(offenders(tag)).toEqual([]);
-  });
-
-  it("keeps the pending list honest", () => {
-    // A pending file that no longer offends is a stale entry.
-    const banned = [INSTRUCTION, /title=\{\s*[\w.]*\bhref\s*\}/];
-    for (const f of PENDING) {
-      const text = readFileSync(join(crates, f), "utf8");
-      expect(banned.some((p) => p.test(text)), f).toBe(true);
-    }
   });
 });

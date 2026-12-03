@@ -54,8 +54,8 @@ export function installContextMenuGuard(opts: { dev: boolean }): () => void {
     menusBefore.set(e, nativeMenuRequests());
   };
   const offerCopy = (e: MouseEvent) => {
-    const before = menusBefore.get(e);
-    if (before === undefined || before !== nativeMenuRequests()) return;
+    // No entry (the guard let the event through) never equals a count.
+    if (menusBefore.get(e) !== nativeMenuRequests()) return;
     if (!selectionInSelectable(e.target)) return;
     openNativeMenu([{ predefined: "Copy" }]).catch((err: unknown) =>
       setAppState("lastError", err instanceof Error ? err.message : String(err)),

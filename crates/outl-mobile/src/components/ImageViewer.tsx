@@ -76,12 +76,8 @@ export function ImageViewer(props: ImageViewerProps): JSX.Element {
       // gesture still works from the stage's own events.
     }
     pointers.set(e.pointerId, local(e));
-    if (pointers.size === 1) {
-      moved = false;
-      multiTouch = false;
-    } else {
-      multiTouch = true;
-    }
+    if (pointers.size === 1) moved = false;
+    multiTouch = pointers.size > 1;
     rebase();
   }
 

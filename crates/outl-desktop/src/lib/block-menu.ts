@@ -115,8 +115,8 @@ function inlineRows(ctx: BlockMenuContext, target: InlineTarget): NativeMenuRow[
 function rangeRows(): NativeMenuRow[] {
   const h = rangeHandlers;
   if (!h) return [];
-  const fire = (run: (() => void | Promise<void>) | undefined) => () =>
-    void Promise.resolve(run?.()).catch(reportError);
+  const fire = (run: () => void | Promise<void>) => () =>
+    void Promise.resolve(run()).catch(reportError);
   const rows: NativeMenuRow[] = [];
   if (h.YankRange) rows.push(row("copyRange", fire(h.YankRange)));
   if (h.IndentVisualRange) rows.push(row("indent", fire(h.IndentVisualRange)));

@@ -27,6 +27,9 @@
  */
 
 type Handler = { postMessage?: (m: unknown) => void };
+type Webkit = { messageHandlers?: Record<string, Handler | undefined> };
+/** The window as both functions index it: by a name built at runtime. */
+type BridgeWindow = Record<string, unknown> & { webkit?: Webkit };
 
 /** The globals one bridge named `N` reads and writes. All optional: a
  *  browser has none of them. */
@@ -37,7 +40,7 @@ export type NativeBridgeGlobals<N extends string> = {
 } & {
   [K in `Outl${N}`]?: { get?: () => string };
 } & {
-  webkit?: { messageHandlers?: Record<string, Handler | undefined> };
+  webkit?: Webkit;
 };
 
 /**
@@ -52,9 +55,7 @@ export function installNativeBridge<N extends string>(
   apply: (raw: unknown) => void,
   win: Window = window,
 ): void {
-  const g = win as unknown as Record<string, unknown> & {
-    webkit?: { messageHandlers?: Record<string, Handler | undefined> };
-  };
+  const g = win as unknown as BridgeWindow;
   const latest = `__outl${name}`;
   g[`__outlApply${name}`] = (raw: unknown) => {
     g[latest] = raw;
@@ -92,9 +93,7 @@ export function postToNative(
   payload: unknown,
   win: Window = window,
 ): boolean {
-  const g = win as unknown as Record<string, unknown> & {
-    webkit?: { messageHandlers?: Record<string, Handler | undefined> };
-  };
+  const g = win as unknown as BridgeWindow;
   try {
     const ios = g.webkit?.messageHandlers?.[`outl${name}`];
     if (ios?.postMessage) {

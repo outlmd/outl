@@ -59,7 +59,7 @@ public final class OutlTextScale: NSObject {
         if !observing {
             NotificationCenter.default.addObserver(
                 self,
-                selector: #selector(contentSizeChanged),
+                selector: #selector(push),
                 name: UIContentSizeCategory.didChangeNotification,
                 object: nil
             )
@@ -76,10 +76,6 @@ public final class OutlTextScale: NSObject {
         push()
     }
 
-    @objc private func contentSizeChanged() {
-        push()
-    }
-
     /// The body-text ratio for the current category: 1.0 at Large,
     /// about 0.82 at xSmall, about 3.1 at AX5 (the page clamps).
     private static func currentScale() -> Double {
@@ -91,7 +87,7 @@ public final class OutlTextScale: NSObject {
         return Double(scaled / bodyPoints)
     }
 
-    private func push() {
+    @objc private func push() {
         guard let web = registeredOn else { return }
         let json = String(format: "{\"scale\":%.4f}", Self.currentScale())
         web.evaluateJavaScript(

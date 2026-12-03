@@ -133,8 +133,9 @@ function onMessage(raw: unknown): void {
   }
   if (!pending || msg.token !== pending.token) return;
   const current = pending;
-  if (typeof msg.id === "string") pending = null;
-  current.done(typeof msg.id === "string" ? msg.id : null);
+  const id = typeof msg.id === "string" ? msg.id : null;
+  if (id !== null) pending = null;
+  current.done(id);
 }
 
 /** The anchor in document CSS px, which is what native converts from. */
@@ -449,13 +450,10 @@ function targetAt(el: Element | null): Target | null {
  * not open a menu.
  */
 function resolveTarget(id: number, x?: number, y?: number): Target | null {
-  if (typeof x === "number" && typeof y === "number" && typeof document.elementFromPoint === "function") {
-    const t = targetAt(
-      document.elementFromPoint(x - (window.scrollX || 0), y - (window.scrollY || 0)),
-    );
-    return t && usable(t) ? t : null;
-  }
-  const t = targets.get(id);
+  const t =
+    typeof x === "number" && typeof y === "number" && typeof document.elementFromPoint === "function"
+      ? targetAt(document.elementFromPoint(x - (window.scrollX || 0), y - (window.scrollY || 0)))
+      : targets.get(id);
   return t && usable(t) ? t : null;
 }
 
