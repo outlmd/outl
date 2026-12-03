@@ -369,10 +369,7 @@ impl PeerEntry {
         // interface; the relay still covers genuine cross-network peers.
         let relays = known_relays(self);
         let with_relays = |addr: iroh::EndpointAddr| {
-            relays
-                .iter()
-                .cloned()
-                .fold(addr, iroh::EndpointAddr::with_relay_url)
+            (relays.iter().cloned()).fold(addr, iroh::EndpointAddr::with_relay_url)
         };
 
         if let Some(encoded) = &self.endpoint_addr {
