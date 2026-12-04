@@ -4,8 +4,9 @@
  * the rest follow). Global, or local around one page with 1-3 hops.
  *
  * **Visualization only.** Opening a node is the one way out, and it goes
- * through `openPageBySlug` / `openJournalFor`, never `openRef`, which
- * creates a page that is not there.
+ * through `openExistingPage`, never `openPageBySlug` / `openJournalFor` /
+ * `openRef`, which create a page that is not there (a peer may have
+ * deleted or renamed it since the snapshot).
  *
  * This file is the light, eager shell: header, side list, states. The
  * canvas and d3 are a lazy chunk, loaded the first time the graph opens
@@ -36,7 +37,7 @@ import {
   type JSX,
 } from "solid-js";
 
-import { openJournalFor, openPageBySlug } from "@outl/shared/api/commands";
+import { openExistingPage } from "@outl/shared/api/commands";
 import { graphSnapshot, type GraphNode, type PageGraph } from "@outl/shared/api/graph";
 import type { PageView } from "@outl/shared/api/types";
 
@@ -181,7 +182,7 @@ export function GraphPanel(props: GraphPanelDeps) {
     const n = view()?.nodes[i];
     if (!n) return;
     try {
-      const v = n.kind === "journal" ? await openJournalFor(n.slug) : await openPageBySlug(n.slug);
+      const v = await openExistingPage(n.slug);
       props.applyView(v);
       close();
     } catch (e) {

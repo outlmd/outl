@@ -19,6 +19,7 @@ import type { PageGraph } from "@outl/shared/api/graph";
 import { onPaletteChange, readPaletteVars } from "../lib/palette-vars";
 import { recallPositions, rememberPositions } from "./cache";
 import { drawScene, GRAPH_COLOR_FIELDS, nodeRadius, type GraphColors } from "./draw";
+import { nodeAt } from "./hit";
 import {
   applyDragOverride,
   centerOn,
@@ -124,10 +125,7 @@ export default function GraphCanvas(props: GraphCanvasProps) {
     }
     const [wx, wy] = screenToWorld(ix.view, sx, sy);
     const slop = HIT_SLOP_PX / ix.view.k;
-    const i = tree.find(wx, wy, topo().maxRadius + slop);
-    if (i === undefined) return null;
-    const d = Math.hypot(xy[2 * i]! - wx, xy[2 * i + 1]! - wy);
-    return d <= topo().radii[i]! + slop ? i : null;
+    return nodeAt(tree, xy, topo().radii, topo().maxRadius, wx, wy, slop);
   }
 
   const ix = createInteraction({

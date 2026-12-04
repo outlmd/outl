@@ -1,4 +1,4 @@
-//! The three page-open commands, and the one reason they live apart from
+//! The page-open commands, and the one reason they live apart from
 //! the rest of `commands::page`.
 //!
 //! They are not navigation logic — navigation is three lines each. They
@@ -50,7 +50,9 @@
 //! cache, longer. Going `async` does not shorten the wait; it moves it
 //! somewhere the user cannot see ([`crate::offload`]).
 
-use outl_actions::{find_by_slug, open_journal, open_or_create_by_name, open_today, PageKind};
+use outl_actions::{
+    find_by_slug, open_journal, open_or_create_by_name, open_today, ActionError, PageKind,
+};
 use outl_core::hlc::HlcGenerator;
 use outl_core::id::NodeId;
 use outl_core::workspace::Workspace;
@@ -89,15 +91,18 @@ impl OpenHost {
     /// Refresh `id`'s `.md` when the tree has moved past it, then read the
     /// view back off disk — the tail all three open paths share.
     fn view_of(&self, id: NodeId, context: &str) -> Result<PageView, String> {
-        offload::locked(&self.workspace, |ws| {
-            // Refresh the `.md` the view reads when a peer's ops moved the
-            // tree past the stale projection (issue #166); a no-op when in
-            // sync. A refusal comes back as `md_ahead_of_log` and rides the
-            // view to the user — the page still opens.
-            let ahead = reproject_stale_md(ws, &self.root, id, context).ahead_of_log;
-            let view = build_page_view(ws, &self.root, id).map_err(|e| e.to_string())?;
-            Ok(view.with_ahead_of_log_check(ahead))
-        })
+        offload::locked(&self.workspace, |ws| self.view_in(ws, id, context))
+    }
+
+    /// [`Self::view_of`]'s body, for a caller already holding the lock.
+    fn view_in(&self, ws: &Workspace, id: NodeId, context: &str) -> Result<PageView, String> {
+        // Refresh the `.md` the view reads when a peer's ops moved the
+        // tree past the stale projection (issue #166); a no-op when in
+        // sync. A refusal comes back as `md_ahead_of_log` and rides the
+        // view to the user — the page still opens.
+        let ahead = reproject_stale_md(ws, &self.root, id, context).ahead_of_log;
+        let view = build_page_view(ws, &self.root, id).map_err(|e| e.to_string())?;
+        Ok(view.with_ahead_of_log_check(ahead))
     }
 }
 
@@ -163,6 +168,27 @@ pub async fn open_page_by_slug<S: AppHost>(state: &S, slug: String) -> Result<Pa
             })?,
         };
         host.view_of(id, &format!("open_page_by_slug {slug}"))
+    })
+    .await
+}
+
+/// Open a page or journal that already exists, and never create one.
+///
+/// For a caller holding a slug it read earlier (the graph view's
+/// snapshot): between that read and the click a peer can delete or
+/// rename the page, and the creating opens above would then write a
+/// fresh page under the old slug. Here the lookup and the view are built
+/// in **one** critical section, so a delete landing between them cannot
+/// be raced, and a slug that no longer names a page is
+/// `ActionError::PageNotFound` with nothing written to the op log.
+pub async fn open_existing_page<S: AppHost>(state: &S, slug: String) -> Result<PageView, String> {
+    let host = OpenHost::of(state)?;
+    offload::run("open_existing_page", move || {
+        offload::locked(&host.workspace, |ws| {
+            let id = find_by_slug(ws, &slug)
+                .ok_or_else(|| ActionError::PageNotFound(slug.clone()).to_string())?;
+            host.view_in(ws, id, &format!("open_existing_page {slug}"))
+        })
     })
     .await
 }

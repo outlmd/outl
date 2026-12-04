@@ -6,7 +6,8 @@ Local graph with no page open says so on the status line rather than opening an 
 A second press of the same button closes it, and `appState.graphOpen` (`false`, `"global"` or `{ focus }`) is the flag.
 
 **It is visualization only.**
-Nothing in the graph writes: opening a node goes through `openPageBySlug` / `openJournalFor`, never `openRef`, which would create a page that is not there.
+Nothing in the graph writes: opening a node goes through `openExistingPage` (`open_existing_page`), never `openPageBySlug` / `openJournalFor` / `openRef`, which would create a page that is not there.
+A node whose page a peer deleted or renamed since the snapshot is reported on the status line and the graph stays open.
 
 What you can do on the canvas (`src/graph/`, a lazy chunk with its physics in a worker):
 

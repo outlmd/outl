@@ -171,11 +171,13 @@ The one rule here: **nothing about when a reminder fires is computed in the fron
 What the user can do is [`docs/desktop-graph-view.md`](../../docs/desktop-graph-view.md), and the layout is in [`docs/development.md`](../../docs/development.md#desktop-crate-layout).
 
 - **It never writes.**
-  A node opens through `openPageBySlug` / `openJournalFor`, never `openRef`, which creates a page that is not there; `GraphPanel.test.tsx` pins that.
+  A node opens through `openExistingPage`, never `openPageBySlug` / `openJournalFor` / `openRef`, which create a page that is not there (a peer can delete or rename it after the snapshot); `GraphPanel.test.tsx` pins the client side, `outl-tauri-shared/tests/open_existing_page_command.rs` the command.
 - **Nothing about a link is decided here.**
   Edges, `tag`, the local graph and hiding journals come from `graph_snapshot` (`BacklinkIndex::page_graph`, `PageGraph::neighborhood`, `PageGraph::without_journals`).
   Journals are dropped before the walk: filtering the reply afterwards left pages reached only through a hidden day as unlinked dots.
   `graph/filter.ts` only counts what is drawn and orders the list.
+- **It is the lowest modal.**
+  `AppShell` mounts it before every other `z-50` overlay, so the picker or Settings opened over it paints on top instead of taking keys invisibly behind it.
 - **It is an overlay for keys.**
   `detectMode` says so while `graphOpen` is truthy, and the card stops every key without Cmd / Ctrl / Alt, so `o` or `d d` never reach the page behind it; a row handles its own Enter, which the dispatcher would cancel.
 - **`LABEL_CAP` bounds labels in both modes**, lit neighbours included: depth 3 or a hovered hub is thousands of `fillText` per frame otherwise.

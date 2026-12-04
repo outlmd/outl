@@ -1,7 +1,7 @@
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { openJournalFor, openPageBySlug, openRef } from "@outl/shared/api/commands";
+import { openExistingPage, openJournalFor, openPageBySlug, openRef } from "@outl/shared/api/commands";
 import { graphSnapshot, type GraphNode, type PageGraph } from "@outl/shared/api/graph";
 import type { PageView } from "@outl/shared/api/types";
 
@@ -9,6 +9,7 @@ import { GraphPanel, JOURNALS_KEY } from "./GraphPanel";
 import { appState, bumpPageList, setAppState } from "../lib/store";
 
 vi.mock("@outl/shared/api/commands", () => ({
+  openExistingPage: vi.fn(),
   openPageBySlug: vi.fn(),
   openJournalFor: vi.fn(),
   openRef: vi.fn(),
@@ -171,37 +172,38 @@ describe("GraphPanel", () => {
     expect(host.querySelector('button[data-slug="c"]')?.getAttribute("aria-selected")).toBe("true");
   });
 
-  it("opens a page row by slug and a journal row as a journal, then closes", async () => {
-    vi.mocked(openPageBySlug).mockResolvedValue(view("b"));
-    vi.mocked(openJournalFor).mockResolvedValue(view("2026-07-20"));
+  it("opens a page row and a journal row through the non-creating open, then closes", async () => {
+    vi.mocked(openExistingPage).mockImplementation(async (slug) => view(slug));
     const { host, applyView } = await open();
 
     host.querySelector<HTMLButtonElement>('button[data-slug="b"]')!.click();
     await vi.waitFor(() => expect(applyView).toHaveBeenCalledTimes(1));
-    expect(openPageBySlug).toHaveBeenCalledWith("b");
+    expect(openExistingPage).toHaveBeenCalledWith("b");
     expect(appState.graphOpen).toBe(false);
 
     setAppState("graphOpen", "global");
     await vi.waitFor(() => expect(host.querySelector('button[data-slug="2026-07-20"]')).not.toBeNull());
     host.querySelector<HTMLButtonElement>('button[data-slug="2026-07-20"]')!.click();
     await vi.waitFor(() => expect(applyView).toHaveBeenCalledTimes(2));
-    expect(openJournalFor).toHaveBeenCalledWith("2026-07-20");
-    // The graph only reads: `openRef` would create a page that is not there.
+    expect(openExistingPage).toHaveBeenCalledWith("2026-07-20");
+    // The graph only reads: each of these creates a page that is not there.
+    expect(openPageBySlug).not.toHaveBeenCalled();
+    expect(openJournalFor).not.toHaveBeenCalled();
     expect(openRef).not.toHaveBeenCalled();
   });
 
   it("opens what the canvas asks for, by index into the graph it was given", async () => {
-    vi.mocked(openPageBySlug).mockResolvedValue(view("c"));
+    vi.mocked(openExistingPage).mockResolvedValue(view("c"));
     const { applyView } = await open();
     await vi.waitFor(() => expect(canvas.props).not.toBeNull());
     canvas.props!.onOpen(2);
     await vi.waitFor(() => expect(applyView).toHaveBeenCalled());
-    expect(openPageBySlug).toHaveBeenCalledWith("c");
+    expect(openExistingPage).toHaveBeenCalledWith("c");
     expect(appState.graphOpen).toBe(false);
   });
 
   it("stays open and reports it when the page is gone", async () => {
-    vi.mocked(openPageBySlug).mockRejectedValue(new Error("page not found"));
+    vi.mocked(openExistingPage).mockRejectedValue(new Error("page not found"));
     const { host, setError } = await open();
     host.querySelector<HTMLButtonElement>('button[data-slug="b"]')!.click();
     await vi.waitFor(() => expect(setError).toHaveBeenCalledWith("page not found"));
@@ -273,7 +275,7 @@ describe("GraphPanel", () => {
   });
 
   it("Enter on a row opens it, and the window dispatcher never sees the key", async () => {
-    vi.mocked(openPageBySlug).mockResolvedValue(view("b"));
+    vi.mocked(openExistingPage).mockResolvedValue(view("b"));
     const { host, applyView } = await open();
     const outside = vi.fn();
     window.addEventListener("keydown", outside);
@@ -281,7 +283,7 @@ describe("GraphPanel", () => {
     row.focus();
     key(row, "Enter");
     await vi.waitFor(() => expect(applyView).toHaveBeenCalledTimes(1));
-    expect(openPageBySlug).toHaveBeenCalledWith("b");
+    expect(openExistingPage).toHaveBeenCalledWith("b");
     expect(outside).not.toHaveBeenCalled();
     window.removeEventListener("keydown", outside);
   });

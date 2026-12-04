@@ -518,6 +518,11 @@ export function AppShell() {
         {(h) => <BatchToolbar handlers={h()} />}
       </Show>
       <ChromeToggleBar handlers={handlers()} />
+      {/* Before every other modal on purpose: they share `z-50`, so DOM
+       *  order is the stacking order, and the graph stays open while the
+       *  `Cmd/Ctrl+P` picker or Settings opens over it. Mounted after
+       *  them, it painted over a picker that still had focus. */}
+      <GraphPanel applyView={openView} setError={setError} />
       <Picker onPicked={openView} handlers={handlers()} />
       <FindBar />
       <QuickCapture applyView={applyView} />
@@ -541,7 +546,6 @@ export function AppShell() {
       <TasksPanel applyView={openView} setError={setError} />
       <TrashPanel applyView={openView} setError={setError} />
       <TimelinePanel setError={setError} applyView={applyView} />
-      <GraphPanel applyView={openView} setError={setError} />
       <PluginEffectLayer />
       {/* Shell level, not above the outline: it is a statement about the
        *  app, so it must not re-run its dismissed check on every page

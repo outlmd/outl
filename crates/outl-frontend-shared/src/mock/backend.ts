@@ -200,6 +200,11 @@ export function createMockBackend(ws = new MockWorkspace(), today = new Date()) 
     open_today_journal: () => open(todaySlug),
     open_journal_for: (a) => open(String(a.slug)),
     open_page_by_slug: (a) => open(String(a.slug)),
+    open_existing_page: (a) => {
+      const p = ws.bySlug(String(a.slug));
+      if (!p) throw new Error(`page \`${String(a.slug)}\` not found`);
+      return ws.view(p);
+    },
     open_ref: (a) => open(String(a.target)),
     resolve_ref: (a) => ws.bySlug(String(a.target))?.meta ?? null,
     list_all_pages: metas,
