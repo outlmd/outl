@@ -1,20 +1,24 @@
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { openExistingPage, openJournalFor, openPageBySlug, openRef } from "@outl/shared/api/commands";
-import { graphSnapshot, type GraphNode, type PageGraph } from "@outl/shared/api/graph";
+import { openJournalFor, openPageBySlug, openRef } from "@outl/shared/api/commands";
+import {
+  graphSnapshot,
+  openExistingPage,
+  type GraphNode,
+  type PageGraph,
+} from "@outl/shared/api/graph";
 import type { PageView } from "@outl/shared/api/types";
 
 import { GraphPanel, JOURNALS_KEY } from "./GraphPanel";
 import { appState, bumpPageList, setAppState } from "../lib/store";
 
 vi.mock("@outl/shared/api/commands", () => ({
-  openExistingPage: vi.fn(),
   openPageBySlug: vi.fn(),
   openJournalFor: vi.fn(),
   openRef: vi.fn(),
 }));
-vi.mock("@outl/shared/api/graph", () => ({ graphSnapshot: vi.fn() }));
+vi.mock("@outl/shared/api/graph", () => ({ graphSnapshot: vi.fn(), openExistingPage: vi.fn() }));
 
 // happy-dom has no canvas: the stand-in records the props the panel
 // passes, which is the whole contract between the two.

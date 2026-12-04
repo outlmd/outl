@@ -125,15 +125,6 @@ export function openPageBySlug(slug: string): Promise<PageView> {
 }
 
 /**
- * Open a page or journal only if it still exists. Rejects with
- * "page `<slug>` not found" instead of creating one, for a caller
- * holding a slug that a peer may have deleted or renamed since.
- */
-export function openExistingPage(slug: string): Promise<PageView> {
-  return invoke<PageView>("open_existing_page", { slug });
-}
-
-/**
  * Resolve and open whatever a user-typed ref / tag / picker entry
  * points at, in one round-trip. The backend runs the canonical
  * decision tree (date → journal, else literal/slugified/title match

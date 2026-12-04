@@ -1,5 +1,5 @@
 /**
- * Wire types and the command wrapper for the page graph: every page a
+ * Wire types and the command wrappers for the page graph: every page a
  * node, every page that mentions another an edge.
  *
  * Its own file because `commands.ts` and `types.ts` are at their size
@@ -17,7 +17,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 
-import type { PageKind } from "./types";
+import type { PageKind, PageView } from "./types";
 
 /** One page. Mirrors `outl_actions::GraphNode`. */
 export interface GraphNode {
@@ -76,4 +76,13 @@ export function graphSnapshot(
     depth: depth ?? null,
     journals: journals ?? null,
   });
+}
+
+/**
+ * Open a node's page or journal only if it still exists. Rejects with
+ * "page `<slug>` not found" instead of creating one: the slug came from
+ * a snapshot, and a peer may have deleted or renamed the page since.
+ */
+export function openExistingPage(slug: string): Promise<PageView> {
+  return invoke<PageView>("open_existing_page", { slug });
 }

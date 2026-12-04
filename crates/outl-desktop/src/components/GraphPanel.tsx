@@ -37,8 +37,12 @@ import {
   type JSX,
 } from "solid-js";
 
-import { openExistingPage } from "@outl/shared/api/commands";
-import { graphSnapshot, type GraphNode, type PageGraph } from "@outl/shared/api/graph";
+import {
+  graphSnapshot,
+  openExistingPage,
+  type GraphNode,
+  type PageGraph,
+} from "@outl/shared/api/graph";
 import type { PageView } from "@outl/shared/api/types";
 
 import { graphTotals, label, listRows } from "../graph/filter";
