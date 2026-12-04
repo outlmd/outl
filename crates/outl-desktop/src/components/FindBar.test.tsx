@@ -200,8 +200,13 @@ describe("opening", () => {
 
   it("does nothing while a modal is up, and still keeps the chord from the webview", async () => {
     const uninstall = await installShortcuts({ FindInPage: openFind });
-    for (const flag of ["pickerOpen", "tasksOpen", "settingsOpen"] as const) {
-      setAppState(flag, true);
+    // `graphOpen` is open as a string or an object, never `true`.
+    const modals = [
+      ["pickerOpen", true], ["tasksOpen", true], ["settingsOpen", true],
+      ["graphOpen", "global"], ["graphOpen", { focus: "a" }],
+    ] as const;
+    for (const [flag, on] of modals) {
+      setAppState(flag, on as never);
       const e = press("f", { metaKey: true });
       await tick();
       setAppState(flag, false);

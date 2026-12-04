@@ -89,6 +89,41 @@ fn open_tasks_match_their_interfaces() {
     assert_wire_shape(&dto, "OpenTasks", &[]);
 }
 
+// --- @outl/shared/api/graph.ts --------------------------------------------
+
+/// The three graph shapes. Struct literals on purpose: a field added in
+/// Rust stops this compiling until someone looks at the interface.
+#[test]
+fn page_graph_matches_its_interfaces() {
+    let dto = outl_actions::PageGraph {
+        nodes: vec![
+            outl_actions::GraphNode {
+                slug: "infra".into(),
+                title: "Infra".into(),
+                kind: outl_actions::PageKind::Page,
+                tag: false,
+                degree: 1,
+            },
+            outl_actions::GraphNode {
+                slug: "2026-10-12".into(),
+                title: "October 12th, 2026".into(),
+                kind: outl_actions::PageKind::Journal,
+                tag: false,
+                degree: 1,
+            },
+        ],
+        edges: vec![outl_actions::GraphEdge {
+            source: 1,
+            target: 0,
+            weight: 2,
+            tag_only: false,
+        }],
+    };
+    assert_wire_shape(&dto.nodes[0], "GraphNode", &[]);
+    assert_wire_shape(&dto.edges[0], "GraphEdge", &[]);
+    assert_wire_shape(&dto, "PageGraph", &[]);
+}
+
 // --- @outl/shared/api/page-merge.ts ----------------------------------------
 //
 // `RenamePageReply` is a tagged union and is pinned in `wire_enums.rs`;

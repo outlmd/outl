@@ -60,6 +60,7 @@ import { PluginEffectLayer } from "./PluginEffectLayer";
 import { SettingsModal } from "./SettingsModal";
 import { HelpOverlay } from "./HelpOverlay";
 import { RemindersPanel } from "./RemindersPanel";
+import { GraphPanel } from "./GraphPanel";
 import { TasksPanel } from "./TasksPanel";
 import { TrashPanel } from "./TrashPanel";
 import { TimelinePanel } from "./TimelinePanel";
@@ -540,6 +541,7 @@ export function AppShell() {
       <TasksPanel applyView={openView} setError={setError} />
       <TrashPanel applyView={openView} setError={setError} />
       <TimelinePanel setError={setError} applyView={applyView} />
+      <GraphPanel applyView={openView} setError={setError} />
       <PluginEffectLayer />
       {/* Shell level, not above the outline: it is a statement about the
        *  app, so it must not re-run its dismissed check on every page

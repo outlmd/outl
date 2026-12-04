@@ -30,6 +30,7 @@ use outl_core::id::ActorId;
 use outl_core::storage::JsonlStorage;
 use outl_core::workspace::Workspace;
 use outl_exec::RuntimeRegistry;
+use outl_tauri_shared::commands::graph::graph_snapshot;
 use outl_tauri_shared::commands::page::page_backlinks;
 use outl_tauri_shared::commit::finish_in_page;
 use outl_tauri_shared::host::AppHost;
@@ -70,6 +71,28 @@ impl AppHost for TestHost {
 
 #[test]
 fn a_commit_and_a_backlinks_refresh_never_deadlock() {
+    race_commits_against("backlinks", |host| {
+        tauri::async_runtime::block_on(page_backlinks(host, "target".to_string())).map(|_| ())
+    });
+}
+
+/// The graph view reads the same slot through the same helper
+/// (`page_backlinks::with_backlink_index`), so it inherits the same lock
+/// order and must keep it: a graph open while the user types is a
+/// commit and an index read racing, exactly like the panel refresh.
+#[test]
+fn a_commit_and_a_graph_snapshot_never_deadlock() {
+    race_commits_against("graph", |host| {
+        tauri::async_runtime::block_on(graph_snapshot(host, None, None, None)).map(|_| ())
+    });
+}
+
+/// 200 commits on one thread against 200 index reads on another, under
+/// a watchdog. `read` is the index consumer being raced.
+fn race_commits_against(
+    what: &'static str,
+    read: impl Fn(&TestHost) -> Result<(), String> + Send + 'static,
+) {
     let dir = TempDir::new().unwrap();
     let root = dir.path().to_path_buf();
     let actor = ActorId::new();
@@ -114,20 +137,18 @@ fn a_commit_and_a_backlinks_refresh_never_deadlock() {
         })
     };
 
-    // Thread B: the backlinks refresh: the workspace lock, then the
-    // index (the historical bug took them in the opposite order).
+    // Thread B: the index read: the workspace lock, then the index (the
+    // historical bug took them in the opposite order).
     let lookups = {
         let host = host.clone();
         let done = done_tx.clone();
         std::thread::spawn(move || {
             for _ in 0..200 {
-                tauri::async_runtime::block_on(page_backlinks(
-                    host.as_ref(),
-                    "target".to_string(),
-                ))
-                .expect("backlinks refresh must succeed; an erroring lookup path contends on nothing");
+                read(host.as_ref()).unwrap_or_else(|e| {
+                    panic!("{what} read must succeed; an erroring lookup path contends on nothing: {e}")
+                });
             }
-            let _ = done.send("backlinks");
+            let _ = done.send(what);
         })
     };
 
@@ -138,7 +159,7 @@ fn a_commit_and_a_backlinks_refresh_never_deadlock() {
         match done_rx.recv_timeout(Duration::from_secs(60)) {
             Ok(_) => finished += 1,
             Err(_) => panic!(
-                "deadlock: a commit and a backlinks refresh blocked each other \
+                "deadlock: a commit and a {what} read blocked each other \
                  (workspace/backlink-index lock order inversion)"
             ),
         }

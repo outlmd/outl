@@ -19,6 +19,11 @@
 //! - [`paste`] — the three paste commands: two caret splices and the
 //!   view-mode `paste_block_after`, whose anchor is resolved once,
 //!   against the open page, before any op.
+//! - [`graph`] — `graph_snapshot`, the page graph and the local graph
+//!   around a page. The edges are `outl_actions::BacklinkIndex::page_graph`
+//!   over the **same** cached index the backlinks panel reads (shared
+//!   through `page_backlinks::with_backlink_index`), so one build serves
+//!   both surfaces. Read-only.
 //! - [`page`] — navigate pages and journals, search, refs,
 //!   `toggle_pin` (RFC 0254 phase 4: flips the `pinned::` page
 //!   property, already op-log-backed), `delete_page`.
@@ -67,6 +72,7 @@ pub mod backlink_edit;
 pub mod block;
 pub mod boot;
 pub mod exec;
+pub mod graph;
 pub mod history;
 pub mod insert;
 pub mod journal_days;

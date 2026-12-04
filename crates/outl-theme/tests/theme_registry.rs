@@ -200,6 +200,67 @@ fn a_broken_user_theme_is_reported_and_the_rest_still_load() {
     );
 }
 
+/// A user theme written before the graph fields existed, with no `extends`,
+/// stops loading — and the error says which field to add.
+///
+/// This is the upgrade path for every standalone theme in
+/// `~/.config/outl/themes/`, so it is pinned rather than implied. The
+/// format refuses to default a missing field (a missing `fg` is invisible
+/// text), so the only acceptable failure is one that names the field: a
+/// user told "missing field `graph_page_fg`" has a one-line fix, a user
+/// told "invalid theme" has a diff to read.
+#[test]
+fn a_standalone_user_theme_without_the_graph_fields_names_the_first_one() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let pre_graph = outl_theme::default()
+        .fields()
+        .into_iter()
+        .filter(|(k, _)| !k.starts_with("graph_"))
+        .map(|(k, v)| format!("{k} = \"{v}\""))
+        .collect::<Vec<_>>()
+        .join("\n");
+    std::fs::write(
+        dir.path().join("old.toml"),
+        format!("[dark]\n{pre_graph}\n"),
+    )
+    .expect("write theme");
+
+    let (reg, errors) = Registry::with_user_dir(dir.path());
+
+    assert_eq!(errors.len(), 1, "exactly the old theme: {errors:?}");
+    let msg = errors[0].to_string();
+    assert!(
+        msg.contains("old") && msg.contains("`graph_page_fg`"),
+        "the error names the theme and the field to add, got: {msg}"
+    );
+    assert!(
+        reg.by_name("old").is_none(),
+        "an incomplete theme must not resolve to a half-painted palette"
+    );
+}
+
+/// The same theme with `extends` is unaffected: the graph colours come
+/// from the base, which is the documented way to keep a user theme
+/// working across new fields.
+#[test]
+fn a_user_theme_with_extends_inherits_the_graph_fields() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    std::fs::write(
+        dir.path().join("mine.toml"),
+        "[dark]\nextends = \"outl\"\naccent = \"#ff6ac1\"\n",
+    )
+    .expect("write theme");
+
+    let (reg, errors) = Registry::with_user_dir(dir.path());
+    assert!(errors.is_empty(), "unexpected errors: {errors:?}");
+
+    let mine = reg.by_name("mine").expect("resolves");
+    let outl = Registry::builtin().by_name("outl").expect("built in");
+    assert_eq!(mine.graph_page_fg, outl.graph_page_fg);
+    assert_eq!(mine.graph_journal_fg, outl.graph_journal_fg);
+    assert_eq!(mine.graph_tag_fg, outl.graph_tag_fg);
+}
+
 #[test]
 fn a_user_theme_extending_a_cycle_is_reported_not_hung() {
     let dir = tempfile::tempdir().expect("tempdir");

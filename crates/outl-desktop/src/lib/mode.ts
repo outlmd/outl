@@ -54,7 +54,15 @@ export function isEditing(): boolean {
 }
 
 export function detectMode(): ResolvedMode {
-  if (appState.pickerOpen || appState.settingsOpen || appState.helpOpen)
+  // The graph is full-screen and read-only: Normal mode under it would
+  // edit a page the user cannot see. Truthiness, not `=== true`:
+  // `graphOpen` is `false | "global" | { focus }`.
+  if (
+    appState.pickerOpen ||
+    appState.settingsOpen ||
+    appState.helpOpen ||
+    Boolean(appState.graphOpen)
+  )
     return "overlay";
   // Visual is real state with no textarea focused (a range of selected
   // blocks), and `SelectRange*` / the Visual handlers need it ahead of

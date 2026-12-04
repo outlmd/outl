@@ -133,6 +133,52 @@ export function createMockBackend(ws = new MockWorkspace(), today = new Date()) 
     return out;
   };
 
+  /**
+   * A stand-in for `graph_snapshot`, over the mock's own backlinks. The
+   * real graph is `outl_actions::BacklinkIndex::page_graph`; this is not
+   * a copy of it, only enough for the panel to draw something. `focus`,
+   * `depth` and `journals` are ignored: the local graph is
+   * `PageGraph::neighborhood` (after `PageGraph::without_journals`) and
+   * has no second owner, even in a mock.
+   */
+  const graph = () => {
+    const nodes = metas().sort((a, b) => a.slug.localeCompare(b.slug));
+    const at = new Map(nodes.map((m, i) => [m.slug, i]));
+    const links = new Map<string, { source: number; target: number; weight: number; tag_only: boolean }>();
+    for (const [target_i, target] of nodes.entries()) {
+      const names = [target.slug, target.title.toLowerCase()];
+      for (const b of backlinks(target.slug)) {
+        const source = b.source_page ? at.get(b.source_page.slug) : undefined;
+        if (source === undefined) continue;
+        const byRef = b.source_block.tokens.some((t) => t.kind === "ref" && names.includes(t.value.toLowerCase()));
+        const key = `${source}:${target_i}`;
+        const e = links.get(key) ?? { source, target: target_i, weight: 0, tag_only: true };
+        e.weight += 1;
+        e.tag_only &&= !byRef;
+        links.set(key, e);
+      }
+    }
+    const edges = [...links.values()].sort((a, b) => a.source - b.source || a.target - b.target);
+    const near = nodes.map(() => new Set<number>());
+    const inbound = nodes.map(() => ({ any: false, byRef: false }));
+    for (const e of edges) {
+      near[e.source].add(e.target);
+      near[e.target].add(e.source);
+      inbound[e.target].any = true;
+      inbound[e.target].byRef ||= !e.tag_only;
+    }
+    return {
+      nodes: nodes.map((m, i) => ({
+        slug: m.slug,
+        title: m.title,
+        kind: m.kind,
+        tag: inbound[i].any && !inbound[i].byRef,
+        degree: near[i].size,
+      })),
+      edges,
+    };
+  };
+
   const handlers: Record<string, Handler> = {
     current_workspace: () => settings.last_workspace,
     workspace_stats: () => ({ blocks: [...ws.walk()].length, ops: 0, actor: "mock", storage_root: settings.last_workspace, ready: true, week_start: "monday" }),
@@ -195,6 +241,7 @@ export function createMockBackend(ws = new MockWorkspace(), today = new Date()) 
     known_property_keys: () => [],
     list_templates_cmd: () => [],
     page_timeline: (a) => mockTimeline(page(a)),
+    graph_snapshot: () => graph(),
     device_activity: () => ({
       complete: true,
       actors: [

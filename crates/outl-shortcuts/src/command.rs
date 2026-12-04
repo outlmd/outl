@@ -58,6 +58,8 @@ pub fn command_name(action: Action) -> &'static str {
         Action::QuickCapture => "quick-capture",
         Action::ExportMarkdown => "export-markdown",
         Action::ToggleFocusMode => "toggle-focus-mode",
+        Action::OpenGraphView => "open-graph",
+        Action::OpenLocalGraph => "open-local-graph",
         Action::Quit => "quit",
 
         // ── navigation ───────────────────────────────────────────
@@ -184,6 +186,14 @@ mod tests {
         ] {
             assert_eq!(command_name(action), name, "{action:?}");
         }
+    }
+
+    /// The graph views are reached from the `/` menu and the palette
+    /// only (no chord in v1), so the typed name is their whole door.
+    #[test]
+    fn the_graph_views_have_short_names() {
+        assert_eq!(command_name(Action::OpenGraphView), "open-graph");
+        assert_eq!(command_name(Action::OpenLocalGraph), "open-local-graph");
     }
 
     /// A `/` menu dispatches on this string, so two actions under one

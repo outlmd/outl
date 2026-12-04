@@ -97,10 +97,11 @@ use crate::commands::{
     snooze_reminder,
 };
 use crate::commands::{
-    device_activity, drain_capture_inbox, export_markdown, journal_days_with_content,
-    list_action_support, list_insert_commands, list_open_tasks, list_shortcut_bindings, list_trash,
-    merged_edits, page_timeline, resolve_embeds, resolve_insert_command, resolve_page_embeds,
-    restore_trash_entry, run_auto_run_blocks, run_code_block, undo_merged_edit,
+    device_activity, drain_capture_inbox, export_markdown, graph_snapshot,
+    journal_days_with_content, list_action_support, list_insert_commands, list_open_tasks,
+    list_shortcut_bindings, list_trash, merged_edits, page_timeline, resolve_embeds,
+    resolve_insert_command, resolve_page_embeds, restore_trash_entry, run_auto_run_blocks,
+    run_code_block, undo_merged_edit,
 };
 use crate::plugin_service::spawn_plugin_service;
 use crate::state::AppState;
@@ -483,6 +484,7 @@ pub fn run() {
             // `Capability::Trash` records mobile as `Full`.
             list_trash,
             restore_trash_entry,
+            graph_snapshot,
             device_activity,
             export_markdown,
             merged_edits,

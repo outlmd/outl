@@ -179,6 +179,26 @@ pub struct Palette {
     pub list_selected_fg: String,
     /// Section title in the help overlay.
     pub help_title_fg: String,
+
+    // ── graph ─────────────────────────────────────────────────────
+    /// Node fill for an ordinary page in the graph view.
+    ///
+    /// The three `graph_*` fields mean one thing each: **what kind of
+    /// page this node is**. They are not link colours and never carry
+    /// text — a node is a graphical object, so they are checked against
+    /// `bg` and `bg_elev` at the 3:1 non-text bar
+    /// (`every_graph_node_colour_reads_on_both_canvases`), and labels are
+    /// painted in the text roles. Everything else the graph draws reuses
+    /// an existing role: edges are `fg_dimmer`, the current page's ring is
+    /// `accent`, and a node with no links is `fg_dimmer`, which is why
+    /// none of these may equal it (`the_graph_node_kinds_are_told_apart`).
+    pub graph_page_fg: String,
+    /// Node fill for a journal (daily note) page in the graph view.
+    pub graph_journal_fg: String,
+    /// Node fill for a tag page in the graph view: a page every inbound
+    /// link reaches as `#tag`. Which pages count is decided in Rust
+    /// (`outl_actions::graph`), never by a client.
+    pub graph_tag_fg: String,
 }
 
 impl Palette {
@@ -233,6 +253,9 @@ impl Palette {
             ("list_selected_bg", &self.list_selected_bg),
             ("list_selected_fg", &self.list_selected_fg),
             ("help_title_fg", &self.help_title_fg),
+            ("graph_page_fg", &self.graph_page_fg),
+            ("graph_journal_fg", &self.graph_journal_fg),
+            ("graph_tag_fg", &self.graph_tag_fg),
         ]
     }
 

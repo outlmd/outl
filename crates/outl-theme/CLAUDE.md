@@ -91,6 +91,9 @@ Per-theme lazy parsing was considered and dropped — it buys under 2 ms and cos
 - [`default`] / [`all`] — fallback + iterator helpers for pickers.
 - `Palette::destructive` (RFC 0022) — the delete-confirmation / "cannot be undone" hue, distinct from `warn`.
   Every preset sets its own family's red; see `themes/*.toml`.
+- `Palette::graph_page_fg` / `graph_journal_fg` / `graph_tag_fg` — the graph view's node fill per page kind, and nothing else.
+  A node is a shape, so `tests/contrast.rs` holds them to 3:1 (WCAG non-text) on `bg` **and** `bg_elev`, and refuses two kinds sharing a hex or a kind equal to `fg_dimmer` (the unlinked-node colour).
+  Adding them broke every standalone user theme with no `extends`; `a_standalone_user_theme_without_the_graph_fields_names_the_first_one` pins that the error names `graph_page_fg`.
 - [`Palette::is_light`] (RFC 0022) — BT.601 perceived luminance over `bg`, exposed as a Rust method (never a wire field, so it can't cross the Tauri bridge).
   Its one non-test caller today is `outl doctor`'s light/dark pairing check.
   `mode = "auto"` does not call it — the TUI's `resolve_preset_name` matches on `ThemeMode` directly and always resolves `Auto` to the dark side, and no GUI client resolves `auto` in Rust yet.

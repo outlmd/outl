@@ -37,6 +37,7 @@
     ".": "./src/index.ts",
     "./api/capture": "./src/api/capture.ts",
     "./api/commands": "./src/api/commands.ts",
+    "./api/graph": "./src/api/graph.ts",
     "./api/overview": "./src/api/overview.ts",
     "./api/page-merge": "./src/api/page-merge.ts",
     "./api/telemetry": "./src/api/telemetry.ts",

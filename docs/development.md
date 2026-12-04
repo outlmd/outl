@@ -88,7 +88,15 @@ crates/outl-desktop/
 │   │                         #   PropertyEditor (key:: value chips + create/delete),
 │   │                         #   PagePropertyBand / PagePropertyRow (page header:
 │   │                         #     summary line, stacked form),
-│   │                         #   Onboarding, WorkspacePicker
+│   │                         #   Onboarding, WorkspacePicker,
+│   │                         #   GraphPanel (graph view shell: header, side list,
+│   │                         #     states; lazy-loads graph/GraphCanvas)
+│   ├── graph/                 # graph view, a lazy chunk: GraphCanvas (canvas + glue),
+│   │                         #   layout.worker / layout (d3-force physics off the main
+│   │                         #     thread), interaction (pointer/keys state machine),
+│   │                         #   draw (painter, palette tokens only), cache (in-memory
+│   │                         #     positions per scope), filter (eager: journals off,
+│   │                         #     totals, side-list rows), no-hex.test (invariant 13)
 │   └── lib/                   # api.ts (desktop-only cmds), code-block.ts, events.ts,
 │                             #   page-property-band.ts (property summary + hints),
 │                             #   shortcuts.ts, mode.ts (detectMode), store.ts,
@@ -104,7 +112,9 @@ crates/outl-desktop/
 │                             #     clipboard- (registers) / speed- handlers,
                              #   move-gate.ts (one block move in flight; held chords),
 │                             #   key-normalize.ts (WebKitGTK key shapes; every Tab check),
-│                             #   switch-workspace.ts (File → Switch Workspace…)
+│                             #   switch-workspace.ts (File → Switch Workspace…),
+│                             #   palette-vars.ts (reads the --color-outl-* tokens for
+│                             #     the canvas; repaints on a theme change)
 └── src-tauri/
     ├── Cargo.toml  build.rs  tauri.conf.json (app.outl.desktop)  capabilities/  icons/
     └── src/                   # main.rs, lib.rs (run() registers all commands),

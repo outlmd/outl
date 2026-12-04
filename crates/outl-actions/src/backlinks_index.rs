@@ -36,6 +36,7 @@ use outl_core::workspace::Workspace;
 use tracing::warn;
 
 mod disk;
+mod graph;
 
 pub use disk::build_backlink_index_from_disk;
 use disk::walk_parsed;

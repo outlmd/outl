@@ -40,6 +40,7 @@ crates/outl-frontend-shared/
     │   ├── paste.ts        # PasteReply + pasteMarkdown / pastePlain / pasteBlockAfter (DTO beside its wrappers)
     │   ├── embeds.ts       # ResolvedBlock + PageEmbedContent + resolveEmbeds / resolvePageEmbeds (same arrangement)
     │   ├── page-merge.ts   # rename / merge DTOs + renamePage / mergePages (own file: commands.ts and types.ts are at the ratchet)
+    │   ├── graph.ts        # GraphNode / GraphEdge / PageGraph + graphSnapshot(focus?, depth?) — the page graph the desktop's GraphPanel draws. Edges, the `tag` rule and the local graph are all `outl_actions`'; nothing here derives them. In ts_parser::MIRROR_FILES
     │   └── backlinks.ts    # pageBacklinks / setBacklinksOrder + the cross-page mutation family (editBacklinkBlock / backlinkRowOp / createBacklinkSibling) + `unfoldAncestors` (the breadcrumb arrival's fold opener) — the panel's commands, same move for the same reason. In ts_parser::MIRROR_FILES since it gained BacklinkRowOp / BacklinkSide
     ├── backlink-edit/
     │   ├── index.ts        # backlinkEditTarget / backlinkCommitPlan / backlinkCreatedElsewhere — what a gesture on a backlink row targets, what its reply may touch, and what to say when a create lands elsewhere (declared mirror of `outl_actions::RowLanding::is_drawn`: `null` for `o`, which makes a first child, and for a descendant row)

@@ -12,7 +12,7 @@
 //! [`finish_lookup`].
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use outl_actions::{
@@ -52,9 +52,10 @@ pub(crate) async fn compute_backlinks_offloaded(
     // The command this module's shape was first proven by, now routed
     // through the shared owner of that shape (`crate::offload`) so there
     // is one `spawn_blocking` call site and one join-error wording. The
-    // lock dance below stays hand-rolled on purpose: its retry loop
-    // `continue`s out of the locked region, which `offload::locked`
-    // cannot express, and every line of it is load-bearing.
+    // lock dance in `with_backlink_index` stays hand-rolled on purpose:
+    // its retry loop `continue`s out of the locked region, which
+    // `offload::locked` cannot express, and every line of it is
+    // load-bearing.
     offload::run("page_backlinks", move || {
         // Phase 1: page list + this page's meta, under a BRIEF workspace
         // lock. `list_pages` reads page roots only — it never materializes
@@ -67,120 +68,140 @@ pub(crate) async fn compute_backlinks_offloaded(
             (list_pages(ws), meta)
         };
         let backlinks_order = outl_config::load().display.backlinks_order;
-
-        let index = match index {
-            Some(i) => i,
-            None => {
-                // Host without a cached slot: one-shot from-disk build.
-                wait_for_queued_projections(barrier.as_ref());
-                let idx = build_backlink_index_from_disk(&metas, &root);
-                let looked = {
-                    let guard = workspace.lock();
-                    let ws = guard.as_ref().ok_or_else(|| ERR_LOADING.to_string())?;
-                    look_up(&idx, ws, &meta)
-                };
-                return Ok(shape_reply(looked, &meta, &metas, backlinks_order));
-            }
-        };
-        // Phase 2: build the index FROM DISK when stale — reads the `.md`
-        // projection, touches no `Workspace`, holds NO lock. This is what
-        // keeps opening the journal / pressing Esc from freezing: the
-        // O(blocks) work never materializes the vault and never blocks an
-        // edit waiting on the workspace lock.
-        //
-        // Phase 3: O(refs) lookup under a brief lock (`for_page` reads the
-        // page's own `template::` property; no block-text scan). Only the
-        // lookup is under it — and that includes fetching each direct
-        // hit's subtree, which is a refcount bump (`look_up`), never the
-        // deep copy: a synchronous `#[tauri::command]` runs on the
-        // IPC thread, so whatever this holds the workspace for is time the
-        // window is not taking keystrokes (`UX.md` → Never block a
-        // keystroke). Sorting, the shallow projection and the namespace
-        // walk need no `Workspace`, so `shape_reply` runs after both locks
-        // drop.
-        //
-        // **Workspace first, then the index — never the other way round.**
-        // A commit holds the workspace lock for the whole of
-        // `finish_in_page_with` and drops the cached index from inside it
-        // (`invalidate_backlink_index`), so this thread taking the index
-        // lock first and then waiting on the workspace is an ABBA deadlock
-        // with no timeout: the app freezes until it is force-quit. A paste
-        // is the reliable way in, because it commits twice (draft flush +
-        // the paste) and each commit refreshes this panel.
-        // See `tests/backlinks_commit_deadlock.rs`.
-        //
-        // Nothing ties the build to the lookup: a commit can run
-        // `invalidate_backlink_index` in between and legitimately empty
-        // the slot again. That is a retry, never a panic: a panic in this
-        // blocking task surfaces as a join error the frontend ignores, and
-        // the panel silently stops refreshing.
-        //
-        // **A build is cached only when it read what the op log held.** The
-        // build reads the `.md` projection, and two things can put the log
-        // ahead of that disk, each of which once installed an index that
-        // every later ask was served from. `o` on a backlink row then made
-        // a block no refetch could show, with no notice either, because the
-        // client only speaks when it knows the block is off screen:
-        //
-        // - **A projection still queued.** Both GUI hosts write the `.md`
-        //   on a background thread, and the client refetches the moment
-        //   the commit replies. So the build first waits for every
-        //   projection queued before it (`wait_for_queued_projections`),
-        //   which costs this background thread a wait and the IPC thread
-        //   nothing.
-        // - **An op landing mid-build.** The generation is read *before*
-        //   that wait: an op it counts was queued before the barrier, so
-        //   its page is on disk; an op after it moves the generation, and
-        //   the build is served to this caller (it asked before that op)
-        //   but not cached, so the next ask builds again. Asked of the op
-        //   log rather than a counter on the slot, because a `PatchPage`
-        //   commit never empties the slot and can land mid-build too.
-        for _ in 0..3 {
-            if index.lock().is_none() {
-                let started = {
-                    let guard = workspace.lock();
-                    generation_of(guard.as_ref().ok_or_else(|| ERR_LOADING.to_string())?)
-                };
-                wait_for_queued_projections(barrier.as_ref());
-                let fresh = build_backlink_index_from_disk(&metas, &root);
-                let guard = workspace.lock();
-                let ws = guard.as_ref().ok_or_else(|| ERR_LOADING.to_string())?;
-                if generation_of(ws) != started {
-                    let looked = look_up(&fresh, ws, &meta);
-                    drop(guard);
-                    return Ok(shape_reply(looked, &meta, &metas, backlinks_order));
-                }
-                let mut g = index.lock();
-                if g.is_none() {
-                    *g = Some(fresh);
-                }
-            }
-            let looked = {
-                let guard = workspace.lock();
-                let ws = guard.as_ref().ok_or_else(|| ERR_LOADING.to_string())?;
-                let g = index.lock();
-                match g.as_ref() {
-                    Some(idx) => look_up(idx, ws, &meta),
-                    // Invalidated between the build and the lookup: drop
-                    // both locks and rebuild.
-                    None => continue,
-                }
-            };
-            return Ok(shape_reply(looked, &meta, &metas, backlinks_order));
-        }
-        // Commits are invalidating faster than the cache refills; serve a
-        // one-shot from-disk build directly, same as the host-without-a-slot
-        // path above (marginally stale is fine, the next refresh re-caches).
-        wait_for_queued_projections(barrier.as_ref());
-        let idx = build_backlink_index_from_disk(&metas, &root);
-        let looked = {
-            let guard = workspace.lock();
-            let ws = guard.as_ref().ok_or_else(|| ERR_LOADING.to_string())?;
-            look_up(&idx, ws, &meta)
-        };
+        // Phases 2 and 3: the shared warm-index dance. `shape_reply` runs
+        // after it returns, so every lock is already dropped.
+        let looked = with_backlink_index(
+            &workspace,
+            index.as_deref(),
+            barrier.as_ref(),
+            &root,
+            &metas,
+            |idx, ws| look_up(idx, ws, &meta),
+        )?;
         Ok(shape_reply(looked, &meta, &metas, backlinks_order))
     })
     .await
+}
+
+/// Run `look` against a backlinks index that reflects the op log: the
+/// host's cached slot when it is warm, a from-disk build when it is not.
+///
+/// The one owner of phases 2 and 3 of [`compute_backlinks_offloaded`],
+/// shared with `commands::graph` so the graph view and the backlinks
+/// panel fill **one** slot. A second copy would pay the `O(blocks)`
+/// build twice and, worse, could take the two locks in a different
+/// order. Called on a blocking pool thread, never the IPC thread.
+///
+/// `look` runs with **both** locks held (workspace, then index), so it
+/// does the lookup and nothing else: anything that can run without the
+/// workspace belongs to the caller, after this returns. `index` is
+/// `None` for a host without a cached slot, which gets a one-shot build
+/// and leaves nothing behind. `metas` is the page list the caller read
+/// under its own brief lock; the build reads those pages' `.md`.
+///
+/// Phase 2: build the index FROM DISK when stale — reads the `.md`
+/// projection, touches no `Workspace`, holds NO lock. This is what
+/// keeps opening the journal / pressing Esc from freezing: the
+/// O(blocks) work never materializes the vault and never blocks an
+/// edit waiting on the workspace lock.
+///
+/// Phase 3: O(refs) lookup under a brief lock (`for_page` reads the
+/// page's own `template::` property; no block-text scan). Only the
+/// lookup is under it — and that includes fetching each direct
+/// hit's subtree, which is a refcount bump (`look_up`), never the
+/// deep copy: a synchronous `#[tauri::command]` runs on the
+/// IPC thread, so whatever this holds the workspace for is time the
+/// window is not taking keystrokes (`UX.md` → Never block a
+/// keystroke). Sorting, the shallow projection and the namespace
+/// walk need no `Workspace`, so `shape_reply` runs after both locks
+/// drop.
+///
+/// **Workspace first, then the index — never the other way round.**
+/// A commit holds the workspace lock for the whole of
+/// `finish_in_page_with` and drops the cached index from inside it
+/// (`invalidate_backlink_index`), so this thread taking the index
+/// lock first and then waiting on the workspace is an ABBA deadlock
+/// with no timeout: the app freezes until it is force-quit. A paste
+/// is the reliable way in, because it commits twice (draft flush +
+/// the paste) and each commit refreshes this panel.
+/// See `tests/backlinks_commit_deadlock.rs`.
+///
+/// Nothing ties the build to the lookup: a commit can run
+/// `invalidate_backlink_index` in between and legitimately empty
+/// the slot again. That is a retry, never a panic: a panic in this
+/// blocking task surfaces as a join error the frontend ignores, and
+/// the panel silently stops refreshing.
+///
+/// **A build is cached only when it read what the op log held.** The
+/// build reads the `.md` projection, and two things can put the log
+/// ahead of that disk, each of which once installed an index that
+/// every later ask was served from. `o` on a backlink row then made
+/// a block no refetch could show, with no notice either, because the
+/// client only speaks when it knows the block is off screen:
+///
+/// - **A projection still queued.** Both GUI hosts write the `.md`
+///   on a background thread, and the client refetches the moment
+///   the commit replies. So the build first waits for every
+///   projection queued before it (`wait_for_queued_projections`),
+///   which costs this background thread a wait and the IPC thread
+///   nothing.
+/// - **An op landing mid-build.** The generation is read *before*
+///   that wait: an op it counts was queued before the barrier, so
+///   its page is on disk; an op after it moves the generation, and
+///   the build is served to this caller (it asked before that op)
+///   but not cached, so the next ask builds again. Asked of the op
+///   log rather than a counter on the slot, because a `PatchPage`
+///   commit never empties the slot and can land mid-build too.
+pub(crate) fn with_backlink_index<R>(
+    workspace: &Mutex<Option<Workspace>>,
+    index: Option<&Mutex<Option<BacklinkIndex>>>,
+    barrier: Option<&ProjectionBarrier>,
+    root: &Path,
+    metas: &[PageMeta],
+    look: impl Fn(&BacklinkIndex, &Workspace) -> R,
+) -> Result<R, String> {
+    // Served, never cached: the host has no slot, or commits are
+    // invalidating faster than the cache refills (marginally stale is
+    // fine, the next refresh re-caches).
+    let one_shot = || -> Result<R, String> {
+        wait_for_queued_projections(barrier);
+        let idx = build_backlink_index_from_disk(metas, root);
+        let guard = workspace.lock();
+        let ws = guard.as_ref().ok_or_else(|| ERR_LOADING.to_string())?;
+        Ok(look(&idx, ws))
+    };
+    let Some(index) = index else {
+        return one_shot();
+    };
+    for _ in 0..3 {
+        if index.lock().is_none() {
+            let started = {
+                let guard = workspace.lock();
+                generation_of(guard.as_ref().ok_or_else(|| ERR_LOADING.to_string())?)
+            };
+            wait_for_queued_projections(barrier);
+            let fresh = build_backlink_index_from_disk(metas, root);
+            let guard = workspace.lock();
+            let ws = guard.as_ref().ok_or_else(|| ERR_LOADING.to_string())?;
+            if generation_of(ws) != started {
+                return Ok(look(&fresh, ws));
+            }
+            let mut g = index.lock();
+            if g.is_none() {
+                *g = Some(fresh);
+            }
+        }
+        let guard = workspace.lock();
+        let ws = guard.as_ref().ok_or_else(|| ERR_LOADING.to_string())?;
+        let g = index.lock();
+        match g.as_ref() {
+            Some(idx) => return Ok(look(idx, ws)),
+            // Invalidated between the build and the lookup: drop both
+            // locks and rebuild.
+            None => continue,
+        }
+    }
+    one_shot()
 }
 
 /// Block until the host's background `.md` writer has written everything

@@ -24,6 +24,12 @@ function kebab(snake: string): string {
   return snake.replace(/_/g, "-");
 }
 
+/** `graph_page_fg` → `--color-outl-graph-page-fg`: the token a palette
+ *  field is written to, for a reader that has to find it again. */
+export function paletteVar(field: string): string {
+  return `--color-outl-${kebab(field)}`;
+}
+
 /**
  * The `<html>` inline declarations a palette installs, as a CSS string.
  *
@@ -45,7 +51,7 @@ export function paletteDeclarations(palette: Palette): string {
   for (const [field, value] of Object.entries(palette)) {
     if (field === "name") continue;
     if (typeof value !== "string") continue;
-    decls.push(`--color-outl-${kebab(field)}:${value}`);
+    decls.push(`${paletteVar(field)}:${value}`);
   }
   // Native controls (select dropdowns, scrollbars, checkboxes)
   // follow `color-scheme`, not our CSS variables. styles.css boots

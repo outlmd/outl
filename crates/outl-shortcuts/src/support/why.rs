@@ -91,3 +91,35 @@ pub const TUI_NO_SELECT_ALL: &str =
 pub const MOBILE_NO_SELECT_ALL: &str =
     "Mobile has no select-all for blocks. Long-press the first block, choose \"Select blocks\", \
      then tap the last block to take everything between them.";
+
+/// The graph view is a desktop canvas; the terminal has no way to
+/// draw one, so the nudge points at the client that has it.
+pub const TUI_NO_GRAPH: &str =
+    "The graph view isn't in the terminal yet — open the desktop app to see how your pages \
+     link together.";
+
+/// Same view, not on the phone yet. Backlinks are the per-page answer
+/// to "what links here" that mobile does have.
+pub const MOBILE_NO_GRAPH: &str =
+    "The graph view isn't on mobile yet — open the desktop app to see it, or check a page's \
+     backlinks to see what links to it.";
+
+#[cfg(test)]
+mod tests {
+    use crate::{support, Action, Client, Support};
+
+    /// The graph is a desktop canvas; the terminal and the phone say
+    /// so in their own sentence, and the desktop performs both views.
+    #[test]
+    fn the_graph_views_are_desktop_only_with_a_sentence_elsewhere() {
+        for action in [Action::OpenGraphView, Action::OpenLocalGraph] {
+            let s = support(action);
+            assert_eq!(s.get(Client::Desktop), Support::Full, "{action:?}");
+            assert_eq!(s.get(Client::Tui), Support::Missing(super::TUI_NO_GRAPH));
+            assert_eq!(
+                s.get(Client::Mobile),
+                Support::Missing(super::MOBILE_NO_GRAPH)
+            );
+        }
+    }
+}

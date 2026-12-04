@@ -165,6 +165,26 @@ The one rule here: **nothing about when a reminder fires is computed in the fron
   On Windows release builds `webview_boot/accelerators.rs` also turns off WebView2's accelerators through `with_webview`, since Tauri has no config for it.
 - Motion, focus mode and the first-run tips come from `@outl/shared/polish`: [`docs/desktop-ux.md`](../../docs/desktop-ux.md#motion-focus-mode-first-run-tips).
 
+## Graph view
+
+`components/GraphPanel.tsx` is the eager shell (header, side list, states) and `src/graph/` the lazy canvas.
+What the user can do is [`docs/desktop-graph-view.md`](../../docs/desktop-graph-view.md), and the layout is in [`docs/development.md`](../../docs/development.md#desktop-crate-layout).
+
+- **It never writes.**
+  A node opens through `openPageBySlug` / `openJournalFor`, never `openRef`, which creates a page that is not there; `GraphPanel.test.tsx` pins that.
+- **Nothing about a link is decided here.**
+  Edges, `tag`, the local graph and hiding journals come from `graph_snapshot` (`BacklinkIndex::page_graph`, `PageGraph::neighborhood`, `PageGraph::without_journals`).
+  Journals are dropped before the walk: filtering the reply afterwards left pages reached only through a hidden day as unlinked dots.
+  `graph/filter.ts` only counts what is drawn and orders the list.
+- **It is an overlay for keys.**
+  `detectMode` says so while `graphOpen` is truthy, and the card stops every key without Cmd / Ctrl / Alt, so `o` or `d d` never reach the page behind it; a row handles its own Enter, which the dispatcher would cancel.
+- **`LABEL_CAP` bounds labels in both modes**, lit neighbours included: depth 3 or a hovered hub is thousands of `fillText` per frame otherwise.
+- **`graph_snapshot` runs only while the panel is open** — the resource's source is `undefined` while `graphOpen` is `false`, so boot, a page-list bump and a peer reload cost nothing.
+- **`graphOpen` is `false | "global" | { focus }`, not a boolean**, so it is excluded from `PanelFlag` (`togglePanel` would write `true`) and opened through `toggleGraph`.
+  Anything that asks "is a modal up" must test truthiness, not `=== true`: `find-session.ts`'s `modalOpen` did, and would have let `Cmd+F` open the find bar under the graph.
+- **The canvas is a lazy chunk and the worker its own asset**; `diagram-chunk.test.ts` fails if either reaches the entry.
+- **Colours are palette tokens only** (`lib/palette-vars.ts` for the canvas, `--color-outl-graph-*` classes for the list dots); `graph/no-hex.test.ts` fails on a literal.
+
 ## The `/date` picker
 
 `components/block-date-pick.ts` is the state and the key map, `components/DatePickerPopup.tsx` the grid, and `BlockEditor` mounts both; what the user sees and the keys are [`docs/desktop-ux.md`](../../docs/desktop-ux.md).

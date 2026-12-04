@@ -45,7 +45,10 @@
     "status_message_fg": "#fbbf24",
     "list_selected_bg": "#a78bfa",
     "list_selected_fg": "#0c0814",
-    "help_title_fg": "#c4b5fd"
+    "help_title_fg": "#c4b5fd",
+    "graph_page_fg": "#a78bfa",
+    "graph_journal_fg": "#7dd3fc",
+    "graph_tag_fg": "#f0abfc"
   },
   {
     "name": "outl-light",
@@ -93,7 +96,10 @@
     "status_message_fg": "#b45309",
     "list_selected_bg": "#6d28d9",
     "list_selected_fg": "#ffffff",
-    "help_title_fg": "#7c3aed"
+    "help_title_fg": "#7c3aed",
+    "graph_page_fg": "#6d28d9",
+    "graph_journal_fg": "#0369a1",
+    "graph_tag_fg": "#a21caf"
   },
   {
     "name": "ansi",
@@ -141,7 +147,10 @@
     "status_message_fg": "#ffff55",
     "list_selected_bg": "#00aaaa",
     "list_selected_fg": "#000000",
-    "help_title_fg": "#ffff55"
+    "help_title_fg": "#ffff55",
+    "graph_page_fg": "#00aaaa",
+    "graph_journal_fg": "#5555ff",
+    "graph_tag_fg": "#ff55ff"
   },
   {
     "name": "ansi-light",
@@ -189,7 +198,10 @@
     "status_message_fg": "#aa6600",
     "list_selected_bg": "#0066ff",
     "list_selected_fg": "#ffffff",
-    "help_title_fg": "#0066ff"
+    "help_title_fg": "#0066ff",
+    "graph_page_fg": "#0066ff",
+    "graph_journal_fg": "#007733",
+    "graph_tag_fg": "#cc0033"
   },
   {
     "name": "logseq-light",
@@ -237,7 +249,10 @@
     "status_message_fg": "#bf7326",
     "list_selected_bg": "#e4f2ff",
     "list_selected_fg": "#0f1419",
-    "help_title_fg": "#106ba3"
+    "help_title_fg": "#106ba3",
+    "graph_page_fg": "#106ba3",
+    "graph_journal_fg": "#0d8050",
+    "graph_tag_fg": "#752f75"
   },
   {
     "name": "dracula",
@@ -285,7 +300,10 @@
     "status_message_fg": "#f1fa8c",
     "list_selected_bg": "#8be9fd",
     "list_selected_fg": "#282a36",
-    "help_title_fg": "#f1fa8c"
+    "help_title_fg": "#f1fa8c",
+    "graph_page_fg": "#bd93f9",
+    "graph_journal_fg": "#8be9fd",
+    "graph_tag_fg": "#ff79c6"
   },
   {
     "name": "solarized",
@@ -333,7 +351,10 @@
     "status_message_fg": "#b58900",
     "list_selected_bg": "#2aa198",
     "list_selected_fg": "#002b36",
-    "help_title_fg": "#b58900"
+    "help_title_fg": "#b58900",
+    "graph_page_fg": "#268bd2",
+    "graph_journal_fg": "#b58900",
+    "graph_tag_fg": "#2aa198"
   },
   {
     "name": "nord",
@@ -381,7 +402,10 @@
     "status_message_fg": "#bf616a",
     "list_selected_bg": "#88c0d0",
     "list_selected_fg": "#2e3440",
-    "help_title_fg": "#ebcb8b"
+    "help_title_fg": "#ebcb8b",
+    "graph_page_fg": "#88c0d0",
+    "graph_journal_fg": "#ebcb8b",
+    "graph_tag_fg": "#b48ead"
   },
   {
     "name": "monokai",
@@ -429,7 +453,10 @@
     "status_message_fg": "#e6db74",
     "list_selected_bg": "#f92672",
     "list_selected_fg": "#272822",
-    "help_title_fg": "#e6db74"
+    "help_title_fg": "#e6db74",
+    "graph_page_fg": "#66d9ef",
+    "graph_journal_fg": "#a6e22e",
+    "graph_tag_fg": "#f92672"
   },
   {
     "name": "gruvbox",
@@ -477,7 +504,10 @@
     "status_message_fg": "#fe8019",
     "list_selected_bg": "#504945",
     "list_selected_fg": "#ebdbb2",
-    "help_title_fg": "#fabd2f"
+    "help_title_fg": "#fabd2f",
+    "graph_page_fg": "#8ec07c",
+    "graph_journal_fg": "#fabd2f",
+    "graph_tag_fg": "#d3869b"
   },
   {
     "name": "gruvbox-light",
@@ -525,6 +555,9 @@
     "status_message_fg": "#af3a03",
     "list_selected_bg": "#d5c4a1",
     "list_selected_fg": "#3c3836",
-    "help_title_fg": "#af3a03"
+    "help_title_fg": "#af3a03",
+    "graph_page_fg": "#427b58",
+    "graph_journal_fg": "#af3a03",
+    "graph_tag_fg": "#8f3f71"
   }
 ]

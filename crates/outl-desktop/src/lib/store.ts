@@ -327,6 +327,16 @@ export interface AppStateShape {
    */
   timelineOpen: boolean;
   /**
+   * The graph view: closed, the whole workspace, or the pages around
+   * one page. Opened from the chrome's graph button, the page header and
+   * the palette (`OpenGraphView` / `OpenLocalGraph`), through
+   * {@link toggleGraph}. Read-only: nothing in the graph writes.
+   *
+   * Not a boolean, so it is not a {@link PanelFlag}: `togglePanel` would
+   * flip it to `true`, which names neither graph.
+   */
+  graphOpen: GraphOpen;
+  /**
    * Zoom / focus root (Roam/Workflowy style). When non-null, the
    * outline renders only this block's subtree with a clickable
    * ancestor breadcrumb above it. Pure **view state, local per
@@ -408,6 +418,7 @@ const [state, setState] = createStore<AppStateShape>({
   tasksOpen: false,
   timelineOpen: false,
   trashOpen: false,
+  graphOpen: false,
   focusBlockId: null,
   dropTargetBlockId: null,
   lastError: null,
@@ -426,7 +437,23 @@ export { state as appState, setState as setAppState };
  * and absent from the union, `backlinksOpen` and `tasksOpen` are the
  * other way round.
  */
-export type PanelFlag = Extract<keyof AppStateShape, `${string}Open`>;
+export type PanelFlag = Exclude<Extract<keyof AppStateShape, `${string}Open`>, "graphOpen">;
+
+/** Which graph is on screen, if any (`appState.graphOpen`). */
+export type GraphOpen = false | "global" | { focus: string };
+
+/**
+ * Open a graph, or close it when that same graph is already up: the
+ * button, the header and the palette row all call this, so a second press
+ * means the same thing everywhere.
+ */
+export function toggleGraph(next: Exclude<GraphOpen, false>): void {
+  const cur = state.graphOpen;
+  const same =
+    next === "global" ? cur === "global" : typeof cur === "object" && cur.focus === next.focus;
+  // A fresh object: the store merges an object written over an object.
+  setState("graphOpen", same ? false : next === "global" ? "global" : { focus: next.focus });
+}
 
 /**
  * Flip a chrome flag.

@@ -210,6 +210,28 @@ Dropping a `BacklinkIndex` is a free of every small `OutlineNode` and `Arc` allo
 `invalidate_backlink_index` and the page merge/rename tail used to do that while the workspace lock was held.
 They now take the value out of the slot and drop it on a throwaway thread (`commit::discard_slot`), after the slot's guard is released.
 
+## The page graph, folded out of the same index
+
+The desktop graph view (`graph_snapshot`) reads the warm `BacklinkIndex` slot the backlinks panel holds, through the one helper both commands share (`with_backlink_index`).
+It adds no `O(total ops)` read: a cold slot pays the disk build once (about 1.1 s on the 3,456-page graph above) and that build warms the panel too; a warm slot only pays the fold.
+The command runs only while the graph is open: the panel's resource is gated on `appState.graphOpen`, so nothing is asked at boot, on a page-list bump or on a peer reload (invariant 15, question 2).
+
+Measured with `cargo test -p outl-actions --release --test bench_backlinks simulate_page_graph -- --ignored --nocapture`, median of 7, on generated workspaces:
+
+| | 620 nodes, 4,525 edges | 2,900 nodes, 28,813 edges |
+| --- | --- | --- |
+| index build (in memory, for scale only) | 3.99 ms | 22.76 ms |
+| `page_graph` fold on a warm index | 0.96 ms | 7.78 ms |
+| `neighborhood`, depth 1 | 0.099 ms | 0.477 ms |
+| `neighborhood`, depth 3 | 0.185 ms | 0.976 ms |
+| JSON serialization | 0.20 ms | 1.20 ms |
+| JSON size | 291 KB | 1,815 KB |
+
+**The fold runs under both locks, workspace then index**, because it is the lookup.
+So the warm fold time above is also how long a commit can wait while the graph is opening: about 1 ms on the smaller workspace and 8 ms on the larger.
+There is no live refresh while the graph is open, so this is paid once per open or per Global / Local / depth change, never per edit.
+Not measured on the maintainer's real graph, nor on a device; the generated workspaces are the only numbers so far.
+
 ## The checklist
 
 Before merging anything on a hot path — a sync exchange, a boot phase, a command the frontend polls, a render:

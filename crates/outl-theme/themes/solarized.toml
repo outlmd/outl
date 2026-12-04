@@ -56,3 +56,9 @@ status_message_fg = "#b58900"
 list_selected_bg = "#2aa198"
 list_selected_fg = "#002b36"
 help_title_fg = "#b58900"
+graph_page_fg = "#268bd2"
+graph_journal_fg = "#b58900"
+# Not magenta like `tag_link_fg`: #d33682 is 2.86:1 on base02 (`bg_elev`),
+# under the 3:1 a graph node needs, and every Solarized hue is mid-luminance
+# by design. Cyan is the nearest upstream hue that clears it.
+graph_tag_fg = "#2aa198"

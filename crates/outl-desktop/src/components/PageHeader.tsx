@@ -2,10 +2,10 @@ import { For, Show } from "solid-js";
 
 import type { PageView } from "@outl/shared/api/types";
 import type { FocusView } from "@outl/shared/outline";
-import { HistoryIcon, PageGlyph, PaperclipIcon } from "@outl/shared/icons";
+import { GraphIcon, HistoryIcon, PageGlyph, PaperclipIcon } from "@outl/shared/icons";
 
 import { pageHeaderKeydown } from "../lib/keyboard-reach";
-import { appState, setAppState } from "../lib/store";
+import { appState, setAppState, toggleGraph } from "../lib/store";
 import { dragRegion } from "../lib/window-chrome";
 import { PageTitleEditor } from "./PageTitleEditor";
 import { PagePropertyBand } from "./PagePropertyBand";
@@ -118,6 +118,19 @@ export function PageHeader(props: {
                       onClick={() => setAppState("timelineOpen", true)}
                     >
                       <HistoryIcon />
+                    </button>
+                    <button
+                      type="button"
+                      data-outl-header-stop
+                      class="opacity-50 hover:opacity-100"
+                      title="Local graph — the pages this one links with"
+                      aria-label="Local graph"
+                      onClick={() => {
+                        const slug = appState.page?.slug;
+                        if (slug) toggleGraph({ focus: slug });
+                      }}
+                    >
+                      <GraphIcon />
                     </button>
                   </span>
                 </Show>
