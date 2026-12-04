@@ -150,8 +150,8 @@
           # The hash is per-system because node_modules carries native
           # binaries (esbuild, tailwind-oxide) built for the build machine.
           frontendNodeModulesHash = {
-            x86_64-linux = "sha256-WUd5VW9Das+EPpeBDjx5uzJdT+Udent7M4UMSkcEM9Y=";
-            aarch64-linux = "sha256-myD7znMFnkJKzBGbY9NwLWM+MlllXlFibLMkurpoC8I=";
+            x86_64-linux = "sha256-iw3JLfDw7qQ6/106p98TJNqBeWUhHDZw24ckH+44Y/E=";
+            aarch64-linux = "sha256-a38cKdiDRGYQZE5siajV2xvYb1K8iB9PTyCf/T3CTlM=";
           };
 
           mkDesktopNodeModules =
