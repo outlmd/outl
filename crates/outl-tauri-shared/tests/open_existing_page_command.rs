@@ -118,7 +118,11 @@ fn a_page_and_a_journal_that_exist_open() {
         let view = block_on(open_existing_page(&host, slug.to_string())).expect("opens");
         assert_eq!(view.page.slug, slug);
     }
-    assert_eq!(host.op_count(), before, "opening an existing page writes no op");
+    assert_eq!(
+        host.op_count(),
+        before,
+        "opening an existing page writes no op"
+    );
 }
 
 #[test]
