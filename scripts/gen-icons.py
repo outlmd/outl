@@ -614,7 +614,7 @@ def web(src: Image.Image) -> None:
 
 
 def dmg_background() -> None:
-    """Re-render the DMG backdrop, which embeds `assets/logo.png`."""
+    """Re-render the DMG backdrop from `dmg/background.svg` at the current PNG size."""
     svg = DMG / "background.svg"
     if not svg.is_file():
         return
@@ -680,7 +680,7 @@ def main() -> int:
     print("\nRaycast command icon")
     write(src, RAYCAST, 512)
 
-    print("\nDMG background (embeds assets/logo.png)")
+    print("\nDMG background")
     dmg_background()
 
     print("\nmacOS tinted (monochrome source; needs actool to ship, see module doc)")

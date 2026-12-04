@@ -104,6 +104,11 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Changed
 
+- **The macOS dmg install window uses the brand paper background.**
+  The dark canvas, mid-lilac card and logo lockup are gone.
+  The field is `#faf8ff` with violet and lavender washes and a quiet lime tip on the right, plus a translucent arrow between the app and Applications.
+  Finder labels in Dark Mode no longer clear WCAG AA on this field (about 1.18:1), and that trade-off is intentional ([Desktop](docs/development.md)).
+
 - **The mobile Devices sheet leads with a status card.**
   One card says whether a device is reachable, or shows the live progress while a pass runs, with the latest change underneath.
   Below it: the device name edited in place, compact cards for paired devices (status, changes waiting, remove), a bar and a card per device for the changes in the workspace, merged edits only when there are any, and a quiet Export as Markdown row.
