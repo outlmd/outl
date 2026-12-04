@@ -355,6 +355,11 @@ macro_rules! page_commands {
                 -> ::std::result::Result<$crate::state::PageView, String>
                 => $crate::commands::page_open::open_page_by_slug;
 
+            /// Open a page or journal only if it still exists; never creates.
+            async fn open_existing_page(slug: String)
+                -> ::std::result::Result<$crate::state::PageView, String>
+                => $crate::commands::page_open::open_existing_page;
+
             /// The day before an ISO date slug.
             fn previous_day(slug: String) -> ::std::result::Result<String, String>
                 => plain $crate::commands::page::previous_day;

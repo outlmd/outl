@@ -29,8 +29,9 @@ use std::path::Path;
 use std::time::Instant;
 
 use outl_actions::{
-    append_block, backlinks_for_page, open_or_create_page, page_meta, set_property, Backlink,
-    OutlineNode, PageKind, PageMeta, FROM_TEMPLATE_KEY, TEMPLATE_KEY,
+    append_block, backlinks_for_page, build_backlink_index, list_pages, open_journal,
+    open_or_create_page, page_meta, set_property, Backlink, OutlineNode, PageKind, PageMeta,
+    FROM_TEMPLATE_KEY, TEMPLATE_KEY,
 };
 use outl_core::hlc::HlcGenerator;
 use outl_core::id::ActorId;
@@ -254,5 +255,126 @@ fn simulate_760_backlinks() {
     // non-trivial subtree, in a busy workspace.
     bench_one("tmpl 760  st=5  noise=10", 760, 5, 10, Mechanism::Template);
     bench_one("tmpl 760  st=15 noise=30", 760, 15, 30, Mechanism::Template);
+    println!();
+}
+
+/// A workspace shaped like a daily-driven graph: `pages` named pages that
+/// cite each other sparsely, and `days` journals that each mention a few
+/// pages by `[[ref]]` and one by `#tag`. Deterministic (no RNG), so two runs
+/// measure the same graph.
+fn build_graph_workspace(pages: usize, days: usize, blocks_per_day: usize) -> Workspace {
+    let (mut w, hlc) = new_ws();
+    for i in 0..pages {
+        let slug = format!("topic-{i}");
+        let title = format!("Topic {i}");
+        let page = open_or_create_page(&mut w, &hlc, &slug, &title, PageKind::Page).unwrap();
+        let cites = format!(
+            "see [[topic-{}]] and [[Topic {}]]",
+            (i * 7 + 1) % pages,
+            (i * 13 + 5) % pages
+        );
+        append_block(&mut w, &hlc, Some(page), Some(&cites)).unwrap();
+        append_block(
+            &mut w,
+            &hlc,
+            Some(page),
+            Some("plain note with no reference"),
+        )
+        .unwrap();
+    }
+    let start = chrono::NaiveDate::from_ymd_opt(2025, 1, 1).unwrap();
+    for d in 0..days {
+        let date = start + chrono::Duration::days(d as i64);
+        let day = open_journal(&mut w, &hlc, date).unwrap();
+        for b in 0..blocks_per_day {
+            let n = d * blocks_per_day + b;
+            let text = format!(
+                "TODO follow up [[topic-{}]] with [[Topic {}]] #topic-{}",
+                n % pages,
+                (n * 31) % pages,
+                (n * 17) % pages,
+            );
+            append_block(&mut w, &hlc, Some(day), Some(&text)).unwrap();
+        }
+    }
+    w
+}
+
+fn median_us(mut run: impl FnMut()) -> f64 {
+    let samples: Vec<u128> = (0..SAMPLES)
+        .map(|_| {
+            let t = Instant::now();
+            run();
+            t.elapsed().as_micros()
+        })
+        .collect();
+    median(samples) as f64 / 1000.0
+}
+
+/// The graph view's cost on a warm index: the fold, the local-graph BFS,
+/// and the bytes the IPC carries. The index build is the backlinks panel's
+/// cost and is reported only for scale; a warm slot never pays it.
+#[test]
+#[ignore = "performance simulation; run manually with --release --nocapture"]
+fn simulate_page_graph() {
+    println!();
+    println!("outl page graph simulation ({SAMPLES} samples, median)");
+    println!(
+        "{:<26} | {:>6} | {:>6} | {:>9} | {:>8} | {:>8} | {:>8} | {:>8} | {:>9}",
+        "scenario",
+        "pages",
+        "edges",
+        "build ms",
+        "fold ms",
+        "bfs1 ms",
+        "bfs3 ms",
+        "ser ms",
+        "json KB"
+    );
+    println!("{}", "-".repeat(110));
+    for (label, pages, days, per_day) in [
+        ("500 pages, 120 days", 500, 120, 10),
+        ("2500 pages, 400 days", 2500, 400, 20),
+    ] {
+        let w = build_graph_workspace(pages, days, per_day);
+        let metas = list_pages(&w);
+        let root = Path::new(ROOT);
+        let build_ms = median_us(|| {
+            std::hint::black_box(build_backlink_index(&w, root));
+        });
+        let index = build_backlink_index(&w, root);
+        let graph = index.page_graph(&metas);
+        let fold_ms = median_us(|| {
+            std::hint::black_box(index.page_graph(&metas));
+        });
+        let focus = "topic-1";
+        let bfs1_ms = median_us(|| {
+            std::hint::black_box(graph.neighborhood(focus, 1));
+        });
+        let bfs3_ms = median_us(|| {
+            std::hint::black_box(graph.neighborhood(focus, 3));
+        });
+        let ser_ms = median_us(|| {
+            std::hint::black_box(serde_json::to_vec(&graph).unwrap());
+        });
+        let bytes = serde_json::to_vec(&graph).unwrap().len();
+        println!(
+            "{label:<26} | {:>6} | {:>6} | {build_ms:>9.2} | {fold_ms:>8.2} | {bfs1_ms:>8.3} | \
+             {bfs3_ms:>8.3} | {ser_ms:>8.2} | {:>9.1}",
+            graph.nodes.len(),
+            graph.edges.len(),
+            bytes as f64 / 1024.0,
+        );
+        let local1 = graph.neighborhood(focus, 1);
+        let local3 = graph.neighborhood(focus, 3);
+        println!(
+            "{:<26}   local graph around {focus}: depth 1 = {} nodes / {} edges, depth 3 = {} nodes / {} edges",
+            "",
+            local1.nodes.len(),
+            local1.edges.len(),
+            local3.nodes.len(),
+            local3.edges.len(),
+        );
+    }
     println!();
 }

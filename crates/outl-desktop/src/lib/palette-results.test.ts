@@ -49,6 +49,13 @@ describe("chordless actions", () => {
     expect(rows.map((r) => r.action)).toEqual(["OpenYesterday", "OpenTomorrow"]);
   });
 
+  it("lists both graph views, found by typing 'graph'", () => {
+    const rows = paletteActions([], (k) => k === "OpenGraphView" || k === "OpenLocalGraph", true);
+    expect(rows.map((r) => r.label)).toEqual(["Open graph view", "Open local graph"]);
+    const r = paletteResults({ query: "> graph", pages: [], blocks: [], actions: rows });
+    expect(r.items).toHaveLength(2);
+  });
+
   it("stays out when the client has no handler", () => {
     expect(paletteActions([], () => false, true)).toEqual([]);
     expect(CHORDLESS_ACTIONS.every((c) => c.label.length > 0)).toBe(true);

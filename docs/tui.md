@@ -714,7 +714,7 @@ In plain words:
 - **No diagram rendering and no on-screen settings.**
   Edit `config.toml`.
 - **No graph view.**
-  No client has one.
+  The desktop app has one ([Graph view](desktop-graph-view.md)); the terminal and the phone do not yet.
 - **No live multi-user editing.**
   Two people editing the same workspace at the same moment is out of scope.
   One person on several devices is the supported case.

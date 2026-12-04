@@ -26,7 +26,7 @@ const MODE_LABELS: Array<{ id: ShortcutMode; label: string; hint?: string }> = [
   { id: "normal", label: "Normal", hint: "Outside textareas (vim-style)" },
   { id: "insert", label: "Insert", hint: "Inside a block's textarea" },
   { id: "visual", label: "Visual", hint: "Range selection" },
-  { id: "overlay", label: "Overlay", hint: "Picker / Settings / Help open" },
+  { id: "overlay", label: "Overlay", hint: "Picker / Settings / Help / Graph open" },
 ];
 
 export function HelpOverlay() {

@@ -59,7 +59,7 @@ beforeEach(async () => {
   });
   textarea = document.createElement("textarea");
   document.body.appendChild(textarea);
-  setAppState({ mode: "normal", pickerOpen: false, settingsOpen: false, helpOpen: false });
+  setAppState({ mode: "normal", pickerOpen: false, settingsOpen: false, helpOpen: false, graphOpen: false });
 });
 
 afterEach(() => {
@@ -121,6 +121,22 @@ describe("what the focus rule must not break", () => {
     expect(press("c")).toBe(false);
     expect(fired).toEqual(["OpenPicker"]);
   });
+});
+
+describe("the graph view", () => {
+  // Full-screen and read-only: with focus outside its card (a click on
+  // a non-focusable spot leaves it on body), Normal mode would run on
+  // the page hidden behind it.
+  for (const graphOpen of ["global", { focus: "a" }] as const) {
+    it(`is an overlay, so \`d d\` deletes nothing behind it (${JSON.stringify(graphOpen)})`, () => {
+      setAppState({ mode: "vim-normal", graphOpen });
+      textarea.blur();
+      press("d");
+      press("d");
+      press("c");
+      expect(fired).toEqual(["OpenPicker"]);
+    });
+  }
 });
 
 describe("the status badge and the dispatcher agree", () => {

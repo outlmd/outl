@@ -180,6 +180,7 @@ pub fn support(action: Action) -> ClientSupport {
         Action::QuickCapture => row!(Missing(why::TUI_NO_CAPTURE), Full, Full),
         Action::ExportMarkdown => row!(Missing(why::TUI_NO_EXPORT), Full, Full),
         Action::ToggleFocusMode => row!(Full, Full, Full),
+        Action::OpenGraphView | Action::OpenLocalGraph => row!(Missing(why::TUI_NO_GRAPH), Full, Missing(why::MOBILE_NO_GRAPH)),
         Action::Quit => row!(
             Full,
             Full,
@@ -191,8 +192,7 @@ pub fn support(action: Action) -> ClientSupport {
         Action::OpenYesterday | Action::OpenTomorrow => row!(Full, Full, Full),
         Action::PrevDay | Action::NextDay => row!(Full, Full, Full),
         Action::NavigateBack | Action::NavigateForward => row!(Full, Full, Full),
-        Action::SelectionDown => row!(Full, Full, NotApplicable(why::TOUCH_ONLY)),
-        Action::SelectionUp => row!(Full, Full, NotApplicable(why::TOUCH_ONLY)),
+        Action::SelectionDown | Action::SelectionUp => row!(Full, Full, NotApplicable(why::TOUCH_ONLY)),
         Action::OpenRefUnderCursor => row!(Full, Full, Full),
 
         // ── entering insert ──────────────────────────────────────
@@ -535,7 +535,7 @@ mod tests {
                 let _ = s.get(client);
             }
         }
-        assert_eq!(Action::ALL.len(), 92, "Action::ALL changed size");
+        assert_eq!(Action::ALL.len(), 94, "Action::ALL changed size");
     }
 
     #[test]

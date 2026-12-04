@@ -117,6 +117,25 @@ pub(crate) fn keys_for_page(
     meta: &PageMeta,
     claims: &PageClaims,
 ) -> Vec<TargetKey> {
+    let mut keys = name_keys_for_page(meta, claims);
+    if let Some(name) = template_name_of(workspace, meta) {
+        keys.push(TargetKey::Call(name));
+        keys.push(TargetKey::Provenance(meta.slug.clone()));
+    }
+    keys
+}
+
+/// [`keys_for_page`] without the template arm: every key the page
+/// answers to **by name** (slug, title, live aliases, the `@` person
+/// forms and the two namespace roots).
+///
+/// Split out because it needs no `Workspace`. The template arm asks the
+/// tree whether the page carries `template::`, which is a
+/// `find_by_slug` per page; the page graph folds every page at once and
+/// must not pay that, nor force a lazy vault to load (#179). The graph
+/// and the backlinks panel still match by one rule, because this *is*
+/// the rule and `keys_for_page` only adds to it.
+pub(crate) fn name_keys_for_page(meta: &PageMeta, claims: &PageClaims) -> Vec<TargetKey> {
     let aliases: Vec<&String> = claims.live_aliases(meta).collect();
     let mut keys: Vec<TargetKey> = Vec::new();
     let mut add_target = |t: &str| {
@@ -139,10 +158,6 @@ pub(crate) fn keys_for_page(
             add_target(&format!("@{}", alias));
         }
     }
-    if let Some(name) = template_name_of(workspace, meta) {
-        keys.push(TargetKey::Call(name));
-        keys.push(TargetKey::Provenance(meta.slug.clone()));
-    }
     // A page is also the namespace root of everything nested under it:
     // `os` collects `#os/linux` and `[[os/linux/debian]]`. Looked up on
     // the page's own slug, which is the fold both sides agree on.
@@ -159,4 +174,81 @@ fn template_name_of(workspace: &Workspace, meta: &PageMeta) -> Option<String> {
     let id = crate::page::find_by_slug(workspace, &meta.slug)?;
     let name = crate::page::read_text_prop(workspace, id, crate::template::TEMPLATE_KEY)?;
     (!name.trim().is_empty()).then_some(name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::page::{find_by_slug, open_or_create, page_meta, set_property, PageKind};
+    use outl_core::hlc::HlcGenerator;
+    use outl_core::id::ActorId;
+    use outl_core::property::PropValue;
+    use std::collections::HashSet;
+
+    fn set(keys: Vec<TargetKey>) -> HashSet<TargetKey> {
+        keys.into_iter().collect()
+    }
+
+    /// The page graph matches by `name_keys_for_page`, the backlinks panel
+    /// by `keys_for_page`. They are one rule only while the second is the
+    /// first plus the template arm, so pin exactly that, for a plain page,
+    /// a person with aliases and a template.
+    #[test]
+    fn keys_for_page_is_the_name_keys_plus_the_template_arm() {
+        let actor = ActorId::new();
+        let hlc = HlcGenerator::new(actor);
+        let mut w = Workspace::open_in_memory(actor).unwrap();
+        open_or_create(&mut w, &hlc, "plain", "Plain Page", PageKind::Page).unwrap();
+        let ana = open_or_create(&mut w, &hlc, "ana", "Ana", PageKind::Page).unwrap();
+        set_property(
+            &mut w,
+            &hlc,
+            ana,
+            crate::person::TYPE_KEY,
+            Some(PropValue::Text("person".into())),
+        )
+        .unwrap();
+        set_property(
+            &mut w,
+            &hlc,
+            ana,
+            crate::page::ALIAS_KEY,
+            Some(PropValue::Text("Aninha, os/linux".into())),
+        )
+        .unwrap();
+        let tpl = open_or_create(&mut w, &hlc, "weekly", "Weekly", PageKind::Page).unwrap();
+        set_property(
+            &mut w,
+            &hlc,
+            tpl,
+            crate::template::TEMPLATE_KEY,
+            Some(PropValue::Text("weekly".into())),
+        )
+        .unwrap();
+
+        let metas: Vec<PageMeta> = ["plain", "ana", "weekly"]
+            .iter()
+            .map(|s| page_meta(&w, find_by_slug(&w, s).unwrap()).unwrap())
+            .collect();
+        let claims = PageClaims::from_metas(&metas);
+        for meta in &metas {
+            let full = set(keys_for_page(&w, meta, &claims));
+            let mut expected = set(name_keys_for_page(meta, &claims));
+            if meta.slug == "weekly" {
+                expected.insert(TargetKey::Call("weekly".into()));
+                expected.insert(TargetKey::Provenance("weekly".into()));
+            }
+            assert_eq!(full, expected, "key set drifted for {:?}", meta.slug);
+            assert!(
+                !name_keys_for_page(meta, &claims)
+                    .iter()
+                    .any(|k| matches!(k, TargetKey::Call(_) | TargetKey::Provenance(_))),
+                "the name keys must carry no template channel",
+            );
+        }
+        // Not vacuous: the person forms and the alias reached the set.
+        let ana_keys = set(name_keys_for_page(&metas[1], &claims));
+        assert!(ana_keys.contains(&TargetKey::Ref("@ana".into())));
+        assert!(ana_keys.contains(&TargetKey::Ref("Aninha".into())));
+    }
 }

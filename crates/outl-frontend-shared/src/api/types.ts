@@ -11,12 +11,9 @@ import type { TableView } from "./table";
 import type { InlineToken } from "./tokens";
 
 /**
- * Palette returned by `get_theme`. Mirrors `outl_theme::Palette`
- * field-for-field — every value is a `#rrggbb` (or `#rrggbbaa`)
- * string that `applyPaletteToRoot` (`@outl/shared/theme`) writes as
- * a CSS custom property. Every GUI client (`outl-desktop`,
- * `outl-mobile`) registers the same `get_theme` / `list_themes`
- * commands and shares this one wire type (RFC 0022).
+ * Palette returned by `get_theme`. Mirrors `outl_theme::Palette` field-for-field — every value is a
+ * `#rrggbb` (or `#rrggbbaa`) string that `applyPaletteToRoot` (`@outl/shared/theme`) writes as a CSS
+ * custom property. Both GUI clients register `get_theme` / `list_themes` and share this type (RFC 0022).
  */
 export interface Palette {
   name: string;
@@ -65,6 +62,9 @@ export interface Palette {
   list_selected_bg: string;
   list_selected_fg: string;
   help_title_fg: string;
+  graph_page_fg: string;
+  graph_journal_fg: string;
+  graph_tag_fg: string;
 }
 
 /**

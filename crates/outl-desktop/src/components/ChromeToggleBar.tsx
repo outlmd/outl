@@ -64,6 +64,15 @@ const BellIcon = () => (
     <path d="M13.73 21a2 2 0 0 1-3.46 0" />
   </Icon>
 );
+/** Same path as `GraphIcon` in `@outl/shared/icons`. */
+const GraphIcon = () => (
+  <Icon>
+    <circle cx="6" cy="6" r="2.5" />
+    <circle cx="18" cy="8" r="2.5" />
+    <circle cx="11" cy="18" r="2.5" />
+    <path d="M8.5 6.5l7 1M7 8.4l2.9 7.2M16.6 10.1l-4.2 5.8" />
+  </Icon>
+);
 const TrashIcon = () => (
   <Icon>
     <path d="M4 7h16M10 11v6M14 11v6" />
@@ -270,6 +279,16 @@ export function ChromeToggleBar(props: { handlers?: ActionHandlers | null }) {
             Until then this button is the whole affordance, and the
             TUI's `/trash` is its counterpart; `Capability::Trash` is
             where that pair is recorded. */}
+        {/* Desktop-only like Trash: the graph has no phone twin yet
+            (`Missing(MOBILE_NO_GRAPH)`). The same handler as the palette
+            row, so a second press closes it the same way. */}
+        <ChromeToggle
+          glyph={<GraphIcon />}
+          active={appState.graphOpen !== false}
+          label="Graph view"
+          title="Graph view — how your pages link together"
+          onToggle={() => void props.handlers?.OpenGraphView?.()}
+        />
         <ChromeToggle
           glyph={<TrashIcon />}
           active={appState.trashOpen}

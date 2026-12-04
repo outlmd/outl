@@ -93,7 +93,8 @@ function captureOrigin(): FindOrigin {
 
 /** The side panels sit beside the page; every other `*Open` flag is a
  *  modal with a backdrop. Listed by exclusion, so a new modal is
- *  covered the day its flag lands. */
+ *  covered the day its flag lands. Truthy, not `=== true`: `graphOpen`
+ *  is open as `"global"` or `{ focus }`, never `true`. */
 const SIDE_PANELS = new Set<PanelFlag>(["sidebarOpen", "backlinksOpen"]);
 
 /**
@@ -106,7 +107,7 @@ const SIDE_PANELS = new Set<PanelFlag>(["sidebarOpen", "backlinksOpen"]);
 function modalOpen(): boolean {
   if (quickCaptureOpen() || pendingConfirm() !== null) return true;
   return (Object.keys(appState) as Array<keyof typeof appState>).some(
-    (k) => k.endsWith("Open") && !SIDE_PANELS.has(k as PanelFlag) && appState[k] === true,
+    (k) => k.endsWith("Open") && !SIDE_PANELS.has(k as PanelFlag) && Boolean(appState[k]),
   );
 }
 

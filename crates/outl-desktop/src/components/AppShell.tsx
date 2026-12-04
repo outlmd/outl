@@ -60,6 +60,7 @@ import { PluginEffectLayer } from "./PluginEffectLayer";
 import { SettingsModal } from "./SettingsModal";
 import { HelpOverlay } from "./HelpOverlay";
 import { RemindersPanel } from "./RemindersPanel";
+import { GraphPanel } from "./GraphPanel";
 import { TasksPanel } from "./TasksPanel";
 import { TrashPanel } from "./TrashPanel";
 import { TimelinePanel } from "./TimelinePanel";
@@ -517,6 +518,11 @@ export function AppShell() {
         {(h) => <BatchToolbar handlers={h()} />}
       </Show>
       <ChromeToggleBar handlers={handlers()} />
+      {/* Before every other modal on purpose: they share `z-50`, so DOM
+       *  order is the stacking order, and the graph stays open while the
+       *  `Cmd/Ctrl+P` picker or Settings opens over it. Mounted after
+       *  them, it painted over a picker that still had focus. */}
+      <GraphPanel applyView={openView} setError={setError} />
       <Picker onPicked={openView} handlers={handlers()} />
       <FindBar />
       <QuickCapture applyView={applyView} />

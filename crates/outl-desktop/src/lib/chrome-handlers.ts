@@ -18,7 +18,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { openFind } from "./find-session";
 import { type HandlerCtx, lookupBlock } from "./handler-context";
 import { type ActionHandlers } from "./shortcuts";
-import { appState, setAppState, togglePanel } from "./store";
+import { appState, setAppState, toggleGraph, togglePanel } from "./store";
 import { exitVisual } from "./visual-handlers";
 
 /** Pre-fill the picker with the selected block's text, then open
@@ -76,6 +76,20 @@ export function chromeHandlers(ctx: HandlerCtx): ActionHandlers {
     // preset / `SnoozeReminder` live in `block-handlers.ts`.
     OpenReminders: () => togglePanel("remindersOpen"),
     OpenTaskList: () => togglePanel("tasksOpen"),
+    // ── graph view (read-only) ────────────────────────────────────
+    //
+    // The local graph is centred on the page on screen. With none open
+    // there is no centre, and a palette row that silently does nothing
+    // reads as broken, so it says so instead.
+    OpenGraphView: () => toggleGraph("global"),
+    OpenLocalGraph: () => {
+      const slug = appState.page?.slug;
+      if (!slug) {
+        deps.setError("open a page first to see its local graph");
+        return;
+      }
+      toggleGraph({ focus: slug });
+    },
     // ── properties (`key:: value`) ────────────────────────────────
     //
     // The chord has no chip to click, so it names the block and
@@ -127,6 +141,8 @@ export function chromeHandlers(ctx: HandlerCtx): ActionHandlers {
       // doc above says why that is the thing to avoid here.
       const open = (
         [
+          // Full-screen, so on top of whatever opened before it.
+          "graphOpen",
           "timelineOpen",
           "remindersOpen",
           "tasksOpen",

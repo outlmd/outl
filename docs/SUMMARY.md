@@ -106,6 +106,7 @@
 * [Desktop UX behaviour](desktop-ux.md)
   * [How the desktop resolves a keystroke](desktop-keybindings.md)
   * [How the desktop page surface is wired](desktop-page-surface.md)
+  * [Desktop graph view](desktop-graph-view.md)
 * [Mobile UX behaviour](mobile-ux.md)
   * [Which mobile component owns what](mobile-components.md)
   * [How each mobile surface is wired](mobile-internals.md)

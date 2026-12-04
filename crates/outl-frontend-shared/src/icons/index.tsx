@@ -65,6 +65,16 @@ export const HistoryIcon = (p: IconProps) => (
   </Svg>
 );
 
+/** Three linked nodes: the graph view. */
+export const GraphIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="6" cy="6" r="2.5" />
+    <circle cx="18" cy="8" r="2.5" />
+    <circle cx="11" cy="18" r="2.5" />
+    <path d="M8.5 6.5l7 1M7 8.4l2.9 7.2M16.6 10.1l-4.2 5.8" />
+  </Svg>
+);
+
 export const BellIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />

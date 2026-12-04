@@ -233,6 +233,12 @@ list_selected_bg = "#ff6ac1"
 A full file with no `extends` must set every field in the [Palette reference](#palette-reference).
 A missing field with nothing to inherit is an error that names the field, never a silent default, because a missing `fg` is invisible text.
 
+**A new field breaks a file with no `extends`.**
+When outl adds a colour role, a standalone theme written before it stops loading, and the error names the first field it lacks.
+The three `graph_*` fields arrived with the graph view, so a theme from an earlier release reports ``theme `mine`: missing field `graph_page_fg` ``.
+Add the missing lines, or start the file with `extends = "<built-in>"` so new fields are inherited from then on.
+Until it loads, the theme is absent from every picker, and a client configured to use it falls back to the default theme.
+
 ### Rules a theme file must meet
 
 - Colours are `#rrggbb` (an `#rrggbbaa` is accepted and the alpha is ignored).
@@ -275,7 +281,7 @@ Select your own theme through the flag or the config until that is fixed.
 
 ## Palette reference
 
-A palette has **45 colour fields** plus a derived `name`.
+A palette has **48 colour fields** plus a derived `name`.
 Every field is a `#rrggbb` string.
 Field names say what the surface **is**, not what it looks like.
 
@@ -346,6 +352,19 @@ Field names say what the surface **is**, not what it looks like.
 | `status_message_fg` | Transient status-line messages. |
 | `list_selected_bg` / `list_selected_fg` | The highlighted row in pickers and popups. |
 | `help_title_fg` | Section titles in the help popup and overlay titles. |
+
+### Graph
+
+| Field | Paints |
+|-------|--------|
+| `graph_page_fg` | A page node in the graph view. |
+| `graph_journal_fg` | A journal (daily note) node in the graph view. |
+| `graph_tag_fg` | A tag page node: a page every inbound link reaches as `#tag`. |
+
+Each one means only *what kind of page this node is*.
+Edges, unlinked nodes and the current page's ring reuse `fg_dimmer` and `accent`, and labels use the text colours.
+A node is a shape, not text, so the built-in themes hold these to 3:1 against `bg` and `bg_elev` rather than the 4.5:1 text bar.
+Keep the three distinct from each other and from `fg_dimmer`, since the colour is the only thing that tells the kinds apart.
 
 **`property_value_fg` is read differently on purpose.**
 The TUI paints every property value with it, and the brand pair sets it to `accent_soft`, so every `status:: waiting` is lavender.

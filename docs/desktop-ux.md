@@ -545,6 +545,11 @@ It is built the way `RemindersPanel` is: mounted for the app's life, every `crea
 Open it with `g t` or `Cmd/Ctrl+Shift+L` (`OpenTaskList`); it is also in the `Cmd+P` palette.
 A row opens through `openPageBySlug`, selects the block, and zooms into it when it has children — the same rule a block hit in the picker follows.
 
+## Graph view
+
+Every page a node, every link an edge, on a canvas you can zoom, pan and drag; read-only.
+How it opens, what each gesture does and what it costs: [Desktop graph view](desktop-graph-view.md).
+
 ## Settings modal
 
 Settings are stored through `outl-config` at the shared global config path (`~/.config/outl/config.toml` on macOS and Linux, the platform config directory on Windows).

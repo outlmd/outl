@@ -31,6 +31,7 @@ The full row-by-row table is [Client parity](client-parity.md), which is generat
 | Task list across the workspace | Write a `query` block | Yes | Yes |
 | Calendar to jump to a day | Month grid shows days; jump with `g [`/`g ]` or `Ctrl+P` | Yes | Yes |
 | Mermaid diagrams | Shown as source | Rendered | Rendered |
+| See how pages link together (graph view) | Not yet; use `[[backlinks]]` or the desktop | Yes, global or around one page ([Graph view](desktop-graph-view.md)) | Not yet; a page's backlinks show what links to it |
 | Browse and install plugins | `outl plugin install <id>` | Marketplace | Marketplace |
 | Inline formatting (bold, italic, link) | Type the markers yourself | Chords | Toolbar buttons (bold, italic, code) |
 | Automatic backups | Yes | Yes | No; a computer that syncs the workspace snapshots it |

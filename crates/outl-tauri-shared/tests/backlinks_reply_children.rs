@@ -313,11 +313,20 @@ fn a_subtree_is_copied_once_and_only_after_the_locks_drop() {
         1, /* the shape_reply spend, once per reply */
         "one budget per reply: a second would hand a hit its children twice over"
     );
+    // Phase 3's branches live in `with_backlink_index`, shared with the
+    // graph view, and `compute_backlinks_offloaded` hands it `look_up`
+    // as its one lookup.
     assert_eq!(
         count(src, "look_up("),
-        // the no-slot build, the cached lookup, the build served uncached
-        // because an op landed while it ran, and the fallback one-shot
-        1 /* the definition */ + 4,
-        "every phase-3 branch goes through the one lookup"
+        1 /* the definition */ + 1, /* the closure handed to the helper */
+        "the backlinks lookup is passed once, never called beside the helper"
+    );
+    assert_eq!(
+        count(src, "look("),
+        // the one-shot build (no slot, or the fallback after three
+        // retries), the build served uncached because an op landed while
+        // it ran, and the cached lookup
+        3,
+        "every phase-3 branch goes through the caller's one lookup"
     );
 }

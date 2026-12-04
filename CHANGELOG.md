@@ -7,6 +7,12 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Added
 
+- **A graph view on the desktop: every page a node, every link an edge.**
+  Open it from the graph button in the top bar, or around the current page from the button in the page header, or type "graph" in the `Cmd+P` palette.
+  It is a live canvas, not a picture: zoom at the cursor, pan, and drag a node to watch its neighbours follow, Shift+drag to pin it.
+  Local mode shows the pages 1 to 3 links away, the Journals toggle hides daily pages, and double-click or Enter opens a page.
+  It only shows; nothing in the graph writes ([Graph view](docs/desktop-graph-view.md)).
+
 - **Drag across blocks with the mouse to select them, on the desktop.**
   A drag inside one block still selects its text.
   Once it crosses into another block the text selection is dropped and the blocks it covers become a range, the same one `Shift+↓` and `V` make, so `Cmd/Ctrl+C`, `Backspace`, indent and move all act on it.
@@ -108,6 +114,11 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
   The dark canvas, mid-lilac card and logo lockup are gone.
   The field is `#faf8ff` with violet and lavender washes and a quiet lime tip on the right, plus a translucent arrow between the app and Applications.
   Finder labels in Dark Mode no longer clear WCAG AA on this field (about 1.18:1), and that trade-off is intentional ([Desktop](docs/development.md)).
+
+- **A theme you wrote without `extends` needs three new colours.**
+  Add `graph_page_fg`, `graph_journal_fg` and `graph_tag_fg` to it, or start it with `extends = "<built-in>"`.
+  Until then it does not load: `outl theme list` and `outl doctor` name the missing field, and the apps fall back to the default theme ([Theming](docs/theming.md)).
+  Themes that already use `extends` are not affected.
 
 - **The mobile Devices sheet leads with a status card.**
   One card says whether a device is reachable, or shows the live progress while a pass runs, with the latest change underneath.

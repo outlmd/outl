@@ -24,11 +24,15 @@
     "@tauri-apps/plugin-log": "^2",
     "@tauri-apps/plugin-opener": "catalog:",
     "@tauri-apps/plugin-os": "catalog:",
+    "d3-force": "^3.0.1",
+    "d3-quadtree": "^3.0.2",
     "solid-js": "catalog:"
   },
   "devDependencies": {
     "@tailwindcss/vite": "catalog:",
     "@tauri-apps/cli": "catalog:",
+    "@types/d3-force": "^3.0.10",
+    "@types/d3-quadtree": "^3.0.6",
     "@types/node": "catalog:",
     "@vitest/ui": "catalog:",
     "happy-dom": "catalog:",

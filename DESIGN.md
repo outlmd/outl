@@ -48,6 +48,9 @@ colors:
   list-selected-bg: "#a78bfa"
   list-selected-fg: "#0c0814"
   help-title-fg: "#c4b5fd"
+  graph-page-fg: "#a78bfa"
+  graph-journal-fg: "#7dd3fc"
+  graph-tag-fg: "#f0abfc"
 typography:
   body:
     fontFamily: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, "Helvetica Neue", Helvetica, Arial, sans-serif
@@ -200,8 +203,8 @@ crates/outl-theme/src/presets/ports.rs  pub fn dracula() -> Palette    ← the s
 BlockRow.tsx                            class="bg-(--color-outl-accent)" ← Tailwind v4 shorthand
 ```
 
-Forty-five colour fields, ten presets, and the compiler is what makes "every preset fills every field"
-a fact rather than a convention: `Palette::fields()` lists all forty-five by name, and three Rust guards
+Forty-eight colour fields, ten presets, and the compiler is what makes "every preset fills every field"
+a fact rather than a convention: `Palette::fields()` lists all forty-eight by name, and three Rust guards
 walk that list (`every_palette_field_is_hex`, plus the two token tests below).
 
 The TUI skips the CSS half entirely: `theme_from_palette` (`crates/outl-tui/src/theme.rs`) turns each
@@ -297,6 +300,11 @@ is the argument for the field and not just for the fix.
 **Selection / cursor** — `selected_bullet_bg` / `_fg`, `cursor_block_bg` / `_fg`, `cursor_caret_fg`.
 **Chrome** — `status_normal_bg` / `_fg`, `status_insert_bg` / `_fg`, `status_visual_bg` / `_fg`,
 `status_message_fg`, `list_selected_bg` / `_fg`, `help_title_fg`.
+**Graph** — `graph_page_fg`, `graph_journal_fg`, `graph_tag_fg`: the node fill for a page, a journal and a tag page in the graph view.
+They answer one question, *what kind of page is this node*, and nothing else: edges are `fg_dimmer`, the current page's ring is `accent`, a node with no links is `fg_dimmer`, and labels use the text roles.
+A node is a graphical object, so the bar is WCAG's 3:1 non-text contrast against both `bg` and `bg_elev` (`every_graph_node_colour_reads_on_both_canvases`).
+No two kinds may share a hex, and no kind may equal `fg_dimmer` (`the_graph_node_kinds_are_told_apart`), because the fill is the only thing that tells them apart.
+Which page is a *tag page* (every inbound link is a `#tag`) is decided in Rust by `outl_actions::graph`, never by the client painting it.
 
 Three pairings worth stating because a preset author will get them wrong:
 
@@ -1075,7 +1083,7 @@ backups on iOS — is [`UX.md` → What each client can do](UX.md#what-each-clie
 | Divergence | Why |
 |---|---|
 | `ansi` and `ansi-light` bypass the RGB path and build on ANSI named colours (`Color::Reset`, `Color::DarkGray`) | So the user's own terminal palette shows through. That is the point of those two presets, not a gap. |
-| GUI clients reference 29 of the 45 colour fields | The other 16 — `hint`, `bold_fg`, `italic_fg`, `strike_fg`, `todo_done_body_fg`, `property_key_fg`, `property_value_fg`, `heading_fg`, `dim_fg`, `selected_bullet_bg` / `_fg`, `cursor_block_bg` / `_fg`, `cursor_caret_fg`, `list_selected_bg` / `_fg` — are consumed by the TUI only. The GUI expresses those distinctions with weight (`font-semibold`), style (`italic`), opacity (`line-through opacity-70`) and the native caret. The fields stay in `Palette` because the TUI is a first-class client, not a fallback. Measured as the distinct `--color-outl-*` names in the three client crates' non-test source; one of the 29, `code_fg`, appears only as a boot value in the two `@theme` blocks and is painted by nothing. |
+| GUI clients reference 32 of the 48 colour fields | The other 16 — `hint`, `bold_fg`, `italic_fg`, `strike_fg`, `todo_done_body_fg`, `property_key_fg`, `property_value_fg`, `heading_fg`, `dim_fg`, `selected_bullet_bg` / `_fg`, `cursor_block_bg` / `_fg`, `cursor_caret_fg`, `list_selected_bg` / `_fg` — are consumed by the TUI only. The GUI expresses those distinctions with weight (`font-semibold`), style (`italic`), opacity (`line-through opacity-70`) and the native caret. The fields stay in `Palette` because the TUI is a first-class client, not a fallback. Measured as the distinct `--color-outl-*` names in the three client crates' non-test source; one of the 29, `code_fg`, appears only as a boot value in the two `@theme` blocks and is painted by nothing. |
 | Only the desktop resolves keystrokes through `outl_shortcuts::lookup()` | The TUI still dispatches Normal mode from its own `match` in `input/normal.rs`. Finishing that migration is open work, not a settled decision. |
 
 ## Accessibility

@@ -34,6 +34,8 @@ export const CHORDLESS_ACTIONS: ReadonlyArray<{ action: Action["kind"]; label: s
   { action: "ExportMarkdown", label: "Export as Markdown" },
   { action: "OpenYesterday", label: "Open yesterday's journal" },
   { action: "OpenTomorrow", label: "Open tomorrow's journal" },
+  { action: "OpenGraphView", label: "Open graph view" },
+  { action: "OpenLocalGraph", label: "Open local graph" },
 ];
 
 /**

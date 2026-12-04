@@ -95,6 +95,20 @@ describe("switchWorkspace", () => {
     expect(d.reload).toHaveBeenCalledOnce();
   });
 
+  it("closes the graph, which would otherwise keep drawing the old workspace", async () => {
+    // The macOS menu bar is not under the overlay, so a switch can land
+    // with the graph open; its request would not change and never refetch.
+    setAppState({ graphOpen: { focus: "only-in-the-old-one" } });
+    dialog.open.mockResolvedValue("/ws/other");
+    const d = deps();
+    let atReload: unknown = "unset";
+    d.reload.mockImplementation(async () => {
+      atReload = appState.graphOpen;
+    });
+    expect(await switchWorkspace(d)).toBe(true);
+    expect(atReload).toBe(false);
+  });
+
   it("resolves true only when the workspace was switched", async () => {
     dialog.open.mockResolvedValue("/ws/other");
     expect(await switchWorkspace(deps())).toBe(true);

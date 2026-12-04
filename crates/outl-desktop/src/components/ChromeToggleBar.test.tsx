@@ -60,13 +60,14 @@ describe("ChromeToggleBar", () => {
     // Trash is desktop-only, so it sits with the other desktop-only
     // controls ahead of the tail the phone also has — the order this
     // test exists to pin is that tail.
-    expect(l[2]).toBe("Trash");
-    expect(l[3]).toBe("Reminders");
-    expect(l[4]).toBe("Plugins");
-    expect(l[5]).toMatch(/^Sync/);
-    expect(l[6]).toBe("Focus mode");
-    expect(l[7]).toBe("Settings");
-    expect(l).toHaveLength(8);
+    expect(l[2]).toBe("Graph view");
+    expect(l[3]).toBe("Trash");
+    expect(l[4]).toBe("Reminders");
+    expect(l[5]).toBe("Plugins");
+    expect(l[6]).toMatch(/^Sync/);
+    expect(l[7]).toBe("Focus mode");
+    expect(l[8]).toBe("Settings");
+    expect(l).toHaveLength(9);
   });
 
   it("flips focus mode on <html> from its capsule button", () => {
@@ -95,13 +96,16 @@ describe("ChromeToggleBar", () => {
   it("routes each button to its chord's handler or flag", () => {
     const FoldAll = vi.fn();
     const UnfoldAll = vi.fn();
-    const host = mount({ FoldAll, UnfoldAll });
+    const OpenGraphView = vi.fn();
+    const host = mount({ FoldAll, UnfoldAll, OpenGraphView });
     const btn = (l: string) =>
       host.querySelector<HTMLButtonElement>(`button[aria-label="${l}"]`)!;
     btn("Fold all").click();
     btn("Unfold all").click();
     expect(FoldAll).toHaveBeenCalledTimes(1);
     expect(UnfoldAll).toHaveBeenCalledTimes(1);
+    btn("Graph view").click();
+    expect(OpenGraphView).toHaveBeenCalledTimes(1);
     btn("Reminders").click();
     expect(appState.remindersOpen).toBe(true);
     btn("Plugins").click();

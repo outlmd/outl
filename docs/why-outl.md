@@ -67,8 +67,8 @@ Be honest about what we're not building:
 
 ## Who outl is **not** for, yet
 
-- Visual thinkers who need a mind-map or a graph view.
-  The clients are text/outline first; a graph view is not yet built.
+- Visual thinkers who need a mind-map, or a graph view on every device.
+  The clients are text/outline first; the desktop app has a read-only [graph view](desktop-graph-view.md), and the terminal and the phone do not yet.
 - Teams that need shared editing today.
   Sync is between *your* devices, not a shared workspace.
 

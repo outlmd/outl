@@ -57,6 +57,9 @@ export type Action =
   | { kind: "QuickCapture" }
   | { kind: "ExportMarkdown" }
   | { kind: "ToggleFocusMode" }
+  // The graph view (read-only, desktop-only today, no chord in v1).
+  | { kind: "OpenGraphView" }
+  | { kind: "OpenLocalGraph" }
   // Reminders (`remind::`) — authoring + the panel. Delivery is
   // per-OS and never a chord.
   | { kind: "InsertRemind" }

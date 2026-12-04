@@ -191,6 +191,90 @@ fn fill_pairs(p: &outl_theme::Palette) -> Vec<(&'static str, &str, &str)> {
     ]
 }
 
+/// The three graph node fills, as `(field, value)`.
+///
+/// One owner for "which fields are graph node colours", shared by the two
+/// tests below so they cannot disagree about the set.
+fn graph_node_fills(p: &outl_theme::Palette) -> [(&'static str, &str); 3] {
+    [
+        ("graph_page_fg", &p.graph_page_fg),
+        ("graph_journal_fg", &p.graph_journal_fg),
+        ("graph_tag_fg", &p.graph_tag_fg),
+    ]
+}
+
+/// Every graph node colour is visible on both surfaces a graph is drawn on.
+///
+/// A node is a filled circle, not text, so the bar is WCAG 2.1 SC 1.4.11
+/// (non-text contrast, 3:1) rather than the 4.5:1 text bar above. Labels
+/// are not painted in these colours, which is what makes the lower bar
+/// honest: the hue only has to say "there is a node here, and it is a
+/// journal", never carry a word.
+///
+/// Both surfaces, because the desktop paints the graph on an elevated card
+/// (`bg_elev`) while a future inline graph would sit on the canvas (`bg`).
+/// Checking one would pass a dark-on-dark node on the other — `solarized`'s
+/// magenta clears 3:1 on its canvas and misses it on `bg_elev`, which is
+/// why that preset's tag colour is not its `tag_link_fg`.
+#[test]
+fn every_graph_node_colour_reads_on_both_canvases() {
+    /// WCAG 2.1 SC 1.4.11, non-text contrast for graphical objects.
+    const NON_TEXT: f64 = 3.0;
+
+    let mut offenders = Vec::new();
+    for name in outl_theme::preset_names() {
+        let p = outl_theme::by_name(name).unwrap_or_else(|| panic!("{name} resolves"));
+        for (field, fill) in graph_node_fills(&p) {
+            for (surface, bg) in [("bg", &p.bg), ("bg_elev", &p.bg_elev)] {
+                let ratio = contrast(bg, fill);
+                if ratio < NON_TEXT {
+                    offenders.push(format!(
+                        "{name}: {field} {fill} on {surface} {bg} is {ratio:.2}:1, needs {NON_TEXT}"
+                    ));
+                }
+            }
+        }
+    }
+
+    assert!(
+        offenders.is_empty(),
+        "these graph nodes are hard to see:\n  {}\n\
+         A node that does not contrast with the surface under it is a gap in \
+         the graph the user cannot tell from a missing page.",
+        offenders.join("\n  ")
+    );
+}
+
+/// Page, journal and tag nodes are three different colours, and none of
+/// them is the colour of an unlinked node.
+///
+/// The fill is the only thing that tells the kinds apart on the canvas, so
+/// two kinds sharing a hex is not a style choice: it deletes the
+/// distinction the fields exist to carry. `fg_dimmer` is in the set because
+/// the graph paints a node with no links in it, and a page indistinguishable
+/// from an orphan reads as "nothing links here" when something does.
+#[test]
+fn the_graph_node_kinds_are_told_apart() {
+    let mut offenders = Vec::new();
+    for name in outl_theme::preset_names() {
+        let p = outl_theme::by_name(name).unwrap_or_else(|| panic!("{name} resolves"));
+        let mut seen: Vec<(&str, String)> = vec![("fg_dimmer", p.fg_dimmer.to_lowercase())];
+        for (field, fill) in graph_node_fills(&p) {
+            let fill = fill.to_lowercase();
+            if let Some((other, _)) = seen.iter().find(|(_, v)| *v == fill) {
+                offenders.push(format!("{name}: {field} and {other} are both {fill}"));
+            }
+            seen.push((field, fill));
+        }
+    }
+
+    assert!(
+        offenders.is_empty(),
+        "graph node colours collide:\n  {}",
+        offenders.join("\n  ")
+    );
+}
+
 /// WCAG 2.1 relative luminance.
 fn relative_luminance(hex: &str) -> f64 {
     let hex = hex.trim_start_matches('#');

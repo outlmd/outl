@@ -63,6 +63,10 @@ export interface SwitchWorkspaceDeps {
  * fetched behind it (backlinks, embeds, parse warnings) and the
  * per-page panel. Panels that fetch on open (tasks, trash, reminders)
  * re-read by themselves and are left alone.
+ *
+ * The graph is closed rather than left to re-read: it stays open across
+ * the switch (the macOS menu bar is not under it), and its request is
+ * the same focus and depth, so it would keep drawing the old workspace.
  */
 export function resetPageState(): void {
   setAppState({
@@ -78,6 +82,7 @@ export function resetPageState(): void {
     focusBlockId: null,
     mode: "normal",
     timelineOpen: false,
+    graphOpen: false,
     parseWarnings: [],
     mdAheadOfLog: undefined,
     pageProperties: [],
