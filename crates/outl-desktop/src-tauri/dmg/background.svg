@@ -2,89 +2,142 @@
 <!--
   Source of truth for the macOS .dmg install-window background.
 
-  Colours are outl-theme's `outl` (brand, dark) preset, nothing else:
-    bg          #0c0814   canvas, arrow, card rim
-    bg_elev     #15101f   canvas gradient top
-    fg          #f4f1fa   wordmark, card sheen
-    accent      #a78bfa   ambient glow, and the card fill below
+  Variation B, brand paper. Colours come from the light side of the outl
+  palette (logo v2 / assets/brand), nothing else:
+    paper / light canvas   #faf8ff
+    violet                 #7c3aed  (washes use softened mixes of this)
+    lavender               #a78bfa
+    lime                   #d6ff47  (a quiet tip on the far right)
 
-  The card fill #7d68bc is `accent` composited at 73% over `bg` — the same
-  "translucent chrome over the canvas" move DESIGN.md already uses for the
-  fg/10 chrome layer, not a new brand colour. 73% is not a taste decision:
-  the Finder icon labels ("outl", "Applications") are drawn by macOS in the
-  system label colour, which flips with the system appearance, and that card
-  is what sits under both of them. Relative luminance 0.179 is the crossover
-  where near-black and near-white text score the same, so the fill is tuned
-  to land there: 4.58:1 against black (Light appearance) and 4.59:1 against
-  white (Dark appearance). Both clear WCAG AA, in both appearances, which no
-  darker or lighter fill can do.
+  There is no card and no lockup. The Finder already draws the app icon,
+  the Applications alias, and the "outl" / "Applications" labels on top
+  of this art, so the background stays a field of soft washes plus a
+  drag-affordance arrow between the two icon positions.
 
-  Keep y 240..338 of the card flat #7d68bc. The sheen gradient dies at the
-  card's midpoint on purpose — anything that lightens or darkens the strip
-  where the labels sit breaks the number above, and the labels land anywhere
-  in y 277..314 depending on whether Finder reads its item position as the
-  icon's centre or the icon-plus-label cell's.
+  This field is light (label-band contrast against white is about 1.18:1).
+  Dark Mode Finder labels will not clear WCAG AA. That is a conscious
+  trade-off: keep the brand paper look, accepted when this art was chosen.
+  Light Mode labels sit on #faf8ff and clear AA comfortably (~17.8:1).
 
-  Render (see tauri.conf.json for where the output is wired), from this
-  directory, passing the flags after a bare "nix run nixpkgs#resvg":
+  Window geometry (tauri.conf.json bundle.macOS.dmg, left unchanged):
+    660x400 window, app icon centre (165, 222), Applications (495, 222),
+    default icon size 128 and label size 16. Labels land around y 277..314.
+
+  Render, from this directory, passing the flags after a bare
+  "nix run nixpkgs#resvg":
     background.svg background.png  -w 660
 
-  One size, deliberately. tauri-bundler copies the single `background` file
-  verbatim into the dmg and has no @2x or tiffutil path, so a retina master
-  would be a file nothing consumes. The Finder draws this 1x file at 1 pixel
-  per point, which a retina display then paints at 2x, so the art is flat
-  shapes and thick strokes to survive that.
+  One size, deliberately. tauri-bundler copies the single `background`
+  file verbatim into the dmg and has no @2x or tiffutil path, so a retina
+  master would be a file nothing consumes. The Finder draws this 1x file
+  at 1 pixel per point, which a retina display then paints at 2x, so the
+  art is soft radial washes and a thick rounded stroke to survive that.
 -->
 <svg xmlns="http://www.w3.org/2000/svg" width="660" height="400" viewBox="0 0 660 400">
   <defs>
-    <linearGradient id="canvas" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#15101f"/>
-      <stop offset="1" stop-color="#0c0814"/>
-    </linearGradient>
-
-    <radialGradient id="glow" cx="0.5" cy="0.58" r="0.62">
-      <stop offset="0" stop-color="#a78bfa" stop-opacity="0.17"/>
-      <stop offset="1" stop-color="#a78bfa" stop-opacity="0"/>
+    <radialGradient id="blob1" cx="0" cy="220" r="1020.0" gradientUnits="userSpaceOnUse">
+      <stop offset="0.000" stop-color="#c9a6f8" stop-opacity="0.8000"/>
+      <stop offset="0.200" stop-color="#c9a6f8" stop-opacity="0.6682"/>
+      <stop offset="0.333" stop-color="#c9a6f8" stop-opacity="0.4857"/>
+      <stop offset="0.500" stop-color="#c9a6f8" stop-opacity="0.2597"/>
+      <stop offset="0.667" stop-color="#c9a6f8" stop-opacity="0.1081"/>
+      <stop offset="0.850" stop-color="#c9a6f8" stop-opacity="0.0310"/>
+      <stop offset="1.000" stop-color="#c9a6f8" stop-opacity="0.0000"/>
+    </radialGradient>
+    <radialGradient id="blob2" cx="80" cy="360" r="840.0" gradientUnits="userSpaceOnUse">
+      <stop offset="0.000" stop-color="#b894f0" stop-opacity="0.5500"/>
+      <stop offset="0.200" stop-color="#b894f0" stop-opacity="0.4594"/>
+      <stop offset="0.333" stop-color="#b894f0" stop-opacity="0.3339"/>
+      <stop offset="0.500" stop-color="#b894f0" stop-opacity="0.1786"/>
+      <stop offset="0.667" stop-color="#b894f0" stop-opacity="0.0743"/>
+      <stop offset="0.850" stop-color="#b894f0" stop-opacity="0.0213"/>
+      <stop offset="1.000" stop-color="#b894f0" stop-opacity="0.0000"/>
+    </radialGradient>
+    <radialGradient id="blob3" cx="40" cy="80" r="660.0" gradientUnits="userSpaceOnUse">
+      <stop offset="0.000" stop-color="#d7c4fb" stop-opacity="0.5000"/>
+      <stop offset="0.200" stop-color="#d7c4fb" stop-opacity="0.4176"/>
+      <stop offset="0.333" stop-color="#d7c4fb" stop-opacity="0.3036"/>
+      <stop offset="0.500" stop-color="#d7c4fb" stop-opacity="0.1623"/>
+      <stop offset="0.667" stop-color="#d7c4fb" stop-opacity="0.0675"/>
+      <stop offset="0.850" stop-color="#d7c4fb" stop-opacity="0.0194"/>
+      <stop offset="1.000" stop-color="#d7c4fb" stop-opacity="0.0000"/>
+    </radialGradient>
+    <radialGradient id="blob4" cx="400" cy="-20" r="960.0" gradientUnits="userSpaceOnUse">
+      <stop offset="0.000" stop-color="#ddd2ff" stop-opacity="0.7000"/>
+      <stop offset="0.200" stop-color="#ddd2ff" stop-opacity="0.5847"/>
+      <stop offset="0.333" stop-color="#ddd2ff" stop-opacity="0.4250"/>
+      <stop offset="0.500" stop-color="#ddd2ff" stop-opacity="0.2273"/>
+      <stop offset="0.667" stop-color="#ddd2ff" stop-opacity="0.0945"/>
+      <stop offset="0.850" stop-color="#ddd2ff" stop-opacity="0.0271"/>
+      <stop offset="1.000" stop-color="#ddd2ff" stop-opacity="0.0000"/>
+    </radialGradient>
+    <radialGradient id="blob5" cx="560" cy="80" r="840.0" gradientUnits="userSpaceOnUse">
+      <stop offset="0.000" stop-color="#e4dbff" stop-opacity="0.5500"/>
+      <stop offset="0.200" stop-color="#e4dbff" stop-opacity="0.4594"/>
+      <stop offset="0.333" stop-color="#e4dbff" stop-opacity="0.3339"/>
+      <stop offset="0.500" stop-color="#e4dbff" stop-opacity="0.1786"/>
+      <stop offset="0.667" stop-color="#e4dbff" stop-opacity="0.0743"/>
+      <stop offset="0.850" stop-color="#e4dbff" stop-opacity="0.0213"/>
+      <stop offset="1.000" stop-color="#e4dbff" stop-opacity="0.0000"/>
+    </radialGradient>
+    <radialGradient id="blob6" cx="700" cy="200" r="720.0" gradientUnits="userSpaceOnUse">
+      <stop offset="0.000" stop-color="#d8ee90" stop-opacity="0.4500"/>
+      <stop offset="0.200" stop-color="#d8ee90" stop-opacity="0.3759"/>
+      <stop offset="0.333" stop-color="#d8ee90" stop-opacity="0.2732"/>
+      <stop offset="0.500" stop-color="#d8ee90" stop-opacity="0.1461"/>
+      <stop offset="0.667" stop-color="#d8ee90" stop-opacity="0.0608"/>
+      <stop offset="0.850" stop-color="#d8ee90" stop-opacity="0.0174"/>
+      <stop offset="1.000" stop-color="#d8ee90" stop-opacity="0.0000"/>
+    </radialGradient>
+    <radialGradient id="blob7" cx="640" cy="320" r="540.0" gradientUnits="userSpaceOnUse">
+      <stop offset="0.000" stop-color="#eaf6c0" stop-opacity="0.3000"/>
+      <stop offset="0.200" stop-color="#eaf6c0" stop-opacity="0.2506"/>
+      <stop offset="0.333" stop-color="#eaf6c0" stop-opacity="0.1821"/>
+      <stop offset="0.500" stop-color="#eaf6c0" stop-opacity="0.0974"/>
+      <stop offset="0.667" stop-color="#eaf6c0" stop-opacity="0.0405"/>
+      <stop offset="0.850" stop-color="#eaf6c0" stop-opacity="0.0116"/>
+      <stop offset="1.000" stop-color="#eaf6c0" stop-opacity="0.0000"/>
+    </radialGradient>
+    <radialGradient id="blob8" cx="330" cy="450" r="1140.0" gradientUnits="userSpaceOnUse">
+      <stop offset="0.000" stop-color="#faf8ff" stop-opacity="0.7500"/>
+      <stop offset="0.200" stop-color="#faf8ff" stop-opacity="0.6265"/>
+      <stop offset="0.333" stop-color="#faf8ff" stop-opacity="0.4554"/>
+      <stop offset="0.500" stop-color="#faf8ff" stop-opacity="0.2435"/>
+      <stop offset="0.667" stop-color="#faf8ff" stop-opacity="0.1013"/>
+      <stop offset="0.850" stop-color="#faf8ff" stop-opacity="0.0290"/>
+      <stop offset="1.000" stop-color="#faf8ff" stop-opacity="0.0000"/>
     </radialGradient>
 
-    <linearGradient id="sheen" x1="0" y1="122" x2="0" y2="338" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#f4f1fa" stop-opacity="0.13"/>
-      <stop offset="0.5" stop-color="#f4f1fa" stop-opacity="0"/>
-    </linearGradient>
-
-    <filter id="cardshadow" x="-8%" y="-14%" width="116%" height="134%">
-      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#000000" flood-opacity="0.45"/>
+    <!-- Union the shaft and chevron into one mask so the overlap at the
+         tip stays a single opacity, then tint. A light blur matches the
+         softened stroke of the original art. -->
+    <mask id="arrowmask" maskUnits="userSpaceOnUse" x="200" y="140" width="260" height="160">
+      <rect x="200" y="140" width="260" height="160" fill="black"/>
+      <g fill="none" stroke="white" stroke-width="22"
+         stroke-linecap="round" stroke-linejoin="round">
+        <path d="M256 222 H392"/>
+        <path d="M366 190 L410 222 L366 254"/>
+      </g>
+    </mask>
+    <filter id="arrowsoft" x="-5%" y="-40%" width="110%" height="180%">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="0.7"/>
     </filter>
   </defs>
 
-  <!-- canvas -->
-  <rect width="660" height="400" fill="url(#canvas)"/>
-  <rect width="660" height="400" fill="url(#glow)"/>
+  <!-- paper canvas -->
+  <rect width="660" height="400" fill="#faf8ff"/>
+  <rect width="660" height="400" fill="url(#blob1)"/>
+  <rect width="660" height="400" fill="url(#blob2)"/>
+  <rect width="660" height="400" fill="url(#blob3)"/>
+  <rect width="660" height="400" fill="url(#blob4)"/>
+  <rect width="660" height="400" fill="url(#blob5)"/>
+  <rect width="660" height="400" fill="url(#blob6)"/>
+  <rect width="660" height="400" fill="url(#blob7)"/>
+  <rect width="660" height="400" fill="url(#blob8)"/>
 
-  <!-- drop surface: both icons and both Finder labels land on this -->
-  <rect x="40" y="122" width="580" height="216" rx="28" fill="#7d68bc" filter="url(#cardshadow)"/>
-  <rect x="40" y="122" width="580" height="216" rx="28" fill="url(#sheen)"/>
-  <rect x="40.75" y="122.75" width="578.5" height="214.5" rx="27.25"
-        fill="none" stroke="#0c0814" stroke-opacity="0.3" stroke-width="1.5"/>
-
-  <!-- drag affordance: app icon (x 165) -> Applications alias (x 495) -->
-  <g fill="none" stroke="#0c0814" stroke-opacity="0.92" stroke-width="14"
-     stroke-linecap="round" stroke-linejoin="round">
-    <path d="M266 216 H372"/>
-    <path d="M360 196 L392 216 L360 236"/>
-  </g>
-
-  <!-- brand lockup: the logo as shipped, then the wordmark.
-       The mark is assets/logo.png itself, referenced rather than copied, so
-       there is still one owner of the logo; only the rendered .png ships.
-       The wordmark is drawn as strokes, not type, so the asset carries no
-       font dependency and renders identically on any machine. -->
-  <image href="../../../../assets/logo.png" x="221" y="27" width="64" height="64"/>
-  <g fill="none" stroke="#f4f1fa" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
-    <circle cx="321" cy="68" r="12"/>
-    <path d="M349 56 L349 70 A10 10 0 0 0 369 70 L369 56"/>
-    <path d="M395 38 L395 68 A12 12 0 0 0 407 80"/>
-    <path d="M385 54 H407"/>
-    <path d="M423 38 L423 68 A12 12 0 0 0 435 80"/>
-  </g>
+  <!-- drag affordance: app icon (x 165) -> Applications alias (x 495).
+       Colour is a translucent lavender (#8c6ce6 at ~49% opacity),
+       shaft from x 256 to 392 at y 222, chevron tip at x 410. -->
+  <rect width="660" height="400" fill="#8c6ce6" fill-opacity="0.4902"
+        mask="url(#arrowmask)" filter="url(#arrowsoft)"/>
 </svg>

@@ -244,8 +244,9 @@ Local `bun run tauri build` is fine for smoke-testing your own arch.
 [`crates/outl-desktop/src-tauri/dmg/background.svg`](../crates/outl-desktop/src-tauri/dmg/background.svg) is the source of truth.
 `background.png` beside it (660x400, Tauri's default dmg window size) is what the bundler actually consumes, and `tauri.conf.json`'s `bundle.macOS.dmg` places the app and the `Applications` alias on it.
 Regenerate with `nix run nixpkgs#resvg -- background.svg background.png -w 660`.
-The card's fill is tuned to a specific luminance so that both system label colours clear WCAG AA on it, because the Finder draws those labels in a colour that flips with the OS appearance.
-That reasoning and its numbers live in the SVG's own comment; lightening or darkening the band under the labels breaks one appearance.
+The field is the light brand paper (`#faf8ff`), so Light Mode labels clear WCAG AA comfortably (about 17.8:1).
+Dark Mode labels are close to white and land at about 1.18:1, which does not clear AA.
+That trade-off is written in the SVG's own comment and was accepted with this art.
 
 Two things about it are silent, which is why they are written down:
 
@@ -259,7 +260,7 @@ Two things about it are silent, which is why they are written down:
   AeroSpace (or any tiler) snaps that window first, so the snapped size is what ships.
   CI has no window manager, so the configured size sticks there.
 
-There is no retina variant: `tauri-bundler` copies the single `background` file verbatim and has no `@2x` or `tiffutil` path, which is why the art is drawn with flat shapes and thick strokes.
+There is no retina variant: `tauri-bundler` copies the single `background` file verbatim and has no `@2x` or `tiffutil` path, which is why the art is drawn with soft radial washes and a thick rounded arrow stroke.
 
 **`desktop.yml` has no `aarch64` leg, on purpose.**
 Its `check` job compiles the whole desktop tree on Linux, so a compile error reaches a PR there whatever the architecture; what is *specific* to `aarch64` is the bundling — the runner's webkit2gtk, linuxdeploy's `aarch64` AppImage tooling, the per-arch `AppRun` seed — and none of that is exercised by a `--no-bundle` debug build.
