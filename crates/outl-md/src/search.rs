@@ -86,6 +86,11 @@ impl SearchQuery {
         Some(Self { phrase, check })
     }
 
+    /// Whether the query is one word, so the phrase and the term coincide.
+    pub fn is_single_word(&self) -> bool {
+        self.check.len() == 1 && self.phrase == self.check[0]
+    }
+
     /// Whether every term occurs in `folded` (already lowercased).
     pub fn matches(&self, folded: &str) -> bool {
         self.check.iter().all(|t| folded.contains(t.as_str()))
@@ -105,7 +110,7 @@ impl SearchQuery {
         for t in &self.check {
             first_pos = first_pos.min(folded.find(t.as_str())?);
         }
-        let phrase_pos = if self.check.len() == 1 && self.phrase == self.check[0] {
+        let phrase_pos = if self.is_single_word() {
             Some(first_pos)
         } else {
             folded.find(self.phrase.as_str())

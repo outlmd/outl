@@ -150,6 +150,10 @@ impl BlockIndex {
     /// scattered terms), then match position (prefix > middle), then
     /// shorter text, then NodeId (ULID-sortable) so autocomplete order
     /// stays deterministic across rebuilds.
+    /// A one-word query skips the tier and keeps the pre-#639 order
+    /// (position, then byte length of the original text): the exact tier
+    /// would otherwise reorder text whose lowercase changes its length,
+    /// like `K` (Kelvin sign) against `ka` for `k`.
     ///
     /// Uses the precomputed [`BlockEntry::text_fold`] in a single pass, so
     /// per-keystroke cost stays O(blocks) with no per-block allocation.
@@ -163,8 +167,14 @@ impl BlockIndex {
             .values()
             .filter_map(|b| q.rank(&b.text_fold).map(|r| (b, r)))
             .collect();
+        let single_word = q.is_single_word();
         hits.sort_by(|(a, ar), (b, br)| {
-            ar.cmp(br)
+            let by_rank = if single_word {
+                ar.pos.cmp(&br.pos)
+            } else {
+                ar.cmp(br)
+            };
+            by_rank
                 .then_with(|| a.text.len().cmp(&b.text.len()))
                 .then_with(|| a.id.cmp(&b.id))
         });

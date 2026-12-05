@@ -363,11 +363,21 @@ mod legacy_equivalence {
         hits.into_iter().map(|(b, _)| b.id).collect()
     }
 
+    /// `K` (Kelvin sign, 3 bytes) lowercases to `k`, so it is an exact hit
+    /// for `k`, but the legacy order put the shorter `ka` first.
+    #[test]
+    fn a_length_changing_fold_keeps_the_legacy_order() {
+        let (idx, _) = index_of(&["\u{212A}", "ka"]);
+        let new: Vec<NodeId> = idx.search_text("k", 1).iter().map(|b| b.id).collect();
+        assert_eq!(new, old_search(&idx, "k", 1));
+        assert_eq!(idx.search_text("k", 1)[0].text, "ka");
+    }
+
     proptest! {
         #[test]
         fn single_term_search_matches_the_legacy_order(
-            texts in proptest::collection::vec("[aAbB ]{0,12}", 0..40),
-            q in "[ab]{1,3}",
+            texts in proptest::collection::vec("[aAbB\u{212A}İ ]{0,12}", 0..40),
+            q in "[abk]{1,3}",
         ) {
             let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
             let (idx, _) = index_of(&refs);
