@@ -74,6 +74,7 @@ mod peer_label;
 mod peers;
 mod peers_lock;
 mod pending;
+mod pq;
 mod progress;
 mod protocol;
 mod revoke;

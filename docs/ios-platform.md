@@ -137,9 +137,10 @@ The Info.plist is committed, so the two must agree:
 - **exempt** → `ITSAppUsesNonExemptEncryption: false`
 - **documented** → `ITSAppUsesNonExemptEncryption: true` plus `ITSEncryptionExportComplianceCode: <code from App Store Connect>`
 
-What outl ships is iroh/QUIC over rustls + ring, with an ed25519 device identity.
+What outl ships is iroh/QUIC over rustls + aws-lc-rs (hybrid ML-KEM key exchange for peer connections), with an ed25519 device identity.
 Whether that is exempt is a regulatory call, not a code one, and `false` records the call the maintainer already made in App Store Connect.
 If that answer changes, the key changes with it.
+The switch to aws-lc-rs and a hybrid ML-KEM exchange is new input to that call, and re-checking it is the maintainer's.
 
 ---
 

@@ -67,7 +67,7 @@ pub use alpn::{ASSET_ALPN, PAIRING_ALPN, SNAPSHOT_ALPN, SYNC_ALPN};
 pub(crate) use asset::{decode_asset_manifest, encode_asset_manifest};
 pub(crate) use close::{
     classify_close, close_refusal_reason, read_failure_context, CloseVerdict, CLOSE_NORMAL,
-    CLOSE_UNKNOWN_PEER, CLOSE_WORKSPACE_MISMATCH,
+    CLOSE_PQ_REQUIRED, CLOSE_UNKNOWN_PEER, CLOSE_WORKSPACE_MISMATCH,
 };
 pub(crate) use delta::{
     decode_ops_blob, decode_request, decode_response, encode_op, encode_ops_blob, encode_request,

@@ -1,6 +1,7 @@
 //! Which conversations this endpoint will accept, and at which version.
 //!
-//! One iroh endpoint per device answers four ALPNs, and an ALPN string is the
+//! One iroh endpoint per device answers four ALPNs. Past the TLS key-exchange
+//! group (X25519MLKEM768 is required, see `crate::pq`), an ALPN string is the
 //! only negotiation this protocol has: there is no capability handshake and no
 //! compat shim, so a version bump is how two builds that must not talk are made
 //! to fail at connect instead of half-conversing. The rationale for each bump

@@ -155,3 +155,4 @@
   * [0363: Capture from outside the iOS app lands through an inbox the app drains](rfcs/0363-ios-quick-capture.md)
   * [0377: Crash reporting that is on by default and cannot see your notes](rfcs/0377-crash-reporting.md)
   * [0557: Merging pages: move the blocks, trash the source, leave its names behind as aliases](rfcs/0557-page-merge-and-rename.md)
+  * [0653: Peer sync requires a post-quantum key exchange, enforced by a hook](rfcs/0653-pq-key-exchange.md)

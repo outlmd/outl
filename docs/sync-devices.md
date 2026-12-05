@@ -106,6 +106,7 @@ Each device shows its state, and a live line shows what is moving ("Receiving 42
 | Orange dot | No paired device is reachable | Open outl on the other device. A phone only answers while the app is open or in a background window |
 | Amber "went away, will retry" | The other device locked its screen or slept mid-sync | Nothing. The next pass resends |
 | Red "failed" | The other device refused or the two builds cannot talk | Update both to the same version. If you removed this device from the other one, pair again |
+| "Sync failed", detail "peer runs an outl build without post-quantum sync; update outl on that device" | The other device runs a build without the post-quantum key exchange. Only the updated device shows this, the old build shows a generic error | Update outl on that device |
 
 ## Daily use
 

@@ -152,7 +152,11 @@ pub(crate) async fn connect_with_fallback(
     .await
     {
         Ok(Ok(conn)) => return Ok(conn),
-        Ok(Err(e)) if !had_direct => return Err(e).context("connect for delta sync"),
+        // A post-quantum refusal is deterministic: the relay retry would be
+        // refused again, and a relay timeout would hide the "update outl" message.
+        Ok(Err(e)) if !had_direct || crate::pq::refused(&e) => {
+            return Err(e).context("connect for delta sync")
+        }
         Err(_) if !had_direct => return Err(anyhow::anyhow!("connect for delta sync timed out")),
         Ok(Err(e)) => debug!(
             "direct connect to {} failed ({e}); retrying via relay/discovery",
@@ -323,7 +327,20 @@ async fn delta_sync_inner(
     //
     // It is also what decides reachability (`PeerConnections::health`), since
     // connecting is the only step that answers "can this device be reached".
-    let conn = conns.get_or_connect(peer.addr.clone()).await?;
+    let conn = match conns.get_or_connect(peer.addr.clone()).await {
+        Ok(conn) => conn,
+        // The dial reached a device that is up and refused it for a missing
+        // post-quantum handshake: say so, not "offline".
+        Err(e) if crate::pq::is_refusal(&e) => {
+            progress.emit(SyncProgress::Failed {
+                peer: peer_short.clone(),
+                error: crate::pq::PEER_NEEDS_UPDATE.to_string(),
+            });
+            // The CLI and `outl serve` print only the outermost context.
+            return Err(e.context(crate::pq::PEER_NEEDS_UPDATE));
+        }
+        Err(e) => return Err(e),
+    };
 
     let (mut send, mut recv) = conn.open_bi().await.context("open bi stream")?;
 

@@ -111,6 +111,9 @@ pub(crate) const LEGACY_DEFAULT_RELAY_HOST: &str = "use1-1.relay.avelino.outl.ir
 /// still paired through outl's and stored outl's as the way back
 /// ([issue #418](https://github.com/outlmd/outl/issues/418)).
 /// `production_endpoints_use_the_configured_relay` pins it.
+///
+/// The third guarantee is post-quantum key exchange for every peer connection
+/// ([`crate::pq`]).
 fn n0_builder_ipv4_only(relay_url: Option<&str>) -> Builder {
     // `clear_ip_transports()` drops the pre-configured 0.0.0.0 + [::] sockets;
     // `bind_addr("0.0.0.0:0")` re-adds IPv4 only. `bind_addr` only errors on an
@@ -126,7 +129,11 @@ fn n0_builder_ipv4_only(relay_url: Option<&str>) -> Builder {
     // with `invalid peer certificate: UnknownIssuer`. Enabling the feature alone
     // is not sufficient: the default stays `EmbeddedWebPki` unless `system()` is
     // passed explicitly.
+    // The provider overrides the ring one `presets::N0` picked, and the hook
+    // refuses any peer that did not land on X25519MLKEM768 (issue #653).
     let builder = iroh::Endpoint::builder(presets::N0)
+        .crypto_provider(crate::pq::provider())
+        .hooks(crate::pq::RequirePostQuantum)
         .ca_tls_config(CaTlsConfig::system())
         .clear_ip_transports()
         .bind_addr(IPV4_UNSPECIFIED)
@@ -466,7 +473,9 @@ pub(crate) mod tests {
                 continue;
             }
             scanned += 1;
-            if text.contains("n0_builder_ipv4_only") {
+            // Test modules may build a deliberately odd endpoint (pq.rs does).
+            let production = text.split("#[cfg(test)]").next().unwrap_or(&text);
+            if text.contains("n0_builder_ipv4_only") || production.contains("Endpoint::builder(") {
                 offenders.push(rel);
             }
         }

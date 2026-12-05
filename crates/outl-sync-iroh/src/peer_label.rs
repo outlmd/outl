@@ -495,6 +495,7 @@ mod tests {
             ("identity.rs", 1, "this device's own node id"),
             ("pairing.rs", 3, "2 in an identity-mismatch error (pre-pairing, no entry yet), 1 is our own ready addr"),
             ("peer_conn.rs", 2, "the connection pool: holds an endpoint and an id, no workspace path"),
+            ("pq.rs", 2, "the post-quantum hook: runs inside the endpoint, no workspace path, and the dialer is often not in `peers.json`"),
         ];
 
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");

@@ -56,6 +56,7 @@ Every iroh connection is end-to-end encrypted with QUIC + TLS 1.3, keyed to the 
 The relay forwards opaque ciphertext.
 It has no key, so a relay — outl's, n0's, or yours — sees encrypted bytes and nothing else.
 This is true on any relay, with no extra work.
+The peer-to-peer key exchange is post-quantum (X25519MLKEM768), so the ciphertext a relay forwards cannot be recorded now and opened later.
 
 **The relay can see metadata.**
 Specifically, when traffic is relayed it observes:
@@ -117,6 +118,10 @@ Once n0's relay is off, the hint is replaced by a load-time rewrite of the old h
 - **Not content privacy.**
   Content is E2E encrypted on *any* relay (ours, n0's, or yours).
   Running the box changes *who sees metadata*, not *whether content is private*.
+- **Not the device-to-relay link.**
+  Peer traffic is post-quantum end to end, but the HTTPS session between a device and the relay, the relay's address-discovery probe and pkarr are separate TLS sessions.
+  They negotiate a post-quantum group when the server offers one and a classical group otherwise, and outl's stock relay image is classical.
+  What crosses them is metadata (endpoint ids, who talks to whom), never note content.
 - **Not address lookup.**
   iroh has *two* services: the **relay** (NAT traversal + fallback) and **address lookup** (endpoint ID → current home relay and addresses).
   outl still uses n0's free public address lookup (`dns.iroh.link`, pkarr): each device publishes a signed record mapping its node id to its home relay there.

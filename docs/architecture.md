@@ -279,7 +279,8 @@ Insert mode in the TUI defers the reload via a `pending_reload` flag drained on 
 
 ## Future considerations (documented, not built)
 
-- **End-to-end encryption** of sync traffic — iroh supports it, we'll enable.
+- ~~**End-to-end encryption** of sync traffic~~ (shipped): every peer connection is QUIC + TLS 1.3 with a post-quantum key exchange ([RFC 0653](rfcs/0653-pq-key-exchange.md)).
+  Device identities are still classical ed25519.
 - **Per-workspace identity** — each device gets a stable ActorId, stored **outside** the workspace in the device store (`~/.config/outl/actors/<workspace-id>`, or `$OUTL_DEVICE_DIR`) so two devices syncing one directory can never read the same one.
   See [storage.md → Where the actor id lives](storage.md#where-the-actor-id-lives--outside-the-workspace).
   Global preferences — theme, vim mode, font size, last workspace — live separately in `~/.config/outl/config.toml` via the `outl-config` crate.

@@ -110,6 +110,11 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Changed
 
+- **BREAKING: sync now requires a post-quantum key exchange.**
+  Every peer connection has to negotiate the hybrid group X25519MLKEM768 (ML-KEM-768 with X25519), and anything else is refused.
+  Every device has to be updated together: the updated device reports the old peer as "Sync failed" with the detail "peer runs an outl build without post-quantum sync; update outl on that device", the old build shows a generic error, and nothing syncs between them until both are updated.
+  Device identities stay ed25519, and the relay links are unchanged ([Sync](docs/sync.md), [RFC 0653](docs/rfcs/0653-pq-key-exchange.md)).
+
 - **The macOS dmg install window uses the brand paper background.**
   The dark canvas, mid-lilac card and logo lockup are gone.
   The field is `#faf8ff` with violet and lavender washes and a quiet lime tip on the right, plus a translucent arrow between the app and Applications.

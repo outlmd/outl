@@ -29,6 +29,11 @@ pub(crate) const CLOSE_WORKSPACE_MISMATCH: u32 = 3;
 /// on this side. Sent before any payload.
 pub(crate) const CLOSE_UNKNOWN_PEER: u32 = 4;
 
+/// Close code: the connection negotiated a TLS key-exchange group other than
+/// X25519MLKEM768 (issue #653). Sent right after the handshake, before any
+/// payload.
+pub(crate) const CLOSE_PQ_REQUIRED: u32 = 5;
+
 /// What a peer's close means for the pass that just ran.
 ///
 /// The distinction is the difference between "your sync is broken" and "your
