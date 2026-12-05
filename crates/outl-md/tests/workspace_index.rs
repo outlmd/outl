@@ -294,7 +294,7 @@ fn title_prefix_lookup() {
         ("pages/c.md", "title:: Banana\n\n- a\n"),
     ]);
     let idx = WorkspaceIndex::build(dir.path());
-    let hits = idx.pages_by_title_prefix("Ap", 10);
+    let hits = idx.search_pages("Ap", 10);
     assert_eq!(hits.len(), 2);
     let names: Vec<_> = hits.iter().map(|p| p.title.as_str()).collect();
     assert!(names.contains(&"Apple"));
@@ -319,7 +319,7 @@ fn alias_names_land_on_the_entry_and_resolve_like_the_title() {
 
     // Autocomplete matches aliases beside titles; the page still shows
     // once, ranked by its title.
-    let hits = idx.pages_by_title_prefix("nyc", 10);
+    let hits = idx.search_pages("nyc", 10);
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].title, "New York");
 }
@@ -495,4 +495,60 @@ fn alias_never_shadows_a_title_and_dropping_it_does_not_orphan_it() {
     b.aliases = vec![];
     idx.insert_page(b);
     assert_eq!(idx.by_title("NYC").unwrap().slug, "a");
+}
+
+fn term_index() -> (tempfile::TempDir, WorkspaceIndex) {
+    let dir = write_workspace(&[
+        ("pages/terms.md", "title:: TermA TermB TermC\n\n- a\n"),
+        ("pages/other.md", "title:: Unrelated\n\n- a\n"),
+    ]);
+    let idx = WorkspaceIndex::build(dir.path());
+    (dir, idx)
+}
+
+#[test]
+fn search_pages_matches_terms_in_any_order() {
+    let (_dir, idx) = term_index();
+    for q in ["terma termc", "termc terma"] {
+        let hits = idx.search_pages(q, 10);
+        assert_eq!(hits.len(), 1, "{q}");
+        assert_eq!(hits[0].slug, "terms");
+    }
+}
+
+#[test]
+fn search_pages_matches_an_interior_word_and_the_slug() {
+    let (_dir, idx) = term_index();
+    assert_eq!(idx.search_pages("termb", 10)[0].slug, "terms");
+    assert_eq!(idx.search_pages("other", 10)[0].slug, "other");
+}
+
+#[test]
+fn search_pages_puts_the_exact_title_first() {
+    let dir = write_workspace(&[
+        ("pages/a.md", "title:: Apple Pie\n\n- a\n"),
+        ("pages/b.md", "title:: Apple\n\n- a\n"),
+        ("pages/c.md", "title:: Big Apple\n\n- a\n"),
+    ]);
+    let idx = WorkspaceIndex::build(dir.path());
+    let slugs: Vec<_> = idx
+        .search_pages("apple", 10)
+        .iter()
+        .map(|p| p.slug.as_str())
+        .collect();
+    assert_eq!(slugs[0], "b");
+    assert_eq!(slugs.len(), 3);
+}
+
+#[test]
+fn search_pages_is_case_insensitive_for_an_uppercase_query() {
+    let (_dir, idx) = term_index();
+    assert_eq!(idx.search_pages("TERMA TERMC", 10).len(), 1);
+}
+
+#[test]
+fn search_pages_blank_query_returns_nothing() {
+    let (_dir, idx) = term_index();
+    assert!(idx.search_pages("", 10).is_empty());
+    assert!(idx.search_pages("   ", 10).is_empty());
 }

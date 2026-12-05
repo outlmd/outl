@@ -137,37 +137,34 @@ impl BlockIndex {
     }
 
     /// Iterate every indexed block in unspecified order. Used by
-    /// autocomplete (`((` popup) to fuzzy-match on `text`.
+    /// autocomplete (`((` popup), which ranks through [`Self::search_text`].
     pub fn iter_blocks(&self) -> impl Iterator<Item = &BlockEntry> {
         self.blocks.values()
     }
 
-    /// Find blocks whose text contains `query` (case-insensitive),
-    /// sorted by relevance heuristics, capped at `limit`.
+    /// Find blocks containing every whitespace-separated term of `query`,
+    /// in any order and ignoring case, capped at `limit`.
     ///
-    /// Scoring is deliberately simple:
-    ///   1. Prefer matches earlier in the string (prefix > middle).
-    ///   2. Tiebreak by shorter text (more specific blocks rank
-    ///      higher than long ones containing the query incidentally).
-    ///   3. Final tiebreak: NodeId (lexicographic, ULID-sortable) so
-    ///      autocomplete order stays deterministic across rebuilds.
+    /// [`crate::search`] owns the matching and ranking rules.
+    /// Order: tier (a block holding the whole query as one phrase beats
+    /// scattered terms), then match position (prefix > middle), then
+    /// shorter text, then NodeId (ULID-sortable) so autocomplete order
+    /// stays deterministic across rebuilds.
     ///
-    /// Uses the precomputed [`BlockEntry::text_fold`] so per-keystroke
-    /// cost stays O(blocks). The bench in `#12` measures the upper
-    /// bound; a fzf-style scorer can drop in later behind this
-    /// signature without affecting callers.
+    /// Uses the precomputed [`BlockEntry::text_fold`] in a single pass, so
+    /// per-keystroke cost stays O(blocks) with no per-block allocation.
+    /// A blank query returns nothing.
     pub fn search_text(&self, query: &str, limit: usize) -> Vec<&BlockEntry> {
-        if query.is_empty() {
+        let Some(q) = crate::search::SearchQuery::new(query) else {
             return Vec::new();
-        }
-        let needle = query.to_lowercase();
-        let mut hits: Vec<(&BlockEntry, usize)> = self
+        };
+        let mut hits: Vec<(&BlockEntry, crate::search::Rank)> = self
             .blocks
             .values()
-            .filter_map(|b| b.text_fold.find(&needle).map(|pos| (b, pos)))
+            .filter_map(|b| q.rank(&b.text_fold).map(|r| (b, r)))
             .collect();
-        hits.sort_by(|(a, ap), (b, bp)| {
-            ap.cmp(bp)
+        hits.sort_by(|(a, ar), (b, br)| {
+            ar.cmp(br)
                 .then_with(|| a.text.len().cmp(&b.text.len()))
                 .then_with(|| a.id.cmp(&b.id))
         });

@@ -84,6 +84,9 @@ pub fn handler(ctx: &WsCtx, args: &SearchArgs) -> Result<Value, ApiError> {
 /// MCP shim so it can amortise the index across read-only calls.
 pub fn handler_with_index(index: &WorkspaceIndex, args: &SearchArgs) -> Result<Value, ApiError> {
     let scope = Scope::parse(&args.r#in)?;
+    if args.query.trim().is_empty() {
+        return Err(ApiError::new(codes::INVALID_ARG, "query is empty"));
+    }
     let mut data = serde_json::Map::new();
 
     if matches!(scope, Scope::Blocks | Scope::All) {
@@ -104,7 +107,7 @@ pub fn handler_with_index(index: &WorkspaceIndex, args: &SearchArgs) -> Result<V
     }
 
     if matches!(scope, Scope::Pages | Scope::All) {
-        let hits = index.pages_by_title_prefix(&args.query, args.limit);
+        let hits = index.search_pages(&args.query, args.limit);
         let payload: Vec<Value> = hits
             .into_iter()
             .map(|p| {

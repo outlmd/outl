@@ -156,7 +156,7 @@ The TUI is vim-style by definition.
 | Reselect last Visual range (chord) | `g v` | `g v` | none |
 | Search workspace for word / block text, forward | `*` | `*` *(seeds picker)* | page switcher "Blocks" tab *(no hit-stepping)* |
 | Search workspace for word / block text, backward | `#` | `#` *(seeds picker)* | page switcher "Blocks" tab *(no hit-stepping)* |
-| Find text in the open page: matches highlighted, folded ones counted, `Enter` unfolds and lands, `n` / `N` repeat it, `Esc` in Normal clears the highlight (an all-lowercase query ignores case) | `/` · `Ctrl+F` / `/find-in-page` | `/` (Normal) · `Cmd+F` · `Ctrl+F` / `/find-in-page`, the two chords from inside a block too (`↓` / `↑` step, `Enter` lands, `Esc` goes back; `n` / `N` and the kept highlight are TUI-only) | none *(the Search tab finds blocks across every page)* |
+| Find text in the open page: matches highlighted, folded ones counted, `Enter` unfolds and lands, `n` / `N` repeat it, `Esc` in Normal clears the highlight (always case-insensitive) | `/` · `Ctrl+F` / `/find-in-page` | `/` (Normal) · `Cmd+F` · `Ctrl+F` / `/find-in-page`, the two chords from inside a block too (`↓` / `↑` step, `Enter` lands, `Esc` goes back; `n` / `N` and the kept highlight are TUI-only) | none *(the Search tab finds blocks across every page)* |
 | Undo last committed block mutation | `u` | `u` / `Cmd/Ctrl+Z` | keyboard toolbar |
 | Redo | `Ctrl+R` | `Ctrl+R` / `Cmd/Ctrl+Shift+Z` | keyboard toolbar |
 | Yank block ref → clipboard | `y r` / `/refer` | right-click the bullet → "Copy block ref" | long-press → "Copy block ref" |

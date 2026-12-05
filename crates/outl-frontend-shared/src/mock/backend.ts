@@ -1,5 +1,6 @@
 import type { Backlink, Palette, PageMeta, TimelineEvent } from "../api/types";
 import presets from "./presets.json";
+import { matchesQuery, searchQuery } from "../search";
 import { journalSlug, MockWorkspace, shiftDay } from "./workspace";
 
 type Args = Record<string, unknown>;
@@ -108,8 +109,11 @@ export function createMockBackend(ws = new MockWorkspace(), today = new Date()) 
   };
   const metas = (): PageMeta[] => [...ws.pages.values()].map((p) => p.meta);
   const search = (query: unknown) => {
-    const q = String(query ?? "").toLowerCase();
-    return metas().filter((m) => m.title.toLowerCase().includes(q) || m.slug.includes(q));
+    const q = searchQuery(String(query ?? ""));
+    if (!q) return metas();
+    return metas().filter((m) =>
+      matchesQuery(q, [m.title, m.slug, ...(m.aliases ?? [])]),
+    );
   };
 
   const backlinks = (slug: string): Backlink[] => {
@@ -211,9 +215,9 @@ export function createMockBackend(ws = new MockWorkspace(), today = new Date()) 
     search_pages: (a) => search(a.query),
     search_persons: (a) => search(a.query).filter((m) => m.slug === "ana"),
     search_blocks: (a) => {
-      const q = String(a.query ?? "").toLowerCase();
+      const q = searchQuery(String(a.query ?? ""));
       return [...ws.walk()]
-        .filter(([, n]) => n.text.toLowerCase().includes(q))
+        .filter(([, n]) => !q || matchesQuery(q, [n.text]))
         .slice(0, 25)
         .map(([p, n]) => ({ handle: `blk-${n.id}`, id: n.id, text: n.text, source_slug: p.meta.slug }));
     },

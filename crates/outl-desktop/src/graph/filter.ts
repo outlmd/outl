@@ -15,6 +15,7 @@
  */
 
 import type { GraphNode, PageGraph } from "@outl/shared/api/graph";
+import { matchesQuery, searchQuery } from "@outl/shared/search";
 
 export interface GraphTotals {
   pages: number;
@@ -42,15 +43,15 @@ export interface ListRow {
 }
 
 /**
- * The side list: nodes matching `query` (title or slug, case-insensitive),
+ * The side list: nodes matching `query` (every word in the title or slug, any order, case-insensitive),
  * most connected first, capped at `cap`. `total` is the uncapped count, so
  * the panel can say "200 of 1431" rather than hide the tail.
  */
 export function listRows(g: PageGraph, query: string, cap: number): { rows: ListRow[]; total: number } {
-  const q = query.trim().toLowerCase();
+  const q = searchQuery(query);
   const all: ListRow[] = [];
   g.nodes.forEach((node, i) => {
-    if (q && !node.title.toLowerCase().includes(q) && !node.slug.toLowerCase().includes(q)) return;
+    if (q && !matchesQuery(q, [node.title, node.slug])) return;
     all.push({ i, node });
   });
   all.sort((a, b) => b.node.degree - a.node.degree || label(a.node).localeCompare(label(b.node)));

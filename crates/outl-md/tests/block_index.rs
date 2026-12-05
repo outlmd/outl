@@ -276,3 +276,103 @@ fn mismatched_content_hash_skips_block_indexing() {
     idx.collect_page("p", &PathBuf::from("pages/p.md"), &ast.blocks, &stale);
     assert_eq!(idx.block_count(), 0, "stale sidecar entry must not index");
 }
+
+fn index_of(texts: &[&str]) -> (BlockIndex, Vec<NodeId>) {
+    let mut idx = BlockIndex::default();
+    let ids: Vec<NodeId> = texts.iter().map(|_| NodeId::new()).collect();
+    let md: String = texts.iter().map(|t| format!("- {t}\n")).collect();
+    let sidecar: Vec<SidecarBlock> = texts
+        .iter()
+        .zip(&ids)
+        .enumerate()
+        .map(|(i, (t, id))| sb(*id, t, i + 1, 0))
+        .collect();
+    idx.collect_page(
+        "p",
+        &PathBuf::from("pages/p.md"),
+        &parse(&md).blocks,
+        &sidecar,
+    );
+    (idx, ids)
+}
+
+#[test]
+fn search_text_matches_terms_in_any_order() {
+    let (idx, ids) = index_of(&["TermA TermB TermC"]);
+    for q in ["terma termc", "termc terma"] {
+        let hits = idx.search_text(q, 5);
+        assert_eq!(hits.len(), 1, "query {q:?}");
+        assert_eq!(hits[0].id, ids[0]);
+    }
+}
+
+#[test]
+fn search_text_uppercase_query_finds_lowercase_text() {
+    let (idx, ids) = index_of(&["terma notes"]);
+    let hits = idx.search_text("TERMA", 5);
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].id, ids[0]);
+}
+
+#[test]
+fn search_text_full_phrase_outranks_scattered_terms() {
+    let (idx, ids) = index_of(&[
+        "beta then alpha",
+        "x alpha beta with a much longer tail than the other block",
+    ]);
+    let hits = idx.search_text("alpha beta", 5);
+    assert_eq!(hits.len(), 2);
+    assert_eq!(hits[0].id, ids[1], "phrase tier beats shorter scattered");
+    assert_eq!(hits[1].id, ids[0]);
+}
+
+#[test]
+fn search_text_missing_term_excludes_block() {
+    let (idx, _) = index_of(&["alpha beta", "alpha gamma"]);
+    let hits = idx.search_text("alpha delta", 5);
+    assert!(hits.is_empty());
+}
+
+#[test]
+fn search_text_whitespace_only_query_returns_nothing() {
+    let (idx, _) = index_of(&["a b", "   "]);
+    assert!(idx.search_text("   ", 5).is_empty());
+    assert!(idx.search_text("\u{a0}\t", 5).is_empty());
+}
+
+mod legacy_equivalence {
+    use super::*;
+    use proptest::prelude::*;
+
+    /// Verbatim copy of the pre-#639 single-needle algorithm.
+    fn old_search(idx: &BlockIndex, query: &str, limit: usize) -> Vec<NodeId> {
+        if query.is_empty() {
+            return Vec::new();
+        }
+        let needle = query.to_lowercase();
+        let mut hits: Vec<(&outl_md::block_index::BlockEntry, usize)> = idx
+            .iter_blocks()
+            .filter_map(|b| b.text_fold.find(&needle).map(|pos| (b, pos)))
+            .collect();
+        hits.sort_by(|(a, ap), (b, bp)| {
+            ap.cmp(bp)
+                .then_with(|| a.text.len().cmp(&b.text.len()))
+                .then_with(|| a.id.cmp(&b.id))
+        });
+        hits.truncate(limit);
+        hits.into_iter().map(|(b, _)| b.id).collect()
+    }
+
+    proptest! {
+        #[test]
+        fn single_term_search_matches_the_legacy_order(
+            texts in proptest::collection::vec("[aAbB ]{0,12}", 0..40),
+            q in "[ab]{1,3}",
+        ) {
+            let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
+            let (idx, _) = index_of(&refs);
+            let new: Vec<NodeId> = idx.search_text(&q, 100).iter().map(|b| b.id).collect();
+            prop_assert_eq!(new, old_search(&idx, &q, 100));
+        }
+    }
+}

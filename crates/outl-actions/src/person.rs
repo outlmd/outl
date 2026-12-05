@@ -11,9 +11,11 @@ use outl_core::hlc::HlcGenerator;
 use outl_core::id::NodeId;
 use outl_core::property::PropValue;
 use outl_core::workspace::Workspace;
+use outl_md::search::{rank_pages, SearchQuery};
 
 use crate::error::ActionError;
 use crate::page::{list_all, set_property, PageMeta};
+use crate::page_search::PAGE_SEARCH_LIMIT;
 use crate::resolve::resolve_or_create_by_name;
 
 /// Page-level property key carrying the user-defined semantic type of
@@ -34,52 +36,26 @@ pub const PERSON_TYPE: &str = "person";
 /// Pages with `type:: person`, ranked against `query`. Powers the `@`
 /// mention autocomplete every client surfaces (TUI, desktop, mobile).
 ///
-/// Ranking uses the same shape as the desktop's `search_pages` Tauri
-/// ranking (exact → prefix → contains), against the title, the slug,
-/// and every `alias::` name. An empty query returns the first 25 person
-/// pages in
-/// **slug** order (the order `list_all` produces — slugs sort
-/// lexicographically). Returns at most 25 results.
+/// Ranks with the shared page ranker ([`outl_md::search::rank_pages`]):
+/// every word of the query must appear in the title, the slug or an
+/// `alias::` name, in any order and ignoring case. Exact beats prefix
+/// beats contains beats scattered words; ties break by case-insensitive
+/// title. An empty query returns the first [`PAGE_SEARCH_LIMIT`] person
+/// pages in **slug** order (the order `list_all` produces). Returns at
+/// most [`PAGE_SEARCH_LIMIT`] results.
 ///
 /// The filter is `page_type == PERSON_TYPE` exactly — the index already
 /// lowercased the property value, so we compare against the canonical
 /// lowercase form. Other types (`project`, …) and untyped pages are
 /// skipped.
 pub fn search_persons(workspace: &Workspace, query: &str) -> Vec<PageMeta> {
-    let q = query.trim().to_lowercase();
     let persons = list_all(workspace)
         .into_iter()
         .filter(|p| p.page_type.as_deref() == Some(PERSON_TYPE));
-    if q.is_empty() {
-        return persons.take(25).collect();
-    }
-    let mut scored: Vec<(u8, PageMeta)> = persons
-        .filter_map(|p| {
-            let title = p.title.to_lowercase();
-            let slug = p.slug.to_lowercase();
-            let names = std::iter::once(title)
-                .chain(std::iter::once(slug))
-                .chain(p.aliases.iter().map(|a| a.to_lowercase()));
-            let score = names.fold(3u8, |best, n| {
-                let s = if n == q {
-                    0
-                } else if n.starts_with(&q) {
-                    1
-                } else if n.contains(&q) {
-                    2
-                } else {
-                    3
-                };
-                best.min(s)
-            });
-            if score == 3 {
-                return None;
-            }
-            Some((score, p))
-        })
-        .collect();
-    scored.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.title.cmp(&b.1.title)));
-    scored.into_iter().map(|(_, p)| p).take(25).collect()
+    let Some(q) = SearchQuery::new(query) else {
+        return persons.take(PAGE_SEARCH_LIMIT).collect();
+    };
+    rank_pages(persons, &q, PAGE_SEARCH_LIMIT)
 }
 
 /// Resolve `name` to its person page, creating one if missing **and
@@ -191,6 +167,52 @@ mod tests {
 
         // Query that doesn't match any person returns empty.
         assert!(search_persons(&w, "zzz").is_empty());
+    }
+
+    fn add_person(w: &mut Workspace, hlc: &HlcGenerator, slug: &str, title: &str) {
+        let id = open_or_create(w, hlc, slug, title, PageKind::Page).unwrap();
+        set_property(
+            w,
+            hlc,
+            id,
+            TYPE_KEY,
+            Some(PropValue::Text(PERSON_TYPE.into())),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn search_persons_matches_words_in_any_order() {
+        let (mut w, hlc) = ws();
+        add_person(&mut w, &hlc, "ana-maria-souza", "Ana Maria Souza");
+        add_person(&mut w, &hlc, "bruno", "Bruno");
+        for q in ["souza ana", "ana souza"] {
+            let hits = search_persons(&w, q);
+            assert_eq!(hits.len(), 1, "query {q:?}");
+            assert_eq!(hits[0].title, "Ana Maria Souza");
+        }
+    }
+
+    #[test]
+    fn search_persons_uppercase_query_is_case_insensitive() {
+        let (mut w, hlc) = ws();
+        add_person(&mut w, &hlc, "avelino", "Avelino");
+        let hits = search_persons(&w, "AVEL");
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].title, "Avelino");
+    }
+
+    #[test]
+    fn search_persons_ranks_the_exact_title_first() {
+        let (mut w, hlc) = ws();
+        add_person(&mut w, &hlc, "ana-maria", "Ana Maria");
+        add_person(&mut w, &hlc, "ana", "Ana");
+        add_person(&mut w, &hlc, "joana", "Joana");
+        let titles: Vec<String> = search_persons(&w, "ana")
+            .into_iter()
+            .map(|p| p.title)
+            .collect();
+        assert_eq!(titles, ["Ana", "Ana Maria", "Joana"]);
     }
 
     #[test]

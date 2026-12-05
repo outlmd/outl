@@ -232,10 +232,9 @@ fn since_filter(s: &str) -> Result<dsl::Filter, String> {
 }
 
 fn text_filter(s: &str) -> Result<dsl::Filter, String> {
-    if s.is_empty() {
-        return Err("text requires something to search for".into());
-    }
-    Ok(dsl::Filter::Text(s.to_string()))
+    outl_md::search::SearchQuery::new(s)
+        .map(dsl::Filter::Text)
+        .ok_or_else(|| "text requires something to search for".to_string())
 }
 
 fn tag_filter(s: &str) -> Result<dsl::Filter, String> {
@@ -322,5 +321,51 @@ mod tests {
         })
         .unwrap();
         assert_eq!(q.filters.len(), 4);
+    }
+
+    #[test]
+    fn structured_query_text_matches_words_in_any_order() {
+        use outl_core::id::NodeId;
+        use outl_md::block_index::IdentifiedNode;
+        use outl_md::index::PageEntry;
+
+        let mut idx = WorkspaceIndex::default();
+        let path = std::path::PathBuf::from("pages/notes.md");
+        idx.insert_page(PageEntry {
+            path: path.clone(),
+            slug: "notes".to_string(),
+            title: "Notes".to_string(),
+            icon: None,
+            is_journal: false,
+            pinned: false,
+            page_type: None,
+            aliases: Vec::new(),
+        });
+        let nodes: Vec<IdentifiedNode> = ["TermA TermB TermC", "termb alone"]
+            .iter()
+            .map(|t| IdentifiedNode {
+                id: NodeId::new(),
+                text: (*t).to_string(),
+                properties: Default::default(),
+                children: Vec::new(),
+            })
+            .collect();
+        idx.collect_page_blocks_from_tree("notes", &path, &nodes);
+
+        let q = build_query_from_params(&QueryParams {
+            text: Some("termc terma".into()),
+            ..Default::default()
+        })
+        .unwrap();
+        let hits = run_against(&q, &idx);
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].text, "TermA TermB TermC");
+
+        let q = build_query_from_params(&QueryParams {
+            not_text: Some("termc terma".into()),
+            ..Default::default()
+        })
+        .unwrap();
+        assert_eq!(run_against(&q, &idx).len(), 1);
     }
 }

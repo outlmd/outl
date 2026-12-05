@@ -70,7 +70,7 @@ Every call after that only reads.
 
 | Tool | Arguments | Returns | Notes |
 |---|---|---|---|
-| `outl_search` | `query`, `in?` (`blocks` / `pages` / `all`), `limit?` | `{ blocks: [{ id, handle, page, path, text }], pages: […] }` | Full text. `in` defaults to `all`, `limit` to 50. |
+| `outl_search` | `query`, `in?` (`blocks` / `pages` / `all`), `limit?` | `{ blocks: [{ id, handle, page, path, text }], pages: […] }` | Words match in any order, ignoring case: in block text, and in page title, slug or alias. A blank query is an error. `in` defaults to `all`, `limit` to 50. |
 | `outl_query` | filters below | `{ count, results: [meta, …] }` | Filters **pages**. See below. |
 | `outl_backlinks` | `slug` | `{ backlinks: […] }` | Each carries the citing block, its ancestors and its page. |
 | `outl_tag_list` | none | `{ tags: [{ tag, count, pages }] }` | Every tag with usage counts. |

@@ -1,7 +1,7 @@
 {
   "text": [
     { "name": "a lowercase query matches every case", "text": "Foo foo FOO", "query": "foo", "ranges": [[0, 3], [4, 7], [8, 11]] },
-    { "name": "an uppercase query compares exactly", "text": "Foo foo FOO", "query": "FOO", "ranges": [[8, 11]] },
+    { "name": "an uppercase query still ignores case", "text": "Foo foo FOO", "query": "FOO", "ranges": [[0, 3], [4, 7], [8, 11]] },
     { "name": "an empty query matches nothing", "text": "abc", "query": "", "ranges": [] },
     { "name": "a query longer than the text matches nothing", "text": "ab", "query": "abc", "ranges": [] },
     { "name": "matches do not overlap", "text": "aaaa", "query": "aa", "ranges": [[0, 2], [2, 4]] },
@@ -18,8 +18,8 @@
     { "name": "final sigma is not sigma", "text": "ΣΑΣ", "query": "ς", "ranges": [] },
     { "name": "a combining mark is its own char", "text": "é", "query": "é", "ranges": [] },
     { "name": "a base letter before a combining mark matches", "text": "é", "query": "e", "ranges": [[0, 1]] },
-    { "name": "smartcase reads the Uppercase property, not Lu (lowercase circled a)", "text": "Ⓐ ⓐ", "query": "ⓐ", "ranges": [[0, 1], [2, 3]] },
-    { "name": "smartcase reads the Uppercase property, not Lu (capital circled A)", "text": "Ⓐ ⓐ", "query": "Ⓐ", "ranges": [[0, 1]] },
+    { "name": "a circled letter folds case (lowercase query)", "text": "Ⓐ ⓐ", "query": "ⓐ", "ranges": [[0, 1], [2, 3]] },
+    { "name": "a circled letter folds case (uppercase query)", "text": "Ⓐ ⓐ", "query": "Ⓐ", "ranges": [[0, 1], [2, 3]] },
     { "name": "a TODO prefix is raw text", "text": "TODO call mom", "query": "todo", "ranges": [[0, 4]] }
   ],
   "outline": [
@@ -40,16 +40,16 @@
       ]
     },
     {
-      "name": "smartcase across blocks, lowercase",
+      "name": "case is ignored across blocks, lowercase query",
       "query": "todo",
       "blocks": [{ "text": "Todo", "children": [] }, { "text": "todo", "children": [] }],
       "matches": [{ "flat_index": 0, "start": 0, "end": 4 }, { "flat_index": 1, "start": 0, "end": 4 }]
     },
     {
-      "name": "smartcase across blocks, uppercase",
+      "name": "case is ignored across blocks, uppercase query",
       "query": "Todo",
       "blocks": [{ "text": "Todo", "children": [] }, { "text": "todo", "children": [] }],
-      "matches": [{ "flat_index": 0, "start": 0, "end": 4 }]
+      "matches": [{ "flat_index": 0, "start": 0, "end": 4 }, { "flat_index": 1, "start": 0, "end": 4 }]
     },
     {
       "name": "an empty query matches no block",

@@ -176,8 +176,8 @@ impl App {
     /// up in the index for its display text. Empty query shows the
     /// most-recent blocks (ULID-sorted descending, so newest first),
     /// which is deterministic across rebuilds. Non-empty query
-    /// delegates to `WorkspaceIndex::search_block_text` which is
-    /// case-insensitive substring + prefix-first ranking.
+    /// delegates to `WorkspaceIndex::search_block_text`: every
+    /// word, any order, case-insensitive.
     fn candidates_for_blockref(&self, q: &str) -> Vec<String> {
         if q.is_empty() {
             // HashMap iteration order is unstable; sort descending by

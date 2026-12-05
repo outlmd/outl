@@ -14,8 +14,7 @@
  * The traps the fixture pins:
  *
  * - Offsets are **code points** (Rust `char`), never UTF-16 units.
- * - Smartcase reads the Unicode `Uppercase` property, which is Rust's
- *   `char::is_uppercase`, not `\p{Uppercase}` (they differ on `Ⓐ`).
+ * - Case is always ignored: there is no smartcase.
  * - Case folds **per char**: `'İ'` lowercases to two chars, and
  *   lowercasing the whole string would shift every offset after it.
  */
@@ -25,13 +24,10 @@ import { rawTextWithTodo } from "../outline";
 /** A half-open `[start, end)` range of code points. */
 export type CharRange = [number, number];
 
-const UPPERCASE = /\p{Uppercase}/u;
-
-/** A query resolved once: its chars, folded copies, and smartcase. */
+/** A query resolved once: its chars and folded copies. */
 interface Needle {
   chars: string[];
   lower: string[];
-  ignoreCase: boolean;
 }
 
 function needle(query: string): Needle | null {
@@ -40,7 +36,6 @@ function needle(query: string): Needle | null {
   return {
     chars,
     lower: chars.map((c) => c.toLowerCase()),
-    ignoreCase: !chars.some((c) => UPPERCASE.test(c)),
   };
 }
 
@@ -50,14 +45,14 @@ function needle(query: string): Needle | null {
  *  It is per char, so the folded copy's indices stay the hay's. */
 function scan(n: Needle, hay: string[], emit: (start: number, end: number) => void): void {
   const len = n.chars.length;
-  const lowerHay = n.ignoreCase ? hay.map((c) => c.toLowerCase()) : hay;
+  const lowerHay = hay.map((c) => c.toLowerCase());
   let i = 0;
   while (i + len <= hay.length) {
     let hit = true;
     for (let j = 0; j < len; j++) {
       const h = hay[i + j];
       if (h === n.chars[j]) continue;
-      if (n.ignoreCase && lowerHay[i + j] === n.lower[j]) continue;
+      if (lowerHay[i + j] === n.lower[j]) continue;
       hit = false;
       break;
     }

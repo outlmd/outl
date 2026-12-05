@@ -15,6 +15,7 @@ mod picker_tests {
         SwitchCandidate {
             label: label.to_string(),
             key: label.to_string(),
+            aliases: Vec::new(),
             kind: SwitchKind::Page,
             score: 0,
         }
@@ -33,6 +34,28 @@ mod picker_tests {
         )
         .unwrap();
         (app, dir)
+    }
+
+    #[test]
+    fn quick_switch_matches_title_word_plus_alias() {
+        let (mut app, _dir) = test_app();
+        let mut trip = page("Trip 2024");
+        trip.key = "trip-2024".to_string();
+        trip.aliases = vec!["NYC".to_string()];
+        let all = vec![trip, page("Other")];
+        app.overlay = Some(Overlay::QuickSwitch(QuickSwitchState {
+            query: crate::edit_buffer::EditBuffer::from_text("nyc 2024"),
+            all_candidates: all.clone(),
+            candidates: all,
+            selected: 0,
+            preview_cache: std::cell::RefCell::new(None),
+        }));
+        app.refresh_quick_switch();
+        let Some(Overlay::QuickSwitch(qs)) = &app.overlay else {
+            panic!("overlay closed");
+        };
+        let labels: Vec<&str> = qs.candidates.iter().map(|c| c.label.as_str()).collect();
+        assert_eq!(labels, ["Trip 2024"]);
     }
 
     /// Regression: deleting query characters must restore candidates an
@@ -81,6 +104,51 @@ mod picker_tests {
             vec!["foo".to_string(), "food".to_string()],
             "shrinking the query must restore candidates the longer query dropped"
         );
+    }
+
+    #[test]
+    fn quick_switch_matches_words_in_any_order() {
+        let (mut app, _dir) = test_app();
+        let all = vec![page("TermA TermB TermC"), page("TermA only")];
+        app.overlay = Some(Overlay::QuickSwitch(QuickSwitchState {
+            query: crate::edit_buffer::EditBuffer::from_text("termc terma"),
+            all_candidates: all.clone(),
+            candidates: all,
+            selected: 0,
+            preview_cache: std::cell::RefCell::new(None),
+        }));
+        app.refresh_quick_switch();
+        let labels: Vec<String> = match &app.overlay {
+            Some(Overlay::QuickSwitch(qs)) => {
+                qs.candidates.iter().map(|c| c.label.clone()).collect()
+            }
+            _ => unreachable!(),
+        };
+        assert_eq!(labels, vec!["TermA TermB TermC".to_string()]);
+    }
+
+    #[test]
+    fn template_picker_matches_words_in_any_order() {
+        use crate::state::TemplatePickerState;
+        let (mut app, _dir) = test_app();
+        let entry = |name: &str| outl_actions::TemplateEntry {
+            name: name.to_string(),
+            slug: format!("template-{}", name.replace(' ', "-")),
+            page_id: String::new(),
+            params: Vec::new(),
+            duplicate: false,
+        };
+        app.overlay = Some(Overlay::TemplatePicker(TemplatePickerState {
+            query: crate::edit_buffer::EditBuffer::from_text("MEETING weekly"),
+            all: vec![entry("Weekly Team Meeting"), entry("Standup")],
+            filtered: vec![0, 1],
+            selected: 0,
+        }));
+        app.refresh_template_picker();
+        match &app.overlay {
+            Some(Overlay::TemplatePicker(tp)) => assert_eq!(tp.filtered, vec![0]),
+            _ => unreachable!(),
+        }
     }
 
     // `detect_trigger_mention_*` tests live in
@@ -406,5 +474,15 @@ mod search_source_tests {
             Some(Overlay::Search(s)) => assert_eq!(s.hits.len(), 2),
             other => panic!("expected the search overlay, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn workspace_search_matches_words_in_any_order() {
+        let (mut app, _d) = app_with_an_index();
+        let snippets = search_for(&mut app, "TOP findme level");
+        assert!(
+            snippets.iter().any(|s| s.contains("top level")),
+            "reordered words missed the block; got {snippets:?}"
+        );
     }
 }

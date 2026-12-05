@@ -24,6 +24,9 @@ use std::rc::Rc;
 use boa_engine::{js_string, Context, JsValue, NativeFunction, Source};
 use serde_json::Value;
 
+use outl_md::search::SearchQuery;
+
+use crate::block_query::block_matches;
 use crate::model::{HostIntent, LogOpView, ReadModel, TurnOutput};
 use crate::runtime::{EngineError, PluginEngine};
 use crate::secrets::SecretStore;
@@ -439,10 +442,14 @@ fn read_query(model: &ReadModel, query_json: &str) -> String {
     let result: Value = match kind {
         "blocks" => {
             let filter = q.get("filter").cloned().unwrap_or(Value::Null);
+            let text = filter
+                .get("textContains")
+                .and_then(Value::as_str)
+                .and_then(SearchQuery::new);
             let matched: Vec<_> = model
                 .blocks
                 .iter()
-                .filter(|b| block_matches(b, &filter))
+                .filter(|b| block_matches(b, &filter, text.as_ref()))
                 .collect();
             serde_json::to_value(matched).unwrap_or(Value::Null)
         }
@@ -455,26 +462,6 @@ fn read_query(model: &ReadModel, query_json: &str) -> String {
         _ => Value::Null,
     };
     serde_json::to_string(&result).unwrap_or_else(|_| "null".into())
-}
-
-/// Apply a `{ page?, todo?, textContains? }` filter to a block.
-fn block_matches(b: &crate::model::BlockView, filter: &Value) -> bool {
-    if let Some(page) = filter.get("page").and_then(Value::as_str) {
-        if b.page != page {
-            return false;
-        }
-    }
-    if let Some(todo) = filter.get("todo").and_then(Value::as_str) {
-        if b.todo.as_deref() != Some(todo) {
-            return false;
-        }
-    }
-    if let Some(needle) = filter.get("textContains").and_then(Value::as_str) {
-        if !b.text.contains(needle) {
-            return false;
-        }
-    }
-    true
 }
 
 /// JS glue the host controls: builds the `ctx` object and the dispatch entry

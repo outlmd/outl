@@ -67,9 +67,9 @@ export function listPages(): Promise<PageMeta[]> {
 }
 
 /**
- * Fuzzy-search known pages by `query`. Empty query returns up to 25
- * in browse order (journals newest first, then names A-Z); non-empty
- * filters case-insensitively on title and slug, exact then prefix.
+ * Search pages by `query`. Empty returns up to 25 in browse order; else
+ * every word, any order, across title, slug and aliases, ignoring case,
+ * ranked exact > prefix > contains > scattered.
  *
  * Used by the floating ref suggester that appears while the user
  * types inside `[[…]]`.
@@ -81,7 +81,7 @@ export function searchPages(query: string): Promise<PageMeta[]> {
 /**
  * Search the workspace for pages with `type:: person`, ranked by the
  * query (same fuzzy shape as {@link searchPages} — exact, prefix,
- * contains). Powers the `@` mention autocomplete in every client.
+ * contains, then words in any order). Powers the `@` mention autocomplete in every client.
  * Backed by `outl_actions::search_persons` so every surface ranks the
  * same way without re-implementing the filter.
  */
@@ -101,10 +101,10 @@ export function searchEmojis(query: string, limit = 8): Promise<EmojiHit[]> {
 }
 
 /**
- * Fuzzy-search block text for the `((…))` block-ref autocomplete.
+ * Search block text for the `((…))` block-ref autocomplete.
  * Empty query returns the most recently created blocks; a non-empty
- * query ranks case-insensitive substring matches (prefix first, shorter
- * blocks winning ties). Backed by `outl_md::WorkspaceIndex::search_block_text`
+ * query needs every word, in any order, ignoring case, with the full
+ * phrase ranked first. Backed by `outl_md::WorkspaceIndex::search_block_text`
  * so every client ranks the same way. The caller inserts each hit's
  * `handle` wrapped in `((…))` — never the display `text`.
  */

@@ -28,7 +28,7 @@ That's the spec; don't change it.
   Recorded as `Capability::PageEmbed` → `Full` on the TUI column (`outl_shortcuts::capability_support` owns the row for every client).
   `Enter` on either form opens the source page and lands the cursor on the referenced block.
   The `y r` chord plus `/refer` and `/refer-embed` slash commands copy the current block's handle to the **OS clipboard** (via `arboard`) and stash it in `App::last_yanked_ref` for in-app paste;
-  the `((` autocomplete fuzzy-matches block text in Insert.
+  the `((` autocomplete matches block text in Insert (`search_block_text`: every word, any order, case-insensitive, not fuzzy).
 - Help popup.
 
 ## Modes
@@ -414,7 +414,7 @@ The ref survives (the chip still renders inside prose), but the row stops expand
 ## Find in page (`/`, `Ctrl+F`)
 
 `actions/find/` owns the bar and what happens to a match, `view/find.rs` draws the bar, and `view/find_highlight.rs` marks matches on outline rows.
-Where a query occurs is `outl_md::find`'s answer (char ranges, smartcase), never this crate's.
+Where a query occurs is `outl_md::find`'s answer (char ranges, case-insensitive), never this crate's.
 User-facing behaviour: [`docs/tui.md`](../../docs/tui.md#finding-and-jumping).
 
 Six contracts, each of which was the alternative:
@@ -518,7 +518,8 @@ It used to walk `pages/` and `journals/`, read every `.md` and re-parse it **per
 
 Three contracts:
 
-- **`BlockIndex::search_text` is deliberately not the source.** It matches by substring; this box and the `((` autocomplete both fuzzy-match, so reusing it would have traded match quality for the speed. `iter_blocks` is the same data with `crate::fuzzy::fuzzy_score` kept on top.
+- **`BlockIndex::search_text` is deliberately not the source of this box.** The `((` autocomplete does use it (`search_block_text`: every word, any order, case-insensitive), but `/search` fuzzy-matches, so reusing it would have traded match quality for the speed. `iter_blocks` is the same data with `crate::fuzzy::fuzzy_score` kept on top.
+  `/search` and the `[[`, `#` and `@` pickers use `fuzzy_score`, which scores each word separately and ranks a whole-query match above reordered words, so words may come in any order.
 - **`iter_blocks` is explicitly unordered**, so the sort settles ties on `md_path` then `block_path`. Without that the hit list reshuffles between index rebuilds; pinned by `the_hit_order_is_stable_across_rebuilds`.
 - **`SearchHit` carries `block_path`, not a flat index**, and `jump_to_search_hit` (`actions/nav/search.rs`) resolves it with `index_for_path` *after* `load_current`, then lands through `reveal_row` so a folded hit is shown. A flat preorder index cannot come from the block index, and it goes stale when the page changed between the search and the jump.
 

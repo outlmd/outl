@@ -7,9 +7,11 @@ use outl_actions::{
     find_by_slug, journal_slug, journal_title, list_pages, next_journal_date,
     open_or_create_by_ref, open_today, page_meta as page_meta_action, previous_journal_date,
     remove_page_projection, search_persons as action_search_persons, today, PageKind, PageMeta,
+    PAGE_SEARCH_LIMIT,
 };
 
 use outl_md::index::WorkspaceIndex;
+use outl_md::search::{rank_pages, SearchQuery};
 use outl_md::{BlockEntry, BlockIndex};
 
 use crate::commands::page_backlinks::compute_backlinks_offloaded;
@@ -70,51 +72,25 @@ pub fn browse_order(mut pages: Vec<PageMeta>) -> Vec<PageMeta> {
     pages
 }
 
-/// Filter known pages by a case-insensitive substring match against
-/// title + slug + every `alias::` name. Powers the quick switcher and
-/// the `[[…]]` ref suggester.
+/// Filter known pages with the shared page ranker,
+/// [`outl_md::search::rank_pages`]: every word of the query must appear
+/// in the title, the slug or an `alias::` name, in any order and ignoring
+/// case.
 ///
-/// Ranking, weakest filter to strongest: a `starts_with(query)` on any
-/// of those names outranks an interior match; exact equality
-/// (case-insensitive) ranks above prefix. A page scores its best name,
-/// so an alias match never ranks a page lower than its title would.
-/// Capped at 25 so the floating list stays cheap to render. An empty
-/// query is [`browse_order`].
+/// Ranking, strongest first: exact, prefix, contains, then words
+/// scattered across the name; ties break by case-insensitive title.
+/// Capped at [`PAGE_SEARCH_LIMIT`] so the floating list stays cheap to
+/// render. An empty query is [`browse_order`].
 pub fn search_pages<S: AppHost>(state: &S, query: String) -> Result<Vec<PageMeta>, String> {
     with_ws(state, |ws| {
-        let q = query.trim().to_lowercase();
         let pages = list_pages(ws);
-        if q.is_empty() {
-            return Ok(browse_order(pages).into_iter().take(25).collect());
-        }
-        let mut scored: Vec<(u8, PageMeta)> = pages
-            .into_iter()
-            .filter_map(|p| {
-                let title = p.title.to_lowercase();
-                let slug = p.slug.to_lowercase();
-                let names = std::iter::once(title)
-                    .chain(std::iter::once(slug))
-                    .chain(p.aliases.iter().map(|a| a.to_lowercase()));
-                let score = names.fold(3u8, |best, n| {
-                    let s = if n == q {
-                        0
-                    } else if n.starts_with(&q) {
-                        1
-                    } else if n.contains(&q) {
-                        2
-                    } else {
-                        3
-                    };
-                    best.min(s)
-                });
-                if score == 3 {
-                    return None;
-                }
-                Some((score, p))
-            })
-            .collect();
-        scored.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.title.cmp(&b.1.title)));
-        Ok(scored.into_iter().map(|(_, p)| p).take(25).collect())
+        let Some(q) = SearchQuery::new(&query) else {
+            return Ok(browse_order(pages)
+                .into_iter()
+                .take(PAGE_SEARCH_LIMIT)
+                .collect());
+        };
+        Ok(rank_pages(pages, &q, PAGE_SEARCH_LIMIT))
     })
 }
 
@@ -522,6 +498,14 @@ mod tests {
     fn query_is_case_insensitive() {
         let (idx, _) = index_of(&[("p", &["Decide Storage Backend"])]);
         assert_eq!(collect_block_hits(&idx, "STORAGE", 8).len(), 1);
+    }
+
+    #[test]
+    fn query_matches_block_words_in_any_order() {
+        let (idx, _) = index_of(&[("p", &["Decide Storage Backend now", "buy milk"])]);
+        let hits = collect_block_hits(&idx, "backend decide", 8);
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].text, "Decide Storage Backend now");
     }
 
     #[test]

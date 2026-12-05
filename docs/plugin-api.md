@@ -242,7 +242,7 @@ The typed signatures live in `@outl/plugin-sdk`; the runtime ships the subset be
 | Namespace | Functions (what runs today) | Permission |
 |---|---|---|
 | `ctx.ops` | `onOp(cb: (op: LogOp) => void)` | `read-op-log` |
-| `ctx.blocks` | `query({ page?, todo?, textContains? }) → Block[]` (all fields optional and ANDed, `{}` matches every block), `get(id) → Block \| null`, `edit(id, text)`, `create(parentId, text)`, `createAfter(afterId, text)`, `appendTree(parentId, tree)`, `move(id, { toPage } \| { toParent })`, `toggleTodo(id)`, `delete(id)` | `write-page` for the writes (`read-page` is declared for reads but not enforced, see [above](#permissions-what-is-enforced)) |
+| `ctx.blocks` | `query({ page?, todo?, textContains? }) → Block[]` (all fields optional and ANDed, `{}` matches every block; `textContains` ignores case and needs every word, in any order, and an empty string matches every block), `get(id) → Block \| null`, `edit(id, text)`, `create(parentId, text)`, `createAfter(afterId, text)`, `appendTree(parentId, tree)`, `move(id, { toPage } \| { toParent })`, `toggleTodo(id)`, `delete(id)` | `write-page` for the writes (`read-page` is declared for reads but not enforced, see [above](#permissions-what-is-enforced)) |
 | `ctx.page` | `list() → { slug, title, kind }[]` (`kind` is `"page"` or `"journal"`), `create(slug)` (idempotent), `appendTree(slug, tree)` | `write-page` for `create` and `appendTree` |
 | `ctx.template` | `list() → { name, slug, params? }[]`, `instantiate(name, blockId)` — stamp a structural template under a block (see [Templates](templates.md)) | `write-page` for `instantiate` |
 | `ctx.commands` | `register(id, handler)` | — (declared in `contributes.commands`) |

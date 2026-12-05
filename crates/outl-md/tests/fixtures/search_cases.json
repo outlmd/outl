@@ -1,0 +1,22 @@
+{
+  "cases": [
+    { "name": "scattered terms skip the middle word", "query": "terma termc", "haystacks": ["TermA TermB TermC"], "matches": true, "tier": "scattered" },
+    { "name": "reversed order", "query": "termc terma", "haystacks": ["TermA TermB TermC"], "matches": true, "tier": "scattered" },
+    { "name": "case-insensitive whole text", "query": "terma", "haystacks": ["termA"], "matches": true, "tier": "exact" },
+    { "name": "prefix", "query": "term", "haystacks": ["TermA"], "matches": true, "tier": "prefix" },
+    { "name": "uppercase query", "query": "TERMA", "haystacks": ["terma"], "matches": true, "tier": "exact" },
+    { "name": "full phrase exact", "query": "TermA TermB TermC", "haystacks": ["TermA TermB TermC"], "matches": true, "tier": "exact" },
+    { "name": "contiguous phrase inside", "query": "termb termc", "haystacks": ["TermA TermB TermC"], "matches": true, "tier": "contains" },
+    { "name": "missing term", "query": "terma termd", "haystacks": ["TermA TermB TermC"], "matches": false, "tier": null },
+    { "name": "terms across fields", "query": "nyc 2024", "haystacks": ["Trip 2024", "trip-2024", "NYC"], "matches": true, "tier": "scattered" },
+    { "name": "blank query", "query": "   ", "haystacks": ["x"], "matches": false, "tier": null },
+    { "name": "inner spaces in query", "query": "terma   termc", "haystacks": ["TermA TermB TermC"], "matches": true, "tier": "scattered" },
+    { "name": "inner spaces still exact", "query": "terma  termb termc", "haystacks": ["TermA TermB TermC"], "matches": true, "tier": "exact" },
+    { "name": "accented", "query": "café", "haystacks": ["CAFÉ"], "matches": true, "tier": "exact" },
+    { "name": "lowercase is not casefold", "query": "straße", "haystacks": ["STRASSE"], "matches": false, "tier": null },
+    { "name": "nbsp splits terms", "query": "terma termc", "haystacks": ["TermA TermB TermC"], "matches": true, "tier": "scattered" },
+    { "name": "zero width no-break space is not whitespace", "query": "a﻿b", "haystacks": ["A﻿B"], "matches": true, "tier": "exact" },
+    { "name": "final sigma", "query": "οδος", "haystacks": ["ΟΔΟΣ"], "matches": true, "tier": "exact" },
+    { "name": "repeated terms are deduped", "query": "foo foo", "haystacks": ["foo bar"], "matches": true, "tier": "scattered" }
+  ]
+}

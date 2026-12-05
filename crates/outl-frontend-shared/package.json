@@ -79,6 +79,7 @@
     "./polish": "./src/polish/index.ts",
     "./polish/styles": "./src/polish/styles.css",
     "./reminders": "./src/reminders/index.ts",
+    "./search": "./src/search/index.ts",
     "./slash": "./src/slash/index.ts",
     "./tasks": "./src/tasks/index.ts",
     "./theme": "./src/theme/index.ts",

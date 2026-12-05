@@ -243,6 +243,15 @@ Recently added — a slash command that **inserts text** (catalog: `docs/primiti
 | The catalog of text-inserting slash commands — name, aliases, description, and the string each produces. `resolve` takes `now`, so a test fixes the instant; a client lists a row when `!needs_args() || picks_date()` and it has a picker | `outl_actions::insert::ALL` / `resolve` / `resolve_named` / `find` | `crates/outl-actions/src/insert.rs` |
 | The `/date` picker's day arithmetic and month grid. TS mirror `stepSlug` / `monthGrid`, pinned by a shared fixture. **Block a client that steps a month or builds a picker grid itself** | `outl_actions::date_picker::step` / `month_grid` | `crates/outl-actions/src/date_picker.rs` |
 
+Recently added — matching what the user typed in a search box (catalog: `docs/primitives-markdown.md` → "Indices and search"), issue #639.
+**Block any PR that adds a search matcher, a case fold or a word-splitting rule in a client or a crate other than `outl_md::search`.**
+The rule is every word, any order, case-insensitive, full phrase first; the TS mirror is `@outl/shared/search`, pinned to `crates/outl-md/tests/fixtures/search_cases.json`.
+
+| Intent | Use this | File |
+|---|---|---|
+| Match or rank text against a typed query (every word, any order, case-insensitive, phrase first), and rank anything `PageNamed` by title, slug and aliases | `outl_md::search::SearchQuery` / `Rank` / `Tier` / `fold` / `rank_pages`; TS mirror `@outl/shared/search` `searchQuery` / `matchesQuery` | `crates/outl-md/src/search.rs` |
+| Search page names over `PageMeta` (`PAGE_SEARCH_LIMIT`), and people typed `type:: person` | `outl_actions::page_search`, `outl_actions::person::search_persons` | `crates/outl-actions/src/page_search.rs`, `crates/outl-actions/src/person.rs` |
+
 Recently added — finding text inside a page (catalog: `docs/primitives-markdown.md` → "Indices and search"), issue #450.
 **Block any client that searches a lowercased copy of block text for offsets, or folds case with `to_lowercase()` on the whole string.**
 `'İ'.to_lowercase()` is two chars, so every highlight after it lands one char to the right; `char_eq_ci` folds per char and is the one fold a matcher may use.
@@ -250,7 +259,7 @@ The desktop's TypeScript find is `@outl/shared/find`, a declared mirror pinned t
 
 | Intent | Use this | File |
 |---|---|---|
-| Every occurrence of a literal query in a block's text or across a page's outline, as char ranges, always smartcase; `flat_index` is `outline_ops::index_for_path`'s preorder index, folded children included. Not `search_block_text` (workspace-wide, no offsets) and not `fuzzy_score` (subsequence, nothing contiguous to highlight) | `outl_md::find::find_in_text` / `find_in_outline` → `FindMatch`, `char_eq_ci`, `landing_index` (where a bar lands, on `first_match_from`); TS mirror `@outl/shared/find` | `crates/outl-md/src/find.rs` |
+| Every occurrence of a literal query in a block's text or across a page's outline, as char ranges, always case-insensitive (find stays a literal phrase, since it returns highlight ranges); `flat_index` is `outline_ops::index_for_path`'s preorder index, folded children included. Not `search_block_text` (workspace-wide, no offsets) and not `fuzzy_score` (subsequence, nothing contiguous to highlight) | `outl_md::find::find_in_text` / `find_in_outline` → `FindMatch`, `char_eq_ci`, `landing_index` (where a bar lands, on `first_match_from`); TS mirror `@outl/shared/find` | `crates/outl-md/src/find.rs` |
 
 Recently added — ingesting an op written by someone else's clock (catalog: `docs/primitives-core.md` §1).
 **Block any PR that calls `HlcGenerator::observe` on an op that arrived from outside this device without gating it first.**

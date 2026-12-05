@@ -6693,6 +6693,7 @@ dependencies = [
  "keyring",
  "outl-actions",
  "outl-core",
+ "outl-md",
  "outl-shortcuts",
  "reqwest",
  "semver",

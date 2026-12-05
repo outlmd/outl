@@ -327,10 +327,10 @@ They open as you type, and close when the text stops looking like a trigger.
 
 | You type | You get | Notes |
 |---|---|---|
-| `[[` | Page names | Searches titles across the workspace. The page is created on first open if it does not exist |
+| `[[` | Page names | Searches titles and aliases across the workspace, words in any order. The page is created on first open if it does not exist |
 | `#` | Tags | Word-initial only. Letters, digits, `-`, `_` and `/` |
 | `@` | People | Word-initial only, so `a@b.com` does nothing. Lists pages with `type:: person`. Names may contain spaces (`@Thiago Avelino`). With no match, the typed name is offered as a new person. Inserts `[[@name]]` |
-| `((` | Blocks | Fuzzy-matches block text and inserts `((blk-XXXXXX))`. With an empty query it lists the newest blocks first |
+| `((` | Blocks | Matches block text, every word in any order and ignoring case, with the whole query first, and inserts `((blk-XXXXXX))`. With an empty query it lists the newest blocks first |
 | `:` | Emoji | Word-initial, needs a lowercase letter first, so `14:00`, `key::value` and `https://` stay quiet. Inserts the `:shortcode:` text, and the screen shows the glyph |
 | `/` | Commands | Word-initial, lowercase name characters only, so URLs and paths stay quiet. Accepting erases the `/query` and runs the command |
 
@@ -372,6 +372,7 @@ Every query box below edits like a line: the arrows, `Home` / `End` and the read
 
 **Quick switcher (`Ctrl+P`).**
 Type to fuzzy-match page titles, slugs and journal dates.
+Words may come in any order and omitted words are fine, and the whole query matched in order ranks above words matched out of order.
 `↑` / `↓` choose, `Enter` opens, `Esc` closes.
 The right side previews the highlighted page.
 Today's date is always in the list, even when today's file does not exist yet.
@@ -381,7 +382,8 @@ Only the arrow keys move the selection here, because `j` and `k` are letters in 
 A bar opens at the bottom, and the selection jumps to the first match at or after the cursor as you type, with `match 3/12` beside the query.
 It searches the text of the open page's blocks, as you would type it: `todo` finds a `TODO ` task.
 Properties, embeds and backlinks are not searched, and while zoomed only the zoomed block and its children are.
-An all-lowercase query ignores case and any capital makes it exact (`Foo` does not find `foo`).
+Case never matters: `Foo` finds `foo`.
+The query stays one literal phrase, because the bar highlights where it occurs.
 `↓` / `↑` step through the matches, wrapping.
 A match inside a folded block counts, `(2 folded)`, but the selection does not move onto a row you cannot see.
 `Enter` lands on the match.
@@ -395,6 +397,7 @@ If the page changes under the open bar (an edit in another editor, a sync), the 
 
 **Search (`\` then `search`, or `:search`).**
 Fuzzy-matches the text of every block in the workspace and shows the best 30.
+Words may come in any order, and the whole query matched in order ranks above words matched out of order.
 It reads an in-memory index that builds in the background, so typing never re-reads your files.
 Right after launch there is a short window where the header shows the indexing spinner and results may be partial.
 `Enter` jumps to the block, unfolding the blocks above it when it is folded.

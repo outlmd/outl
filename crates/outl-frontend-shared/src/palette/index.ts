@@ -11,7 +11,7 @@
  * One box finds four kinds of thing, in this order:
  *
  * - **pages**, ranked by the backend's `search_pages` (exact, prefix,
- *   substring), so the box and `[[` autocomplete agree;
+ *   substring, then words in any order), so the box and `[[` autocomplete agree;
  * - **tasks**, the `search_blocks` hits that carry a task marker, read
  *   with the same `taskState` the bullet toggle uses, listed before
  *   plain blocks because "find that todo" is the commonest reason to
@@ -26,6 +26,7 @@
 import type { BlockHit } from "../api/commands";
 import type { PageMeta } from "../api/types";
 import { taskState } from "../outline";
+import { matchesQuery, searchQuery, type SearchQuery } from "../search";
 
 export const COMMAND_PREFIX = ">";
 /** Blocks start showing at this many characters. */
@@ -63,8 +64,8 @@ export interface PaletteResults<C = never> {
   hidden: Record<PaletteSection, number>;
 }
 
-function matchesAction(row: PaletteActionRow<unknown>, q: string): boolean {
-  return `${row.label} ${row.keywords ?? ""}`.toLowerCase().includes(q);
+function matchesAction(row: PaletteActionRow<unknown>, q: SearchQuery | null): boolean {
+  return !q || matchesQuery(q, [row.label, row.keywords ?? ""]);
 }
 
 export function paletteResults<C = never>(input: {
@@ -78,15 +79,14 @@ export function paletteResults<C = never>(input: {
   const hidden: Record<PaletteSection, number> = { pages: 0, tasks: 0, blocks: 0, actions: 0 };
   const raw = input.query.trim();
 
-  const pickActions = (q: string): PaletteActionRow<C>[] => {
+  const pickActions = (q: SearchQuery | null): PaletteActionRow<C>[] => {
     const found = input.actions.filter((a) => matchesAction(a, q));
     hidden.actions = Math.max(0, found.length - limits.actions);
     return found.slice(0, limits.actions);
   };
 
   if (raw.startsWith(COMMAND_PREFIX)) {
-    const q = raw.slice(COMMAND_PREFIX.length).trim().toLowerCase();
-    return { items: pickActions(q), hidden };
+    return { items: pickActions(searchQuery(raw.slice(COMMAND_PREFIX.length))), hidden };
   }
 
   const q = raw.toLowerCase();
@@ -111,7 +111,7 @@ export function paletteResults<C = never>(input: {
       }
     }
   }
-  const actions = pickActions(q);
+  const actions = pickActions(searchQuery(q));
   return { items: [...pages, ...tasks, ...blocks, ...actions], hidden };
 }
 

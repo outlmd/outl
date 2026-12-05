@@ -147,7 +147,13 @@ Treat matching with the same paranoia as the CRDT.
   Consumers must use these instead of `text.contains("#tag")` (the substring form is the false-positive bug this module deleted from the CLI, and then from the ` ```query ` DSL).
   Two of them, because two callers ask different questions: `text_contains_tag` is exact and case-sensitive (`#tag/sub` is a *different* tag), used by backlinks and tag counting; `text_contains_tag_or_child` is case-insensitive and answers for namespace children (`#ops/deploy` matches `ops`, `#opsec` does not), used by the query DSL's `tag:` / `not-tag:`.
   The boundary is what lets a **negative** filter be trusted — `not-tag: work` must not swallow `#workflow`.
-- **In-page find** (`find.rs`) — `find_in_text` / `find_in_outline`: literal matches as **char** ranges, smartcase, `flat_index` = `outline_ops::index_for_path`'s preorder.
+- **Search** (`search.rs`) — the single owner of "does this text match what the user typed, and how well".
+  `SearchQuery` folds once and splits on whitespace; every term is required, in any order, and `Tier` ranks exact > prefix > contains > scattered.
+  Callers pass already-folded haystacks (`text_fold`, `fold`), and a miss costs one scan because the terms are checked before the phrase.
+  `rank_pages` ranks anything `PageNamed` by title, slug and aliases.
+  TS mirror `@outl/shared/search`, pinned by `tests/fixtures/search_cases.json`.
+  Never a second matcher in a client or another crate.
+- **In-page find** (`find.rs`) — `find_in_text` / `find_in_outline`: literal matches as **char** ranges, always case-insensitive, `flat_index` = `outline_ops::index_for_path`'s preorder.
   **Case folds per char (`char_eq_ci`), never over a lowercased copy**, since `'İ'.to_lowercase()` is two chars and shifts every offset after it.
   Why it is not `search_block_text`: [catalog §6](../../docs/primitives-markdown.md#6-indices-and-search-outl-mdindex--block_index).
 - **Block index** (`block_index/`) — `NodeId → BlockEntry`, `ref_handle → NodeId`, `NodeId → [BlockReference]` (reverse refs), `(slug, dfs_path) → NodeId` for location lookup.
@@ -163,7 +169,7 @@ Treat matching with the same paranoia as the CRDT.
 - **Workspace index** (`index.rs`) — page-level (`slug → PageEntry`) plus block-level (re-exports the `BlockIndex` API).
   **Does not carry backlinks.**
   Backlinks live in `outl_actions::backlinks` / `outl_actions::backlinks_index` so every client computes them straight from the `Workspace` — an earlier parallel cache on this index hid self-references on one surface while the other showed them.
-  Public surface includes `resolve_block_ref(handle)`, `block_by_id`, `block_at_location(slug, &[usize])`, `block_refs_to(id)`, `iter_blocks`, `block_count`, `search_block_text(query, limit)`.
+  Public surface includes `resolve_block_ref(handle)`, `block_by_id`, `block_at_location(slug, &[usize])`, `block_refs_to(id)`, `iter_blocks`, `block_count`, `search_block_text(query, limit)`, `search_pages(query, limit)` (title, slug and aliases through `search::rank_pages`).
   `block_index()` borrows the inner `BlockIndex` so a consumer that already holds a `WorkspaceIndex` can reuse its primitives through one value.
   `block_at_location` is the O(1) replacement for scanning `iter_blocks()` to find the entry for a known `(page, dfs_path)`, e.g. when the TUI translates a keyboard chord onto a specific block.
   `PageEntry` carries the page-level metadata every UI surface reads (`slug`, `title`, `icon`, `is_journal`, `pinned`, **`page_type`**);
@@ -185,7 +191,7 @@ Treat matching with the same paranoia as the CRDT.
   On a collision inside a single workspace, the **second** block to land gets its handle lazily expanded one character at a time (drawing from the same ULID tail) until unique — both the winner and the loser stay independently resolvable.
   The sidecar still records the deterministic 6-char form; the expanded handle lives in `BlockEntry.ref_handle` in memory and in the workspace handle map.
 - **`BlockEntry.text_fold: String`** — lowercased cache of the block's `text`, populated at index build.
-  Powers `search_block_text` without allocating per keystroke.
+  Powers the multi-term `search_block_text` (through `BlockIndex::search_text`) and the query DSL `text:` without allocating per keystroke.
   Public field, but consumers must not build `BlockEntry` by hand — go through the index population path so `text_fold` stays consistent with `text`.
 - **Asset links** (`asset.rs`) — the pure text/hash primitives behind `[name](assets/<hash>.<ext>)`.
   `ASSETS_DIR` (`"assets"`), `hash_bytes(bytes) -> String` (hex SHA-256, used as the on-disk filename stem so identical uploads dedupe to one file), `asset_rel_path(hash, ext) -> String`.
@@ -371,13 +377,15 @@ src/
 ├── reconcile.rs    # the pass; reconcile/{outcome,page_root,text_sync,orphan_log}.rs
 ├── slug.rs         # slugify page names
 ├── tag.rs          # text_contains_tag{,_or_child} — boundary-correct #tag predicates over the tokenizer
-├── find.rs         # find_in_text / find_in_outline / char_eq_ci — literal in-page find, char offsets, smartcase
+├── search.rs       # SearchQuery / Rank / Tier / fold / rank_pages — the one "does this match what was typed" rule
+├── find.rs         # find_in_text / find_in_outline / char_eq_ci — literal in-page find, char offsets, always case-insensitive
 ├── view.rs         # render helpers consumed by UIs
 ├── asset.rs        # ASSETS_DIR, hash_bytes, asset_rel_path, is_asset_link (pure; no filesystem)
 └── atomic.rs       # crash-safe write_atomic + its read counterpart read_for_rewrite
 
 tests/
 ├── roundtrip.rs              # render(parse(md)) == md (property test)
+├── search.rs                 # search.rs unit-level rules plus every case in fixtures/search_cases.json; the TS mirror reads the same JSON
 ├── link_paste_parity.rs      # every case in link-paste-cases.json, plus a tokenize round trip per replacement; the TS mirror reads the same JSON
 ├── external_edit.rs          # light external edit preserves IDs
 ├── edit_and_delete.rs        # end-to-end: one save rewords a block AND adds/removes another (level 2)
@@ -401,7 +409,7 @@ Today's numbers (M-series laptop):
 
 - `resolve(handle)` — ~17 ns at 100k indexed blocks.
   O(1) HashMap hit.
-- `search_block_text(query, limit)` — ~12 ms at 100k blocks (linear scan with case-fold + position scoring).
+- `search_block_text(query, limit)` — ~11-14 ms single-term and ~24 ms two-term (every block a scattered hit, worst case) at 100k blocks, measured on a loaded laptop (per-term scan over the precomputed `text_fold`, ranked by `outl_md::search`).
   Suitable for the autocomplete popup the TUI uses today; future fzf-style scoring can drop in behind the same signature.
 
 ## The corpus gate

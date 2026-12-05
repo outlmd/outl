@@ -93,6 +93,7 @@ pub mod page_rename;
 pub mod page_repair_namespaces;
 pub mod page_repair_titles;
 mod page_revive;
+pub mod page_search;
 pub mod page_summary;
 pub mod paste;
 pub mod person;
@@ -172,6 +173,7 @@ pub use page::{
 pub use page_rename::{rename_or_merge, rename_page, OnExisting, RenameOutcome, RenameReport};
 pub use page_repair_namespaces::{repair_namespaced_titles, NamespaceTitleRepair};
 pub use page_repair_titles::repair_doubled_journal_titles;
+pub use page_search::PAGE_SEARCH_LIMIT;
 pub use paste::{
     looks_like_outline, looks_like_table, looks_like_tabular, looks_structured,
     normalize_external_syntax, paste_markdown, paste_plain, PasteAnchor, PasteOutcome,
