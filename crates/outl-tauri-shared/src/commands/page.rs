@@ -106,7 +106,9 @@ pub fn search_persons<S: AppHost>(state: &S, query: String) -> Result<Vec<PageMe
 /// frontend inserts `((<handle>))`, never the display text (block refs
 /// resolve by handle). Mirrors the TUI's `candidates_for_blockref`: an
 /// empty query returns the most recently created blocks (id descending),
-/// a non-empty query delegates to `WorkspaceIndex::search_block_text`.
+/// a non-empty query delegates to `WorkspaceIndex::search_block_text`,
+/// which ranks by match tier (exact, prefix, contains, scattered), then
+/// position, then text length.
 ///
 /// The block index isn't held in `AppState`, so this rebuilds it from
 /// disk per call — reading and parsing every `.md` + sidecar, O(workspace).

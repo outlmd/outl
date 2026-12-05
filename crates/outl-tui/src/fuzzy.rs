@@ -93,9 +93,10 @@ pub struct FuzzyQuery {
 }
 
 impl FuzzyQuery {
-    /// Split `query` into words once.
+    /// Split `query` into words once. Surrounding whitespace is dropped, so
+    /// a stray space is never a char the name must contain.
     pub fn new(query: &str) -> Self {
-        let chars: Vec<char> = query.chars().collect();
+        let chars: Vec<char> = query.trim().chars().collect();
         let mut terms = Vec::new();
         let mut start: Option<usize> = None;
         for (i, c) in chars.iter().enumerate() {
@@ -316,6 +317,34 @@ mod tests {
                 fuzzy_score(q, names[0]),
                 "{q:?}"
             );
+        }
+    }
+
+    #[test]
+    fn surrounding_whitespace_does_not_change_the_score() {
+        assert_eq!(
+            fuzzy_score("deploy ", "Deploy"),
+            fuzzy_score("deploy", "Deploy")
+        );
+        assert!(fuzzy_score("deploy ", "Deploy").is_some());
+        for q in [" nyc", "nyc ", "  nyc  "] {
+            assert_eq!(fuzzy_score(q, "NYC"), fuzzy_score("nyc", "NYC"), "{q:?}");
+            assert!(fuzzy_score(q, "NYC").is_some(), "{q:?}");
+        }
+    }
+
+    #[test]
+    fn a_padded_multi_word_query_keeps_the_whole_query_tier() {
+        let padded = fuzzy_score("trip 2024 ", "Trip 2024");
+        assert_eq!(padded, fuzzy_score("trip 2024", "Trip 2024"));
+        assert!(padded.unwrap() >= SCORE_WHOLE_QUERY);
+    }
+
+    #[test]
+    fn a_whitespace_only_query_is_the_empty_query() {
+        for q in ["   ", "\t", " \t "] {
+            assert_eq!(fuzzy_score(q, "any"), fuzzy_score("", "any"), "{q:?}");
+            assert_eq!(fuzzy_score(q, ""), fuzzy_score("", ""), "{q:?}");
         }
     }
 }

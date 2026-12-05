@@ -397,7 +397,8 @@ impl WorkspaceIndex {
     ///
     /// Powers the `((` autocomplete in any UI surface (TUI today,
     /// Tauri / mobile later). Returns up to `limit` `BlockEntry`s
-    /// ranked by match position then text length.
+    /// ranked by match tier (exact, prefix, contains, scattered), then
+    /// match position, then text length.
     pub fn search_block_text(&self, query: &str, limit: usize) -> Vec<&BlockEntry> {
         self.blocks.search_text(query, limit)
     }
