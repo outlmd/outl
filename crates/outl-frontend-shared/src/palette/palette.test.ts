@@ -27,6 +27,14 @@ describe("paletteResults", () => {
     const r = paletteResults({ query: "peers", pages: [], blocks: [], actions: [row] });
     expect(r.items).toHaveLength(1);
   });
+  it("action rows match words in any order", () => {
+    const r = paletteResults({ query: "todo toggle", pages: [], blocks: [], actions: [act("Toggle todo")] });
+    expect(r.items.map((i) => i.kind)).toEqual(["action"]);
+  });
+  it("action rows ignore case for an uppercase query", () => {
+    const r = paletteResults({ query: "> TOGGLE TODO", pages: [], blocks: [], actions: [act("Toggle todo")] });
+    expect(r.items).toHaveLength(1);
+  });
   it("lists only actions after the command prefix", () => {
     const r = paletteResults({ query: "> side", pages: [page("side")], blocks: [], actions: [act("Toggle sidebar")] });
     expect(r.items.map((i) => i.kind)).toEqual(["action"]);

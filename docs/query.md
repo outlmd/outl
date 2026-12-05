@@ -43,7 +43,7 @@ Blank lines and `#`-prefixed comments are ignored.
 | `prop` | `prop: status` | Block carries the property `status::`. `prop: status: done` narrows it to one value |
 | `kind` | `kind: journal` | Hosting page kind: `journal` or `page` |
 | `since` | `since: 7d` | Journal within N days. Units: `d` (days), `w` (weeks), `m` (months) |
-| `text` | `text: deploy` | Substring in block text (case-insensitive) |
+| `text` | `text: deploy` | Every word in the block text, any order (case-insensitive) |
 | `sort` | `sort: page, status` | Sort criteria, applied left-to-right. Keys: `page`, `status`, `text` |
 | `limit` | `limit: 50` | Maximum number of results |
 
@@ -58,6 +58,8 @@ Details the table cannot hold:
 - **`text:` searches the whole block text, task marker included.**
   `text: todo` matches every `TODO` block, because the word is in the text.
   Use `status:` to ask about state.
+  `text: deploy prod` matches a block with both words anywhere in it, and `not-text: deploy prod` drops the blocks carrying all of them.
+  A whitespace-only value is a parse error.
 - **`tag:` reads tags the way the editor does.**
   A `#ops` inside a `` `code span` `` is not a tag, and `**#ops**` is.
 - **`sort:` orders `status` as TODO, DOING, DONE** (a block that is not a task sorts with TODO), and `page` and `text` alphabetically.
@@ -299,7 +301,7 @@ for (const t of tasks) {
 | `prop` | `string \| string[]` | Require each property: `"key"`, or `"key: value"` |
 | `kind` | `"journal"` \| `"page"` | Hosting page kind |
 | `since` | `string` | Duration: `"7d"`, `"2w"`, `"3m"` |
-| `text` | `string` | Substring search (case-insensitive) |
+| `text` | `string` | Every word, any order (case-insensitive) |
 | `sort` | `string` | Sort key: `"page"`, `"status"`, `"text"` |
 | `limit` | `number` | Max results |
 

@@ -377,6 +377,7 @@ We fall back to the default page when it's unset.
 
 **`ctx.blocks.query(filter)`** → `Block[]` — finds blocks.
 The filter is `{ page?, todo?, textContains? }`, all optional and ANDed; an empty `{}` matches every block.
+`textContains` ignores case and requires every word, in any order, so `"deploy prod"` finds "Prod deploy notes"; an empty string matches every block.
 Each `Block` is `{ id, text, parent, todo?, page }` — note `text` is **clean**, with no `TODO `/`DONE ` prefix, and `parent` is the parent block id or `null` for a top-level block.
 Needs `read-page`.
 

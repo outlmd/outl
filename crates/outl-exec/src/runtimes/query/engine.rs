@@ -115,7 +115,7 @@ fn matches(
                     .map(|d| d >= *today - Duration::days(*days as i64))
                     .unwrap_or(false)
         }
-        Filter::Text(needle) => entry.text_fold.contains(&needle.to_lowercase()),
+        Filter::Text(q) => q.matches(&entry.text_fold),
         // Every `not-<key>` lands here. One `!` over the positive's
         // own arm is the whole implementation, which is what makes
         // `tag: x` plus `not-tag: x` return nothing: there is no
@@ -467,7 +467,7 @@ mod tests {
             Filter::Prop(prop("status: done")),
             Filter::Kind(KindFilter::Journal),
             Filter::Since(7),
-            Filter::Text("ship".into()),
+            Filter::Text(outl_md::search::SearchQuery::new("ship").expect("non-blank")),
         ];
         let blocks = [
             entry("TODO ship #ops", &[("status", "done")]),

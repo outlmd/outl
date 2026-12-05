@@ -2,9 +2,14 @@
 //! consecutive runs and word-boundary hits. Used by the quick switcher
 //! and the universal search popup.
 //!
+//! A multi-word query is scored per word: every word must fuzzy-match,
+//! in any order, and the words may be spread across several names (a
+//! title and an alias). The whole query matched in order ranks above
+//! words matched out of order.
+//!
 //! Not a battle-hardened fzf clone — but enough for "type a few letters,
 //! find a page by title or filename." Returns a score where higher is
-//! better, plus the byte indices of the matched chars (for highlight).
+//! better.
 //!
 //! No dependency added: the algorithm is a 50-line linear scan.
 
@@ -15,39 +20,27 @@ const SCORE_CAMEL_BOUNDARY: i32 = 40;
 const SCORE_BASE_MATCH: i32 = 10;
 const SCORE_LEADING_PENALTY: i32 = -3;
 const SCORE_GAP_PENALTY: i32 = -1;
+/// Tier offset for a whole-query match. It must beat any per-word sum,
+/// which grows with the number of words, so the same words matched out
+/// of order never outrank the whole query matched in order.
+const SCORE_WHOLE_QUERY: i32 = 100_000;
 
-/// Result of a fuzzy match. `score == 0` is the sentinel for "miss".
-#[derive(Debug, Clone)]
-pub struct FuzzyMatch {
-    /// Higher is better.
-    pub score: i32,
-    /// Char positions inside `haystack` that matched, in order.
-    /// Useful for the popup to highlight the matched chars.
-    pub indices: Vec<usize>,
-}
-
-/// Match `query` against `haystack`, case-insensitively, requiring every
-/// query character to appear in order. Returns `None` on a miss.
-///
-/// Special case: an empty query matches everything with a flat score so
-/// the original order survives.
-pub fn fuzzy_match(query: &str, haystack: &str) -> Option<FuzzyMatch> {
-    if query.is_empty() {
-        return Some(FuzzyMatch {
-            score: 1,
-            indices: Vec::new(),
-        });
+/// Subsequence match of `q_chars` against `haystack`, case-insensitively
+/// and in order, streamed so a candidate costs no allocation. `None` on a
+/// miss; an empty query matches everything with a flat score so the
+/// original order survives.
+fn match_chars(q_chars: &[char], haystack: &str) -> Option<i32> {
+    if q_chars.is_empty() {
+        return Some(1);
     }
 
-    let hay_chars: Vec<char> = haystack.chars().collect();
-    let q_chars: Vec<char> = query.chars().collect();
-
-    let mut indices = Vec::with_capacity(q_chars.len());
     let mut score = 0i32;
     let mut q_idx = 0usize;
     let mut last_match: Option<usize> = None;
+    let mut prev_char: Option<char> = None;
 
-    for (i, &hc) in hay_chars.iter().enumerate() {
+    for (i, hc) in haystack.chars().enumerate() {
+        let prev = prev_char.replace(hc);
         if q_idx >= q_chars.len() {
             break;
         }
@@ -57,7 +50,7 @@ pub fn fuzzy_match(query: &str, haystack: &str) -> Option<FuzzyMatch> {
             // Bonuses.
             if i == 0 {
                 score += SCORE_WORD_START;
-            } else if let Some(prev_char) = hay_chars.get(i - 1) {
+            } else if let Some(prev_char) = prev.as_ref() {
                 // Treat `_` and `/` as identifier-internal: they don't
                 // create a word boundary. Without this, fuzzy match
                 // scores spike inside path-like or snake_case
@@ -71,61 +64,131 @@ pub fn fuzzy_match(query: &str, haystack: &str) -> Option<FuzzyMatch> {
                     score += SCORE_CAMEL_BOUNDARY;
                 }
             }
-            if let Some(prev) = last_match {
-                if i == prev + 1 {
+            if let Some(last) = last_match {
+                if i == last + 1 {
                     score += SCORE_CONSECUTIVE;
                 } else {
                     // Gap penalty proportional to skip distance, capped.
-                    let gap = ((i - prev - 1) as i32).min(10);
+                    let gap = ((i - last - 1) as i32).min(10);
                     score += SCORE_GAP_PENALTY * gap;
                 }
             } else {
                 // Leading gap from start to first match.
                 score += SCORE_LEADING_PENALTY * (i as i32).min(15);
             }
-            indices.push(i);
             last_match = Some(i);
             q_idx += 1;
         }
     }
 
-    if q_idx == q_chars.len() {
-        Some(FuzzyMatch { score, indices })
-    } else {
-        None
+    (q_idx == q_chars.len()).then_some(score)
+}
+
+/// A query parsed once: its chars and where each word sits. A caller
+/// scoring many candidates builds this one time per keystroke instead of
+/// re-splitting the query per candidate (invariant 15).
+pub struct FuzzyQuery {
+    chars: Vec<char>,
+    terms: Vec<std::ops::Range<usize>>,
+}
+
+impl FuzzyQuery {
+    /// Split `query` into words once. Surrounding whitespace is dropped, so
+    /// a stray space is never a char the name must contain.
+    pub fn new(query: &str) -> Self {
+        let chars: Vec<char> = query.trim().chars().collect();
+        let mut terms = Vec::new();
+        let mut start: Option<usize> = None;
+        for (i, c) in chars.iter().enumerate() {
+            match (c.is_whitespace(), start) {
+                (false, None) => start = Some(i),
+                (true, Some(s)) => {
+                    terms.push(s..i);
+                    start = None;
+                }
+                _ => {}
+            }
+        }
+        if let Some(s) = start {
+            terms.push(s..chars.len());
+        }
+        Self { chars, terms }
+    }
+
+    /// Score against several names of one item (title, slug, aliases).
+    /// A single word scores as the best name. With several words each one
+    /// takes its best name, so `nyc 2024` finds the page titled
+    /// "Trip 2024" with the alias "NYC". Words are matched before the
+    /// whole query so a miss stops at the first absent word.
+    pub fn score<'a>(&self, names: impl IntoIterator<Item = &'a str> + Clone) -> Option<i32> {
+        if self.terms.len() <= 1 {
+            return best_of(&self.chars, names);
+        }
+        let sum = self
+            .terms
+            .iter()
+            .map(|t| best_of(&self.chars[t.clone()], names.clone()))
+            .sum::<Option<i32>>()?;
+        Some(match best_of(&self.chars, names) {
+            Some(whole) => whole + SCORE_WHOLE_QUERY,
+            None => sum,
+        })
     }
 }
 
-/// Score-only convenience.
-pub fn fuzzy_score(query: &str, haystack: &str) -> Option<i32> {
-    fuzzy_match(query, haystack).map(|m| m.score)
+fn best_of<'a>(needle: &[char], names: impl IntoIterator<Item = &'a str>) -> Option<i32> {
+    names
+        .into_iter()
+        .filter_map(|h| match_chars(needle, h))
+        .max()
 }
 
 /// Best score across a page's names: its primary display name plus any
 /// `alias::` alternatives (issue #302). Aliases score beside the title
 /// so `NYC` finds "New York" in every candidate list.
-pub fn best_score(query: &str, primary: &str, aliases: &[String]) -> Option<i32> {
-    std::iter::once(primary)
-        .chain(aliases.iter().map(String::as_str))
-        .filter_map(|name| fuzzy_score(query, name))
-        .max()
+pub fn best_score(query: &FuzzyQuery, primary: &str, aliases: &[String]) -> Option<i32> {
+    query.score(std::iter::once(primary).chain(aliases.iter().map(String::as_str)))
+}
+
+/// The best 8 names among `pages`, ranked by [`best_score`] (aliases
+/// included), ties broken by name. `name` picks the display field
+/// (title or slug); the query is parsed once for the whole list.
+pub fn top_page_names<'a>(
+    query: &str,
+    pages: impl Iterator<Item = &'a outl_md::index::PageEntry>,
+    name: impl Fn(&'a outl_md::index::PageEntry) -> &'a str,
+) -> Vec<String> {
+    let fq = FuzzyQuery::new(query);
+    let mut scored: Vec<(i32, &str)> = pages
+        .filter_map(|p| best_score(&fq, name(p), &p.aliases).map(|s| (s, name(p))))
+        .collect();
+    scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(b.1)));
+    scored
+        .into_iter()
+        .take(8)
+        .map(|(_, n)| n.to_owned())
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn fuzzy_score(query: &str, haystack: &str) -> Option<i32> {
+        FuzzyQuery::new(query).score([haystack])
+    }
+
     #[test]
     fn empty_query_matches_everything() {
-        assert!(fuzzy_match("", "any").is_some());
-        assert!(fuzzy_match("", "").is_some());
+        assert!(fuzzy_score("", "any").is_some());
+        assert!(fuzzy_score("", "").is_some());
     }
 
     #[test]
     fn miss_returns_none() {
-        assert!(fuzzy_match("xyz", "hello").is_none());
+        assert!(fuzzy_score("xyz", "hello").is_none());
         // Order matters.
-        assert!(fuzzy_match("ba", "abc").is_none());
+        assert!(fuzzy_score("ba", "abc").is_none());
     }
 
     #[test]
@@ -154,14 +217,8 @@ mod tests {
 
     #[test]
     fn case_insensitive() {
-        assert!(fuzzy_match("Foo", "foobar").is_some());
-        assert!(fuzzy_match("foo", "FooBar").is_some());
-    }
-
-    #[test]
-    fn indices_point_to_matched_chars() {
-        let m = fuzzy_match("hl", "hello").unwrap();
-        assert_eq!(m.indices, vec![0, 2]);
+        assert!(fuzzy_score("Foo", "foobar").is_some());
+        assert!(fuzzy_score("foo", "FooBar").is_some());
     }
 
     #[test]
@@ -176,5 +233,118 @@ mod tests {
         let top_two: Vec<&str> = scored.iter().take(2).map(|(_, h)| *h).collect();
         assert!(top_two.contains(&"readme"));
         assert!(top_two.contains(&"release-notes"));
+    }
+
+    #[test]
+    fn words_match_in_any_order() {
+        assert!(fuzzy_score("termc terma", "TermA TermB TermC").is_some());
+    }
+
+    #[test]
+    fn an_omitted_word_still_matches() {
+        assert!(fuzzy_score("terma termc", "TermA TermB TermC").is_some());
+    }
+
+    #[test]
+    fn every_word_must_match() {
+        assert!(fuzzy_score("terma termd", "TermA TermB TermC").is_none());
+    }
+
+    #[test]
+    fn the_whole_query_outranks_reordered_words() {
+        let whole = fuzzy_score("alpha beta", "Alpha Beta").unwrap();
+        let reordered = fuzzy_score("alpha beta", "Beta Alpha Gamma").unwrap();
+        assert!(whole > reordered, "{whole} vs {reordered}");
+    }
+
+    #[test]
+    fn the_whole_query_is_a_tier_not_a_bonus() {
+        // Many long words: the per-word sum is large, still below the tier.
+        let q = "alphabet bravoish charlie delta";
+        let scattered = fuzzy_score(q, "delta charlie bravoish alphabet").unwrap();
+        let whole = fuzzy_score(q, "x alphabet bravoish charlie delta").unwrap();
+        assert!(whole > scattered, "{whole} vs {scattered}");
+    }
+
+    #[test]
+    fn an_uppercase_query_matches_lowercase_text() {
+        assert!(fuzzy_score("TERMA", "terma").is_some());
+    }
+
+    #[test]
+    fn words_may_come_from_different_names() {
+        let aliases = vec!["NYC".to_string()];
+        let q = |s| FuzzyQuery::new(s);
+        assert!(best_score(&q("nyc 2024"), "Trip 2024", &aliases).is_some());
+        assert!(best_score(&q("nyc 2025"), "Trip 2024", &aliases).is_none());
+    }
+
+    #[test]
+    fn a_single_word_scores_exactly_as_before() {
+        for (q, h) in [
+            ("foo", "foobar"),
+            ("ws", "ws-app"),
+            ("hl", "hello"),
+            ("xyz", "hello"),
+            ("", "any"),
+            ("FOO", "FooBar"),
+        ] {
+            let chars: Vec<char> = q.chars().collect();
+            assert_eq!(fuzzy_score(q, h), match_chars(&chars, h), "{q} vs {h}");
+        }
+    }
+
+    #[test]
+    fn a_prepared_query_scores_like_the_one_shot_form() {
+        let names = ["Trip 2024", "NYC", "new-york"];
+        for q in [
+            "",
+            "nyc",
+            "nyc 2024",
+            "2024  trip",
+            " york ",
+            "zzz",
+            "nyc zzz",
+        ] {
+            let prepared = FuzzyQuery::new(q);
+            assert_eq!(
+                prepared.score(names),
+                FuzzyQuery::new(q).score(names),
+                "{q:?}"
+            );
+            assert_eq!(
+                prepared.score(names[..1].iter().copied()),
+                fuzzy_score(q, names[0]),
+                "{q:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn surrounding_whitespace_does_not_change_the_score() {
+        assert_eq!(
+            fuzzy_score("deploy ", "Deploy"),
+            fuzzy_score("deploy", "Deploy")
+        );
+        assert!(fuzzy_score("deploy ", "Deploy").is_some());
+        for q in [" nyc", "nyc ", "  nyc  "] {
+            assert_eq!(fuzzy_score(q, "NYC"), fuzzy_score("nyc", "NYC"), "{q:?}");
+            assert!(fuzzy_score(q, "NYC").is_some(), "{q:?}");
+        }
+    }
+
+    #[test]
+    fn a_padded_multi_word_query_keeps_the_whole_query_tier() {
+        let padded = fuzzy_score("trip 2024 ", "Trip 2024");
+        assert_eq!(padded, fuzzy_score("trip 2024", "Trip 2024"));
+        assert!(padded.unwrap() >= SCORE_WHOLE_QUERY);
+    }
+
+    #[test]
+    fn a_whitespace_only_query_is_the_empty_query() {
+        for q in ["   ", "\t", " \t "] {
+            assert_eq!(fuzzy_score(q, "any"), fuzzy_score("", "any"), "{q:?}");
+            assert_eq!(fuzzy_score(q, ""), fuzzy_score("", ""), "{q:?}");
+        }
     }
 }

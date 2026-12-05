@@ -279,7 +279,8 @@ pub fn list() -> Vec<Value> {
         // Search / Query
         tool_def(
             "outl_search",
-            "Full-text search across blocks and/or page titles.",
+            "Search blocks and/or pages. Words match in any order, ignoring case: \
+             in block text, and in page title, slug or alias. A blank query is an error.",
             json!({
                 "type": "object",
                 "properties": {

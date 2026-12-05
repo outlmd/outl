@@ -397,10 +397,9 @@ pub(crate) struct SwitchCandidate {
     pub(crate) label: String,
     /// Slug or date, used to derive the filename on open.
     pub(crate) key: String,
-    /// Where to open it.
-    pub(crate) kind: SwitchKind,
-    /// Last fuzzy score (for sort stability).
-    pub(crate) score: i32,
+    pub(crate) aliases: Vec<String>, // matched like the title; empty for journals
+    pub(crate) kind: SwitchKind,     // where to open it
+    pub(crate) score: i32,           // last fuzzy score, for sort stability
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

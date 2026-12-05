@@ -23,6 +23,8 @@
 
 use std::fmt;
 
+use outl_md::search::SearchQuery;
+
 /// Parsed query.
 #[derive(Debug, Default)]
 pub struct Query {
@@ -38,7 +40,8 @@ pub enum Filter {
     Prop(PropFilter),
     Kind(KindFilter),
     Since(u32),
-    Text(String),
+    /// Parsed and lowercased once at parse time; every word must occur.
+    Text(SearchQuery),
     /// Negation of any of the above — what every `not-<key>` parses
     /// to. Boxed because the enum would otherwise be recursive by
     /// value; one allocation per negated directive, at parse time.
@@ -303,19 +306,17 @@ pub fn parse_duration_str(v: &str) -> Result<u32, String> {
     }
 }
 
-/// Parse a `text:` needle, refusing an empty one.
+/// Parse a `text:` needle, refusing a blank one.
 ///
-/// An empty needle is a substring of everything, so `text:` would
+/// A blank needle is a substring of everything, so `text:` would
 /// match every block and `not-text:` would drop every block. Both are
 /// a typo answered with a whole workspace, or none of it.
-fn parse_text(v: &str, line_idx: usize) -> Result<String, ParseError> {
-    if v.is_empty() {
-        return Err(ParseError {
-            line: line_idx + 1,
-            msg: "text requires something to search for, e.g. 'text: deploy'".into(),
-        });
-    }
-    Ok(v.to_string())
+/// Whitespace-only counts as blank: it has no words to match.
+fn parse_text(v: &str, line_idx: usize) -> Result<SearchQuery, ParseError> {
+    SearchQuery::new(v).ok_or_else(|| ParseError {
+        line: line_idx + 1,
+        msg: "text requires something to search for, e.g. 'text: deploy'".into(),
+    })
 }
 
 fn parse_sort_key(v: &str, line_idx: usize) -> Result<SortKey, ParseError> {
@@ -420,6 +421,12 @@ mod tests {
     fn an_unknown_negative_key_is_reported_as_the_user_wrote_it() {
         let err = parse("not-bogus: x").unwrap_err();
         assert!(err.msg.contains("'not-bogus'"), "got {}", err.msg);
+    }
+
+    #[test]
+    fn whitespace_only_text_is_a_parse_error() {
+        assert!(parse("text:    ").is_err());
+        assert!(parse("not-text:   ").is_err());
     }
 
     #[test]

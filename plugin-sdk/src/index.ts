@@ -75,7 +75,7 @@ export interface BlockFilter {
   page?: PageSlug;
   /** Restrict to blocks in this TODO state. */
   todo?: TodoState;
-  /** Substring the block text must contain (case-insensitive on the host). */
+  /** Words the block text must contain: every word, any order, case-insensitive on the host. */
   textContains?: string;
 }
 

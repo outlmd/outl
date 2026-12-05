@@ -10,6 +10,8 @@
 
 import { invoke } from "@tauri-apps/api/core";
 
+import { matchesQuery, searchQuery } from "../search";
+
 import type {
   PluginCommand,
   PluginRunReply,
@@ -174,22 +176,20 @@ export function pluginSecretRemove(pluginId: string, key: string): Promise<void>
 }
 
 /**
- * Filter marketplace rows by a query (case-insensitive substring over id,
- * name, description, and capabilities). Empty query returns every item.
- * Pure — both the desktop modal and the mobile sheet derive their list from
+ * Filter marketplace rows by a query: every word must appear (any order,
+ * case-insensitive) in the id, name, description, category or a capability.
+ * Empty query returns every item. The CLI's `outl plugin search` also reads
+ * keywords, which are not on the wire DTO.
+ * Pure: both the desktop modal and the mobile sheet derive their list from
  * it, so the match rule stays in one place.
  */
 export function filterRegistryItems(
   items: readonly RegistryItem[],
   query: string,
 ): RegistryItem[] {
-  const q = query.trim().toLowerCase();
+  const q = searchQuery(query);
   if (!q) return [...items];
-  return items.filter(
-    (i) =>
-      i.id.toLowerCase().includes(q) ||
-      i.name.toLowerCase().includes(q) ||
-      i.description.toLowerCase().includes(q) ||
-      i.capabilities.some((c) => c.toLowerCase().includes(q)),
+  return items.filter((i) =>
+    matchesQuery(q, [i.id, i.name, i.description, i.category ?? "", ...i.capabilities]),
   );
 }

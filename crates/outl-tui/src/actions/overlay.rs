@@ -30,11 +30,17 @@ impl App {
             // Prefer the index — it already parsed everything once at
             // load time and reading from disk on every keystroke would
             // make the switcher noticeably laggy on big workspaces.
-            let (title, icon) = self
+            let (title, icon, aliases) = self
                 .index
                 .by_slug(&stem)
-                .map(|p| (p.title.clone(), p.icon.clone()))
-                .unwrap_or_else(|| (read_page_title(path).unwrap_or_else(|| stem.clone()), None));
+                .map(|p| (p.title.clone(), p.icon.clone(), p.aliases.clone()))
+                .unwrap_or_else(|| {
+                    (
+                        read_page_title(path).unwrap_or_else(|| stem.clone()),
+                        None,
+                        Vec::new(),
+                    )
+                });
             let label = match icon {
                 Some(i) => format!("{i} {title}"),
                 None => title,
@@ -42,6 +48,7 @@ impl App {
             out.push(SwitchCandidate {
                 label,
                 key: stem,
+                aliases,
                 kind: SwitchKind::Page,
                 score: 0,
             });
@@ -67,6 +74,7 @@ impl App {
                     out.push(SwitchCandidate {
                         label: stem.to_string(),
                         key: stem.to_string(),
+                        aliases: Vec::new(),
                         kind: SwitchKind::Journal,
                         score: 0,
                     });
@@ -84,6 +92,7 @@ impl App {
             out.push(SwitchCandidate {
                 label: format!("{today_str} (new)"),
                 key: today_str,
+                aliases: Vec::new(),
                 kind: SwitchKind::Journal,
                 score: 0,
             });
@@ -109,18 +118,15 @@ impl App {
             // narrowed `candidates`, or deleting query characters could
             // not restore what a longer query dropped. One `String` per
             // keystroke, not one per candidate (invariant 15).
-            let query = qs.query.as_string();
+            let fuzzy = crate::fuzzy::FuzzyQuery::new(&qs.query.as_string());
             let mut filtered: Vec<SwitchCandidate> = qs
                 .all_candidates
                 .iter()
                 .filter_map(|c| {
-                    let primary = crate::fuzzy::fuzzy_score(&query, &c.label);
-                    let secondary = crate::fuzzy::fuzzy_score(&query, &c.key);
-                    let best = match (primary, secondary) {
-                        (Some(a), Some(b)) => Some(a.max(b)),
-                        (a, b) => a.or(b),
-                    };
-                    best.map(|s| SwitchCandidate {
+                    let names = [c.label.as_str(), c.key.as_str()]
+                        .into_iter()
+                        .chain(c.aliases.iter().map(String::as_str));
+                    fuzzy.score(names).map(|s| SwitchCandidate {
                         score: s,
                         ..c.clone()
                     })
@@ -177,11 +183,12 @@ impl App {
     /// of reads and full parses per character on a real graph, on the
     /// event-loop thread.
     ///
-    /// `BlockIndex::search_text` is deliberately not used: it matches
-    /// by substring, and both this box and the `((` autocomplete
-    /// fuzzy-match today. Reusing it would have traded the match
+    /// `BlockIndex::search_text` is deliberately not used: this box
+    /// fuzzy-matches, while `search_text` (like the `((` autocomplete,
+    /// which goes through `search_block_text`) matches every word in any
+    /// order, not fuzzily. Reusing it would have traded the match
     /// quality for the speed. `iter_blocks` is the same source it
-    /// reads, with `fuzzy_score` kept on top.
+    /// reads, with the fuzzy score kept on top.
     pub(crate) fn refresh_search(&mut self) {
         let Some(Overlay::Search(ref state)) = self.overlay else {
             return;
@@ -194,11 +201,12 @@ impl App {
             return;
         }
 
+        let fuzzy = crate::fuzzy::FuzzyQuery::new(&query);
         let mut hits: Vec<SearchHit> = self
             .index
             .iter_blocks()
             .filter_map(|b| {
-                let score = crate::fuzzy::fuzzy_score(&query, &b.text)?;
+                let score = fuzzy.score([b.text.as_str()])?;
                 let page = self.index.by_slug(&b.source_slug);
                 Some(SearchHit {
                     page_label: page
@@ -352,6 +360,7 @@ impl App {
             return;
         };
         let query = state.query.as_string();
+        let fuzzy = crate::fuzzy::FuzzyQuery::new(&query);
         let mut filtered: Vec<(i32, SlashCommand)> = self
             .slash_candidates()
             .into_iter()
@@ -359,7 +368,9 @@ impl App {
                 if query.is_empty() {
                     Some((0, entry))
                 } else {
-                    crate::fuzzy::fuzzy_score(&query, &entry.name).map(|score| (score, entry))
+                    fuzzy
+                        .score([entry.name.as_str()])
+                        .map(|score| (score, entry))
                 }
             })
             .collect();
@@ -484,20 +495,19 @@ impl App {
         let Some(Overlay::TemplatePicker(ref mut tp)) = self.overlay else {
             return;
         };
-        let q = tp.query.as_string().to_lowercase();
-        if q.is_empty() {
-            tp.filtered = (0..tp.all.len()).collect();
-        } else {
-            tp.filtered = tp
-                .all
-                .iter()
-                .enumerate()
-                .filter(|(_, t)| {
-                    t.name.to_lowercase().contains(&q) || t.slug.to_lowercase().contains(&q)
+        let all = &tp.all;
+        tp.filtered = match outl_md::search::SearchQuery::new(&tp.query.as_string()) {
+            None => (0..all.len()).collect(),
+            Some(q) => (0..all.len())
+                .filter(|&i| {
+                    let t = &all[i];
+                    q.matches_any(&[
+                        outl_md::search::fold(&t.name),
+                        outl_md::search::fold(&t.slug),
+                    ])
                 })
-                .map(|(i, _)| i)
-                .collect();
-        }
+                .collect(),
+        };
         tp.selected = 0;
     }
 

@@ -51,7 +51,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
   `↓` / `↑` step through the matches, `Enter` stays on one and `Esc` puts the cursor back where it was.
   A match inside a folded block is counted.
   `Enter` on it unfolds the blocks above it, and that unfold syncs like any fold.
-  An all-lowercase query ignores case, a capital makes it exact.
+  Case is always ignored.
   On the desktop the bar opens from inside a block too, and `Esc` puts the caret back in it.
   A click outside the bar closes it on the match it shows.
   On Windows `Ctrl+F` opens this bar, not the webview's own find box.
@@ -201,6 +201,12 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
   A peer stored on a self-hosted relay is dialed on that relay only ([Relay & NAT traversal](docs/relay.md#before-relayoutlapp-the-hosted-relay)).
 
 ### Fixed
+
+- **Search finds a page or block when you skip or reorder words, and ignores case everywhere** ([#639](https://github.com/outlmd/outl/issues/639)).
+  `terma termc` now finds "TermA TermB TermC": every word has to appear in the title, slug or an alias (or in the block), in any order, and typing the whole title still puts it first.
+  The same rule covers the `Cmd+P` palette, `[[`, `@` and `((` suggestions on desktop and mobile, `outl search` and the MCP `outl_search` (pages now match the slug and words inside the title, not only a title prefix), the ```query `text:` filter, a plugin's `ctx.blocks.query({ textContains })`, and the plugin marketplace.
+  The TUI pickers (`Ctrl+P`, `[[`, `#`, `@`, `/search`) also accept words in any order, scored per word, with a whole-query match first.
+  A blank `outl search` query is now an error instead of an empty result.
 
 - **Two paired `outl serve` daemons rebuilt their transport every few seconds, and a new device could not finish its first sync** ([#630](https://github.com/outlmd/outl/issues/630)).
   `outl serve` rebuilt its transport on every write to `.outl/peers.json`, and the transport writes there itself, to record the address a peer last connected from.

@@ -54,7 +54,7 @@ pub struct PageEntry {
     /// answers to (issue #302). Comma-separated on disk, trimmed,
     /// empties dropped; empty when unset. Each name resolves through
     /// [`WorkspaceIndex::by_title`] and matches beside the title in
-    /// [`WorkspaceIndex::pages_by_title_prefix`].
+    /// [`WorkspaceIndex::search_pages`].
     pub aliases: Vec<String>,
 }
 
@@ -246,7 +246,7 @@ impl WorkspaceIndex {
 
     /// Look up a page by its `title::`, one of its `alias::` names, or
     /// the slug fallback. Match is case-sensitive — use
-    /// `pages_by_title_prefix` for autocomplete.
+    /// `search_pages` for autocomplete.
     ///
     /// Titles win over aliases: a page's real `title::` is matched
     /// before any `alias::` name, so an alias can never steal a lookup
@@ -386,16 +386,19 @@ impl WorkspaceIndex {
     }
 
     /// Iterate every indexed block in unspecified order. Used by
-    /// the TUI's `((` autocomplete to fuzzy-match on block text.
+    /// callers that scan block text themselves; the `((` autocomplete
+    /// goes through [`Self::search_block_text`].
     pub fn iter_blocks(&self) -> impl Iterator<Item = &BlockEntry> {
         self.blocks.iter_blocks()
     }
 
-    /// Search indexed blocks by text substring (case-insensitive).
+    /// Search indexed blocks: every word of `query` must appear in the
+    /// block text, in any order, ignoring case.
     ///
     /// Powers the `((` autocomplete in any UI surface (TUI today,
     /// Tauri / mobile later). Returns up to `limit` `BlockEntry`s
-    /// ranked by match position then text length.
+    /// ranked by match tier (exact, prefix, contains, scattered), then
+    /// match position, then text length.
     pub fn search_block_text(&self, query: &str, limit: usize) -> Vec<&BlockEntry> {
         self.blocks.search_text(query, limit)
     }
@@ -425,25 +428,17 @@ impl WorkspaceIndex {
         self.blocks.block_count()
     }
 
-    /// Titles and aliases starting with `prefix` (case-insensitive),
-    /// best-effort for autocomplete. Returns at most `limit` results
-    /// sorted by title length (shorter first). A page matching through
-    /// one of its aliases surfaces once, ranked by its title.
-    pub fn pages_by_title_prefix(&self, prefix: &str, limit: usize) -> Vec<&PageEntry> {
-        let needle = prefix.to_lowercase();
-        let mut hits: Vec<&PageEntry> = self
-            .pages
-            .values()
-            .filter(|p| {
-                p.title.to_lowercase().starts_with(&needle)
-                    || p.aliases
-                        .iter()
-                        .any(|a| a.to_lowercase().starts_with(&needle))
-            })
-            .collect();
-        hits.sort_by_key(|p| (p.title.len(), p.title.clone()));
-        hits.truncate(limit);
-        hits
+    /// Pages matching `query`: every word must appear in the title, the
+    /// slug or an alias, in any order, ignoring case.
+    ///
+    /// Ranked exact > prefix > contains > scattered, then by title.
+    /// A blank query returns nothing.
+    /// The matching and ranking are owned by [`crate::search`].
+    pub fn search_pages(&self, query: &str, limit: usize) -> Vec<&PageEntry> {
+        match crate::search::SearchQuery::new(query) {
+            Some(q) => crate::search::rank_pages(self.pages.values(), &q, limit),
+            None => Vec::new(),
+        }
     }
 
     /// Pages whose `type::` property equals `t` (case-insensitive

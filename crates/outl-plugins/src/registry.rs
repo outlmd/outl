@@ -10,6 +10,9 @@
 //! source string they pass to `outl plugin install`, which is where the
 //! manifest validation, permission prompt, and bundle-hash freeze happen.
 
+use std::borrow::Cow;
+
+use outl_md::search::{fold, SearchQuery};
 use serde::Deserialize;
 
 /// Canonical registry URL (served statically via Netlify, CORS-enabled so
@@ -74,29 +77,27 @@ impl RegistryIndex {
         serde_json::from_slice(bytes).map_err(|e| RegistryError::Parse(e.to_string()))
     }
 
-    /// Case-insensitive substring search over each entry's id, name,
-    /// description, category, and keywords. An empty query returns every
-    /// entry (the "browse all" case). Results keep index order.
+    /// Case-insensitive search: every word of `query` must occur in the
+    /// entry's id, name, description, category or keywords, in any order and
+    /// each word in whichever field has it.
+    /// A blank query returns every entry (the "browse all" case).
+    /// Results keep index order.
     pub fn search(&self, query: &str) -> Vec<&RegistryEntry> {
-        let q = query.trim().to_lowercase();
-        if q.is_empty() {
+        let Some(q) = SearchQuery::new(query) else {
             return self.plugins.iter().collect();
-        }
+        };
         self.plugins.iter().filter(|e| e.matches(&q)).collect()
     }
 }
 
 impl RegistryEntry {
-    /// Does this entry match an already-lowercased query?
-    fn matches(&self, q: &str) -> bool {
-        self.id.to_lowercase().contains(q)
-            || self.name.to_lowercase().contains(q)
-            || self.description.to_lowercase().contains(q)
-            || self
-                .category
-                .as_deref()
-                .is_some_and(|c| c.to_lowercase().contains(q))
-            || self.keywords.iter().any(|k| k.to_lowercase().contains(q))
+    /// Does every word of `q` occur in some searchable field?
+    fn matches(&self, q: &SearchQuery) -> bool {
+        let mut folded: Vec<Cow<str>> =
+            vec![fold(&self.id), fold(&self.name), fold(&self.description)];
+        folded.extend(self.category.as_deref().map(fold));
+        folded.extend(self.keywords.iter().map(|k| fold(k)));
+        q.matches_any(&folded)
     }
 }
 
@@ -349,6 +350,25 @@ mod tests {
         assert_eq!(idx.search("FUN").len(), 1); // category, case-insensitive
         assert_eq!(idx.search("todo").len(), 1); // keyword
         assert!(idx.search("nonsense").is_empty());
+    }
+
+    #[test]
+    fn search_matches_words_across_fields_in_any_order() {
+        let idx = RegistryIndex::parse(SAMPLE.as_bytes()).unwrap();
+        // "fun" is the category, "confetti" the id: different fields, reversed.
+        assert_eq!(idx.search("confetti fun").len(), 1);
+        assert_eq!(idx.search("fun confetti").len(), 1);
+        assert!(idx.search("confetti nonsense").is_empty());
+    }
+
+    #[test]
+    fn search_with_an_uppercase_query_is_case_insensitive() {
+        let idx = RegistryIndex::parse(SAMPLE.as_bytes()).unwrap();
+        assert_eq!(idx.search("CONFETTI").len(), 1);
+        assert_eq!(
+            idx.search("Archive TODO").len(),
+            idx.search("todo archive").len()
+        );
     }
 
     #[test]

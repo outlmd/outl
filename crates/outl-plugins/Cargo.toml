@@ -13,6 +13,7 @@ publish = false
 
 [dependencies]
 outl-core.workspace = true
+outl-md.workspace = true
 outl-actions.workspace = true
 outl-shortcuts.workspace = true
 ulid.workspace = true

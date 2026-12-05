@@ -384,7 +384,10 @@ Only the link enters the op log; the asset's bytes are a plain blob replicated a
 | `outl search "<query>" [--in=blocks\|pages\|all] [--limit=N] [--json]` | `outl_search`     |
 | `outl query [--tag=foo] [--not-tag=bar]… [--priority=p1] [--not-priority=p2] [--prop=k[=v]]… [--not-prop=k[=v]]… [--since=7d] [--not-since=7d] [--kind=page\|journal] [--not-kind=…] [--json]` | `outl_query` |
 
-`search` is full-text and lives today as the TUI's workspace search.
+`search` is full-text: every word has to match, in any order, ignoring case (`terma termc` finds "TermA TermB TermC").
+Blocks rank the full phrase first, then scattered words.
+`--in pages` matches the title, the slug and the aliases, not only a title prefix, and ranks exact, then prefix, then contains, then scattered, with the title breaking ties.
+A blank query is an `INVALID_ARG` error ("query is empty"), not an empty result.
 `--in` defaults to `all`, and `--limit` (default 50) caps hits **per category**, so `--in all` can return up to 100.
 Each block hit carries its page, its full id and the `blk-` handle, which is what you paste into `((…))` to reference it.
 `query` is the structured filter (tag, property, date range, kind).

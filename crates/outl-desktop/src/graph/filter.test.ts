@@ -51,4 +51,14 @@ describe("listRows", () => {
     expect(rows).toHaveLength(200);
     expect(total).toBe(250);
   });
+
+  it("list rows match words in any order", () => {
+    const g: PageGraph = { nodes: [{ ...node("trip-2024"), title: "Trip 2024" }, node("c")], edges: [] };
+    expect(listRows(g, "2024 trip", 10).rows.map((r) => r.node.slug)).toEqual(["trip-2024"]);
+  });
+
+  it("list rows ignore case", () => {
+    expect(listRows(G, "2026-07-20", 10).total).toBe(1);
+    expect(listRows(G, "A", 10).rows.map((r) => r.node.slug)).toEqual(["a"]);
+  });
 });

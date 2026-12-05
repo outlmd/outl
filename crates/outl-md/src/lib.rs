@@ -35,6 +35,7 @@ pub mod reconcile;
 mod reference;
 pub mod remind;
 pub mod render;
+pub mod search;
 mod shortcode;
 pub mod sidecar;
 mod similarity;

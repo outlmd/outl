@@ -141,7 +141,7 @@
 662 crates/outl-md/tests/inline.rs
 743 crates/outl-md/tests/mixed_version_sidecar.rs
 1645 crates/outl-mobile/src/components/Journal.tsx
-733 crates/outl-plugins/src/engine.rs
+720 crates/outl-plugins/src/engine.rs
 636 crates/outl-plugins/src/host_tests.rs
 745 crates/outl-shortcuts/src/defaults.rs
 709 crates/outl-shortcuts/src/support.rs
@@ -152,8 +152,8 @@
 821 crates/outl-sync-iroh/tests/chaos.rs
 956 crates/outl-sync-iroh/tests/integration.rs
 1210 crates/outl-sync-iroh/tests/regression.rs
-737 crates/outl-tui/src/actions/autocomplete.rs
+723 crates/outl-tui/src/actions/autocomplete.rs
 985 crates/outl-tui/src/actions/plugins.rs
 612 crates/outl-tui/src/actions/properties.rs
-975 crates/outl-tui/src/state.rs
+974 crates/outl-tui/src/state.rs
 1110 crates/outl-tui/src/view/overlays.rs

@@ -487,6 +487,7 @@ mod query_editing_tests {
         let page = |label: &str| SwitchCandidate {
             label: label.into(),
             key: label.into(),
+            aliases: Vec::new(),
             kind: SwitchKind::Page,
             score: 0,
         };

@@ -58,7 +58,7 @@ outl -w ~/notes search "TODO" --in blocks --limit 200 --json \
   | jq -r '.data.blocks[] | "\(.page)\t\(.text)"'
 ```
 
-`search` is a substring match over the op log, capped at 50 hits per category unless you pass `--limit`.
+`search` matches every word, in any order and ignoring case, over the op log, capped at 50 hits per category unless you pass `--limit`.
 For a real task list with filters, sorting and live updates, write a ` ```query ` fence in a page: [Queries](query.md).
 
 ## A weekly review

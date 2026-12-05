@@ -54,7 +54,7 @@ If a plugin asks for `network:` access and `secrets`, it can send a token you st
 
 | Where | How |
 |---|---|
-| Registry, from a terminal | `outl plugin search [query]` matches name, id, description and keywords, and prints the `install:` line for each hit. |
+| Registry, from a terminal | `outl plugin search [query]` matches every word, in any order and ignoring case, across id, name, description, category and keywords, and prints the `install:` line for each hit. |
 | Marketplace, desktop and mobile | Open the plugin browser and search. One tap installs. |
 | Repo examples | [One plugin per capability](plugin-examples.md), each a working starting point. |
 | Anywhere on GitHub | `outl plugin install github:owner/repo`. |

@@ -309,7 +309,7 @@ fn zoom_confines_the_matches_to_the_window() {
 }
 
 #[test]
-fn smartcase_an_uppercase_query_is_case_sensitive() {
+fn an_uppercase_query_still_ignores_case() {
     let (mut app, _dir) = open("- Needle\n- needle\n");
     ctrl_f(&mut app);
     type_str(&mut app, "needle");
@@ -317,7 +317,7 @@ fn smartcase_an_uppercase_query_is_case_sensitive() {
     key(&mut app, KeyCode::Home);
     key(&mut app, KeyCode::Delete);
     type_str(&mut app, "N");
-    assert_eq!(bar(&app).matches.len(), 1);
+    assert_eq!(bar(&app).matches.len(), 2);
 }
 
 #[test]

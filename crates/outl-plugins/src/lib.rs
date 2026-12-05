@@ -28,6 +28,8 @@
 // `#![allow(unsafe_code)]` and a SAFETY note — the rest of the crate is safe.
 #![warn(missing_docs)]
 
+#[cfg(feature = "js")]
+mod block_query;
 pub mod capability;
 #[cfg(feature = "js")]
 pub mod engine;

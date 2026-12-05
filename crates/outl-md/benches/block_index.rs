@@ -90,5 +90,27 @@ fn bench_search(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, bench_resolve, bench_search);
+/// Two words present in every block but out of order, so every block is
+/// a scattered hit: the worst case for the multi-term path.
+fn bench_search_two_terms(c: &mut Criterion) {
+    let mut group = c.benchmark_group("block_index_search_two_terms");
+    group.sample_size(30);
+    for &n in &[1_000usize, 10_000, 100_000] {
+        let pages = (n / 10).max(1);
+        let (idx, _) = build_index(n, pages);
+        group.bench_with_input(
+            BenchmarkId::from_parameter(n),
+            &"item backend",
+            |bencher, q| {
+                bencher.iter(|| {
+                    let hits = idx.search_text(black_box(q), 8);
+                    black_box(hits);
+                });
+            },
+        );
+    }
+    group.finish();
+}
+
+criterion_group!(benches, bench_resolve, bench_search, bench_search_two_terms);
 criterion_main!(benches);

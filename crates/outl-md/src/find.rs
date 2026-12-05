@@ -42,31 +42,20 @@ pub fn char_eq_ci(a: char, b: char) -> bool {
     a.to_lowercase().eq(b.to_lowercase())
 }
 
-/// A query resolved once: its chars and whether case is ignored.
+/// A query resolved once: its chars.
 struct Needle {
     chars: Vec<char>,
-    ignore_case: bool,
 }
 
 impl Needle {
-    /// `None` for an empty query, which matches nothing. Smartcase is
-    /// decided here, once per query, never per char.
+    /// `None` for an empty query, which matches nothing.
     fn new(query: &str) -> Option<Self> {
         if query.is_empty() {
             return None;
         }
         Some(Needle {
             chars: query.chars().collect(),
-            ignore_case: !query.chars().any(char::is_uppercase),
         })
-    }
-
-    fn eq(&self, a: char, b: char) -> bool {
-        if self.ignore_case {
-            char_eq_ci(a, b)
-        } else {
-            a == b
-        }
     }
 
     /// Emit every non-overlapping match in `hay`, left to right.
@@ -77,7 +66,7 @@ impl Needle {
             let hit = hay[i..i + n]
                 .iter()
                 .zip(&self.chars)
-                .all(|(&h, &q)| self.eq(h, q));
+                .all(|(&h, &q)| char_eq_ci(h, q));
             if hit {
                 emit(i..i + n);
                 i += n;
@@ -91,8 +80,8 @@ impl Needle {
 /// Every non-overlapping occurrence of `query` in `text`, as char
 /// ranges, left to right. An empty query matches nothing.
 ///
-/// Case follows vim's smartcase: an all-lowercase query ignores case,
-/// and any uppercase char in it makes the whole match case-sensitive.
+/// Case is always ignored, per char: there is no smartcase, so `Foo`
+/// finds `foo` and `FOO` alike.
 pub fn find_in_text(text: &str, query: &str) -> Vec<Range<usize>> {
     let Some(needle) = Needle::new(query) else {
         return Vec::new();
@@ -209,19 +198,19 @@ mod tests {
     }
 
     #[test]
-    fn an_uppercase_query_compares_exactly() {
-        assert_eq!(find_in_text("Foo foo FOO", "FOO"), vec![8..11]);
+    fn an_uppercase_query_ignores_case() {
+        assert_eq!(find_in_text("Foo foo FOO", "FOO"), vec![0..3, 4..7, 8..11]);
     }
 
     #[test]
-    fn smartcase_lowercase_query_ignores_case() {
+    fn a_lowercase_query_ignores_case() {
         assert_eq!(find_in_text("FOO", "foo"), vec![0..3]);
     }
 
     #[test]
-    fn smartcase_uppercase_query_is_sensitive() {
-        assert!(find_in_text("foo", "Foo").is_empty());
-        assert_eq!(find_in_text("foo Foo", "Foo"), vec![4..7]);
+    fn an_uppercase_query_matches_lowercase_text() {
+        assert_eq!(find_in_text("foo", "Foo"), vec![0..3]);
+        assert_eq!(find_in_text("foo Foo", "Foo"), vec![0..3, 4..7]);
     }
 
     #[test]
@@ -309,22 +298,15 @@ mod tests {
     }
 
     #[test]
-    fn outline_respects_smartcase() {
+    fn outline_ignores_case() {
         let blocks = vec![node("Todo", vec![]), node("todo", vec![])];
         assert_eq!(find_in_outline(&blocks, "todo").len(), 2);
-        assert_eq!(
-            find_in_outline(&blocks, "Todo"),
-            vec![FindMatch {
-                flat_index: 0,
-                range: 0..4
-            }]
-        );
+        assert_eq!(find_in_outline(&blocks, "Todo").len(), 2);
     }
 
     proptest! {
         /// On ASCII the matcher must agree with the obvious
-        /// implementation: `match_indices` over lowercased copies for a
-        /// lowercase query, over the text as it is for any other.
+        /// implementation: `match_indices` over lowercased copies.
         #[test]
         fn ascii_agrees_with_lowercased_match_indices(
             text in "[aAbB ]{0,24}",
@@ -336,16 +318,7 @@ mod tests {
                 .match_indices(&lower_query)
                 .map(|(i, m)| i..i + m.len())
                 .collect();
-            let exact: Vec<Range<usize>> = text
-                .match_indices(&query)
-                .map(|(i, m)| i..i + m.len())
-                .collect();
-            let expected = if query.chars().any(char::is_uppercase) {
-                exact
-            } else {
-                oracle
-            };
-            prop_assert_eq!(find_in_text(&text, &query), expected);
+            prop_assert_eq!(find_in_text(&text, &query), oracle);
         }
     }
 }

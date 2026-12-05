@@ -366,7 +366,7 @@ While a modal is up (the picker, Settings, a panel) the chord does nothing.
   In the TUI the zoomed block is a row and its own text is searched.
   Here it is the page heading, which no key can select, so like the page title it is not searched, and the same page and zoom can count one match fewer here.
   `zoomed, the zoom root's own text is the heading and is not searched` pins it.
-- **Case:** an all-lowercase query ignores case, any capital makes the whole query exact.
+- **Case:** always ignored, so a capital in the query does not make it exact.
 - **The counter** reads `3/12`, plus `· 2 folded` when some matches sit under a folded block, or `No matches`.
 - **A folded match** is counted and can be stepped to, but the selection stays where the bar opened, because its row is not on screen.
   `Enter` on it unfolds the blocks above it through `unfold_ancestors`, an `Op::SetCollapsed` that syncs like any fold.

@@ -40,8 +40,8 @@ import { appState, setAppState } from "../lib/store";
  * A centered modal with a single text input and a fuzzy-ranked
  * results list. The backend already implements the ranking
  * (`search_pages` from `outl-mobile`'s original surface, now shared
- * via `@outl/shared/api/commands`) — three tiers: exact / prefix /
- * substring against `title` and `slug`.
+ * via `@outl/shared/api/commands`) — four tiers: exact / prefix /
+ * contains / scattered words against `title`, `slug` and aliases.
  *
  * Enter → opens the highlighted result through `open_ref` (same
  * decision tree the inline `[[ref]]` click handler uses, so typing
