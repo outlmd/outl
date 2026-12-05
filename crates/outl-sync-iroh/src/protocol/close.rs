@@ -86,14 +86,9 @@ pub(crate) fn close_refusal_reason(conn: &iroh::endpoint::Connection) -> Option<
     let iroh::endpoint::ConnectionError::ApplicationClosed(ac) = conn.close_reason()? else {
         return None;
     };
-    refusal_reason_for(u32::try_from(u64::from(ac.error_code)).ok()?)
-}
-
-fn refusal_reason_for(code: u32) -> Option<&'static str> {
-    match code {
+    match u32::try_from(u64::from(ac.error_code)).ok()? {
         CLOSE_WORKSPACE_MISMATCH => Some("peer refused: different workspace"),
         CLOSE_UNKNOWN_PEER => Some("peer refused: this device is not paired with it"),
-        CLOSE_PQ_REQUIRED => Some("peer refused: post-quantum key exchange required; update outl"),
         _ => None,
     }
 }
@@ -165,10 +160,6 @@ mod tests {
             CloseVerdict::Failed
         );
         assert_eq!(
-            classify_close(&app_close(CLOSE_PQ_REQUIRED)),
-            CloseVerdict::Failed
-        );
-        assert_eq!(
             classify_close(&ConnectionError::VersionMismatch),
             CloseVerdict::Failed
         );
@@ -190,15 +181,5 @@ mod tests {
             "peer refused: this device is not paired with it"
         );
         assert_eq!(read_failure_context(None), "read sync response");
-    }
-
-    #[test]
-    fn every_refusal_code_has_a_user_sentence() {
-        assert!(refusal_reason_for(CLOSE_UNKNOWN_PEER).is_some());
-        assert_eq!(
-            refusal_reason_for(CLOSE_PQ_REQUIRED),
-            Some("peer refused: post-quantum key exchange required; update outl")
-        );
-        assert_eq!(refusal_reason_for(0), None);
     }
 }

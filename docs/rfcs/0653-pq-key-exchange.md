@@ -8,7 +8,7 @@
 | **Date** | 2026-12-05 |
 | **Reference doc** | [`sync.md`](../sync.md), `crates/outl-sync-iroh/CLAUDE.md` → `pq`, [RFC 0038](0038-sync-transport-and-workspace-identity.md), [RFC 0155](0155-peer-trust.md) |
 | **Invariant** | root `CLAUDE.md` invariant 10 (who was standing on the old decision), invariant 11 (attribute the cost) |
-| **Guarded by** | `pq.rs` tests: `the_provider_offers_the_hybrid_group_first_and_keeps_x25519`, `only_the_hybrid_group_is_post_quantum`, `two_endpoints_negotiate_the_hybrid_group`, `a_legacy_dialer_is_closed_with_the_pq_code_and_never_served`, `dialing_a_legacy_peer_is_a_pq_refusal`, `a_sync_against_a_legacy_peer_tells_the_user_to_update` (`PEER_NEEDS_UPDATE` reaches `SyncProgress::Failed` and the returned error), `no_endpoint_uses_zero_rtt`; `every_endpoint_in_this_crate_binds_through_the_one_owner` in `bind.rs`; `close_classification_covers_every_variant` and `every_refusal_code_has_a_user_sentence` in `protocol/close.rs` |
+| **Guarded by** | `pq.rs` tests: `the_provider_offers_the_hybrid_group_first_and_keeps_x25519`, `only_the_hybrid_group_is_post_quantum`, `two_endpoints_negotiate_the_hybrid_group`, `a_legacy_dialer_is_closed_with_the_pq_code_and_never_served`, `dialing_a_legacy_peer_is_a_pq_refusal`, `a_sync_against_a_legacy_peer_tells_the_user_to_update` (`PEER_NEEDS_UPDATE` reaches `SyncProgress::Failed` and the returned error), `no_endpoint_uses_zero_rtt`; `every_endpoint_in_this_crate_binds_through_the_one_owner` in `bind.rs` |
 
 ## Why
 
