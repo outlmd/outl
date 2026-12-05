@@ -139,7 +139,7 @@ clap = { version = "4", features = ["derive"] }
 
 # Filesystem
 notify = "8"
-notify-debouncer-full = "0.7"
+notify-debouncer-full = "0.8"
 walkdir = "2"
 fs2 = "0.4"
 # Decode percent-escapes: iOS document-picker `file://` paths, and the
