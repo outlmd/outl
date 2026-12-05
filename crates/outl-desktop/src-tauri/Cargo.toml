@@ -69,7 +69,7 @@ tauri-plugin-os = { workspace = true }
 # already-running instance on Linux/Windows (macOS routes it natively).
 tauri-plugin-deep-link = "2"
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
-notify = "8"
+notify = "9"
 notify-debouncer-full = "0.7"
 serde = { workspace = true }
 serde_json = { workspace = true }
