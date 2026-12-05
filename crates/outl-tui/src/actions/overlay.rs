@@ -123,12 +123,10 @@ impl App {
                 .all_candidates
                 .iter()
                 .filter_map(|c| {
-                    let names: Vec<&str> = [c.label.as_str(), c.key.as_str()]
+                    let names = [c.label.as_str(), c.key.as_str()]
                         .into_iter()
-                        .chain(c.aliases.iter().map(String::as_str))
-                        .collect();
-                    let best = fuzzy.score(&names);
-                    best.map(|s| SwitchCandidate {
+                        .chain(c.aliases.iter().map(String::as_str));
+                    fuzzy.score(names).map(|s| SwitchCandidate {
                         score: s,
                         ..c.clone()
                     })
@@ -208,7 +206,7 @@ impl App {
             .index
             .iter_blocks()
             .filter_map(|b| {
-                let score = fuzzy.score(&[b.text.as_str()])?;
+                let score = fuzzy.score([b.text.as_str()])?;
                 let page = self.index.by_slug(&b.source_slug);
                 Some(SearchHit {
                     page_label: page
@@ -362,6 +360,7 @@ impl App {
             return;
         };
         let query = state.query.as_string();
+        let fuzzy = crate::fuzzy::FuzzyQuery::new(&query);
         let mut filtered: Vec<(i32, SlashCommand)> = self
             .slash_candidates()
             .into_iter()
@@ -369,7 +368,9 @@ impl App {
                 if query.is_empty() {
                     Some((0, entry))
                 } else {
-                    crate::fuzzy::fuzzy_score(&query, &entry.name).map(|score| (score, entry))
+                    fuzzy
+                        .score([entry.name.as_str()])
+                        .map(|score| (score, entry))
                 }
             })
             .collect();
@@ -494,24 +495,19 @@ impl App {
         let Some(Overlay::TemplatePicker(ref mut tp)) = self.overlay else {
             return;
         };
-        match outl_md::search::SearchQuery::new(&tp.query.as_string()) {
-            None => tp.filtered = (0..tp.all.len()).collect(),
-            Some(q) => {
-                tp.filtered = tp
-                    .all
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, t)| {
-                        let (n, s) = (
-                            outl_md::search::fold(&t.name),
-                            outl_md::search::fold(&t.slug),
-                        );
-                        q.matches_any(&[n.as_ref(), s.as_ref()])
-                    })
-                    .map(|(i, _)| i)
-                    .collect();
-            }
-        }
+        let all = &tp.all;
+        tp.filtered = match outl_md::search::SearchQuery::new(&tp.query.as_string()) {
+            None => (0..all.len()).collect(),
+            Some(q) => (0..all.len())
+                .filter(|&i| {
+                    let t = &all[i];
+                    q.matches_any(&[
+                        outl_md::search::fold(&t.name),
+                        outl_md::search::fold(&t.slug),
+                    ])
+                })
+                .collect(),
+        };
         tp.selected = 0;
     }
 

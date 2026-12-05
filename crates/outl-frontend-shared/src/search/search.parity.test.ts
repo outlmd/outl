@@ -42,9 +42,10 @@ describe("outl_md::search parity", () => {
     expect(searchQuery("a﻿b")?.terms).toEqual(["a﻿b"]);
   });
 
-  it("repeated terms are deduped, the phrase keeps every word", () => {
+  it("repeated terms are deduped, and one occurrence satisfies them", () => {
     const q = searchQuery("Foo  foo");
     expect(q?.terms).toEqual(["foo"]);
-    expect(q?.phrase).toBe("foo foo");
+    expect(q && matchesQuery(q, ["a FOO b"])).toBe(true);
+    expect(q && matchesQuery(q, ["bar"])).toBe(false);
   });
 });

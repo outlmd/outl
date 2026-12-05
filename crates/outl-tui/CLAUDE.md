@@ -518,8 +518,8 @@ It used to walk `pages/` and `journals/`, read every `.md` and re-parse it **per
 
 Three contracts:
 
-- **`BlockIndex::search_text` is deliberately not the source of this box.** The `((` autocomplete does use it (`search_block_text`: every word, any order, case-insensitive), but `/search` fuzzy-matches, so reusing it would have traded match quality for the speed. `iter_blocks` is the same data with `crate::fuzzy::fuzzy_score` kept on top.
-  `/search` and the `[[`, `#` and `@` pickers use `fuzzy_score`, which scores each word separately and ranks a whole-query match above reordered words, so words may come in any order.
+- **`BlockIndex::search_text` is deliberately not the source of this box.** The `((` autocomplete does use it (`search_block_text`: every word, any order, case-insensitive), but `/search` fuzzy-matches, so reusing it would have traded match quality for the speed. `iter_blocks` is the same data with `crate::fuzzy::FuzzyQuery` kept on top.
+  `/search` and the `[[`, `#` and `@` pickers use `FuzzyQuery`, which scores each word separately and ranks a whole-query match above reordered words, so words may come in any order.
 - **`iter_blocks` is explicitly unordered**, so the sort settles ties on `md_path` then `block_path`. Without that the hit list reshuffles between index rebuilds; pinned by `the_hit_order_is_stable_across_rebuilds`.
 - **`SearchHit` carries `block_path`, not a flat index**, and `jump_to_search_hit` (`actions/nav/search.rs`) resolves it with `index_for_path` *after* `load_current`, then lands through `reveal_row` so a folded hit is shown. A flat preorder index cannot come from the block index, and it goes stale when the page changed between the search and the jump.
 

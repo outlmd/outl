@@ -63,9 +63,7 @@ pub struct Rank {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SearchQuery {
     phrase: String,
-    /// Distinct terms in the order the user typed them.
-    terms: Vec<String>,
-    /// The same terms, longest first: the most selective test runs first.
+    /// Distinct terms, longest first: the most selective test runs first.
     check: Vec<String>,
 }
 
@@ -78,29 +76,14 @@ impl SearchQuery {
             return None;
         }
         let phrase = tokens.join(" ");
-        let mut terms: Vec<String> = Vec::with_capacity(tokens.len());
+        let mut check: Vec<String> = Vec::with_capacity(tokens.len());
         for t in tokens {
-            if !terms.iter().any(|x| x == t) {
-                terms.push(t.to_owned());
+            if !check.iter().any(|x| x == t) {
+                check.push(t.to_owned());
             }
         }
-        let mut check = terms.clone();
         check.sort_by_key(|t| std::cmp::Reverse(t.len()));
-        Some(Self {
-            phrase,
-            terms,
-            check,
-        })
-    }
-
-    /// The lowercased query with inner whitespace normalized to single spaces.
-    pub fn phrase(&self) -> &str {
-        &self.phrase
-    }
-
-    /// Distinct lowercased terms, in the order typed.
-    pub fn terms(&self) -> &[String] {
-        &self.terms
+        Some(Self { phrase, check })
     }
 
     /// Whether every term occurs in `folded` (already lowercased).
@@ -109,10 +92,10 @@ impl SearchQuery {
     }
 
     /// Whether every term occurs in at least one of `folded`.
-    pub fn matches_any(&self, folded: &[&str]) -> bool {
+    pub fn matches_any<S: AsRef<str>>(&self, folded: &[S]) -> bool {
         self.check
             .iter()
-            .all(|t| folded.iter().any(|f| f.contains(t.as_str())))
+            .all(|t| folded.iter().any(|f| f.as_ref().contains(t.as_str())))
     }
 
     /// Rank `folded` (already lowercased), or `None` when a term is missing.
@@ -122,7 +105,7 @@ impl SearchQuery {
         for t in &self.check {
             first_pos = first_pos.min(folded.find(t.as_str())?);
         }
-        let phrase_pos = if self.terms.len() == 1 && self.phrase == self.terms[0] {
+        let phrase_pos = if self.check.len() == 1 && self.phrase == self.check[0] {
             Some(first_pos)
         } else {
             folded.find(self.phrase.as_str())
@@ -132,15 +115,19 @@ impl SearchQuery {
 
     /// Like [`rank`](Self::rank) over several fields: each term may sit in a
     /// different field, and the phrase tier is the best any single field gets.
-    pub fn rank_any(&self, folded: &[&str]) -> Option<Rank> {
+    pub fn rank_any<S: AsRef<str>>(&self, folded: &[S]) -> Option<Rank> {
         let mut first_pos = usize::MAX;
         for t in &self.check {
-            let best = folded.iter().filter_map(|f| f.find(t.as_str())).min()?;
+            let best = folded
+                .iter()
+                .filter_map(|f| f.as_ref().find(t.as_str()))
+                .min()?;
             first_pos = first_pos.min(best);
         }
         let best_phrase = folded
             .iter()
             .filter_map(|f| {
+                let f = f.as_ref();
                 let pos = f.find(self.phrase.as_str())?;
                 Some(self.classify(f, Some(pos), first_pos))
             })
@@ -223,8 +210,7 @@ pub fn rank_pages<T: PageNamed>(
         folded.push(fold(names.title));
         folded.push(fold(names.slug));
         folded.extend(names.aliases.iter().map(|a| fold(a)));
-        let refs: Vec<&str> = folded.iter().map(|f| f.as_ref()).collect();
-        let Some(rank) = query.rank_any(&refs) else {
+        let Some(rank) = query.rank_any(&folded) else {
             continue;
         };
         let title = folded.swap_remove(0).into_owned();

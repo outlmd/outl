@@ -259,7 +259,7 @@ The desktop's TypeScript find is `@outl/shared/find`, a declared mirror pinned t
 
 | Intent | Use this | File |
 |---|---|---|
-| Every occurrence of a literal query in a block's text or across a page's outline, as char ranges, always case-insensitive (find stays a literal phrase, since it returns highlight ranges); `flat_index` is `outline_ops::index_for_path`'s preorder index, folded children included. Not `search_block_text` (workspace-wide, no offsets) and not `fuzzy_score` (subsequence, nothing contiguous to highlight) | `outl_md::find::find_in_text` / `find_in_outline` → `FindMatch`, `char_eq_ci`, `landing_index` (where a bar lands, on `first_match_from`); TS mirror `@outl/shared/find` | `crates/outl-md/src/find.rs` |
+| Every occurrence of a literal query in a block's text or across a page's outline, as char ranges, always case-insensitive (find stays a literal phrase, since it returns highlight ranges); `flat_index` is `outline_ops::index_for_path`'s preorder index, folded children included. Not `search_block_text` (workspace-wide, no offsets) and not `FuzzyQuery` (subsequence, nothing contiguous to highlight) | `outl_md::find::find_in_text` / `find_in_outline` → `FindMatch`, `char_eq_ci`, `landing_index` (where a bar lands, on `first_match_from`); TS mirror `@outl/shared/find` | `crates/outl-md/src/find.rs` |
 
 Recently added — ingesting an op written by someone else's clock (catalog: `docs/primitives-core.md` §1).
 **Block any PR that calls `HlcGenerator::observe` on an op that arrived from outside this device without gating it first.**

@@ -145,9 +145,10 @@ impl App {
         if q.is_empty() {
             return names;
         }
+        let fq = crate::fuzzy::FuzzyQuery::new(q);
         let mut scored: Vec<(i32, String)> = names
             .into_iter()
-            .filter_map(|name| crate::fuzzy::fuzzy_score(q, &name).map(|s| (s, name)))
+            .filter_map(|name| fq.score([name.as_str()]).map(|s| (s, name)))
             .collect();
         scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
         scored.into_iter().take(8).map(|(_, n)| n).collect()
@@ -159,15 +160,7 @@ impl App {
     /// the same `[[` picker over a plain `String` buffer — a second
     /// ranking there would drift from this one.
     pub(crate) fn candidates_for_pageref(&self, q: &str) -> Vec<String> {
-        let mut scored: Vec<(i32, String)> = self
-            .index
-            .pages()
-            .filter_map(|p| {
-                crate::fuzzy::best_score(q, &p.title, &p.aliases).map(|s| (s, p.title.clone()))
-            })
-            .collect();
-        scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-        scored.into_iter().take(8).map(|(_, n)| n).collect()
+        crate::fuzzy::top_page_names(q, self.index.pages(), |p| &p.title)
     }
 
     /// Block-ref candidates for the `((` autocomplete.
@@ -202,15 +195,7 @@ impl App {
     /// Tag candidates — for now, every page title (tags resolve to pages).
     /// Filtered by fuzzy match on the query.
     pub(crate) fn candidates_for_tag(&self, q: &str) -> Vec<String> {
-        let mut scored: Vec<(i32, String)> = self
-            .index
-            .pages()
-            .filter_map(|p| {
-                crate::fuzzy::best_score(q, &p.slug, &p.aliases).map(|s| (s, p.slug.clone()))
-            })
-            .collect();
-        scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-        scored.into_iter().take(8).map(|(_, n)| n).collect()
+        crate::fuzzy::top_page_names(q, self.index.pages(), |p| &p.slug)
     }
 
     /// Mention candidates — page titles filtered to `type:: person`,
@@ -228,6 +213,7 @@ impl App {
     /// Matches Notion / Slack / Linear's `@` convention: the popup
     /// always has at least one row when the user is typing.
     fn candidates_for_mention(&self, q: &str) -> Vec<String> {
+        let fq = crate::fuzzy::FuzzyQuery::new(q);
         let mut scored: Vec<(i32, String)> = self
             .index
             .pages_by_type(outl_actions::PERSON_TYPE)
@@ -238,7 +224,7 @@ impl App {
                     // ordering by title.
                     return Some((0, title));
                 }
-                crate::fuzzy::best_score(q, &title, &p.aliases).map(|s| (s, title))
+                crate::fuzzy::best_score(&fq, &title, &p.aliases).map(|s| (s, title))
             })
             .collect();
         scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));

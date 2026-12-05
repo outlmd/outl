@@ -68,14 +68,24 @@ fn new_is_none_for_blank_queries() {
 #[test]
 fn terms_are_folded_and_split_on_whitespace() {
     let q = SearchQuery::new("  TermA\tTERMB  termc ").expect("query");
-    assert_eq!(q.terms(), ["terma", "termb", "termc"]);
-    assert_eq!(q.phrase(), "terma termb termc");
+    assert!(q.matches("termc termb terma"));
+    assert!(!q.matches("terma termb"));
+    // Unicode whitespace splits too: NBSP is a separator, not part of a term.
+    let nbsp = SearchQuery::new("terma\u{a0}termb").expect("query");
+    assert!(nbsp.matches(&fold("TermB TermA")));
+    // The phrase is the words joined by single spaces.
+    assert_eq!(
+        q.rank("terma termb termc").map(|r| r.tier),
+        Some(Tier::Exact)
+    );
 }
 
 #[test]
 fn repeated_terms_are_deduped_in_user_order() {
     let q = SearchQuery::new("b a B").expect("query");
-    assert_eq!(q.terms(), ["b", "a"]);
+    assert!(q.matches("a b"));
+    assert_eq!(q.rank("a b").map(|r| r.tier), Some(Tier::Scattered));
+    assert_eq!(q.rank("x b a b").map(|r| r.tier), Some(Tier::Contains));
 }
 
 #[test]

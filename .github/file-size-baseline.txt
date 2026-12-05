@@ -152,7 +152,7 @@
 821 crates/outl-sync-iroh/tests/chaos.rs
 956 crates/outl-sync-iroh/tests/integration.rs
 1210 crates/outl-sync-iroh/tests/regression.rs
-737 crates/outl-tui/src/actions/autocomplete.rs
+723 crates/outl-tui/src/actions/autocomplete.rs
 985 crates/outl-tui/src/actions/plugins.rs
 612 crates/outl-tui/src/actions/properties.rs
 974 crates/outl-tui/src/state.rs

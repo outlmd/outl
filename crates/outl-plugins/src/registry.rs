@@ -97,8 +97,7 @@ impl RegistryEntry {
             vec![fold(&self.id), fold(&self.name), fold(&self.description)];
         folded.extend(self.category.as_deref().map(fold));
         folded.extend(self.keywords.iter().map(|k| fold(k)));
-        let fields: Vec<&str> = folded.iter().map(AsRef::as_ref).collect();
-        q.matches_any(&fields)
+        q.matches_any(&folded)
     }
 }
 

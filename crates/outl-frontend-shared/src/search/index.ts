@@ -15,8 +15,6 @@ const SPLIT = new RegExp(`[${WS}]+`, "u");
 const TRIM = new RegExp(`^[${WS}]+|[${WS}]+$`, "gu");
 
 export interface SearchQuery {
-  /** The whole query, trimmed, lowercased, inner whitespace normalized. */
-  readonly phrase: string;
   /** Distinct lowercase words, in the order the user typed them. */
   readonly terms: readonly string[];
 }
@@ -26,7 +24,7 @@ export function searchQuery(raw: string): SearchQuery | null {
   const trimmed = raw.replace(TRIM, "").toLowerCase();
   if (!trimmed) return null;
   const words = trimmed.split(SPLIT);
-  return { phrase: words.join(" "), terms: [...new Set(words)] };
+  return { terms: [...new Set(words)] };
 }
 
 /** True when every word of `q` occurs in at least one haystack, ignoring case. */
