@@ -152,8 +152,7 @@ const CONNECT_ATTEMPTS: usize = 3;
 
 /// Dial the pairing host, bounded and retried.
 ///
-/// Returns the last error when every attempt fails, so the message names what
-/// actually went wrong rather than "gave up".
+/// Returns the last error when every attempt fails, so the message says what went wrong.
 async fn connect_to_host(
     endpoint: &Endpoint,
     remote_addr: EndpointAddr,
@@ -167,6 +166,7 @@ async fn connect_to_host(
         .await
         {
             Ok(Ok(conn)) => return Ok(conn),
+            Ok(Err(e)) if crate::pq::refused(&e) => return Err(crate::pq::needs_update()),
             Ok(Err(e)) => {
                 tracing::warn!(
                     "pairing connect attempt {attempt}/{CONNECT_ATTEMPTS} failed: {e:#}"

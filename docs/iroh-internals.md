@@ -23,6 +23,12 @@ The 1.0.0 surface differs from older tutorials — pin these:
   is a **native async fn** and receives an already-accepted `Connection`
   (not `Connecting`, no manually-boxed future).
 - `endpoint.connect(id, b"alpn")` takes the ALPN bytes directly.
+- `Builder::crypto_provider(Arc<CryptoProvider>)` replaces the provider the preset picked, and iroh hands that **one** provider to peer TLS, relay HTTPS, relay address discovery, pkarr and DoH.
+  So it cannot be post-quantum-only: the stock `iroh-relay` image is ring and has no ML-KEM.
+  `pq::provider()` puts X25519MLKEM768 first and keeps the classical groups for those links.
+- `Builder::hooks(impl EndpointHooks)` runs `after_handshake` for peer connections only, and a `Reject { error_code, reason }` closes the connection before the app sees it.
+  `RequirePostQuantum` uses it to refuse any peer that did not negotiate X25519MLKEM768 ([RFC 0653](rfcs/0653-pq-key-exchange.md)).
+  Never call `into_0rtt` on a connection: a 0-RTT connection is handed out before the hook runs.
 - `SendStream::finish()` is sync and returns `Result`; `write_all`/`read_to_end`
   are async.
 - Gossip: `gossip.subscribe(topic, peers).await?` returns a topic handle;
@@ -130,6 +136,7 @@ Sizes are bounded (≤ 64 ops, ≤ 8 tasks).
 ## STOPGAP: IPv4-only bind (iroh 1.0.0 multipath workaround)
 
 **All four endpoints bind IPv4-only** through `bind::n0_builder_ipv4_only` — `run_iroh`, `bind_pairing_endpoint`, `probe_peers`, `bind_sync_endpoint`.
+The same builder carries the post-quantum provider and hook, so those four are also the four places a classical peer is refused.
 The `bind` module owns the bug, the fix and the revert condition; dial and accept must both go through it, because dropping IPv6 on one side only lets the other advertise a dead path.
 
 **It narrows the bug, it does not close it.**

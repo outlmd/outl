@@ -370,8 +370,11 @@ What it gives you:
   No central server for the data path.
   When two peers can't connect directly (symmetric NAT), a relay forwards their already-encrypted bytes — it never sees your notes.
   See [relay.md](relay.md) for the relay's exact threat model and the `relay_url` config.
-- **E2E encrypted by default.**
+- **E2E encrypted by default, with a post-quantum key exchange.**
   Every iroh connection is QUIC + TLS 1.3 keyed to the peers' identities.
+  A peer connection is accepted only if it negotiated the hybrid group X25519MLKEM768, and there is no classical fallback ([RFC 0653](rfcs/0653-pq-key-exchange.md)).
+  Device identities stay ed25519.
+  The hybrid exchange protects what was said against someone recording it today to decrypt it later, and does nothing for who is allowed to speak.
 - **LAN-local peer discovery (mDNS).**
   Two devices on the same Wi-Fi find each other's *current* address off the network itself, with no relay and no internet on the path.
   This is additive: the relay stays as the cross-network fallback, and a host that blocks multicast logs one line and syncs over the relay exactly as before.
@@ -661,6 +664,12 @@ If you want the joiner's folder to stay a *separate* workspace, pair from a **di
 Run `outl sync` on the device that's missing notes, or open a GUI/TUI client (it syncs on launch and keeps syncing while open).
 For a machine that should keep pulling peers' ops with no GUI open, run `outl serve --no-watch` under `launchd` / `systemd`.
 That converges the **op log**; the `.md` files on that machine are re-projected when a client next opens the workspace, not by the daemon.
+
+**"Sync failed", with the detail "peer runs an outl build without post-quantum sync; update outl on that device".**
+The other device runs a build from before the post-quantum key exchange, and this build refuses to talk to it.
+Only the updated device says this: the old build shows a generic error.
+Update outl on that device.
+Every device has to move together, and `outl peer status` still shows that peer as offline until it does.
 
 **The sync dot in a GUI client is orange, or `outl peer status` says a peer is offline.**
 The other device has to be running a long-lived client (GUI, TUI, `outl mcp serve`, or `outl serve`) to answer.

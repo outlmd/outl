@@ -19,7 +19,8 @@ Implements `outl_actions::SyncTransport` using iroh QUIC + iroh-gossip.
   See [`docs/development.md` → Testing P2P sync from a source build](../../docs/development.md#testing-p2p-sync-from-a-source-build).
 - `EndpointLease` (`lease.rs`) — the device-wide election backing it (see "One endpoint per identity, elected not assigned")
 - `bind::bind_ipv4_only(relay_url, secret_key, alpns, advertise)` — the **single owner** of *how* an endpoint reaches the network, once `build_transport` has decided it may.
-  Two things must hold for every endpoint and neither is optional per call site: the IPv4-only STOPGAP (dial and accept must agree or the iroh 1.0.0 multipath stall returns) and mDNS LAN discovery (issue #149).
+  Three things must hold for every endpoint and neither is optional per call site: the IPv4-only STOPGAP (dial and accept must agree or the iroh 1.0.0 multipath stall returns), mDNS LAN discovery (issue #149) and the post-quantum key exchange.
+  The third is `pq::provider()` (X25519MLKEM768 first, aws-lc-rs) plus the `RequirePostQuantum` hook, set on the same shared builder, and it has no per-call-site opt-out and no config knob.
   The STOPGAP is expressible on a shared builder; the mDNS attach is **not**, because iroh runs a registered `AddressLookupBuilder` inside `bind()` and a service that cannot start fails the whole bind — so it is attached *after* the bind and swallows its own error.
   A new endpoint calling `n0_builder_ipv4_only` + `.bind()` directly would compile and silently have no LAN discovery, which nothing would surface (sync still works over the relay).
   `every_endpoint_in_this_crate_binds_through_the_one_owner` (`bind.rs`) fails instead — **do not relax it**.
@@ -28,6 +29,11 @@ Implements `outl_actions::SyncTransport` using iroh QUIC + iroh-gossip.
   The label is **not** `EndpointId`'s `Display`: that is 64 hex chars, one over RFC 6763's 63-byte cap on a DNS label, so publishing it fails outright — and `from_str` accepts both encodings, so the breakage is one-directional and silent.
   `Advertise::No` is for a **transient** endpoint (the `outl peer status` probe): all endpoints share the device node id, so a short-lived one that publishes leaves a dead address for this device on every LAN peer, and multipath stalls on it — a diagnostic that degrades everyone's next dial.
   iOS never needs `com.apple.developer.networking.multicast` and **must not declare it** (a profile without it fails code signing); a fixed, declared Bonjour service type is exempt. What a user can hit there is declining the local-network prompt, which iOS reports to nobody; [`docs/sync.md`](../../docs/sync.md) says where to look.
+- `pq`, the **single owner** of "did this peer connection negotiate X25519MLKEM768" (issue #653, [RFC 0653](../../docs/rfcs/0653-pq-key-exchange.md)).
+  The provider cannot be post-quantum-only, because iroh shares it with relay HTTPS, address discovery, pkarr and DoH, and the stock relay speaks ring.
+  So the rule is a hook: `RequirePostQuantum` (`after_handshake`) closes any peer connection that negotiated another group with `CLOSE_PQ_REQUIRED` (5), and fails closed when the group cannot be read.
+  A dialer that was refused reaches `pq::is_refusal`, which turns the failure into `PEER_NEEDS_UPDATE` (returned as the error context, so the CLI and `outl serve` print it too) and records the peer as reached, not offline: the handshake completed, so "open outl on the other device" would send the user the wrong way.
+  **Never call `into_0rtt`** (a 0-RTT connection is handed out before the hook runs), and never add a classical fallback or a knob to turn this off.
 - `peer_label` — the **single owner** of *how a log line names a peer*.
   `log_label(&PeerEntry)` where the entry is in hand, `peer_log_label(path, id)` where only a path is — both render `macbook-pro (b75b908373)`: the alias pairing stored, plus the same `fmt_short()` hex the line carried before, so an old grep still matches.
   The log-line forms are crate-internal; the public surface is `sanitize_alias` (also applied where an alias enters `peers.json`: pairing and the membership merge) and the `display_label*` family, which `outl sync`'s summary uses.
@@ -53,7 +59,7 @@ Implements `outl_actions::SyncTransport` using iroh QUIC + iroh-gossip.
   gossip-backed `announce_local_ops` hook (sync side → tokio task via an
   `mpsc` channel set up in `start()`) and the `peer_health()` reachability
   snapshot (see "One endpoint per identity, elected not assigned" below)
-- Wire protocol — ALPN `b"outl-sync/3"`, vector-clock delta sync with per-actor `ActorClock { max, count }` gap detection (see "Sync invariants").
+- Wire protocol — ALPN `b"outl-sync/3"`, then the TLS key-exchange group as the second connect-time gate (see `pq`), vector-clock delta sync with per-actor `ActorClock { max, count }` gap detection (see "Sync invariants").
   v3 put the durable-ingest ack on the stream so a connection survives the exchange and can be pooled; a bump fails an old↔new dial cleanly at connect, no compat shim
 - Pairing (`pairing` module, ALPN `b"outl-sync/pair/1"`) — the two-sided handshake.
   The "ticket" is a base64 `EndpointAddr` (id + relay + direct addrs).

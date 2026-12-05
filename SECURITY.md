@@ -41,6 +41,7 @@ The interesting attack surface is narrow:
   If your machine is owned, your workspace is owned.
   We can't help.
 - **P2P sync transport** (`iroh`): the default transport (QUIC, end-to-end encrypted, no central server).
+  Peer connections use a hybrid post-quantum key exchange (X25519MLKEM768) and are refused if they negotiate anything else, while device identities stay classical ed25519 ([RFC 0653](docs/rfcs/0653-pq-key-exchange.md)).
   Its on-the-wire crypto and pairing flow are in scope; the broader network threat model (relay trust, peer authentication edge cases) is being written up here and will get its own disclosure section as it firms up.
   The `file` transport (iCloud Drive / Syncthing / shared FS) is the opt-in alternative — it has no network surface of its own and inherits the trust model of whatever folder you point it at.
 - **Third-party plugin code**: the JavaScript plugin system (Boa engine) is shipped, and plugins run with workspace access.

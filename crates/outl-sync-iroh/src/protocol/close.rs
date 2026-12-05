@@ -29,6 +29,11 @@ pub(crate) const CLOSE_WORKSPACE_MISMATCH: u32 = 3;
 /// on this side. Sent before any payload.
 pub(crate) const CLOSE_UNKNOWN_PEER: u32 = 4;
 
+/// Close code: the connection negotiated a TLS key-exchange group other than
+/// X25519MLKEM768 (issue #653). Sent right after the handshake, before any
+/// payload.
+pub(crate) const CLOSE_PQ_REQUIRED: u32 = 5;
+
 /// What a peer's close means for the pass that just ran.
 ///
 /// The distinction is the difference between "your sync is broken" and "your
@@ -81,9 +86,14 @@ pub(crate) fn close_refusal_reason(conn: &iroh::endpoint::Connection) -> Option<
     let iroh::endpoint::ConnectionError::ApplicationClosed(ac) = conn.close_reason()? else {
         return None;
     };
-    match u32::try_from(u64::from(ac.error_code)).ok()? {
+    refusal_reason_for(u32::try_from(u64::from(ac.error_code)).ok()?)
+}
+
+fn refusal_reason_for(code: u32) -> Option<&'static str> {
+    match code {
         CLOSE_WORKSPACE_MISMATCH => Some("peer refused: different workspace"),
         CLOSE_UNKNOWN_PEER => Some("peer refused: this device is not paired with it"),
+        CLOSE_PQ_REQUIRED => Some("peer refused: post-quantum key exchange required; update outl"),
         _ => None,
     }
 }
@@ -155,6 +165,10 @@ mod tests {
             CloseVerdict::Failed
         );
         assert_eq!(
+            classify_close(&app_close(CLOSE_PQ_REQUIRED)),
+            CloseVerdict::Failed
+        );
+        assert_eq!(
             classify_close(&ConnectionError::VersionMismatch),
             CloseVerdict::Failed
         );
@@ -176,5 +190,15 @@ mod tests {
             "peer refused: this device is not paired with it"
         );
         assert_eq!(read_failure_context(None), "read sync response");
+    }
+
+    #[test]
+    fn every_refusal_code_has_a_user_sentence() {
+        assert!(refusal_reason_for(CLOSE_UNKNOWN_PEER).is_some());
+        assert_eq!(
+            refusal_reason_for(CLOSE_PQ_REQUIRED),
+            Some("peer refused: post-quantum key exchange required; update outl")
+        );
+        assert_eq!(refusal_reason_for(0), None);
     }
 }

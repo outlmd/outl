@@ -122,9 +122,14 @@ impl PeerConnections {
                 conn
             }
             // The one outcome that means offline. Everything that can go wrong
-            // after this point went wrong *with* a reachable device.
+            // after this point went wrong *with* a reachable device, and a
+            // post-quantum refusal happens after the handshake completed.
             Err(e) => {
-                self.health.record_failure(node_id);
+                if crate::pq::is_refusal(&e) {
+                    self.health.record_reached(node_id);
+                } else {
+                    self.health.record_failure(node_id);
+                }
                 return Err(e);
             }
         };

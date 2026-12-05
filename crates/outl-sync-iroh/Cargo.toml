@@ -29,6 +29,10 @@ tokio = { version = "1", features = ["full"] }
 # See workspace Cargo.toml for why iroh keeps default-features ON.
 iroh = { workspace = true }
 iroh-gossip = { workspace = true }
+# Hybrid X25519MLKEM768 lives only in rustls' aws-lc-rs provider; ring has no ML-KEM (issue #653).
+rustls = { workspace = true, features = ["aws_lc_rs"] }
+# `noq::crypto::rustls::HandshakeData` carries the negotiated key-exchange group; iroh does not re-export it.
+noq = { version = "1.5", default-features = false, features = ["rustls"] }
 # mDNS address lookup for same-LAN peers (issue #149).
 iroh-mdns-address-lookup = { workspace = true }
 # `StreamExt` for the gossip receiver stream lives in `n0-future`, re-exported
