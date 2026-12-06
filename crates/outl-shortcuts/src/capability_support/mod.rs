@@ -548,6 +548,15 @@ pub fn capability_support(cap: Capability) -> ClientSupport {
             desktop: Missing(why::DESKTOP_IMAGES_HAVE_NO_VIEWER),
             mobile: Full,
         },
+
+        // Desktop and mobile render the previous days under the open
+        // one as the user scrolls. The TUI shows one day at a time and
+        // crosses into the previous written day from the cursor.
+        Capability::JournalStream => ClientSupport {
+            tui: Partial(why::TUI_JOURNAL_IS_ONE_DAY_AT_A_TIME),
+            desktop: Full,
+            mobile: Full,
+        },
     }
 }
 

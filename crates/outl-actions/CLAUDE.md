@@ -599,3 +599,10 @@ The root [`CLAUDE.md`](../../CLAUDE.md#reuse-first) "Reuse-first" section docume
 
 - `device_activity(ws, local)`: ops and newest HLC wall time per actor in the resident log, plus `complete` (false after a snapshot boot, when the counts only cover ops since the snapshot). The local actor always gets a row.
 - `export_markdown(root, dest_parent, stamp)`: copies `journals/**/*.md`, `pages/**/*.md` and `assets/**` into a fresh `outl-export-<stamp>` folder (suffixing `-2`, `-3` on collision). Sidecars, `ops/` and dotfiles stay behind. It is a copy, not a render: the `.md` on disk is already clean (invariant 2).
+
+### Journal stream reads
+
+`journal_spine`, `journal_roots` and `journal_neighbour` (`journal_stream.rs`) own which days exist and which is next; no client derives it.
+`journal_neighbour` answers `None` at the anchor without scanning, and for `Newer` always reaches `upto` even when empty.
+`project_outlines_with_page_props` (`outline/batch.rs`) is the batch projection: one node pass, one property pass, page properties included (`ProjectedPage`), a folded block costs one row.
+Never ask `property::page_properties` per day inside a batch; `stream_days_in_never_asks_the_per_page_property_scan` and the `scan_count` census pin it.

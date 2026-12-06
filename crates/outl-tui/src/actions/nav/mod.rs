@@ -16,6 +16,7 @@
 //! | `mod.rs` (here) | Which view is open: its path, its title, its slug              |
 //! | `open`          | Everything that *changes* the open view (journals, refs, pages) |
 //! | `selection`     | Moving the selection block to block, across the backlink zone   |
+//! | `journal_scroll` | `j` / `k` past a journal day's edge: continue into the neighbouring day |
 //! | `cursor`        | Moving the caret inside the selected block's text               |
 //! | `history`       | `[` / `]`: back / forward over visited (view, zoom) locations, or a day on a journal with no zoom |
 //! | `backlinks`     | The backlink index: accessors, background build, sort order     |
@@ -30,6 +31,7 @@ mod backlink_nodes;
 mod backlinks;
 mod cursor;
 pub(crate) mod history;
+mod journal_scroll;
 mod open;
 pub(crate) mod search;
 mod selection;

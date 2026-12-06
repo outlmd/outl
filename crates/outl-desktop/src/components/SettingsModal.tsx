@@ -20,6 +20,7 @@ import { setDiagramsMode } from "@outl/shared/diagram";
 
 import { getSettings, updateSettings, type Settings } from "../lib/api";
 import { appState, setAppState } from "../lib/store";
+import { setStreamEnabled, streamEnabled } from "@outl/shared/journal-stream";
 import { SyncPanel } from "./SyncPanel";
 import { rovingKeydown } from "../lib/keyboard-reach";
 import { switchWorkspaceHint } from "../lib/switch-workspace";
@@ -412,6 +413,23 @@ export function SettingsModal(props: {
                   {switchWorkspaceHint()}
                 </div>
               </div>
+
+              <label class="flex items-center justify-between gap-4">
+                <div>
+                  <div class="text-chrome font-medium">Continuous journal</div>
+                  <div class="text-chrome-secondary opacity-60">
+                    Scroll past the end of a day to read the days before it.
+                    Turn it off to see one day at a time. This device only,
+                    applied as soon as you flip it.
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={streamEnabled()}
+                  onChange={(e) => setStreamEnabled(e.currentTarget.checked)}
+                  class="h-4 w-4"
+                />
+              </label>
 
               <label class="flex items-center justify-between gap-4">
                 <div>

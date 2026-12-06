@@ -50,6 +50,8 @@
 //! - [`reminders`] — list / snooze / author `remind::` rules. The
 //!   *delivery* of the notification stays per-client (each OS has its
 //!   own scheduler); only the "what and when" is shared.
+//! - [`journal_stream`]: the continuous journal's spine and its
+//!   read-only day previews (never creates, never writes a `.md`).
 //! - [`tasks`] and [`journal_days`]: the overview mobile's bottom bar
 //!   and week strip read: the open tasks (capped, with the uncapped
 //!   total), and which days hold text.
@@ -76,6 +78,7 @@ pub mod graph;
 pub mod history;
 pub mod insert;
 pub mod journal_days;
+pub mod journal_stream;
 pub mod open_with;
 pub mod page;
 mod page_backlinks;

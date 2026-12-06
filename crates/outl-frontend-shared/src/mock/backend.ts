@@ -238,6 +238,19 @@ export function createMockBackend(ws = new MockWorkspace(), today = new Date()) 
         .filter((p) => p.blocks.some((b) => b.text.trim() !== ""))
         .map((p) => p.meta.slug)
         .sort(),
+    journal_spine: (a) =>
+      [...ws.pages.values()]
+        .filter((p) => p.meta.kind === "journal" && p.meta.slug < String(a.before))
+        .map((p) => p.meta.slug)
+        .sort()
+        .reverse(),
+    // Read-only like the real command: a day the mock has never seen is
+    // `view: null`, never created.
+    journal_stream_days: (a) =>
+      (a.slugs as string[]).map((slug) => {
+        const p = ws.bySlug(slug);
+        return { slug, view: p && p.meta.kind === "journal" ? ws.view(p) : null, hidden_rows: 0 };
+      }),
     page_backlinks: (a) => ({
       backlinks: backlinks(String(a.slug)),
       backlinks_order: settings.backlinks_order,

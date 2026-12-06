@@ -28,6 +28,7 @@ import { resolveEmbeds, resolvePageEmbeds } from "@outl/shared/api/commands";
 import type { BlockNode, PageView } from "@outl/shared/api/types";
 
 import { createTransclusionOps, type TransclusionOps } from "./outline-transclusions";
+import { discardHeldReconcile } from "./journal-stream-store";
 import { appState, setAppState, setOutline } from "./store";
 
 /**
@@ -114,6 +115,8 @@ export function resolveBacklinkTransclusions(nodes: BlockNode[]): void {
 }
 
 export function applyPageState(view: PageView): void {
+  // A newer view of the page supersedes a read held back for the editor.
+  discardHeldReconcile();
   if (view.projection_error) setAppState("lastError", view.projection_error);
   setAppState({
     page: view.page,

@@ -24,6 +24,7 @@ vi.mock("./SyncPanel", () => ({ SyncPanel: () => null }));
 
 import { SettingsModal } from "./SettingsModal";
 import { appState, setAppState } from "../lib/store";
+import { STREAM_PREF_KEY, setStreamEnabled, streamEnabled } from "@outl/shared/journal-stream";
 
 const settings = (last_workspace: string) => ({
   vim_mode: false,
@@ -112,5 +113,24 @@ describe("SettingsModal workspace switch", () => {
     api.getSettings.mockResolvedValue(settings("/ws/two"));
     setAppState("settingsOpen", true);
     await vi.waitFor(() => expect(host.textContent).toContain("/ws/two"));
+  });
+});
+
+describe("SettingsModal continuous journal", () => {
+  it("the_toggle_is_checked_by_default_and_applies_at_once", async () => {
+    localStorage.clear();
+    setStreamEnabled(true);
+    const host = await mount(vi.fn());
+    const row = [...host.querySelectorAll("label")].find((l) =>
+      l.textContent?.includes("Continuous journal"),
+    )!;
+    const box = row.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    expect(box.checked).toBe(true);
+
+    box.checked = false;
+    box.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(streamEnabled()).toBe(false);
+    expect(localStorage.getItem(STREAM_PREF_KEY)).toBe("false");
+    setStreamEnabled(true);
   });
 });

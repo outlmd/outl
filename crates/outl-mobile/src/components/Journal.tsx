@@ -60,7 +60,7 @@ import {
  *  surfacing a timeout error. Keeps the UI from getting stuck in
  *  "syncing…" forever when iCloud coordination stalls. */
 const EDIT_TIMEOUT_MS = 8000;
-import { platform } from "@tauri-apps/plugin-os";
+import { detectAndroid } from "../lib/platform";
 import type { ToolbarAction } from "@outl/shared/toolbar";
 import { dispatchToolbarAction as dispatch } from "./Journal.toolbar-dispatch";
 import { Calendar } from "./Calendar";
@@ -138,22 +138,15 @@ import { createCapture } from "./Journal.capture";
 import type { TaskHit } from "@outl/shared/api/overview";
 import { journalHeading } from "@outl/shared/journal";
 import { buildContextActions } from "./Journal.context-actions";
-
-/** Whether this build runs on Android. The web keyboard accessory bar
- *  mounts only here; iOS keeps its native `OutlToolbarView` until the web
- *  bar is device-validated. `platform()` throws in a plain-browser dev
- *  server (no Tauri), so default to false there. */
-function detectAndroid(): boolean {
-  try {
-    return platform() === "android";
-  } catch {
-    return false;
-  }
-}
+import { replyRouter } from "../lib/stream-focus";
+import { notifyStreamReload } from "../lib/stream-reload";
+import { JournalDays } from "./JournalStream";
+import { streamEnabled } from "@outl/shared/journal-stream";
 
 export function Journal() {
   const isAndroid = detectAndroid();
   const [view, setView] = createSignal<PageView | null>(null);
+  let mainEl: HTMLElement | undefined;
   // Resolves `((blk-…))` refs for the visible page; without it every
   // ref rendered as its raw handle (issue #16).
   const refs = createEmbedResolver(() => view()?.page.slug ?? "");
@@ -442,6 +435,8 @@ export function Journal() {
     setSyncing,
     withError,
     refreshPeerStatus,
+    todaySlug: () => dayNav.today(),
+    onReloaded: notifyStreamReload,
   });
   const { loadTodayWithRetry, pullAndReload } = boot;
   // Connectivity listeners + the background tickers (`Journal.polls.ts`).
@@ -460,23 +455,6 @@ export function Journal() {
   // Day navigation, today's slug and wake-to-today (`Journal.day-nav.ts`).
   const dayNav = createDayNav({ view, editingId, openView, withError });
   const nav = createJournalNav({ view, focusBlockId, openView, setFocusBlockId });
-  /**
-   * Which day the week strip highlights, and `null` to hide it.
-   *
-   * Before the first reply lands this is today's slug, because that is
-   * knowable without the workspace: `today_slug` is pure date math, it
-   * takes no lock, and a cold start always opens today. Holding the strip
-   * back until the outline arrived only bought a layout shift under the
-   * user's thumb — the rows moved down the moment the page landed
-   * (`UX.md` → Never block a keystroke: a load state belongs to the
-   * section whose own content is missing, and the week's dates are not
-   * missing).
-   */
-  const weekStripSlug = createMemo(() => {
-    const v = view();
-    if (!v) return dayNav.today();
-    return v.page.kind === "journal" ? v.page.slug : null;
-  });
   const backlinkLanding = createBacklinkLanding({ withError, unfold: unfoldAncestors, openView, notify, currentPageId: () => view()?.page.id });
   const capture = createCapture({ view, today: dayNav.today, applyView, withError, notify });
   // Renaming the page on screen, from its own title (`./Journal.rename`).
@@ -620,6 +598,7 @@ export function Journal() {
     }
   }
 
+  const routeReply = replyRouter(pageId, applyView);
   function pageId(): string | null {
     return view()?.page.id ?? null;
   }
@@ -711,8 +690,10 @@ export function Journal() {
       // save. If it failed, `withError` already surfaced the
       // message and we leave the editor open with the draft intact
       // so the user can retry instead of silently losing the text.
-      setEditingId(null);
-      applyView(next);
+      // The reply may be about a day the user has since left, or the user
+      // may be in another block already: neither is this commit's to undo.
+      if (editingId() === id) setEditingId(null);
+      routeReply(pid, next);
       // Fire the plugins' `onOp` sweep once, after the commit lands.
       // `sync_hooks` dispatches EVERY op since the host's last sweep
       // (not just this edit), so one call here also catches up the
@@ -734,7 +715,8 @@ export function Journal() {
           // Re-render only if a hook actually mutated the workspace AND
           // the user hasn't started editing again in the meantime (so
           // we never reset a fresh textarea mid-edit).
-          if (reply.view && !editingId()) applyView(reply.view);
+          // …and only onto the page the commit was about (see `replyRouter`).
+          if (reply.view && !editingId()) routeReply(pid, reply.view);
         } catch {
           // Plugins must never break editing.
         }
@@ -744,7 +726,12 @@ export function Journal() {
       // affordance — the draft is still in the editor, so the
       // user's text is not lost.
       setErrorRetry(() => () => {
-        void commitEdit();
+        if (editingId() === id && pageId() === pid) {
+          void commitEdit();
+          return;
+        }
+        // The user moved on: resend what this commit carried, to its page.
+        void withError(() => editBlock(pid, id, text)).then((v) => v && routeReply(pid, v));
       });
     }
     return !!next;
@@ -1244,6 +1231,9 @@ export function Journal() {
     parkCaret(el, targetCaret);
   }
 
+  // Zoom leaves the continuous journal: a zoomed block has no neighbouring days.
+  const streamOn = createMemo(() => streamEnabled() && view()?.page.kind === "journal" && !focusView());
+
   return (
     <div class="flex h-full flex-col">
       {/* Bear-style chrome: soft blur, no divider, two floating capsules. */}
@@ -1270,7 +1260,7 @@ export function Journal() {
         onOpenSettings={() => setSettingsOpen(true)}
       />
 
-      <Show when={weekStripSlug()}>
+      <Show when={dayNav.weekStripSlug()}>
         {(slug) => (
           <WeekStrip
             selectedSlug={slug()}
@@ -1285,9 +1275,14 @@ export function Journal() {
         )}
       </Show>
 
-      <main class="outl-reading ios-scroll flex-1 pb-32">
+      <main ref={mainEl} class="outl-reading ios-scroll flex-1 pb-32">
         <PullToRefresh onRefresh={handleRefresh}>
         <div class="min-h-[60vh]">
+        <JournalDays
+          enabled={streamOn} scroller={() => mainEl} view={view} todaySlug={dayNav.today}
+          focus={{ editingId, openView, applyView, commitEdit, startEdit, toggleTodo: (id) => void blockOps.toggleTodo(id), report: (m) => setError(m) }}
+          onRefClick={handleRefClick} onTagClick={handleTagClick} onLinkClick={handleLinkClick}
+          live={() => (<>
         {/* The page's own `key:: value` metadata (`icon::`, `type::`),
             which lived only in the `.md` and the TUI before. Same
             attribute line the blocks draw, so page and block metadata
@@ -1423,6 +1418,8 @@ export function Journal() {
           onTagClick={handleTagClick}
           onLinkClick={handleLinkClick}
           onJumpToCrumb={backlinkLanding.jump}
+        />
+          </>)}
         />
 
         </div>

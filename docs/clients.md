@@ -334,3 +334,8 @@ The pattern is small:
 
 What you write in your client crate: command surface (Tauri, keyboard, HTTP, …), UI state, navigation, animations.
 Nothing else.
+
+## Journal stream and the keyboard
+
+Desktop and mobile are Full, the TUI is Partial (cursor crossing, no several days on screen).
+The verdicts are `outl_shortcuts::capability_support`'s, generated into this page; the stream's reads are `journal_spine` and `journal_stream_days`, whose batch projects every day's outline and page properties in one pass (`outl_actions::project_outlines_with_page_props`).

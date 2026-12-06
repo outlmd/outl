@@ -342,6 +342,18 @@ A commit, a batch op, a quick capture into today, a timeline restore and a peer-
 
 Cross-client contract: [`client-editing.md` → Zoom / focus on a block](client-editing.md#zoom--focus-on-a-block-roamworkflowy).
 
+## Journal stream: the pinned day heading
+
+In the continuous journal the heading of the day you are reading (the meta line and the title) stays at the top of the page while you scroll through its blocks.
+When the next, older day's heading reaches the top it pushes the previous one up and takes its place.
+The property band and "+ prop" are not pinned, so the pinned part stays two lines.
+
+- The heading has an opaque background, so blocks never show through it, and it sits under every menu, popover, autocomplete and dialog.
+- Keyboard motion and `scrollIntoView` stop below the pinned heading: every row carries `scroll-margin-top` of the measured heading height plus 1rem (`--outl-stream-pin`).
+  `ensureFocusedVisible` and the drag-select edge band treat a row under the heading as hidden, and the heading doubles as the window drag strip on macOS.
+- Jumping to a day (`[` / `]`, back / forward) puts that day's heading at the very top, not under the previous day's.
+- Only the stream pins. A single page (a non-journal page, a zoom, or the stream turned off) keeps the header above the scroller.
+
 ## Find in page
 
 `Cmd+F` on macOS, `Ctrl+F` on Linux and Windows (and on macOS too), `/` when no block is being edited (vim's search key), or `/find-in-page` in the `/` menu and the `Cmd+K` palette.

@@ -42,6 +42,7 @@ vi.mock("@outl/shared/api/telemetry", () => ({
   },
 }));
 
+import { setStreamEnabled, streamEnabled } from "@outl/shared/journal-stream";
 import { SettingsSheet } from "./SettingsSheet";
 
 let dispose: (() => void) | undefined;
@@ -98,6 +99,10 @@ function lockRow(): HTMLButtonElement | undefined {
   return switchRow("Lock button order");
 }
 
+function streamRow(): HTMLButtonElement | undefined {
+  return switchRow("Continuous journal");
+}
+
 function reportsRow(): HTMLButtonElement | undefined {
   return switchRow("Crash reports");
 }
@@ -116,6 +121,21 @@ afterEach(() => {
 });
 
 describe("SettingsSheet", () => {
+  it("offers the continuous journal switch, on by default, and turns it off", () => {
+    setStreamEnabled(true, null);
+    mount();
+    const row = streamRow();
+    expect(row).toBeDefined();
+    expect(row!.getAttribute("aria-checked")).toBe("true");
+
+    row!.click();
+
+    expect(streamEnabled()).toBe(false);
+    expect(row!.getAttribute("aria-checked")).toBe("false");
+    row!.click();
+    expect(streamEnabled()).toBe(true);
+  });
+
   it("renders the toolbar lock row when open", () => {
     mount();
     const row = lockRow();

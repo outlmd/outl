@@ -195,7 +195,7 @@ An open overlay (quick switcher, slash menu, search and the rest, below) takes e
 
 | Key | What it does |
 |---|---|
-| `j` / `k` or `↓` / `↑` | Next / previous block |
+| `j` / `k` or `↓` / `↑` | Next / previous block. On a journal with no zoom, `j` past the last block continues into the previous day that has something written (cursor on its first block), and `k` past the first block goes back toward today. Never creates a journal file, never runs `auto-run` blocks. Turn it off with `[tui] journal_stream = false` |
 | `g g` / `G` | First / last block |
 | `PgDn` / `PgUp` | One screen down / up |
 | `Ctrl+D` / `Ctrl+U` | Half a screen down / up |
@@ -729,3 +729,7 @@ In plain words:
 - [Shortcuts](shortcuts.md) and [Client parity](client-parity.md)
 - [Paste](paste.md), [Markdown format](markdown-format.md), [Queries](query.md), [Templates](templates.md), [Reminders](reminders.md)
 - [Theming](theming.md), [Config](config.md), [Plugins](plugins.md), [Sync](sync.md)
+
+Crossing is Normal mode only: plain `j` / `k` and the arrows, from the last row of the day (linked references included) or the first.
+Insert (including Backspace on an empty first block), Visual, zoom and the mouse wheel stay on their day.
+`k` walks back to today even when today is empty, and the landing is symmetric: the row `j` leaves is the row `k` returns to.

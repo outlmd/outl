@@ -14,6 +14,7 @@ import { BlockBody } from "./BlockBody";
 import { BlockEditor } from "./BlockEditor";
 import type { BlockCallbacks } from "./block-callbacks";
 import { FoldChevron } from "./FoldChevron";
+import { todoBulletClass, todoBulletGlyph } from "./todo-bullet";
 
 /** The row's contract with `<OutlineView />`. Lives in its own module
  *  (`./block-callbacks`) because `<BlockBody />` and `<BlockEditor />`
@@ -67,27 +68,6 @@ export function BlockRow(props: {
     return isEditing() ? null : props.block.todo;
   }
 
-  /** Bullet glyph + click action — folds the task states and none into
-   *  a single visual primitive (TUI parity, `▢` / `▨` / `▣` / `•`). */
-  function bulletGlyph(): string {
-    const t = effectiveTodo();
-    if (t === "DONE") return "▣";
-    if (t === "DOING") return "▨";
-    if (t === "TODO") return "▢";
-    return "•";
-  }
-  function bulletClass(): string {
-    const t = effectiveTodo();
-    if (t === "DONE") {
-      return "text-(--color-outl-todo-done-fg)";
-    }
-    // DOING shares the open colour: it is unfinished work, and the
-    // half-filled glyph already carries the distinction.
-    if (t === "TODO" || t === "DOING") {
-      return "text-(--color-outl-todo-open-fg)";
-    }
-    return "text-(--color-outl-fg-dimmer)";
-  }
   /** Body styling — DONE blocks render dim + struck-through (TUI
    *  uses theme.todo_done_body which is fg_dimmer + CROSSED_OUT). */
   function bodyClass(): string {
@@ -251,7 +231,7 @@ export function BlockRow(props: {
                 else void props.cb.onToggleTodo(props.block.id);
               }}
               {...(isInteractive() ? { "data-todo": "true" } : {})}
-              class={`mt-[5px] mr-2 w-3 shrink-0 text-center text-[13px] leading-none transition-opacity hover:opacity-70 ${bulletClass()}`}
+              class={`mt-[5px] mr-2 w-3 shrink-0 text-center text-[13px] leading-none transition-opacity hover:opacity-70 ${todoBulletClass(effectiveTodo())}`}
               // No `title`: a native outline's disclosure never explains
               // its own click (DESIGN.md → "Native feel"). The name is
               // for assistive tech, and the context menu lists the rest.
@@ -267,7 +247,7 @@ export function BlockRow(props: {
                         : "Mark as TODO"
               }
             >
-              {bulletGlyph()}
+              {todoBulletGlyph(effectiveTodo())}
             </button>
           );
           // One handler for every "edit this block" affordance (the

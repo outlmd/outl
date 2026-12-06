@@ -1,8 +1,8 @@
-import { For, Show, createEffect, createMemo, onCleanup, onMount } from "solid-js";
+import { Show, createEffect, createMemo, onCleanup, onMount } from "solid-js";
 
 import { navRecorder } from "../lib/nav-history";
-import { FirstRunTips, isBlankOutline } from "@outl/shared/polish";
 import { open } from "@tauri-apps/plugin-dialog";
+import type { PageMeta } from "@outl/shared/api/types";
 
 import {
   attachAsset,
@@ -23,7 +23,6 @@ import {
   setBlockProperty,
 } from "@outl/shared/api/commands";
 
-import { PageAheadOfLogBanner, ParseWarningsBanner } from "@outl/shared/warnings";
 import {
   findBlock,
   rawTextWithTodo,
@@ -45,7 +44,7 @@ import {
   visibleRoots,
   zoomView,
 } from "../lib/store";
-import { BlockRow, type BlockCallbacks } from "./BlockRow";
+import { type BlockCallbacks } from "./BlockRow";
 import { installBacklinksEffect } from "../lib/backlinks-effect";
 import { createBlockDragSelect } from "../lib/block-drag-select";
 import { copyBlockHandleToClipboard } from "../lib/clipboard-handlers";
@@ -56,43 +55,19 @@ import {
   handleRefClick,
   handleTagClick,
 } from "../lib/outline-navigation";
+import {
+  applyViewIfCurrent,
+  applyViewIfShown,
+  clearEditingIfStill,
+} from "../lib/view-guard";
 import { installPageChangeEffect } from "../lib/page-change";
 import { createCaretNavOps } from "./outline-caret-nav";
 import { createPasteOps } from "./outline-paste";
 import { createStructureOps } from "./outline-structure";
 import { PageHeader } from "./PageHeader";
-import { PageSections } from "./PageSections";
-
-/**
- * Boot placeholder for the outline body.
- *
- * Rendered only while `appState.page` is still null (the background
- * opener hasn't handed us today's journal yet). It occupies the same
- * column the real rows fill, so the content area reads as "already
- * laid out, filling in" instead of a bare `Loading…` that the outline
- * then displaces. Purely decorative — `aria-hidden` keeps it off the
- * a11y tree.
- */
-function OutlineSkeleton() {
-  // Row widths (percent) picked to look like natural outline text,
-  // not a uniform block. Static list → stable across renders.
-  const widths = [86, 68, 92, 54, 78, 64];
-  return (
-    <div class="animate-pulse space-y-3 pt-1" aria-hidden="true">
-      <For each={widths}>
-        {(w) => (
-          <div class="flex items-center gap-2">
-            <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-(--color-outl-fg)/15" />
-            <span
-              class="h-3.5 rounded bg-(--color-outl-fg)/10"
-              style={{ width: `${w}%` }}
-            />
-          </div>
-        )}
-      </For>
-    </div>
-  );
-}
+import { LiveDayBody } from "./LiveDayBody";
+import { JournalStream } from "./JournalStream";
+import { streamEnabled } from "@outl/shared/journal-stream";
 
 /**
  * Center pane — title, breadcrumb, editable outline.
@@ -192,7 +167,7 @@ export function OutlineView() {
   const pasteOps = createPasteOps({
     pageId: () => appState.page?.id,
     editingId,
-    applyView,
+    applyView: applyViewIfShown,
     handleError,
   });
 
@@ -211,7 +186,7 @@ export function OutlineView() {
   const nativeSlashOps = createNativeSlashOps({
     pageId: () => appState.page?.id,
     selectedBlockId: () => appState.selectedBlockId,
-    applyView,
+    applyView: applyViewIfShown,
     handleError,
     setLastError: (message) => setAppState("lastError", message),
     attachFile: () => attachFile(),
@@ -220,7 +195,7 @@ export function OutlineView() {
   /** Tab / Shift-Tab indent and outdent. See `./outline-structure`. */
   const structureOps = createStructureOps({
     pageId: () => appState.page?.id,
-    applyView,
+    applyView: applyViewIfShown,
     handleError,
     setSelectedBlockId: (id) => setAppState("selectedBlockId", id),
     setEditingId,
@@ -257,15 +232,17 @@ export function OutlineView() {
       for (const err of reply.errors) {
         setAppState("lastError", `plugin: ${err}`);
       }
-      if (reply.view) applyView(reply.view);
+      if (reply.view) applyViewIfShown(reply.view);
       playPluginViews(reply.views);
     },
     onCommit: async (id, text) => {
       const pageId = appState.page?.id;
       if (!pageId) return;
       const view = await handleError(editBlock(pageId, id, text));
-      if (view) (applyView(view), savedMarks.mark(id));
-      setEditingId(null);
+      // A reply for a page the user already left must not put it back
+      // on screen, nor drop the edit they started elsewhere meanwhile.
+      if (view && applyViewIfCurrent(pageId, view)) savedMarks.mark(id);
+      clearEditingIfStill(id);
       // Plugin `onOp` hooks run OFF the input path — fire-and-forget, no
       // `await`. `sync_hooks` runs the 2 plugins' JS through Boa (tens of
       // ms even in release) and blocking the commit on it stole that time
@@ -275,7 +252,7 @@ export function OutlineView() {
       // land whenever the hook resolves. Async-by-default (see the outl
       // async-writes principle): nothing the user waits on runs a plugin.
       void handleError(pluginSyncHooks(pageId)).then((hooked) => {
-        if (hooked?.view) applyView(hooked.view);
+        if (hooked?.view) applyViewIfCurrent(pageId, hooked.view);
         for (const err of hooked?.errors ?? []) setAppState("lastError", err);
         if (hooked) playPluginViews(hooked.views);
       });
@@ -294,7 +271,9 @@ export function OutlineView() {
       await handleError(editBlock(pageId, id, text));
       const reply = await handleError(splitBlock(pageId, id, caretChars));
       if (!reply) return;
-      applyView(reply.view);
+      // Stale reply: the user moved to another page mid-split. The split
+      // is already in the log; do not drag focus back to the old page.
+      if (!applyViewIfCurrent(pageId, reply.view)) return;
       // The sibling carries the tail — land the caret at its start.
       setAppState("caretIntent", "start");
       setEditingId(reply.new_id);
@@ -311,7 +290,7 @@ export function OutlineView() {
         createBlock(pageId, { beforeId: id, text: "" }),
       );
       if (!reply) return;
-      applyView(reply.view);
+      if (!applyViewIfCurrent(pageId, reply.view)) return;
       setAppState("selectedBlockId", reply.new_id);
       setEditingId(reply.new_id);
     },
@@ -322,20 +301,20 @@ export function OutlineView() {
       const pageId = appState.page?.id;
       if (!pageId) return;
       const view = await handleError(deleteBlock(pageId, id));
-      if (view) applyView(view);
-      setEditingId(null);
+      if (view) applyViewIfCurrent(pageId, view);
+      clearEditingIfStill(id);
     },
     onToggleTodo: async (id) => {
       const pageId = appState.page?.id;
       if (!pageId) return;
       const view = await handleError(toggleTodo(pageId, id));
-      if (view) applyView(view);
+      if (view) applyViewIfCurrent(pageId, view);
     },
     onToggleCollapsed: async (id, collapsed) => {
       const pageId = appState.page?.id;
       if (!pageId) return;
       const view = await handleError(setBlockCollapsed(pageId, id, collapsed));
-      if (view) applyView(view);
+      if (view) applyViewIfCurrent(pageId, view);
     },
     onPasteMarkdown: (id, caret, text, hostText) =>
       pasteOps.run(id, hostText, (page) => pasteMarkdown(page, id, caret, text)),
@@ -346,7 +325,7 @@ export function OutlineView() {
       if (!pageId) return;
       const reply = await handleError(runCodeBlock(pageId, id));
       if (!reply) return;
-      applyView(reply.view);
+      applyViewIfCurrent(pageId, reply.view);
       if (reply.error) {
         setAppState("lastError", `${reply.language}: ${reply.error}`);
       }
@@ -357,7 +336,7 @@ export function OutlineView() {
       // Returned, not fire-and-forget: the editor reports a rejection
       // (an empty key, a backend refusal) instead of repainting the
       // chip as if the write landed.
-      return setBlockProperty(page, blockId, key, value).then(applyView);
+      return setBlockProperty(page, blockId, key, value).then((view) => void applyViewIfShown(view));
     },
     onRefClick: handleRefClick,
     onTagClick: handleTagClick,
@@ -388,7 +367,7 @@ export function OutlineView() {
   function setPagePropertyOnCurrent(key: string, value: string) {
     const pageId = appState.page?.id;
     if (!pageId) return;
-    return setPageProperty(pageId, key, value).then(applyView);
+    return setPageProperty(pageId, key, value).then((view) => void applyViewIfShown(view));
   }
 
   async function addFirstBlock() {
@@ -401,7 +380,7 @@ export function OutlineView() {
     const reply = await handleError(
       createBlock(pageId, { afterId: null, parentId, text: "" }),
     );
-    if (reply) applyView(reply.view);
+    if (reply) applyViewIfShown(reply.view);
   }
 
   /**
@@ -420,7 +399,7 @@ export function OutlineView() {
     const view = await handleError(
       attachAsset(selected, pageId, appState.selectedBlockId ?? undefined),
     );
-    if (view) applyView(view);
+    if (view) applyViewIfShown(view);
   }
 
   /**
@@ -479,14 +458,14 @@ export function OutlineView() {
             appendMarkdownToBlock(rawTextWithTodo(node), combined),
           ),
         );
-        if (view) applyView(view);
+        if (view) applyViewIfShown(view);
         return;
       }
     }
 
     // No target block at all: create a fresh block at the page end.
     const reply = await handleError(createBlock(pageId, { text: combined }));
-    if (reply) applyView(reply.view);
+    if (reply) applyViewIfShown(reply.view);
   }
 
   // Wire OS file drag-drop once the outline mounts. `onDragDropEvent`
@@ -518,6 +497,41 @@ export function OutlineView() {
     return page.kind === "journal" ? page.slug : page.title || page.slug;
   }
 
+  const liveBody = (inStream: boolean) => (
+    <LiveDayBody
+      rootBlocks={rootBlocks}
+      editingId={editingId}
+      visualSet={visualSet}
+      cb={cb}
+      zoomed={() => focus() !== null}
+      inStream={inStream}
+      onAddFirstBlock={addFirstBlock}
+      onOpenPage={(slug) => void handleRefClick(slug)}
+    />
+  );
+
+  const pageHeader = (o: { page?: PageMeta; readOnly: boolean; placement: "pinned" | "first" | "next" }) => (
+    <PageHeader
+      focus={focus}
+      pageCrumbLabel={pageCrumbLabel}
+      onAttachFile={() => void attachFile()}
+      onRefClick={(t) => void handleRefClick(t)}
+      onTagClick={handleTagClick}
+      onLinkClick={handleLinkClick}
+      onSetPageProperty={(k, v) => void setPagePropertyOnCurrent(k, v)}
+      onRenamed={applyView}
+      page={o.page}
+      readOnly={o.readOnly}
+      placement={o.placement}
+    />
+  );
+
+  // The stream is on unless this device turned it off, and only for a
+  // journal day that is not zoomed (the same condition as `BracketWalk::at`).
+  const streamActive = createMemo(
+    () => streamEnabled() && appState.page?.kind === "journal" && focus() === null,
+  );
+
   return (
     // `min-w-0 min-h-0` is what makes the inner `overflow-y-auto`
     // actually constrain to the viewport. Two defaults bite here:
@@ -536,58 +550,21 @@ export function OutlineView() {
     // Classic Tailwind/flexbox/grid pitfall on both axes; the two
     // unlocks pair.
     <main ref={mainRef} class="flex h-full min-h-0 min-w-0 flex-col outline-none" data-outl-region="outline" tabIndex={-1}>
-      <PageHeader
-        focus={focus}
-        pageCrumbLabel={pageCrumbLabel}
-        onAttachFile={() => void attachFile()}
-        onRefClick={(t) => void handleRefClick(t)}
-        onTagClick={handleTagClick}
-        onLinkClick={handleLinkClick}
-        onSetPageProperty={(k, v) => void setPagePropertyOnCurrent(k, v)}
-        onRenamed={applyView}
-      />
+      {/* In the stream every day carries its own header and it scrolls with
+          the day; the pinned one is for a single page. */}
+      <Show when={!streamActive()}>{pageHeader({ readOnly: false, placement: "pinned" })}</Show>
 
-      <div ref={scrollerRef} class="outl-cursor-room min-w-0 flex-1 overflow-y-auto px-12 pt-1 pb-6" data-outl-scroller
+      <div ref={scrollerRef} class={`outl-cursor-room min-w-0 flex-1 overflow-y-auto px-12 pb-6 ${streamActive() ? "" : "pt-1"}`} data-outl-scroller
         onPointerDown={(e) => dragSelect.onPointerDown(e)} onMouseDown={(e) => dragSelect.onMouseDown(e)}>
         <div class="outl-reading mx-auto w-full max-w-3xl">
-          <PageAheadOfLogBanner info={appState.mdAheadOfLog} client="desktop" />
-          <ParseWarningsBanner warnings={appState.parseWarnings} />
+          {/* The one place that picks the body: the journal stream, or the
+              single live day (zoomed, not a journal, or the stream turned off). */}
           <Show
-            when={rootBlocks().length > 0}
-            fallback={
-              // Loading → a skeleton in the outline's shape. Loaded and empty
-              // (or zoomed into a leaf) → first-run tips and add-first-block.
-              <Show when={appState.page} fallback={<OutlineSkeleton />}>
-                <FirstRunTips client="desktop" onStart={addFirstBlock} />
-                <button
-                  type="button"
-                  onClick={addFirstBlock}
-                  class="rounded px-3 py-2 text-sm opacity-60 hover:bg-(--color-outl-fg)/5 hover:opacity-100"
-                >
-                  Click to add the first block
-                </button>
-              </Show>
-            }
+            when={streamActive()}
+            fallback={liveBody(false)}
           >
-            <For each={rootBlocks()}>
-              {(block) => (
-                <BlockRow
-                  block={block}
-                  depth={0}
-                  editingId={editingId()}
-                  visualSet={visualSet()}
-                  cb={cb}
-                />
-              )}
-            </For>
+            <JournalStream scroller={() => scrollerRef} live={() => liveBody(true)} header={pageHeader} />
           </Show>
-
-          {/* Backlinks, nested pages, namespace mentions — in that order
-              below the outline (TUI parity), and none of them while
-              zoomed: the header is a block there, so the page's
-              references would read as that block's. */}
-          <PageSections blank={isBlankOutline(rootBlocks())} zoomed={focus() !== null}
-            onOpenPage={(slug) => void handleRefClick(slug)} />
         </div>
       </div>
       {/* The error surface is the top-right `<ErrorToast />` (mounted in

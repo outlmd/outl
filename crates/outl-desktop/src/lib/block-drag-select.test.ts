@@ -414,3 +414,33 @@ describe("shift+click", () => {
     ctl.dispose();
   });
 });
+
+describe("drag select under the pinned day heading", () => {
+  it("edge band starts below the pin and a pointer over it still picks the row below", () => {
+    const { ctl, scroller, frames } = setup();
+    scroller.style.setProperty("--outl-stream-pin", "100px");
+    scroller.getBoundingClientRect = () => ({ top: 0, bottom: 600, left: 0, width: 800 }) as DOMRect;
+    const seen: number[] = [];
+    const ctl2 = createBlockDragSelect({
+      root: () => document.querySelector("main")!,
+      scroller: () => scroller,
+      hitTest: (_x, y) => (seen.push(y), under),
+      requestFrame: (cb) => (frames.push(cb), frames.length),
+      cancelFrame: () => {},
+    });
+    down(ctl2, body("a"));
+    seen.length = 0;
+    move(10, 20, body("b"));
+    expect(seen[0]).toBe(100);
+    expect(appState.visualAnchorId).toBe("a");
+    scroller.scrollTop = 50;
+    // pointer at 110 is inside the edge band of a bare scroller (0..40) no more,
+    // and inside the band that starts at the pin (100..140).
+    move(10, 110, body("b"));
+    frames.at(-1)!(0);
+    expect(scroller.scrollTop).toBeLessThan(50);
+    up(10, 110);
+    ctl.dispose();
+    ctl2.dispose();
+  });
+});

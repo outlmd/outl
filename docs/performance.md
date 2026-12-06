@@ -337,3 +337,9 @@ The test records why the count is two, so nobody makes that collapse expressible
 **And cover the working branch, not just the fast one.**
 `a_peer_that_is_current_costs_no_op_read` existed throughout this incident and passed throughout, because a converged peer returns early and never reaches the code that opened storage.
 A fast-path test that skips the branch that does something is how a cost this size stays hidden.
+
+## The journal stream batch
+
+Page properties of a stream batch come from the one grouped property pass (`project_outlines_with_page_props`) instead of one whole-map scan per day.
+Three tests, none covering another: equivalence (`stream_batch_page_properties_match_the_per_page_read`), cheap (`page_props_ride_the_same_single_pass_and_equal_page_properties` against the `scan_count` census) and cheap once (`stream_days_in_never_asks_the_per_page_property_scan`).
+Not measured on a real graph or device in this change: the wall-clock figures for the batch (T1b) and for the 750k-op graph (T16) are still owed, and this page does not claim them.

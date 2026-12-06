@@ -41,6 +41,20 @@ A plugin reply is told to the user once, by `lib/plugin-reply.ts`, for the sheet
 Backlink rows have no chip strip, so no `/` menu either, which is why `SlashCommandMenu` and `SlashDatePicker` are `Partial` on mobile (`capability_parity.rs` pins it).
 The remaining seams are in that issue, and the props rule an extraction must not break is in `outl-frontend-shared/CLAUDE.md`.
 
+## The journal is one scroll (RFC 0362)
+
+**On by default**; `@outl/shared/journal-stream` (`pref.ts`) (`outl.journal-stream` in `localStorage`, Settings → "Continuous journal") only turns it off.
+Scrolling past the end of the open day shows the days before it, newest first, below the day you are on.
+`Journal.tsx` owns none of it: it renders `JournalDays` (`components/JournalStream.tsx`) around the same block rows as a render prop (`live`), so the open day is drawn by the code that always drew it.
+The flow (spine, batches, eviction, sentinel, scroll anchor) is `@outl/shared/journal-stream`'s; this client adds only what a phone needs.
+
+- **One editable day.** The open page. Every other day is a read-only preview (`StreamPreviewRow` over `BlockReadBody`, `data-stream-block-id`, never `data-block-id`) and a tap calls `lib/stream-focus.ts`'s `activate`, which makes that day the open page **synchronously**: the textarea has to mount inside the tap or iOS raises no keyboard. The real read (`open_existing_page`) trails in the background and is held back while a draft is open.
+- **Loading writes nothing**, and scrolling never moves focus. A "Back to <day>" pill shows when the top of the reading is not the focused day.
+- **A reply about a day you left is dropped.** `Journal.block-ops.ts`'s `applyIfOpen` and `commitEdit` compare the page id before `applyView`; otherwise a slow reply puts the old day back on screen.
+- **iOS.** `WKWebView` ignores `overflow-anchor`, so every change that can resize content above the reader runs inside `preserveScrollAnchor`. The sentinel sits one viewport before the end on top of the shared 150% lookahead, because momentum scrolling outruns a round trip. A batch waits for `visualViewport` to stop moving (`lib/stream-viewport.ts`).
+- **Pinned day heading.** Each day's `<h2>` (`.outl-stream-pin`, a direct child of its `<section>`) is `position: sticky; top: 0`, so the section bounds the stick and the next day's heading pushes it up. `<main>` already starts below the journal header and the week strip, so no offset is needed and nothing scrolls the document. `JournalStream` marks `<main>` with `.outl-stream-scroller` and publishes `--outl-stream-pin` (the measured heading height) as the rows' `scroll-margin-top` (plus 1rem); "Back to <day>" scrolls the *section*, because scrolling to a pinned heading is a no-op. The "Back to" capsule is `z-20` and sticks at `--outl-stream-pin` + 0.5rem, so it floats just under the pinned heading instead of covering it. `-webkit-sticky` is declared beside `sticky`; verify on a device, since the simulator cannot tell a stuck heading from a repainted one.
+- Zoom, and any non-journal page, leave the stream. The week strip, `‹ ›` and the calendar re-anchor it on the new day.
+
 ## Layering
 
 ```text

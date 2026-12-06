@@ -41,6 +41,7 @@ import { isEditing } from "../lib/mode";
 import { resetForNavigation } from "../lib/page-change";
 import { applyPageState } from "../lib/page-view";
 import { installProjectionNotices } from "../lib/projection-notices";
+import { peerRefreshView, refreshStreamAfterPeer, wakeSlug } from "../lib/stream-peer";
 import { BatchToolbar } from "./BatchToolbar";
 import { FindBar } from "./FindBar";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -199,11 +200,19 @@ export function AppShell() {
       return;
     }
     try {
-      const view =
+      const view = await peerRefreshView(page, () =>
         page.kind === "journal"
-          ? await openJournalFor(page.slug)
-          : await openPageBySlug(page.slug);
+          ? openJournalFor(page.slug)
+          : openPageBySlug(page.slug),
+      );
+      // The reply took a round trip; in the stream, focus moves with a
+      // click. A reply about a day that is no longer open must not put it
+      // back (the stream would re-anchor on it).
+      if (appState.page?.id !== page.id) return;
       applyView(view);
+      // The other days of a mounted journal stream: one batch, then a
+      // debounced spine. A no-op when no stream is on screen.
+      await refreshStreamAfterPeer(view.page.slug);
       // A peer reload keeps the same slug, so the backlinks effect's
       // key won't refire — but a peer's edit CAN change this page's
       // backlinks. Refetch them here explicitly, behind the page: the
@@ -342,7 +351,9 @@ export function AppShell() {
   const dayClock = createDayClock({
     resolve: todaySlug,
     wake: {
-      currentSlug: () => appState.page?.slug ?? null,
+      // The anchor while a stream is mounted, so a focused old day does
+      // not read as "away from today" (`lib/stream-peer.ts`).
+      currentSlug: wakeSlug,
       editing: isEditing,
       jumpToday: () => void loadToday(),
     },

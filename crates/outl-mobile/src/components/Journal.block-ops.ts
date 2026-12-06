@@ -41,6 +41,7 @@ import { countDescendants, findBlock, rawTextWithTodo } from "@outl/shared/outli
 import { pasteEditorUpdate } from "@outl/shared/paste";
 
 import { haptic } from "../lib/haptics";
+import { replyRouter } from "../lib/stream-focus";
 import { parkCaret, spliceText } from "../lib/textarea";
 
 /**
@@ -77,6 +78,9 @@ export interface JournalBlockDeps {
 }
 
 export function createBlockOps(deps: JournalBlockDeps) {
+  // A reply about a day the user left goes to the stream, never back on screen.
+  const applyIfOpen = replyRouter(deps.pageId, deps.applyView);
+
   /**
    * The shape every structural op shares: page id, haptic, one command,
    * fold the view back in. Extracted so indent / outdent / move cannot
@@ -91,7 +95,7 @@ export function createBlockOps(deps: JournalBlockDeps) {
     if (!pid) return;
     haptic("light");
     const next = await deps.withError(() => op(pid, id));
-    if (next) deps.applyView(next);
+    if (next) applyIfOpen(pid, next);
   }
 
   /**
@@ -127,7 +131,7 @@ export function createBlockOps(deps: JournalBlockDeps) {
     if (!pid) return;
     if (deps.editingId() === id) deps.setEditingId(null);
     const next = await deps.withError(() => deleteBlock(pid, id));
-    if (next) deps.applyView(next);
+    if (next) applyIfOpen(pid, next);
   }
 
   return {
@@ -143,10 +147,10 @@ export function createBlockOps(deps: JournalBlockDeps) {
         // operates on what the user typed, without dropping out of
         // edit mode (we want the keyboard to stay up).
         const committed = await deps.withError(() => editBlock(pid, id, deps.draft()));
-        if (committed) deps.setView(committed);
+        if (committed && deps.pageId() === pid) deps.setView(committed);
       }
       const next = await deps.withError(() => toggleTodo(pid, id));
-      if (!next) return;
+      if (!next || deps.pageId() !== pid) return;
       deps.applyView(next);
       if (wasEditing) {
         // Keep edit mode on the same block; refresh draft to the
@@ -209,7 +213,7 @@ export function createBlockOps(deps: JournalBlockDeps) {
       const markdown = deps.blockClipboard();
       if (!pid || markdown === null) return;
       const reply = await deps.withError(() => pasteBlockAfter(pid, { afterId: id }, markdown));
-      if (reply) deps.applyView(reply.view);
+      if (reply) applyIfOpen(pid, reply.view);
     },
 
     /**
@@ -229,7 +233,7 @@ export function createBlockOps(deps: JournalBlockDeps) {
       if (!reply) return;
       if (deps.editingId() === id) deps.setEditingId(null);
       deps.setBlockClipboard(reply.markdown);
-      deps.applyView(reply.view);
+      applyIfOpen(pid, reply.view);
     },
 
     /**
@@ -281,12 +285,12 @@ export function createBlockOps(deps: JournalBlockDeps) {
         const committed = await deps.withError(() =>
           editBlock(pid, blockId, deps.draft()),
         );
-        if (committed) deps.setView(committed);
+        if (committed && deps.pageId() === pid) deps.setView(committed);
       }
       const reply = await deps.withError(() =>
         pasteMarkdown(pid, blockId, caret, text),
       );
-      if (!reply) return;
+      if (!reply || deps.pageId() !== pid) return;
       deps.applyView(reply.view);
       const update = pasteEditorUpdate(reply);
       // The guard is the round-trip: the user can tap out of the block

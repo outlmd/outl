@@ -19,6 +19,10 @@ const stylesheet = readFileSync(join(componentsDir, "..", "styles.css"), "utf8")
  *  scale does not reach these. */
 const BLOCK_SURFACES = new Set([
   "OutlineView.tsx",
+  // The outline body moved out of OutlineView and keeps its block-surface sizing.
+  "LiveDayBody.tsx",
+  // A read-only block row of the journal stream: sized like BlockRow.
+  "StreamPreviewRow.tsx",
   "BlockRow.tsx",
   "BlockBody.tsx",
   "BlockEditor.tsx",

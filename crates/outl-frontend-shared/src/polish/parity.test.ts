@@ -42,7 +42,7 @@ describe("desktop and mobile rows", () => {
 
   it("task markers use the theme's task colours, not the accent", () => {
     const mobile = read("outl-mobile/src/components/BlockMarkers.tsx");
-    const desktop = read("outl-desktop/src/components/BlockRow.tsx");
+    const desktop = read("outl-desktop/src/components/todo-bullet.ts");
     for (const src of [mobile, desktop]) {
       expect(src).toContain("--color-outl-todo-open-fg");
       expect(src).toContain("--color-outl-todo-done-fg");

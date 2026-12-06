@@ -28,6 +28,7 @@
  * dialled every peer first.
  */
 
+import { openExistingPage } from "@outl/shared/api/graph";
 import {
   openJournalFor,
   openPageBySlug,
@@ -38,6 +39,7 @@ import {
 import type { PageView } from "@outl/shared/api/types";
 
 import { bootMark, waitWorkspaceReady } from "@outl/shared/boot";
+import { isPageNotFound } from "@outl/shared/journal-stream";
 
 import { withTimeout } from "../lib/async";
 import { dismissBootSplash } from "../lib/splash";
@@ -88,6 +90,18 @@ export interface JournalBootDeps {
   withError: <T>(fn: () => Promise<T>) => Promise<T | undefined>;
   /** Re-read the sync dot off the dial outcomes a pass produced. */
   refreshPeerStatus: () => Promise<void>;
+  /**
+   * Today's slug. Only today's journal may be (re)created by a reload: any
+   * other day is reopened without creating, so a day a peer deleted stays
+   * deleted instead of coming back, template and all, on the 3 s poll.
+   */
+  todaySlug?: () => string | null;
+  /**
+   * A reload landed and `focusedSlug` is the page that was reopened: the
+   * rest of a mounted journal stream (its other days, its spine) may have
+   * changed under the same ops.
+   */
+  onReloaded?: (focusedSlug: string) => void;
 }
 
 export interface JournalBoot {
@@ -222,10 +236,23 @@ export function createJournalBoot(deps: JournalBootDeps): JournalBoot {
       );
       const cur = deps.view();
       if (cur) {
-        const reopen = cur.page.kind === "journal" ? openJournalFor : openPageBySlug;
-        const next = await deps.withError(() =>
-          withTimeout(reopen(cur.page.slug), OPEN_TIMEOUT_MS, "Opening the page"),
-        );
+        const isJournal = cur.page.kind === "journal";
+        const mayCreate = isJournal && cur.page.slug === deps.todaySlug?.();
+        const reopen = mayCreate
+          ? openJournalFor
+          : isJournal
+            ? openExistingPage
+            : openPageBySlug;
+        const next = await deps.withError(async () => {
+          try {
+            return await withTimeout(reopen(cur.page.slug), OPEN_TIMEOUT_MS, "Opening the page");
+          } catch (e) {
+            // A day a peer deleted: nothing to show, and nothing to shout
+            // about on every tick. The stream drops it on its own refresh.
+            if (isJournal && !mayCreate && isPageNotFound(e)) return undefined;
+            throw e;
+          }
+        });
         if (next) {
           // A reload that comes back EMPTY while we already have content is
           // a transient partial read — the op log is mid-ingest / being
@@ -246,10 +273,14 @@ export function createJournalBoot(deps: JournalBootDeps): JournalBoot {
             !superseded &&
             !clobbersContentWithEmpty &&
             (!bg || changed) &&
-            !deps.editingId()
+            !deps.editingId() &&
+            // A preview tap during the await moved the open page: this
+            // reply is about the day just left.
+            deps.view()?.page.id === cur.page.id
           ) {
             deps.applyView(next);
           }
+          if (!superseded) deps.onReloaded?.(cur.page.slug);
         }
       }
       // Re-read the dot off the fresh dial outcomes the force-sync produced.

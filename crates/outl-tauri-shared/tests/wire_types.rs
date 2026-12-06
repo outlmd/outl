@@ -55,6 +55,7 @@ mod wire_fixtures;
 
 use outl_tauri_shared::capture_inbox::CaptureDrainDto;
 use outl_tauri_shared::commands::exec::{EmbedContent, PageEmbedContent, RunCodeBlockReply};
+use outl_tauri_shared::commands::journal_stream::StreamDayReply;
 use outl_tauri_shared::commands::peers::{PeerDto, PeerStatusDto};
 use outl_tauri_shared::commands::property::PropertyKey;
 use outl_tauri_shared::commands::reminders::{
@@ -121,6 +122,49 @@ fn parse_warning_matches_its_interface() {
 #[test]
 fn page_view_matches_its_interface() {
     assert_wire_shape(&page_view(), "PageView", &[]);
+}
+
+/// `view` is `Some` on purpose: a `None` serializes as `null` but the key
+/// is still emitted, and the fixture is also what the TS side parses.
+#[test]
+fn stream_day_reply_matches_its_interface() {
+    let dto = StreamDayReply {
+        slug: "2026-12-01".into(),
+        view: Some(page_view()),
+        hidden_rows: 2800,
+    };
+    assert_wire_shape(&dto, "StreamDayReply", &[]);
+}
+
+/// The same value as a JSON file, for the TypeScript side to parse. A
+/// fixture that is only hand-written is a third declaration of the
+/// shape; this one is regenerated with `OUTL_UPDATE_WIRE_FIXTURES=1`.
+#[test]
+fn journal_stream_days_fixture_is_what_the_backend_emits() {
+    let reply = vec![
+        StreamDayReply {
+            slug: "2026-12-01".into(),
+            view: Some(page_view()),
+            hidden_rows: 2800,
+        },
+        StreamDayReply {
+            slug: "2026-11-30".into(),
+            view: None,
+            hidden_rows: 0,
+        },
+    ];
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/wire_fixtures/journal_stream_days.json");
+    let emitted = serde_json::to_string_pretty(&reply).expect("serializes") + "\n";
+    if std::env::var_os("OUTL_UPDATE_WIRE_FIXTURES").is_some() {
+        std::fs::write(&path, &emitted).expect("write fixture");
+    }
+    let on_disk = std::fs::read_to_string(&path).expect("fixture exists");
+    assert_eq!(
+        on_disk, emitted,
+        "tests/wire_fixtures/journal_stream_days.json is stale; \
+         regenerate with OUTL_UPDATE_WIRE_FIXTURES=1"
+    );
 }
 
 #[test]

@@ -76,6 +76,32 @@
     calc(var(--outl-cursor-room) + var(--outl-notice-clearance));
 }
 
+/* Journal stream: each day's heading pins to the top of the scroller and
+   the next day's pushes it off (`journal-stream/pin.ts` owns the measure).
+   Sticky lives INSIDE the day's own section, so the section bounds the
+   stick; it takes no space of its own, so no row moves. The z-index sits
+   over rows, their gutters and the property affordance (10) and under the
+   chrome toggle bar (20), popovers (30), modals and the error toast (50). */
+.outl-stream-pin {
+  position: -webkit-sticky;
+  position: sticky;
+  top: 0;
+  z-index: 15;
+  background: var(--color-outl-bg);
+}
+
+/* A pinned heading covers the top of the scroller, so whatever the
+   scroller is asked to reveal has to stop below it. Declared on the ROWS,
+   the form this file already prefers (see `.outl-cursor-room`): a day's
+   own section needs nothing, so scrolling to a day lands its heading at
+   the very top. The cursor room (4rem) was sized for a bare scroller
+   edge; stacked on the heading it would waste a third of the screen, so
+   it is replaced by 1rem past the heading. */
+.outl-stream-scroller [data-block-id],
+.outl-cursor-room.outl-stream-scroller [data-block-id] {
+  scroll-margin-top: calc(var(--outl-stream-pin, 0px) + 1rem);
+}
+
 /* Children of a block that was just unfolded slide in from the bullet. */
 .outl-unfold {
   animation: outl-unfold var(--outl-motion-base) var(--outl-ease-out);

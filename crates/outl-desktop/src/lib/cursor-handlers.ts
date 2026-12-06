@@ -32,6 +32,7 @@ import {
 } from "./cursor-region";
 import { type HandlerCtx } from "./handler-context";
 import { type ActionHandlers } from "./shortcuts";
+import { stepInStream, streamWanted } from "./stream-nav";
 import { appState, setAppState, visibleRoots, zoomView } from "./store";
 
 /** Pop one level of zoom, to the parent crumb or all the way out. */
@@ -85,13 +86,18 @@ export function cursorHandlers(ctx: HandlerCtx): ActionHandlers {
     // `[` / `]`: days on a journal with no zoom, history anywhere else
     // (`bracketWalk`, mirror of `outl_actions::BracketWalk`). The mouse
     // back / forward buttons are always history: `installMouseNav`.
+    //
+    // In the journal stream the days are already on screen, so `[` / `]`
+    // move focus to the neighbouring day (`stepInStream`): no navigation,
+    // no history entry. Only `]` on the anchor, which has no newer day in
+    // the stream, keeps the calendar step.
     NavigateBack: async () => {
-      if (atBracket() === "days") await stepDay(previousDay);
-      else await ctx.nav?.back();
+      if (atBracket() !== "days") return void (await ctx.nav?.back());
+      if ((await stepInStream("older")) === "none") await stepDay(previousDay);
     },
     NavigateForward: async () => {
-      if (atBracket() === "days") await stepDay(nextDay);
-      else await ctx.nav?.forward();
+      if (atBracket() !== "days") return void (await ctx.nav?.forward());
+      if ((await stepInStream("newer")) === "none") await stepDay(nextDay);
     },
     PrevDay: () => stepDay(previousDay),
     NextDay: () => stepDay(nextDay),
@@ -126,14 +132,19 @@ export function cursorHandlers(ctx: HandlerCtx): ActionHandlers {
         const idx = backlinkIds.indexOf(curBacklink);
         if (idx >= 0 && idx < backlinkIds.length - 1) {
           setAppState("selectedBacklinkBlockId", backlinkIds[idx + 1]);
+          return;
         }
-        // last backlink → stay (no wrap into outline)
+        // last backlink → the next day in the stream, else stay
+        if (streamWanted()) void stepInStream("older", "first");
         return;
       }
       const cur = appState.selectedBlockId;
       const nav = visibleRoots();
       const next = nextVisibleId(cur, nav);
       const atLast = cur !== null && next === cur;
+      // A day with nothing on it (a fresh today) has no last block to be
+      // on, and still has an older day below it.
+      const emptyDay = cur === null && flattenVisible(nav).length === 0 && backlinkIds.length === 0;
       if (atLast && backlinkIds.length > 0) {
         // Cross into the backlinks section.
         setAppState("selectedBlockId", null);
@@ -141,6 +152,9 @@ export function cursorHandlers(ctx: HandlerCtx): ActionHandlers {
         return;
       }
       if (next) setAppState("selectedBlockId", next);
+      // Last block of a day: keep walking into the older day, the way
+      // scrolling does. Off the stream, or zoomed, the cursor just stops.
+      if ((atLast || emptyDay) && streamWanted()) void stepInStream("older", "first");
     },
     SelectionUp: () => {
       const backlinkIds = backlinkRowIds();
@@ -172,6 +186,8 @@ export function cursorHandlers(ctx: HandlerCtx): ActionHandlers {
       // was the only way out. At the top of a zoom that HAS rows `prev`
       // is null too, and escaping there would eject a reader mid-read.
       if (appState.focusBlockId && flattenVisible(nav).length === 0) zoomOut();
+      // First block of a day: back to the last block of the newer one.
+      else if (streamWanted()) void stepInStream("newer", "last");
     },
 
     OpenRefUnderCursor: async () => {

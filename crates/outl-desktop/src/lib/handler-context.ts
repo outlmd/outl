@@ -18,6 +18,7 @@ import type { NavRecorder } from "@outl/shared/navigation";
 
 import { resetForNavigation } from "./page-change";
 import { appState, setAppState } from "./store";
+import { applyViewIfShown } from "./view-guard";
 
 export interface DesktopHandlerDeps {
   applyView: (view: PageView) => void;
@@ -67,7 +68,15 @@ export function lookupBlock(id: string): BlockNode | null {
   return walk(appState.outline);
 }
 
-export function createHandlerCtx(deps: DesktopHandlerDeps): HandlerCtx {
+export function createHandlerCtx(rawDeps: DesktopHandlerDeps): HandlerCtx {
+  // Every handler group applies its replies through `ctx.deps.applyView`,
+  // and a reply is about the page it was asked of: one that lands after the
+  // user moved to another day must not put that page back. Only
+  // `navigateTo` is a request to *show* a page, so it keeps the raw one.
+  const deps: DesktopHandlerDeps = {
+    ...rawDeps,
+    applyView: (view) => void applyViewIfShown(view, rawDeps.applyView),
+  };
   const safeCall = async <T>(p: Promise<T>): Promise<T | undefined> => {
     try {
       return await p;
@@ -83,7 +92,8 @@ export function createHandlerCtx(deps: DesktopHandlerDeps): HandlerCtx {
   async function runOn(cmd: Promise<PageView>, nextSelectedId?: string | null) {
     const view = await safeCall(cmd);
     if (!view) return;
-    deps.applyView(view);
+    // A stale reply must not write the old day's selection either.
+    if (!applyViewIfShown(view, rawDeps.applyView)) return;
     if (nextSelectedId !== undefined) {
       setAppState("selectedBlockId", nextSelectedId);
     }
@@ -115,7 +125,7 @@ export function createHandlerCtx(deps: DesktopHandlerDeps): HandlerCtx {
     // Before the paint, so no frame renders the new page through the
     // old page's zoom.
     resetForNavigation();
-    deps.applyView(view);
+    rawDeps.applyView(view);
     return view;
   }
 

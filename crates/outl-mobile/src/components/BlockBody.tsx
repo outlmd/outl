@@ -21,6 +21,9 @@ export function rowPadLeft(depth: number): number {
   return 16 + depth * INDENT_PX;
 }
 
+/** Taps that land inside one of these were handled by that child (ref, tag, link, inline code, the bullet/checkbox, the textarea), so a row leaves them alone. Shared by the live row and the stream preview so the two cannot disagree. */
+export const INTERACTIVE_TAP_TARGETS = "a,button,[role='button'],code,textarea,input";
+
 /**
  * One row's own content: the gesture layer plus the read / edit
  * branch. The recursion, the swipe affordance and the haptics live in
@@ -110,7 +113,7 @@ export function BlockBody(props: {
     // inline code, the fold triangle and the textarea all still handle
     // their own touch, and a hold on any of them still opens nothing.
     if (target?.closest("[data-block-bullet]")) return false;
-    return !!target?.closest("a,button,[role='button'],code,textarea,input");
+    return !!target?.closest(INTERACTIVE_TAP_TARGETS);
   }
 
   // Hold timing, drift tolerance, the buzz, the click a hold leaves
@@ -154,9 +157,7 @@ export function BlockBody(props: {
     // handled by that child (`stopPropagation` on the ref/tag span,
     // the checkbox button, etc). Don't fall through into "start
     // edit" — that's how tap-on-ref kept opening the editor.
-    if ((e.target as HTMLElement | null)?.closest(
-      "a,button,[role='button'],code,textarea,input",
-    )) {
+    if ((e.target as HTMLElement | null)?.closest(INTERACTIVE_TAP_TARGETS)) {
       return;
     }
     if (!props.editing) props.onStartEdit();

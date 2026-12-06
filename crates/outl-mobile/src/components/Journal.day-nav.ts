@@ -11,12 +11,13 @@
  * `visibilitychange` listener and its `onCleanup` needs that owner.
  */
 
-import { createSignal, onCleanup } from "solid-js";
+import { createMemo, createSignal, onCleanup } from "solid-js";
 import type { PageView } from "@outl/shared/api/types";
 import { nextDay, openJournalFor, openTodayJournal, previousDay, todaySlug } from "@outl/shared/api/commands";
 import { shouldWakeToToday } from "@outl/shared/journal";
 
 import { haptic } from "../lib/haptics";
+import { streamAnchor } from "../lib/stream-anchor";
 
 export interface DayNavDeps {
   view: () => PageView | null;
@@ -89,6 +90,22 @@ export function createDayNav(deps: DayNavDeps) {
     if (next) deps.openView(next);
   }
 
+  /**
+   * Which day the week strip highlights, and `null` to hide it.
+   *
+   * Before the first reply lands this is today's slug, because that is
+   * knowable without the workspace: `today_slug` is pure date math, it
+   * takes no lock, and a cold start always opens today. Holding the strip
+   * back until the outline arrived only bought a layout shift under the
+   * user's thumb (`UX.md` → Never block a keystroke: a load state belongs
+   * to the section whose own content is missing).
+   */
+  const weekStripSlug = createMemo(() => {
+    const v = deps.view();
+    if (!v) return today();
+    return v.page.kind === "journal" ? v.page.slug : null;
+  });
+
   void refreshToday();
   if (typeof document !== "undefined") {
     const onVisibility = () => {
@@ -104,7 +121,9 @@ export function createDayNav(deps: DayNavDeps) {
         const wake = shouldWakeToToday({
           lastSeenToday: todayWhenHidden,
           today: t,
-          currentSlug: deps.view()?.page.slug ?? null,
+          // With the stream mounted, the anchor is the day "being on": a
+          // preview the reader tapped into does not make today "elsewhere".
+          currentSlug: streamAnchor() ?? deps.view()?.page.slug ?? null,
           hiddenForMs: away,
           editing: deps.editingId() !== null,
         });
@@ -121,6 +140,7 @@ export function createDayNav(deps: DayNavDeps) {
   return {
     /** Today's slug, or `null` until the backend answers. */
     today,
+    weekStripSlug,
     prevDay: () => step(-1),
     nextDay: () => step(1),
     yesterday: () => dayFromToday(-1),

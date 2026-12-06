@@ -30,9 +30,28 @@ import { createHandlerCtx, type DesktopHandlerDeps } from "./handler-context";
 import { pageHandlers } from "./page-handlers";
 import { type ActionHandlers } from "./shortcuts";
 import { speedHandlers } from "./speed-handlers";
+import { revealFocusedForKey } from "./stream-nav";
 import { visualHandlers } from "./visual-handlers";
 
 export type { DesktopHandlerDeps };
+
+/**
+ * Every handler of a group that writes, preceded by bringing the focused
+ * block on screen. In the journal stream the user can scroll the focused
+ * day away and then press `dd`; the edit must not happen out of sight.
+ * A no-op everywhere but the stream.
+ */
+function revealingFirst(handlers: ActionHandlers): ActionHandlers {
+  const wrapped: ActionHandlers = {};
+  for (const [kind, handler] of Object.entries(handlers) as [keyof ActionHandlers, () => void | Promise<void>][]) {
+    if (!handler) continue;
+    wrapped[kind] = () => {
+      revealFocusedForKey();
+      return handler();
+    };
+  }
+  return wrapped;
+}
 
 /**
  * Build the desktop's handler map. Closes over the `applyView` /
@@ -48,10 +67,10 @@ export function buildHandlers(deps: DesktopHandlerDeps): ActionHandlers {
   return {
     ...chromeHandlers(ctx),
     ...cursorHandlers(ctx),
-    ...blockHandlers(ctx),
-    ...pageHandlers(ctx),
-    ...visualHandlers(ctx),
-    ...clipboardHandlers(ctx),
+    ...revealingFirst(blockHandlers(ctx)),
+    ...revealingFirst(pageHandlers(ctx)),
+    ...revealingFirst(visualHandlers(ctx)),
+    ...revealingFirst(clipboardHandlers(ctx)),
     ...speedHandlers(deps),
 
     // ── deliberately absent ──────────────────────────────────────

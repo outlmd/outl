@@ -288,3 +288,9 @@ pub const NO_IMAGES_IN_THE_TERMINAL: &str =
 pub const DESKTOP_IMAGES_HAVE_NO_VIEWER: &str =
     "Clicking an image doesn't open a viewer on the desktop yet. Open the file from the \
      workspace's `assets/` folder in another app to see it larger.";
+
+/// The TUI has no multi-day viewport: its cursor crosses the day boundary
+/// instead, which is the reach half of the stream and not the view half.
+pub const TUI_JOURNAL_IS_ONE_DAY_AT_A_TIME: &str =
+    "The TUI shows one day at a time; moving past the last block continues into the previous \
+     day that has something written.";

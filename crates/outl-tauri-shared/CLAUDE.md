@@ -389,3 +389,9 @@ Two consequences for anything new:
 - **A hand-written tag needs the real producer.**
   `TimelineEventDto.change`, `ThemeConfigDto.mode` and `SupportDto.kind` are `String`s a match writes, so `commands::timeline::to_dto` and `commands::theme::theme_config_dto` are `pub`.
   A table retyped in a test is a second owner of the fact, which is the thing being prevented.
+
+### Journal stream commands
+
+`commands/journal_stream.rs` is read-only on purpose (no `view_in`, no `reproject_stale_md`, no created day).
+`stream_days_in` takes page properties from `project_outlines_with_page_props`, one lock and one property pass per batch, and `order` as a parameter so config is read once.
+Both GUI clients use the commands, and the capability is Full on both.

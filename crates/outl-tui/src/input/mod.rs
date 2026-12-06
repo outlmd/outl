@@ -104,7 +104,7 @@ pub(super) fn cross_block_step(app: &mut App, delta: i32) {
         0
     };
     app.commit_insert();
-    app.move_selection(delta);
+    app.move_selection_in_page(delta);
     if !matches!(app.focus, Focus::Outline) {
         // Crossed into the backlinks panel (or any future non-outline
         // focus). Stay in Normal — opening another page mid-Insert

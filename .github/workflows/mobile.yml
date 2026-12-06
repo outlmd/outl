@@ -349,17 +349,19 @@ jobs:
       # `cargo install tauri-cli` compiles the CLI from source, which
       # is several minutes of macOS-rate build time on every run. The
       # install step is already guarded by `command -v`, so caching
-      # the built binary turns it into a no-op on a hit. Keyed on the
-      # requested version so a bump reinstalls.
+      # the built binary turns it into a no-op on a hit. The key carries
+      # the requested version, so bumping both together reinstalls: a key
+      # that never changes keeps the first CLI it cached forever (a 2.11
+      # binary still exported the deprecated STATIC_VCRUNTIME).
       - name: Cache cargo-tauri binary
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cargo/bin/cargo-tauri
-          key: ${{ runner.os }}-cargo-tauri-v2
+          key: ${{ runner.os }}-cargo-tauri-2.12
       - name: Install tauri-cli
         run: |
           if ! command -v cargo-tauri >/dev/null; then
-            cargo install tauri-cli --version "^2.0" --locked
+            cargo install tauri-cli --version "^2.12" --locked
           fi
       - name: Install Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -571,12 +573,12 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cargo/bin/cargo-tauri
-          key: ${{ runner.os }}-cargo-tauri-v2
+          key: ${{ runner.os }}-cargo-tauri-2.12
 
       - name: Install tauri-cli
         run: |
           if ! command -v cargo-tauri >/dev/null; then
-            cargo install tauri-cli --version "^2.0" --locked
+            cargo install tauri-cli --version "^2.12" --locked
           fi
 
       - name: Setup Bun

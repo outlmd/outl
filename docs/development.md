@@ -187,6 +187,7 @@ bun run tauri ios dev           # boots the iOS simulator with hot reload
 
 The commands below spell this `cargo tauri` rather than `bun run tauri`.
 Both drive the same Tauri CLI and either works: `bun run tauri` goes through the `@tauri-apps/cli` dev-dependency pinned in `package.json` (nothing to install beyond `bun install`), while `cargo tauri` uses a globally installed `cargo-tauri`.
+A global `cargo-tauri` has to be 2.12 or newer (`cargo install tauri-cli --version "^2.12" --locked`): 2.11 and older export the deprecated `STATIC_VCRUNTIME`, and every build then prints `STATIC_VCRUNTIME is deprecated` from `tauri-build`.
 CI uses the `cargo` spelling, so that is what the release-shaped commands show.
 
 #### Simulator, device, and release archive

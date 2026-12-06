@@ -800,3 +800,7 @@ thread is a `SIGKILL`, not a slow frame.
 
 If the feature is visual, [`DESIGN.md` → Adding a token or a preset](DESIGN.md#adding-a-token-or-a-preset-end-to-end)
 is the other half of this checklist.
+
+### The wake follows the stream anchor
+
+With the stream mounted, the day clock watches the anchor, not the focused day: tapping yesterday's preview and leaving for 30 minutes does not jump to today, which the stream already starts at.

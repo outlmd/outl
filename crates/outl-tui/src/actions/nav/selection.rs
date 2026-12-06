@@ -7,27 +7,47 @@
 //! that boundary without the caller knowing there is one.
 
 use crate::state::{App, Focus};
+use outl_actions::Dir;
 
 impl App {
+    /// Move by `delta` blocks; a single `j` / `k` step that hits a
+    /// journal day's edge continues into the neighbouring day. Only the
+    /// Normal-mode keys ask for this: anything that moves the selection
+    /// as a side effect (a delete, the wheel, an Insert-mode arrow) goes
+    /// through [`App::move_selection_in_page`].
     pub(crate) fn move_selection(&mut self, delta: i32) {
-        if self.flat_len == 0 && matches!(self.focus, Focus::Outline) {
+        self.move_selection_with(delta, true);
+    }
+
+    /// [`App::move_selection`] that never leaves the page.
+    pub(crate) fn move_selection_in_page(&mut self, delta: i32) {
+        self.move_selection_with(delta, false);
+    }
+
+    fn move_selection_with(&mut self, delta: i32, cross: bool) {
+        let hit_edge = if self.flat_len == 0 && matches!(self.focus, Focus::Outline) {
             self.selected = 0;
             self.cursor_col = 0;
-            return;
-        }
-        if delta > 0 {
-            for _ in 0..delta {
-                if !self.step_forward() {
-                    break;
-                }
-            }
+            true
+        } else if delta > 0 {
+            (0..delta).any(|_| !self.step_forward())
         } else {
-            for _ in 0..(-delta) {
-                if !self.step_backward() {
-                    break;
-                }
-            }
+            (0..-delta).any(|_| !self.step_backward())
+        };
+        if cross && hit_edge {
+            self.cross_on_single_step(delta);
         }
+    }
+
+    /// A journal day continues into its neighbour only when a single
+    /// `j` / `k` hit the edge. Page-sized moves (`Ctrl+D`, `PgDn`, `G`)
+    /// stop at the edge so a big jump never carries you into another day.
+    fn cross_on_single_step(&mut self, delta: i32) {
+        match delta {
+            1 => self.cross_journal_edge(Dir::Older),
+            -1 => self.cross_journal_edge(Dir::Newer),
+            _ => false,
+        };
     }
 
     /// Advance the cursor by one position in the virtual flat list
@@ -36,7 +56,7 @@ impl App {
     ///
     /// Crosses the boundary between outline and backlinks transparently
     /// when the inline section is shown and non-empty.
-    fn step_forward(&mut self) -> bool {
+    pub(super) fn step_forward(&mut self) -> bool {
         match self.focus.clone() {
             Focus::Outline => {
                 // When zoomed into a block, navigation is confined to
