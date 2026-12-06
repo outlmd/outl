@@ -70,7 +70,6 @@ describe("journal stream model", () => {
     await stream.loadMore();
     expect(h.fetchDays).toHaveBeenCalledWith(spineOf(STREAM_BATCH));
     expect(stream.shown()).toEqual(spineOf(STREAM_BATCH));
-    expect(stream.cursor()).toBe(STREAM_BATCH);
     dispose();
   });
 
@@ -84,7 +83,6 @@ describe("journal stream model", () => {
     expect(h.fetchSpine).toHaveBeenLastCalledWith("2025-01-01");
     expect(stream.anchor()).toBe("2025-01-01");
     expect(stream.shown()).toEqual([]);
-    expect(stream.cursor()).toBe(0);
     expect(stream.spine()).toEqual(["x1", "x2"]);
     dispose();
   });
@@ -154,12 +152,10 @@ describe("journal stream model", () => {
     const h = harness(spineOf(20));
     const { stream, dispose } = make(h);
     await stream.loadMore();
-    const before = stream.cursor();
     h.fetchDays.mockClear();
     await stream.refresh(["d0000", "d0001"]);
     expect(h.fetchDays).toHaveBeenCalledTimes(1);
     expect(h.fetchDays).toHaveBeenCalledWith(["d0000", "d0001"]);
-    expect(stream.cursor()).toBe(before);
     expect(stream.shown().length).toBe(STREAM_BATCH);
     dispose();
   });
@@ -225,7 +221,6 @@ describe("journal stream model", () => {
     const h = harness(spineOf(100), 2);
     const { stream, dispose } = make(h);
     for (let i = 0; i < 20; i++) await stream.loadMore();
-    stream.touch("d0000");
     const win = stream.windowFor([], "d0000");
     expect(win.find((w) => w.slug === "d0000")?.kind).toBe("mounted");
     expect(stream.cachedViews()).toBeLessThanOrEqual(LRU_DAYS);

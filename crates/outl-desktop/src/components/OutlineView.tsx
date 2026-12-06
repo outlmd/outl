@@ -67,7 +67,7 @@ import { createStructureOps } from "./outline-structure";
 import { PageHeader } from "./PageHeader";
 import { LiveDayBody } from "./LiveDayBody";
 import { JournalStream } from "./JournalStream";
-import { streamEnabled } from "../lib/journal-stream-store";
+import { streamEnabled } from "@outl/shared/journal-stream";
 
 /**
  * Center pane — title, breadcrumb, editable outline.

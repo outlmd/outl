@@ -2,10 +2,8 @@ import { batch, createEffect, createSignal, on, onCleanup } from "solid-js";
 
 import { openExistingPage } from "@outl/shared/api/graph";
 import type { PageView } from "@outl/shared/api/types";
+import { isPageNotFound, type StreamIntent } from "@outl/shared/journal-stream";
 import { findBlock, rawTextWithTodo } from "@outl/shared/outline";
-
-/** What a tap on a preview row asks of the day once it has focus. */
-export type StreamIntent = "edit" | "toggle-todo" | "focus";
 
 /**
  * Everything the stream needs from `Journal`, as accessors and callbacks:
@@ -56,10 +54,6 @@ export function replyRouter(
   apply: (view: PageView) => void,
 ): (pid: string, view: PageView) => void {
   return (pid, view) => (openPageId() === pid ? apply(view) : offerRefusedReply(view));
-}
-
-function isPageNotFound(e: unknown): boolean {
-  return /not found/i.test(e instanceof Error ? e.message : String(e));
 }
 
 /**
@@ -157,19 +151,15 @@ export function createStreamFocus(deps: StreamFocusDeps, entry: string | null) {
     else deps.toggleTodo(blockId);
   }
 
-  /**
-   * Make `slug` the focused day with `blockId` as the target of `intent`.
-   * Returns `false` when the day has nothing to show yet, in which case
-   * nothing moved and the caller can load it first.
-   */
-  function activate(slug: string, blockId: string, intent: StreamIntent): boolean {
+  /** Make `slug` the focused day with `blockId` as the target of `intent`. */
+  function activate(slug: string, blockId: string, intent: StreamIntent) {
     const current = deps.view();
     if (current?.page.slug === slug) {
       applyIntent(current, blockId, intent);
-      return true;
+      return;
     }
     const target = snapshots().get(slug) ?? deps.dayView(slug);
-    if (!target) return false;
+    if (!target) return;
     // Sync part only: the draft, the page id and the id are captured before
     // its first await. Its reply is about the old day and is dropped there.
     if (current && deps.editingId() !== null) void deps.commitEdit();
@@ -181,15 +171,12 @@ export function createStreamFocus(deps: StreamFocusDeps, entry: string | null) {
     });
     applyIntent(target, blockId, intent);
     backgroundOpen(slug);
-    return true;
   }
 
   return {
     focusedSlug,
-    setFocusedSlug,
     snapshots,
     activate,
-    /** A new anchor: every day-scoped fact is forgotten. */
     /**
      * Re-read every preview that is a snapshot, after a reload delivered a
      * peer's ops: a snapshot wins over the batch, so nothing else reaches it.
@@ -210,6 +197,7 @@ export function createStreamFocus(deps: StreamFocusDeps, entry: string | null) {
     },
     /** Hand a preview over without focusing it (the anchor after a zoom). */
     seedSnapshot: remember,
+    /** A new anchor: every day-scoped fact is forgotten. */
     reset(slug: string | null) {
       pending = null;
       batch(() => {

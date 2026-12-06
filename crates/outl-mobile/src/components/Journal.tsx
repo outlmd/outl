@@ -141,7 +141,7 @@ import { buildContextActions } from "./Journal.context-actions";
 import { replyRouter } from "../lib/stream-focus";
 import { notifyStreamReload } from "../lib/stream-reload";
 import { JournalDays } from "./JournalStream";
-import { streamEnabled } from "../lib/journal-stream-pref";
+import { streamEnabled } from "@outl/shared/journal-stream";
 
 export function Journal() {
   const isAndroid = detectAndroid();
@@ -598,7 +598,7 @@ export function Journal() {
     }
   }
 
-  const routeReply = replyRouter(() => pageId(), (v) => applyView(v));
+  const routeReply = replyRouter(pageId, applyView);
   function pageId(): string | null {
     return view()?.page.id ?? null;
   }

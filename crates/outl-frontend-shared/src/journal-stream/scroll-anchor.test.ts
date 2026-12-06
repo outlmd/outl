@@ -22,7 +22,7 @@ describe("preserveScrollAnchor", () => {
     let headingTop = 40;
     const heading = box(() => headingTop);
     scroller.appendChild(heading);
-    await preserveScrollAnchor(scroller, heading, () => {
+    await preserveScrollAnchor(scroller, () => heading, () => {
       headingTop += 120; // a refreshed day above grew by 120px
     });
     expect(scroller.scrollTop).toBe(620);
@@ -33,7 +33,7 @@ describe("preserveScrollAnchor", () => {
     let top = 10;
     const heading = box(() => top);
     scroller.appendChild(heading);
-    await preserveScrollAnchor(scroller, heading, () => {
+    await preserveScrollAnchor(scroller, () => heading, () => {
       top -= 0.4; // a spacer stored rounded, a section that is fractional
     });
     expect(scroller.scrollTop).toBe(300);
@@ -43,7 +43,7 @@ describe("preserveScrollAnchor", () => {
     const scroller = scrollerAt(0, 300);
     const heading = box(() => 10);
     scroller.appendChild(heading);
-    await preserveScrollAnchor(scroller, heading, () => {});
+    await preserveScrollAnchor(scroller, () => heading, () => {});
     expect(scroller.scrollTop).toBe(300);
   });
 
@@ -57,7 +57,7 @@ describe("preserveScrollAnchor", () => {
     // and the preview row is replaced by a live row with the same id.
     await preserveScrollAnchor(
       scroller,
-      before,
+      () => before,
       () => {
         before.remove();
         blockTop -= 300;
@@ -74,7 +74,7 @@ describe("preserveScrollAnchor", () => {
     const scroller = scrollerAt(0, 100);
     const el = box(() => 5);
     scroller.appendChild(el);
-    await preserveScrollAnchor(scroller, el, () => {}, () => null);
+    await preserveScrollAnchor(scroller, () => el, () => {}, () => null);
     expect(scroller.scrollTop).toBe(100);
   });
 });

@@ -119,6 +119,7 @@ crates/outl-frontend-shared/
     │   ├── index.ts        # barrel (@outl/shared/journal-stream): model + the three below
     │   ├── sentinel.ts     # observeSentinel (rearm after render, rAF recheck) + observeDayHeadings: the one owner of this feature's IntersectionObservers
     │   ├── scroll-anchor.ts # preserveScrollAnchor + findBlockAnchor: manual scrollTop correction (WKWebView ignores overflow-anchor); the caller names the anchor
+    │   ├── pref.ts         # streamEnabled / setStreamEnabled: the per-device `outl.journal-stream` localStorage switch, on unless turned off
     │   └── stream-step.ts  # streamStep: neighbour lookup in the Rust-provided slug list, never date arithmetic
     ├── outline/
     │   ├── index.ts        # rawTextWithTodo, findBlock, flattenNodes, countDescendants + id walks (flattenVisible/All/Parents, next/previousVisibleId, visualRange*)

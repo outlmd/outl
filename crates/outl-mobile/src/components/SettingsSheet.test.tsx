@@ -42,7 +42,7 @@ vi.mock("@outl/shared/api/telemetry", () => ({
   },
 }));
 
-import { setStreamEnabled, streamEnabled } from "../lib/journal-stream-pref";
+import { setStreamEnabled, streamEnabled } from "@outl/shared/journal-stream";
 import { SettingsSheet } from "./SettingsSheet";
 
 let dispose: (() => void) | undefined;

@@ -10,7 +10,11 @@
 
 import { batch, createMemo, createSignal } from "solid-js";
 
-import type { BlockNode, PageView } from "../api/types";
+import type { StreamDayReply } from "../api/journal-stream";
+import type { PageView } from "../api/types";
+import { flattenNodes } from "../outline";
+
+export type { StreamDayReply };
 
 /** Days requested per batch. Also bounds how long a keystroke waits on the lock. */
 export const STREAM_BATCH = 5;
@@ -21,17 +25,11 @@ export const MAX_MOUNTED_ROWS = 800;
 /** Most day views kept in memory; older ones keep a height and drop the tree. */
 export const LRU_DAYS = 30;
 
+/** What a gesture on a preview row asks the day to do once it has focus. */
+export type StreamIntent = "edit" | "toggle-todo" | "focus";
+
 const ROW_HEIGHT_ESTIMATE = 28;
 const HEADING_HEIGHT_ESTIMATE = 56;
-
-/** One entry of the `journal_stream_days` reply. */
-export interface StreamDayReply {
-  slug: string;
-  /** `null`: the day vanished between the spine and the batch. */
-  view: PageView | null;
-  /** Rows beyond the preview cap that the reply left out. */
-  hidden_rows: number;
-}
 
 export interface StreamDay {
   /** `null` once evicted by the LRU; refetch with `ensureLoaded`. */
@@ -55,14 +53,13 @@ export interface JournalStreamOptions {
   anchorSlug: string;
 }
 
-function countRows(nodes: BlockNode[]): number {
-  let n = 0;
-  for (const node of nodes) n += 1 + countRows(node.children ?? []);
-  return n;
-}
-
 function errorMessage(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
+}
+
+/** True when `openExistingPage` rejected because the slug no longer names a page (a peer deleted or renamed the day). */
+export function isPageNotFound(e: unknown): boolean {
+  return /not found/i.test(errorMessage(e));
 }
 
 export function createJournalStream(opts: JournalStreamOptions) {
@@ -93,13 +90,6 @@ export function createJournalStream(opts: JournalStreamOptions) {
     return spine().filter((slug) => !map.has(slug));
   });
 
-  const cursor = createMemo(() => {
-    const map = days();
-    const list = spine();
-    for (let i = list.length - 1; i >= 0; i--) if (map.has(list[i])) return i + 1;
-    return 0;
-  });
-
   const exhausted = createMemo(() => spineReady() && pending().length === 0);
 
   function cachedViews(): number {
@@ -118,7 +108,7 @@ export function createJournalStream(opts: JournalStreamOptions) {
 
   function evictBeyondLru(map: Map<string, StreamDay>) {
     const held = [...map.entries()].filter(([slug, d]) => d.view && !pinned.has(slug));
-    const total = held.length + [...map.entries()].filter(([slug, d]) => d.view && pinned.has(slug)).length;
+    const total = [...map.values()].filter((d) => d.view).length;
     if (total <= LRU_DAYS) return;
     held.sort((a, b) => (lastUsed.get(a[0]) ?? 0) - (lastUsed.get(b[0]) ?? 0));
     for (const [slug, d] of held.slice(0, total - LRU_DAYS)) {
@@ -140,7 +130,7 @@ export function createJournalStream(opts: JournalStreamOptions) {
         view: r.view,
         hiddenRows: r.hidden_rows,
         status: "ready",
-        rows: countRows(r.view.outline),
+        rows: flattenNodes(r.view.outline).length,
         height: prev?.height,
       });
     }
@@ -254,10 +244,6 @@ export function createJournalStream(opts: JournalStreamOptions) {
     }
   }
 
-  function touch(slug: string) {
-    lastUsed.set(slug, ++tick);
-  }
-
   function setHeight(slug: string, height: number) {
     const d = days().get(slug);
     // An evicted day mounts as a placeholder: what it measures is not the
@@ -325,7 +311,6 @@ export function createJournalStream(opts: JournalStreamOptions) {
     anchor,
     spine,
     shown,
-    cursor,
     exhausted,
     loading,
     error,
@@ -337,7 +322,6 @@ export function createJournalStream(opts: JournalStreamOptions) {
     ensureLoaded,
     mergeSpine,
     reanchor,
-    touch,
     setHeight,
     spacerHeight,
     windowFor,

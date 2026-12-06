@@ -66,7 +66,7 @@ beforeEach(() => {
 describe("createStreamFocus.activate", () => {
   it("tap_on_preview_focuses_that_day", () => {
     const { focus, calls, dispose } = setup();
-    expect(focus.activate("2026-12-05", "y1", "edit")).toBe(true);
+    focus.activate("2026-12-05", "y1", "edit");
     expect(calls.openView).toHaveBeenCalledWith(YESTERDAY);
     expect(focus.focusedSlug()).toBe("2026-12-05");
     expect(calls.startEdit).toHaveBeenCalledWith("y1", "yesterday text");
@@ -86,7 +86,7 @@ describe("createStreamFocus.activate", () => {
 
   it("a_tap_on_the_focused_day_opens_nothing", () => {
     const { focus, calls, dispose } = setup();
-    expect(focus.activate("2026-12-06", "t1", "edit")).toBe(true);
+    focus.activate("2026-12-06", "t1", "edit");
     expect(calls.openView).not.toHaveBeenCalled();
     expect(calls.startEdit).toHaveBeenCalledWith("t1", "today");
     expect(openExistingPage).not.toHaveBeenCalled();
@@ -95,7 +95,7 @@ describe("createStreamFocus.activate", () => {
 
   it("a_day_with_nothing_loaded_does_not_move_focus", () => {
     const { focus, calls, dispose } = setup({ dayViews: {} });
-    expect(focus.activate("2026-12-05", "y1", "edit")).toBe(false);
+    focus.activate("2026-12-05", "y1", "edit");
     expect(calls.openView).not.toHaveBeenCalled();
     expect(focus.focusedSlug()).toBe("2026-12-06");
     dispose();

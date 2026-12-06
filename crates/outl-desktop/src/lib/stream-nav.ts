@@ -1,5 +1,5 @@
 import { whenFirstContent } from "@outl/shared/boot";
-import { streamStep, type StreamDir } from "@outl/shared/journal-stream";
+import { streamEnabled, streamStep, type StreamDir } from "@outl/shared/journal-stream";
 import type { BlockNode } from "@outl/shared/api/types";
 import { createEffect, on, onCleanup } from "solid-js";
 import { createPageKey } from "@outl/shared/navigation";
@@ -12,9 +12,8 @@ import {
   resetStreamSlice,
   setAnchorSlug,
   setFocusedSlug,
-  streamEnabled,
 } from "./journal-stream-store";
-import { activate, ensureFocusedVisible } from "./stream-focus";
+import { activate, ensureFocusedVisible, scrollToFocusedDay } from "./stream-focus";
 import { appState } from "./store";
 
 /**
@@ -93,32 +92,17 @@ function landingBlockId(
   return visible[visible.length - 1] ?? null;
 }
 
-/** Quote for an attribute selector; slugs are dates, this guards a stray quote. */
-function quote(v: string): string {
-  return v.replace(/["\\]/g, "\\$&");
-}
-
-/**
- * Bring the focused day's heading to the top of the scroller. The target is
- * the day's section, never its heading: a pinned heading is where it already
- * is, so scrolling to it would do nothing. The section's `scroll-margin-top`
- * cancels the scroller's pin padding, which lands the heading at the top
- * instead of under the previous day's.
- */
-export function scrollToFocusedDay(): void {
-  const slug = focusedSlug();
-  if (!slug) return;
-  document
-    .querySelector<HTMLElement>(`[data-stream-section="${quote(slug)}"]`)
-    ?.scrollIntoView({ block: "start" });
-}
-
 /** Focus `slug` on its first block and show it. `false`: nothing to land on. */
 function focusDay(m: StreamNavModel, slug: string, landing: StreamLanding = "first"): boolean {
   const id = landingBlockId(m, slug, landing);
   if (id === undefined || !activate(slug, id, "focus")) return false;
   scrollToFocusedDay();
   return true;
+}
+
+/** The days a step walks: the anchor, then the spine minus days that turned out gone. */
+function dayOrder(m: StreamNavModel): string[] {
+  return [m.anchor(), ...m.spine().filter((s) => m.day(s)?.status !== "gone")];
 }
 
 /**
@@ -132,7 +116,7 @@ export function canStepInStream(dir: StreamDir): boolean {
   const m = model;
   const focused = focusedSlug();
   if (!m || !focused || !streamWanted()) return false;
-  const order = [m.anchor(), ...m.spine().filter((s) => m.day(s)?.status !== "gone")];
+  const order = dayOrder(m);
   const at = order.indexOf(focused);
   if (at < 0) return false;
   return dir === "newer" ? at > 0 : at < order.length - 1 || !m.exhausted();
@@ -177,7 +161,7 @@ export async function stepInStream(
   }
   // A day that turns out to be gone is skipped by asking again.
   for (let attempt = 0; attempt < 5; attempt++) {
-    const order = [m.anchor(), ...m.spine().filter((s) => m.day(s)?.status !== "gone")];
+    const order = dayOrder(m);
     if (!order.includes(focused)) return "none";
     const target = streamStep(order, focused, dir);
     if (!target) return dir === "older" ? "end" : "none";
@@ -235,6 +219,17 @@ function resumeTarget(anchor: string): string | null {
   return arrival === anchor && focused && focused !== anchor ? focused : null;
 }
 
+/** Give focus back to `target` once the frame is painted, unless the user moved off `anchor` meanwhile. */
+async function resumeFocusOn(m: StreamNavModel, anchor: string, target: string): Promise<void> {
+  await whenFirstContent();
+  if (focusedSlug() !== anchor) return;
+  const ready = await ensureDay(m, target);
+  // The user may have moved while the day loaded.
+  if (ready && focusedSlug() === anchor && appState.editingBlockId === null) {
+    focusDay(m, target);
+  }
+}
+
 /**
  * Wire the mounted stream to the rest of the app. Call once from the
  * component body, after the slice holds the entry day.
@@ -284,29 +279,14 @@ export function installStreamNav(opts: {
         opts.scroller()?.scrollTo?.({ top: 0 });
         void m.reanchor(slug).then(async () => {
           opts.onReanchored();
-          if (!resume) return;
-          await whenFirstContent();
-          if (focusedSlug() !== slug) return;
-          const ready = await ensureDay(m, resume);
-          // The user may have moved while the day loaded.
-          if (ready && focusedSlug() === slug && appState.editingBlockId === null) {
-            focusDay(m, resume);
-          }
+          if (resume) await resumeFocusOn(m, slug, resume);
         });
       },
       { defer: true },
     ),
   );
 
-  if (resumeFocus) {
-    void whenFirstContent().then(async () => {
-      if (focusedSlug() !== entry) return;
-      const ready = await ensureDay(m, resumeFocus);
-      if (ready && focusedSlug() === entry && appState.editingBlockId === null) {
-        focusDay(m, resumeFocus);
-      }
-    });
-  }
+  if (resumeFocus) void resumeFocusOn(m, entry, resumeFocus);
 }
 
 /** Reveal the focused block before a key writes to it (no-op off the stream). */

@@ -3,7 +3,7 @@
 //! [`project_outline`](super::project_outline) pays a children scan per
 //! level of depth and a pass over the whole property map, per page.
 //! Asked five times for five days, that is the same global scan five
-//! times over, with the workspace lock held. [`project_outlines`] pays
+//! times over, with the workspace lock held. [`project_outlines_with_page_props`] pays
 //! each **once** for the whole batch: one `iter_nodes` pass, one
 //! `iter_properties` pass, then a lookup per row. The row itself is
 //! still built by [`project_outline_node_shallow`], so what a projected
@@ -36,22 +36,12 @@ pub struct ProjectedPage {
 
 /// Project each of `parents`' subtrees, keeping at most `max_rows` rows
 /// per page (depth-first, so a cut lands at the bottom of the page) and
-/// reporting how many rows were left out.
+/// reporting how many rows were left out as `hidden`.
+/// Each page's own properties come back too, off the same single
+/// property pass (`parents` are part of the grouped ids).
 ///
-/// A parent that is not in the tree comes back `(vec![], 0)`.
-pub fn project_outlines(
-    workspace: &Workspace,
-    parents: &[NodeId],
-    max_rows: usize,
-) -> HashMap<NodeId, (Vec<OutlineNode>, usize)> {
-    project_outlines_with_page_props(workspace, parents, max_rows)
-        .into_iter()
-        .map(|(id, page)| (id, (page.rows, page.hidden)))
-        .collect()
-}
-
-/// [`project_outlines`] plus each page's own properties, off the same
-/// single property pass (`parents` are part of the grouped ids).
+/// A parent that is not in the tree comes back as an empty
+/// [`ProjectedPage`].
 ///
 /// A block folded in the page is emitted without children and costs one
 /// row of budget: a preview does not draw what is folded, so spending
@@ -90,7 +80,7 @@ pub fn project_outlines_with_page_props(
                 .unwrap_or_default();
             let page = ProjectedPage {
                 rows,
-                hidden: visible.saturating_sub(max_rows.min(visible)),
+                hidden: visible.saturating_sub(max_rows),
                 page_properties,
             };
             (parent, page)

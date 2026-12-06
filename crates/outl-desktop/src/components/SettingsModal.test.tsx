@@ -24,7 +24,7 @@ vi.mock("./SyncPanel", () => ({ SyncPanel: () => null }));
 
 import { SettingsModal } from "./SettingsModal";
 import { appState, setAppState } from "../lib/store";
-import { STREAM_PREF_KEY, setStreamEnabled, streamEnabled } from "../lib/journal-stream-store";
+import { STREAM_PREF_KEY, setStreamEnabled, streamEnabled } from "@outl/shared/journal-stream";
 
 const settings = (last_workspace: string) => ({
   vim_mode: false,

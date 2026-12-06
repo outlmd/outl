@@ -157,6 +157,13 @@ pub fn date_from_slug(slug: &str) -> Option<NaiveDate> {
     NaiveDate::parse_from_str(slug, "%Y-%m-%d").ok()
 }
 
+/// Strict form of [`date_from_slug`]: only the canonical `YYYY-MM-DD`
+/// shape. `2026-1-5` parses as a date but does not sort as one, and
+/// anything ordered by slug string needs the two orders to agree.
+pub fn iso_date_from_slug(slug: &str) -> Option<NaiveDate> {
+    date_from_slug(slug).filter(|d| journal_slug(*d) == slug)
+}
+
 /// Previous calendar day relative to `date`.
 pub fn previous_journal_date(date: NaiveDate) -> NaiveDate {
     date - Duration::days(1)

@@ -58,6 +58,12 @@ export function setNavRecorder(nav: NavRecorder | null): void {
   active = nav;
 }
 
+/** Run `fn` without filing a history visit: a programmatic move, not the user going. */
+export function inNav(fn: () => void): void {
+  if (active) active.suppress(fn);
+  else fn();
+}
+
 /**
  * Mouse back / forward buttons (`MouseEvent.button` 3 / 4), the browser
  * convention. Returns the cleanup.

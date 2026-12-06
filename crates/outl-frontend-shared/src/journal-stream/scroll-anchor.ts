@@ -8,10 +8,6 @@
  * difference.
  */
 
-export type AnchorSource = HTMLElement | (() => HTMLElement | null);
-
-const resolve = (src: AnchorSource): HTMLElement | null => (typeof src === "function" ? src() : src);
-
 const offsetIn = (scroller: HTMLElement, el: HTMLElement) =>
   el.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
 
@@ -25,15 +21,15 @@ const offsetIn = (scroller: HTMLElement, el: HTMLElement) =>
  */
 export async function preserveScrollAnchor(
   scroller: HTMLElement,
-  anchor: AnchorSource,
+  anchor: () => HTMLElement | null,
   mutate: () => void | Promise<void>,
-  after?: AnchorSource,
+  after?: () => HTMLElement | null,
 ): Promise<void> {
-  const el = resolve(anchor);
+  const el = anchor();
   const before = el ? offsetIn(scroller, el) : null;
   await mutate();
   if (before === null) return;
-  const next = after ? resolve(after) : el && scroller.contains(el) ? el : null;
+  const next = after ? after() : el && scroller.contains(el) ? el : null;
   if (!next) return;
   const drift = offsetIn(scroller, next) - before;
   // Under a pixel is rounding between a spacer's stored height and the

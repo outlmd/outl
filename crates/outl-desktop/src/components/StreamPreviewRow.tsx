@@ -1,19 +1,12 @@
 import { For, Show } from "solid-js";
 
 import type { BlockNode } from "@outl/shared/api/types";
+import type { StreamIntent } from "@outl/shared/journal-stream";
 import { isBlockQuoted, QuoteWrap } from "@outl/shared/markdown";
 
 import type { BodyCallbacks } from "./block-callbacks";
 import { BlockBody } from "./BlockBody";
-
-/** What a gesture on a preview row asks the day to do once it has focus. */
-export type StreamIntent = "edit" | "toggle-todo" | "focus";
-
-const BULLET: Record<string, string> = {
-  DONE: "▣",
-  DOING: "▨",
-  TODO: "▢",
-};
+import { todoBulletClass, todoBulletGlyph } from "./todo-bullet";
 
 /**
  * One block of a day that is shown but not focused in the journal stream,
@@ -50,20 +43,14 @@ export function StreamPreviewRow(props: {
         <button
           type="button"
           {...(todo() ? { "data-todo": "true" } : {})}
-          class={`mt-[5px] mr-2 ml-[18px] w-3 shrink-0 text-center text-[13px] leading-none hover:opacity-70 ${
-            todo() === "DONE"
-              ? "text-(--color-outl-todo-done-fg)"
-              : todo()
-                ? "text-(--color-outl-todo-open-fg)"
-                : "text-(--color-outl-fg-dimmer)"
-          }`}
+          class={`mt-[5px] mr-2 ml-[18px] w-3 shrink-0 text-center text-[13px] leading-none hover:opacity-70 ${todoBulletClass(todo())}`}
           aria-label={todo() ? "Toggle TODO" : "Open block"}
           onClick={(e) => {
             e.stopPropagation();
             props.onActivate(props.node.id, todo() ? "toggle-todo" : "focus");
           }}
         >
-          {todo() ? (BULLET[todo()!] ?? "•") : "•"}
+          {todoBulletGlyph(todo())}
         </button>
         <QuoteWrap
           quoted={isBlockQuoted(props.node.text)}

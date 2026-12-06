@@ -602,7 +602,7 @@ The root [`CLAUDE.md`](../../CLAUDE.md#reuse-first) "Reuse-first" section docume
 
 ### Journal stream reads
 
-`journal_spine`, `journal_roots`, `journal_days_with_content_in` and `journal_neighbour` (`journal_stream.rs`) own which days exist and which is next; no client derives it.
+`journal_spine`, `journal_roots` and `journal_neighbour` (`journal_stream.rs`) own which days exist and which is next; no client derives it.
 `journal_neighbour` answers `None` at the anchor without scanning, and for `Newer` always reaches `upto` even when empty.
 `project_outlines_with_page_props` (`outline/batch.rs`) is the batch projection: one node pass, one property pass, page properties included (`ProjectedPage`), a folded block costs one row.
 Never ask `property::page_properties` per day inside a batch; `stream_days_in_never_asks_the_per_page_property_scan` and the `scan_count` census pin it.

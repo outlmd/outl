@@ -19,6 +19,7 @@ import {
   preserveScrollAnchor,
   syncStreamPin,
   type SentinelHandle,
+  type StreamIntent,
 } from "@outl/shared/journal-stream";
 
 import {
@@ -38,7 +39,7 @@ import { installStreamNav } from "../lib/stream-nav";
 import { setStreamPeerHooks } from "../lib/stream-peer";
 import { appState } from "../lib/store";
 import { StreamDay } from "./StreamDay";
-import { StreamPreviewRow, type StreamIntent } from "./StreamPreviewRow";
+import { StreamPreviewRow } from "./StreamPreviewRow";
 
 /** Rows of the placeholder under the last loaded day. Decorative. */
 const SKELETON_WIDTHS = [78, 52, 66];
@@ -93,20 +94,17 @@ export function JournalStream(props: {
   installStreamFocusEffect();
 
   /** A day that lost focus keeps what it showed; a day never focused shows its batch. */
-  const outlineOf = (slug: string): BlockNode[] | null =>
-    daySnapshots().get(slug)?.outline ?? model.day(slug)?.view?.outline ?? null;
-
+  const viewOf = (slug: string): PageView | undefined => {
+    const snap = daySnapshots().get(slug);
+    if (snap) return { page: snap.page, outline: snap.outline, backlinks: [], backlinks_order: "newest" };
+    return model.day(slug)?.view ?? undefined;
+  };
+  const outlineOf = (slug: string): BlockNode[] | null => viewOf(slug)?.outline ?? null;
   const pageOf = (slug: string): PageMeta =>
-    daySnapshots().get(slug)?.page ??
-    model.day(slug)?.view?.page ??
-    ({ id: "", slug, title: slug, kind: "journal" } as PageMeta);
+    viewOf(slug)?.page ?? ({ id: "", slug, title: slug, kind: "journal" } as PageMeta);
 
   setStreamFocusHooks({
-    dayView: (slug): PageView | undefined => {
-      const snap = daySnapshots().get(slug);
-      if (snap) return { page: snap.page, outline: snap.outline, backlinks: [], backlinks_order: "newest" };
-      return model.day(slug)?.view ?? undefined;
-    },
+    dayView: viewOf,
     onDayGone: (slug) => model.mergeSpine(model.spine().filter((s) => s !== slug)),
   });
   setStreamPeerHooks({
@@ -266,7 +264,7 @@ export function JournalStream(props: {
               <div
                 data-stream-spacer={slug}
                 aria-hidden="true"
-                style={{ height: `${(windowMap().get(slug) as { height: number } | undefined)?.height ?? 0}px` }}
+                style={{ height: `${model.spacerHeight(slug)}px` }}
               />
             }
           >

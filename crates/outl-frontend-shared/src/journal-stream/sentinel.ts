@@ -7,8 +7,8 @@
  */
 
 /** Wide bottom margin so the next batch lands before the edge is reached, momentum scroll included. */
-export const SENTINEL_ROOT_MARGIN = "0px 0px 150% 0px";
 const SENTINEL_LOOKAHEAD = 1.5;
+const SENTINEL_ROOT_MARGIN = `0px 0px ${SENTINEL_LOOKAHEAD * 100}% 0px`;
 
 export interface SentinelHandle {
   /**

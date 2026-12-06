@@ -25,6 +25,7 @@ import {
   syncStreamPin,
   type DayHeadingsHandle,
   type SentinelHandle,
+  type StreamIntent,
 } from "@outl/shared/journal-stream";
 
 import {
@@ -32,7 +33,7 @@ import {
   setStreamAnchor,
   takeStreamResume,
 } from "../lib/stream-anchor";
-import { createStreamFocus, type StreamFocusDeps, type StreamIntent } from "../lib/stream-focus";
+import { createStreamFocus, type StreamFocusDeps } from "../lib/stream-focus";
 import { setStreamReloadHook } from "../lib/stream-reload";
 import { createViewportSettle } from "../lib/stream-viewport";
 import { createEmbedResolver } from "./Journal.embeds";

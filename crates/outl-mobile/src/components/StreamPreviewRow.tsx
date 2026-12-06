@@ -3,9 +3,9 @@ import { For, Show, type JSX } from "solid-js";
 import type { BlockNode } from "@outl/shared/api/types";
 import { QuoteWrap, isBlockQuoted, type EmbedMap, type PageEmbedMap } from "@outl/shared/markdown";
 
-import type { StreamIntent } from "../lib/stream-focus";
+import type { StreamIntent } from "@outl/shared/journal-stream";
 import { haptic } from "../lib/haptics";
-import { rowPadLeft } from "./BlockBody";
+import { INTERACTIVE_TAP_TARGETS, rowPadLeft } from "./BlockBody";
 import { BulletOrCheckbox } from "./BlockMarkers";
 import { BlockReadBody } from "./BlockReadBody";
 
@@ -50,7 +50,7 @@ export function StreamPreviewRow(props: StreamPreviewRowProps): JSX.Element {
         style={{ "padding-left": `${rowPadLeft(depth())}px` }}
         onClick={(e) => {
           // A ref, a tag, a link or the bullet handled its own tap.
-          if ((e.target as HTMLElement | null)?.closest("a,button,[role='button'],code,textarea,input")) {
+          if ((e.target as HTMLElement | null)?.closest(INTERACTIVE_TAP_TARGETS)) {
             return;
           }
           activate("edit");

@@ -19,8 +19,8 @@ import {
   resetStreamSlice,
   setAnchorSlug,
   setFocusedSlug,
-  setStreamEnabled,
 } from "./journal-stream-store";
+import { setStreamEnabled } from "@outl/shared/journal-stream";
 import {
   peerRefreshView,
   refreshStreamAfterPeer,

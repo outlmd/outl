@@ -10,6 +10,7 @@ import type { BlockNode } from "@outl/shared/api/types";
 const focus = vi.hoisted(() => ({
   activate: vi.fn(() => true),
   ensureFocusedVisible: vi.fn(() => true),
+  scrollToFocusedDay: vi.fn(),
 }));
 vi.mock("./stream-focus", () => focus);
 
@@ -18,11 +19,10 @@ import {
   resetStreamSlice,
   setAnchorSlug,
   setFocusedSlug,
-  setStreamEnabled,
 } from "./journal-stream-store";
+import { setStreamEnabled } from "@outl/shared/journal-stream";
 import {
   canStepInStream,
-  scrollToFocusedDay,
   setStreamNavModel,
   stepInStream,
   streamLocationSlug,
@@ -205,16 +205,5 @@ describe("streamLocationSlug", () => {
   it("names the open page when the slice is stale (a fresh arrival)", () => {
     open(D2);
     expect(streamLocationSlug()).toBe(D2);
-  });
-});
-
-describe("scrollToFocusedDay", () => {
-  it("scrolls the focused day's section to the top, not its (pinned) heading", () => {
-    const h = document.createElement("section");
-    h.dataset.streamSection = TODAY;
-    h.scrollIntoView = vi.fn();
-    document.body.append(h);
-    scrollToFocusedDay();
-    expect(h.scrollIntoView).toHaveBeenCalledWith({ block: "start" });
   });
 });

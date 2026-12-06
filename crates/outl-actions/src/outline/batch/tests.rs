@@ -53,13 +53,13 @@ fn pages(w: &mut Workspace, hlc: &HlcGenerator, count: usize) -> Vec<NodeId> {
 fn project_outlines_equals_project_outline_per_page() {
     let (mut w, hlc) = ws();
     let parents = pages(&mut w, &hlc, 4);
-    let batch = project_outlines(&w, &parents, usize::MAX);
+    let batch = project_outlines_with_page_props(&w, &parents, usize::MAX);
     assert_eq!(batch.len(), parents.len());
     for &page in &parents {
-        let (rows, hidden) = &batch[&page];
-        assert_eq!(*hidden, 0);
+        let page_out = &batch[&page];
+        assert_eq!(page_out.hidden, 0);
         assert_eq!(
-            serde_json::to_value(rows).expect("json"),
+            serde_json::to_value(&page_out.rows).expect("json"),
             serde_json::to_value(super::super::project_outline(&w, page)).expect("json"),
             "the batch and the per-page projection disagree for {page}"
         );
@@ -70,7 +70,7 @@ fn project_outlines_equals_project_outline_per_page() {
 fn project_outlines_scans_nodes_and_properties_once_per_batch() {
     let (mut w, hlc) = ws();
     let parents = pages(&mut w, &hlc, 5);
-    let (out, nodes, props) = counted(|| project_outlines(&w, &parents, 200));
+    let (out, nodes, props) = counted(|| project_outlines_with_page_props(&w, &parents, 200));
     assert_eq!(out.len(), 5);
     assert_eq!(nodes, 1, "one iter_nodes pass for five pages");
     assert_eq!(props, 1, "one iter_properties pass for five pages");
@@ -87,14 +87,15 @@ fn project_outlines_caps_rows_and_reports_hidden() {
     let small = open_or_create(&mut w, &hlc, "small", "Small", PageKind::Page).expect("page");
     append_block(&mut w, &hlc, Some(small), Some("only")).expect("row");
 
-    let out = project_outlines(&w, &[big, small, NodeId::new()], 10);
-    let (rows, hidden) = &out[&big];
+    let out = project_outlines_with_page_props(&w, &[big, small, NodeId::new()], 10);
+    let big_page = &out[&big];
+    let rows = &big_page.rows;
     let shown: usize = rows.iter().map(|n| 1 + n.children.len()).sum();
     assert_eq!(shown, 10, "depth-first: five rows with their child");
-    assert_eq!(*hidden, 60 - 10);
+    assert_eq!(big_page.hidden, 60 - 10);
     assert_eq!(rows[0].text, "row 0");
-    assert_eq!(out[&small].1, 0, "a page under the cap loses nothing");
-    assert_eq!(out[&small].0.len(), 1);
+    assert_eq!(out[&small].hidden, 0, "a page under the cap loses nothing");
+    assert_eq!(out[&small].rows.len(), 1);
 }
 
 #[test]
@@ -144,9 +145,10 @@ fn a_folded_block_spends_one_row_not_its_subtree() {
     for i in 0..10 {
         append_block(&mut w, &hlc, Some(page), Some(&format!("vis {i}"))).expect("v");
     }
-    let out = project_outlines(&w, &[page], 200);
-    let (rows, hidden) = &out[&page];
+    let out = project_outlines_with_page_props(&w, &[page], 200);
+    let p = &out[&page];
+    let rows = &p.rows;
     assert_eq!(rows.len(), 11, "the folded block and every visible sibling");
     assert!(rows[0].children.is_empty());
-    assert_eq!(*hidden, 0, "nothing visible is missing");
+    assert_eq!(p.hidden, 0, "nothing visible is missing");
 }

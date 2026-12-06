@@ -12,6 +12,7 @@ use outl_md::index::WorkspaceIndex;
 
 use super::*;
 use crate::block::{append_block, create_with_explicit_id};
+use crate::dates::date_from_slug;
 use crate::page::{open_journal, open_or_create, set_property};
 use crate::scan_count::counted;
 use crate::tree::position_for_new_last_child;
@@ -188,7 +189,6 @@ fn spine_writes_nothing() {
     let (log, files) = (w.log().len(), tree_files(dir.path()));
 
     let _ = journal_spine(&w, day("2026-12-10"));
-    let _ = journal_days_with_content_in(&w, day("2026-12-01"), day("2026-12-10"));
     let _ = journal_neighbour(&w, day("2026-12-05"), Dir::Older, day("2026-12-10"));
     let _ = journal_roots(&w, &["2026-12-01".to_string(), "2026-12-09".to_string()]);
 
@@ -244,7 +244,7 @@ fn spine_scans_the_node_set_once() {
     assert_eq!(nodes, 1, "one pass over the node set per call");
 
     let (_, nodes, _) = counted(|| {
-        journal_days_with_content_in(&w, day("2026-11-01"), day("2026-11-30"));
+        journal_spine(&w, day("2026-12-01"));
         journal_neighbour(&w, day("2026-11-10"), Dir::Newer, day("2026-12-01"));
     });
     assert_eq!(nodes, 2, "one pass per call, never one per day");
@@ -313,7 +313,14 @@ fn tree_days_with_content_matches_index_days_with_content() {
         "the reference moved"
     );
     assert_eq!(
-        journal_days_with_content_in(&w, day(from), day(to)),
+        {
+            let mut got: Vec<String> = journal_spine(&w, day(to).succ_opt().expect("next day"))
+                .into_iter()
+                .filter(|s| s.as_str() >= from)
+                .collect();
+            got.reverse();
+            got
+        },
         expected
     );
 }

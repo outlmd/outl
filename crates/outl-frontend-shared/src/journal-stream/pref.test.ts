@@ -5,7 +5,7 @@ import {
   readStreamPreference,
   setStreamEnabled,
   streamEnabled,
-} from "./journal-stream-pref";
+} from "./pref";
 
 const memory = (initial?: string) => {
   const map = new Map<string, string>();
@@ -18,7 +18,7 @@ const memory = (initial?: string) => {
 };
 
 describe("journal stream preference", () => {
-  it("mobile_stream_is_on_by_default", () => {
+  it("stream_is_on_by_default", () => {
     expect(readStreamPreference(memory())).toBe(true);
     expect(streamEnabled()).toBe(true);
   });

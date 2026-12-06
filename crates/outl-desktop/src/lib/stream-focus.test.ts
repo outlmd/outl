@@ -27,6 +27,7 @@ import {
   focusedSlug,
   resetStreamSlice,
   setAnchorSlug,
+  setFocusedSlug,
 } from "./journal-stream-store";
 import { setNavRecorder } from "./nav-history";
 import { installPageChangeEffect } from "./page-change";
@@ -34,6 +35,7 @@ import {
   activate,
   ensureFocusedVisible,
   installStreamFocusEffect,
+  scrollToFocusedDay,
   setStreamFocusHooks,
 } from "./stream-focus";
 import { appState, setAppState, setOutline } from "./store";
@@ -257,5 +259,17 @@ describe("stream focus", () => {
       ensureFocusedVisible();
       expect(el.scrollIntoView).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe("scrollToFocusedDay", () => {
+  it("scrolls the focused day's section to the top, not its (pinned) heading", () => {
+    const h = document.createElement("section");
+    h.dataset.streamSection = TODAY;
+    h.scrollIntoView = vi.fn();
+    document.body.append(h);
+    setFocusedSlug(TODAY);
+    scrollToFocusedDay();
+    expect(h.scrollIntoView).toHaveBeenCalledWith({ block: "start" });
   });
 });

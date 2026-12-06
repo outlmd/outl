@@ -56,7 +56,8 @@ vi.mock("./stream-nav", async (orig) => ({
 }));
 
 import { buildHandlers } from "./action-handlers";
-import { resetStreamSlice, setAnchorSlug, setFocusedSlug, setStreamEnabled } from "./journal-stream-store";
+import { setStreamEnabled } from "@outl/shared/journal-stream";
+import { resetStreamSlice, setAnchorSlug, setFocusedSlug } from "./journal-stream-store";
 import { backlinkRowIds } from "./cursor-region";
 import { appState, setAppState } from "./store";
 

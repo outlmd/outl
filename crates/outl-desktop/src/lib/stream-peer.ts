@@ -1,18 +1,18 @@
 import { openExistingPage } from "@outl/shared/api/graph";
 import type { PageMeta, PageView } from "@outl/shared/api/types";
+import { isPageNotFound, streamEnabled } from "@outl/shared/journal-stream";
 import { batch } from "solid-js";
 
 import {
   anchorSlug,
   daySnapshots,
   dropSnapshot,
-  recordSnapshot,
   setFocusedSlug,
-  streamEnabled,
 } from "./journal-stream-store";
-import { navRecorder } from "./nav-history";
+import { inNav } from "./nav-history";
 import { applyPageState } from "./page-view";
 import { appState, setAppState } from "./store";
+import { refreshSnapshot } from "./view-guard";
 
 /**
  * What a peer-driven reload and the day clock's wake need to know about the
@@ -60,10 +60,6 @@ export function wakeSlug(): string | null {
   return appState.page?.slug ?? null;
 }
 
-function isPageNotFound(e: unknown): boolean {
-  return /not found/i.test(e instanceof Error ? e.message : String(e));
-}
-
 /**
  * Re-read the open page after a peer reload.
  *
@@ -99,9 +95,7 @@ export async function peerRefreshView(
         setAppState("lastError", `${page.slug} no longer exists, back to ${anchor}`);
       });
     // Not a visit: this is the stream falling back, not the user going.
-    const nav = navRecorder();
-    if (nav) nav.suppress(move);
-    else move();
+    inNav(move);
     return view;
   }
 }
@@ -137,11 +131,8 @@ async function refreshSnapshots(focused: string): Promise<void> {
   await Promise.all(
     slugs.map(async (slug) => {
       try {
-        const view = await openExistingPage(slug);
-        // Focus may have come back while this read was in flight: the
-        // live outline is the truth then.
-        if (!daySnapshots().has(slug)) return;
-        recordSnapshot(slug, { page: view.page, outline: view.outline });
+        // Focus may have come back while this read was in flight: refreshSnapshot leaves the live outline alone.
+        refreshSnapshot(await openExistingPage(slug));
       } catch (e) {
         if (isPageNotFound(e)) dropSnapshot(slug);
       }

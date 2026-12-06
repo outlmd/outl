@@ -15,6 +15,7 @@ import { BacklinkRowEditor } from "./BacklinkRowEditor";
 import type { BodyCallbacks } from "./block-callbacks";
 import { BlockBody } from "./BlockBody";
 import { FoldChevron } from "./FoldChevron";
+import { todoBulletClass, todoBulletGlyph } from "./todo-bullet";
 
 /** What one click on a backlink's bullet does next. The toggle walks
  *  the cycle a step at a time, so the label names the *next* stop,
@@ -198,23 +199,11 @@ function RowBody(props: RowProps) {
                 type="button"
                 data-todo={todo() ?? "none"}
                 onClick={() => props.onToggle(link(), node())}
-                class={`mt-[2px] mr-2 w-3 shrink-0 text-center text-[13px] leading-none hover:opacity-70 ${
-                  todo() === "DONE"
-                    ? "text-(--color-outl-todo-done-fg)"
-                    : todo() === "TODO" || todo() === "DOING"
-                      ? "text-(--color-outl-todo-open-fg)"
-                      : "text-(--color-outl-fg-dimmer)"
-                }`}
+                class={`mt-[2px] mr-2 w-3 shrink-0 text-center text-[13px] leading-none hover:opacity-70 ${todoBulletClass(todo())}`}
                 title={backlinkTodoLabel(todo())}
                 aria-label={backlinkTodoLabel(todo())}
               >
-                {todo() === "DONE"
-                  ? "▣"
-                  : todo() === "DOING"
-                    ? "▨"
-                    : todo() === "TODO"
-                      ? "▢"
-                      : "•"}
+                {todoBulletGlyph(todo())}
               </button>
               <Show when={editing()} fallback={rowText()}>
                 {/* Mounted only while this row is the one being edited,

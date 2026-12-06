@@ -3,7 +3,7 @@
 //!
 //! **Nothing here decides which days belong or what a block row looks
 //! like.** The spine is `outl_actions::journal_spine`, the rows are
-//! `outl_actions::project_outlines`; this module is the validation, the
+//! `outl_actions::project_outlines_with_page_props`; this module is the validation, the
 //! lock and the offload.
 //!
 //! **Read-only, on purpose.** Neither command calls `view_in` or
@@ -18,7 +18,7 @@
 //! ([`STREAM_BATCH_MAX`]) is the bound on how long a keystroke waits.
 
 use outl_actions::{
-    date_from_slug, journal_roots, journal_slug, journal_spine as spine_of, page_meta,
+    iso_date_from_slug, journal_roots, journal_spine as spine_of, page_meta,
     project_outlines_with_page_props, PREVIEW_MAX_ROWS, STREAM_BATCH_MAX,
 };
 use outl_config::BacklinksOrder;
@@ -42,12 +42,9 @@ pub struct StreamDayReply {
     pub hidden_rows: u32,
 }
 
-/// `YYYY-MM-DD` only: `2026-12-3` parses as a date but does not sort as
-/// one, and the stream's order is the slug string's.
+/// Refuses anything but a canonical `YYYY-MM-DD` slug.
 fn iso_date(slug: &str) -> Result<chrono::NaiveDate, String> {
-    date_from_slug(slug)
-        .filter(|d| journal_slug(*d) == slug)
-        .ok_or_else(|| format!("not an ISO journal slug: {slug}"))
+    iso_date_from_slug(slug).ok_or_else(|| format!("not an ISO journal slug: {slug}"))
 }
 
 /// Journal slugs with written content strictly before `before`, newest
@@ -103,21 +100,14 @@ pub fn stream_days_in(
             let day = roots.get(slug).and_then(|&root| {
                 let meta = page_meta(workspace, root)?;
                 let page = pages.remove(&root).unwrap_or_default();
-                let hidden = page.hidden;
                 let view = page_view_from_tree_parts(meta, page.rows, page.page_properties, order);
-                Some((view, hidden))
+                Some((view, page.hidden))
             });
-            match day {
-                Some((view, hidden)) => StreamDayReply {
-                    slug: slug.clone(),
-                    view: Some(view),
-                    hidden_rows: u32::try_from(hidden).unwrap_or(u32::MAX),
-                },
-                None => StreamDayReply {
-                    slug: slug.clone(),
-                    view: None,
-                    hidden_rows: 0,
-                },
+            let (view, hidden) = day.unzip();
+            StreamDayReply {
+                slug: slug.clone(),
+                view,
+                hidden_rows: hidden.map_or(0, |h| u32::try_from(h).unwrap_or(u32::MAX)),
             }
         })
         .collect()

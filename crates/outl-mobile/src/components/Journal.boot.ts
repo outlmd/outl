@@ -39,6 +39,7 @@ import {
 import type { PageView } from "@outl/shared/api/types";
 
 import { bootMark, waitWorkspaceReady } from "@outl/shared/boot";
+import { isPageNotFound } from "@outl/shared/journal-stream";
 
 import { withTimeout } from "../lib/async";
 import { dismissBootSplash } from "../lib/splash";
@@ -101,10 +102,6 @@ export interface JournalBootDeps {
    * changed under the same ops.
    */
   onReloaded?: (focusedSlug: string) => void;
-}
-
-function isPageNotFound(e: unknown): boolean {
-  return /not found/i.test(e instanceof Error ? e.message : String(e));
 }
 
 export interface JournalBoot {

@@ -1,11 +1,11 @@
 import { editBlock, toggleTodo } from "@outl/shared/api/commands";
 import { openExistingPage } from "@outl/shared/api/graph";
-import type { BlockNode, PageView } from "@outl/shared/api/types";
-import { needsReveal, readStreamPin } from "@outl/shared/journal-stream";
+import type { PageView } from "@outl/shared/api/types";
+import { isPageNotFound, needsReveal, readStreamPin, type StreamIntent } from "@outl/shared/journal-stream";
+import { findBlock } from "@outl/shared/outline";
 import { batch, createEffect, on } from "solid-js";
 import { unwrap } from "solid-js/store";
 
-import type { StreamIntent } from "../components/StreamPreviewRow";
 import {
   anchorSlug,
   discardHeldReconcile,
@@ -16,7 +16,7 @@ import {
   recordSnapshot,
   setFocusedSlug,
 } from "./journal-stream-store";
-import { navRecorder } from "./nav-history";
+import { inNav } from "./nav-history";
 import { applyPageState } from "./page-view";
 import { appState, setAppState } from "./store";
 import { applyViewIfCurrent } from "./view-guard";
@@ -46,15 +46,6 @@ export function setStreamFocusHooks(next: StreamFocusHooks): void {
   hooks = next;
 }
 
-function containsBlock(blocks: BlockNode[], id: string): boolean {
-  return blocks.some((b) => b.id === id || containsBlock(b.children ?? [], id));
-}
-
-/** Ids and slugs are ULIDs and dates; this only guards a stray quote. */
-function quoteAttr(v: string): string {
-  return v.replace(/["\\]/g, "\\$&");
-}
-
 function reportError(e: unknown): void {
   setAppState("lastError", e instanceof Error ? e.message : String(e));
 }
@@ -64,7 +55,7 @@ function liveDraft(id: string): string | null {
   const el = document.activeElement;
   if (el instanceof HTMLTextAreaElement && el.dataset.blockId === id) return el.value;
   const found = document.querySelector<HTMLTextAreaElement>(
-    `textarea[data-block-id="${quoteAttr(id)}"]`,
+    `textarea[data-block-id="${CSS.escape(id)}"]`,
   );
   return found ? found.value : null;
 }
@@ -79,16 +70,6 @@ function flushDraft(pageId: string): void {
     // The reply is for the old day: the guard drops it once the swap landed.
     .then((view) => applyViewIfCurrent(pageId, view))
     .catch(reportError);
-}
-
-function inNav(fn: () => void): void {
-  const nav = navRecorder();
-  if (nav) nav.suppress(fn);
-  else fn();
-}
-
-function isPageNotFound(e: unknown): boolean {
-  return /not found/i.test(e instanceof Error ? e.message : String(e));
 }
 
 async function fallBackToAnchor(gone: string): Promise<void> {
@@ -123,7 +104,7 @@ async function fallBackToAnchor(gone: string): Promise<void> {
 function reconcile(slug: string, view: PageView): void {
   if (focusedSlug() !== slug || appState.page?.slug !== slug) return;
   const live = appState.editingBlockId ?? appState.selectedBlockId;
-  const diverged = live !== null && !containsBlock(view.outline, live);
+  const diverged = live !== null && findBlock(view.outline, live) === null;
   if (diverged && appState.editingBlockId !== null) {
     holdReconcile(view);
     setAppState({
@@ -225,6 +206,21 @@ function scrollParent(el: HTMLElement): HTMLElement | null {
 }
 
 /**
+ * Bring the focused day's heading to the top of the scroller. The target is
+ * the day's section, never its heading: a pinned heading is where it already
+ * is, so scrolling to it would do nothing. The section's `scroll-margin-top`
+ * cancels the scroller's pin padding, which lands the heading at the top
+ * instead of under the previous day's.
+ */
+export function scrollToFocusedDay(): void {
+  const slug = focusedSlug();
+  if (!slug) return;
+  document
+    .querySelector<HTMLElement>(`[data-stream-section="${CSS.escape(slug)}"]`)
+    ?.scrollIntoView({ block: "start" });
+}
+
+/**
  * Bring the selected block into view before a key mutates it.
  *
  * `j`/`k` and clicks keep it visible, but `dd`, `o` or `p` can fire after the
@@ -234,13 +230,9 @@ function scrollParent(el: HTMLElement): HTMLElement | null {
 export function ensureFocusedVisible(): boolean {
   const id = appState.editingBlockId ?? appState.selectedBlockId;
   if (!id) return false;
-  const el = document.querySelector<HTMLElement>(`[data-block-id="${quoteAttr(id)}"]`);
+  const el = document.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(id)}"]`);
   if (!el) {
-    const slug = focusedSlug();
-    const heading = slug
-      ? document.querySelector<HTMLElement>(`[data-stream-section="${quoteAttr(slug)}"]`)
-      : null;
-    heading?.scrollIntoView({ block: "start" });
+    scrollToFocusedDay();
     return false;
   }
   const rect = el.getBoundingClientRect();

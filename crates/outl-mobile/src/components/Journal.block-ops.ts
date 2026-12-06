@@ -41,7 +41,7 @@ import { countDescendants, findBlock, rawTextWithTodo } from "@outl/shared/outli
 import { pasteEditorUpdate } from "@outl/shared/paste";
 
 import { haptic } from "../lib/haptics";
-import { offerRefusedReply } from "../lib/stream-focus";
+import { replyRouter } from "../lib/stream-focus";
 import { parkCaret, spliceText } from "../lib/textarea";
 
 /**
@@ -78,25 +78,15 @@ export interface JournalBlockDeps {
 }
 
 export function createBlockOps(deps: JournalBlockDeps) {
+  // A reply about a day the user left goes to the stream, never back on screen.
+  const applyIfOpen = replyRouter(deps.pageId, deps.applyView);
+
   /**
    * The shape every structural op shares: page id, haptic, one command,
    * fold the view back in. Extracted so indent / outdent / move cannot
    * drift from each other in error handling or feedback — they did not,
    * but four copies of five lines is four places to forget `withError`.
    */
-  /**
-   * Fold a reply in only while its page is still the open one.
-   *
-   * In the journal stream a tap on another day's preview changes the open
-   * page while a command is in flight, and its reply is then about the day
-   * the user just left: `applyView` would put that day back on screen under
-   * a caret that has already moved.
-   */
-  function applyIfOpen(pid: string, v: PageView) {
-    if (deps.pageId() === pid) deps.applyView(v);
-    else offerRefusedReply(v);
-  }
-
   async function structural(
     id: string,
     op: (pid: string, id: string) => Promise<PageView>,

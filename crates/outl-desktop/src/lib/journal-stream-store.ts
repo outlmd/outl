@@ -16,42 +16,6 @@ import type { BlockNode, PageMeta, PageView } from "@outl/shared/api/types";
  * work for an answer nobody reads.
  */
 
-/** localStorage key: this device's choice, like the property band. Not an `Op`. */
-export const STREAM_PREF_KEY = "outl.journal-stream";
-
-type Store = Pick<Storage, "getItem" | "setItem">;
-
-function safeStore(): Store | null {
-  try {
-    return typeof localStorage === "undefined" ? null : localStorage;
-  } catch {
-    return null;
-  }
-}
-
-/** On unless this device turned it off. Anything unreadable means on. */
-export function readStreamPreference(store: Store | null = safeStore()): boolean {
-  try {
-    return store?.getItem(STREAM_PREF_KEY) !== "false";
-  } catch {
-    return true;
-  }
-}
-
-const [enabled, setEnabledSignal] = createSignal(readStreamPreference());
-
-/** Whether the stream is on. Default `true`; the preference only turns it off. */
-export const streamEnabled = enabled;
-
-export function setStreamEnabled(next: boolean, store: Store | null = safeStore()): void {
-  setEnabledSignal(next);
-  try {
-    store?.setItem(STREAM_PREF_KEY, String(next));
-  } catch {
-    // A full or locked storage costs persistence, never the toggle.
-  }
-}
-
 const [anchor, setAnchor] = createSignal<string | null>(null);
 const [focused, setFocused] = createSignal<string | null>(null);
 

@@ -58,22 +58,13 @@ impl App {
         self.cursor_col = 0;
         self.load_current_no_autorun();
         if dir == Dir::Newer {
-            self.select_last_visible_block();
+            // Walking back up into a newer day lands on its bottom: the
+            // last row `j` can reach (outline, then linked references),
+            // so `k` then `j` is a round trip.
+            while self.step_forward() {}
         }
         self.status = next.format("%a %-d %b").to_string();
         true
-    }
-
-    /// Walking back up into a newer day lands on its bottom, the way
-    /// scrolling up lands on the end of the day above. The bottom is the
-    /// last row `j` can reach (outline, then the day's linked
-    /// references), so `k` then `j` is a round trip.
-    fn select_last_visible_block(&mut self) {
-        let last = (0..self.flat_len)
-            .rev()
-            .find(|i| !self.hidden_by_collapse.get(*i).copied().unwrap_or(false));
-        self.selected = last.unwrap_or(0);
-        while self.step_forward() {}
     }
 }
 

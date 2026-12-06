@@ -19,7 +19,7 @@ import { appState, setAppState } from "./store";
  * a draft that committed as focus left would otherwise keep showing its
  * pre-edit text until the day is focused again.
  */
-function refreshSnapshot(view: PageView): void {
+export function refreshSnapshot(view: PageView): void {
   if (!daySnapshots().has(view.page.slug)) return;
   recordSnapshot(view.page.slug, { page: view.page, outline: view.outline });
 }

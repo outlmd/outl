@@ -17,11 +17,8 @@ import type { PageView } from "@outl/shared/api/types";
  * the reader was.
  */
 
-const [anchor, setAnchor] = createSignal<string | null>(null);
-
 /** The mounted stream's anchor slug, or `null` with no stream on screen. */
-export const streamAnchor = anchor;
-export const setStreamAnchor = setAnchor;
+export const [streamAnchor, setStreamAnchor] = createSignal<string | null>(null);
 
 export interface StreamResume {
   anchor: string;

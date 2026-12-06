@@ -25,32 +25,17 @@ impl App {
     }
 
     fn move_selection_with(&mut self, delta: i32, cross: bool) {
-        if self.flat_len == 0 && matches!(self.focus, Focus::Outline) {
+        let hit_edge = if self.flat_len == 0 && matches!(self.focus, Focus::Outline) {
             self.selected = 0;
             self.cursor_col = 0;
-            if cross {
-                self.cross_on_single_step(delta);
-            }
-            return;
-        }
-        if delta > 0 {
-            for _ in 0..delta {
-                if !self.step_forward() {
-                    if cross {
-                        self.cross_on_single_step(delta);
-                    }
-                    break;
-                }
-            }
+            true
+        } else if delta > 0 {
+            (0..delta).any(|_| !self.step_forward())
         } else {
-            for _ in 0..(-delta) {
-                if !self.step_backward() {
-                    if cross {
-                        self.cross_on_single_step(delta);
-                    }
-                    break;
-                }
-            }
+            (0..-delta).any(|_| !self.step_backward())
+        };
+        if cross && hit_edge {
+            self.cross_on_single_step(delta);
         }
     }
 

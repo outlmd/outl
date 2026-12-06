@@ -18,11 +18,7 @@ vi.mock("./LiveDayBody", () => ({
 vi.mock("./PageHeader", () => ({ PageHeader: () => null }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
-import {
-  readStreamPreference,
-  setStreamEnabled,
-  STREAM_PREF_KEY,
-} from "../lib/journal-stream-store";
+import { readStreamPreference, setStreamEnabled, STREAM_PREF_KEY } from "@outl/shared/journal-stream";
 import { appState, setAppState, setOutline } from "../lib/store";
 import { OutlineView } from "./OutlineView";
 

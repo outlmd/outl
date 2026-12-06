@@ -18,7 +18,7 @@ import { diagramsMode, setDiagramsMode, type DiagramsMode } from "@outl/shared/d
 import { createSheetDrag } from "../lib/sheet-drag";
 import { haptic } from "../lib/haptics";
 import { getEditorDiagrams, setEditorDiagrams } from "../lib/api";
-import { setStreamEnabled, streamEnabled } from "../lib/journal-stream-pref";
+import { setStreamEnabled, streamEnabled } from "@outl/shared/journal-stream";
 
 /**
  * `<SettingsSheet />` — mobile's preferences surface.
@@ -318,27 +318,17 @@ export function SettingsSheet(props: {
 
           {/* Per device, in `localStorage` like the toolbar rows: it is how
               this phone reads, not workspace content. On by default. */}
-          <button
-            type="button"
-            role="switch"
-            aria-checked={streamEnabled()}
-            onClick={() => {
+          <SwitchRow
+            on={streamEnabled()}
+            onToggle={() => {
               haptic("light");
               setStreamEnabled(!streamEnabled());
             }}
-            class="flex w-full items-center gap-3 border-t border-(--color-outl-border)/30 px-4 py-3.5 text-left active:bg-(--color-outl-border)/30"
+            title="Continuous journal"
           >
-            <span class="min-w-0 flex-1">
-              <span class="block text-callout font-medium text-(--color-outl-fg)">
-                Continuous journal
-              </span>
-              <span class="mt-0.5 block text-footnote leading-snug text-(--color-outl-fg-dim)">
-                Scroll past the end of a day to read the days before it. Off
-                shows one day at a time. This device only.
-              </span>
-            </span>
-            <IosToggle on={streamEnabled()} />
-          </button>
+            Scroll past the end of a day to read the days before it. Off shows
+            one day at a time. This device only.
+          </SwitchRow>
 
           <div class="px-4 pb-1 pt-3">
             <span class="text-footnote font-semibold uppercase tracking-wide text-(--color-outl-fg-dim)">
@@ -346,24 +336,10 @@ export function SettingsSheet(props: {
             </span>
           </div>
 
-          <button
-            type="button"
-            role="switch"
-            aria-checked={locked()}
-            onClick={toggleLock}
-            class="flex w-full items-center gap-3 border-t border-(--color-outl-border)/30 px-4 py-3.5 text-left active:bg-(--color-outl-border)/30"
-          >
-            <span class="min-w-0 flex-1">
-              <span class="block text-callout font-medium text-(--color-outl-fg)">
-                Lock button order
-              </span>
-              <span class="mt-0.5 block text-footnote leading-snug text-(--color-outl-fg-dim)">
-                Keep the buttons where they are. outl still counts which
-                ones you use, it just stops rearranging them.
-              </span>
-            </span>
-            <IosToggle on={locked()} />
-          </button>
+          <SwitchRow on={locked()} onToggle={toggleLock} title="Lock button order">
+            Keep the buttons where they are. outl still counts which ones you
+            use, it just stops rearranging them.
+          </SwitchRow>
 
           <button
             type="button"
@@ -398,34 +374,24 @@ export function SettingsSheet(props: {
               (RFC 0377 section 7). The copy is `@outl/shared`'s — the
               desktop shows the identical sentences, and the same claim
               goes to Apple and Google. */}
-          <button
-            type="button"
-            role="switch"
-            aria-checked={reports() === true}
-            aria-label={CRASH_REPORTS_SETTING.title}
+          <SwitchRow
+            on={reports() === true}
+            ariaLabel={CRASH_REPORTS_SETTING.title}
             disabled={reports() === null || savingReports()}
-            onClick={() => void toggleReports()}
-            class="flex w-full items-center gap-3 border-t border-(--color-outl-border)/30 px-4 py-3.5 text-left active:bg-(--color-outl-border)/30 disabled:opacity-50"
+            onToggle={() => void toggleReports()}
+            title={CRASH_REPORTS_SETTING.title}
           >
-            <span class="min-w-0 flex-1">
-              <span class="block text-callout font-medium text-(--color-outl-fg)">
-                {CRASH_REPORTS_SETTING.title}
-              </span>
-              <span class="mt-0.5 block text-footnote leading-snug text-(--color-outl-fg-dim)">
-                {/* One sentence for both directions, because both end
-                    the same way: this device does not know the flag's
-                    state. Claiming to know it is the failure the row
-                    exists to avoid. */}
-                <Show
-                  when={!reportsError()}
-                  fallback={CRASH_REPORTS_SETTING.unavailable}
-                >
-                  {CRASH_REPORTS_SETTING.body}
-                </Show>
-              </span>
-            </span>
-            <IosToggle on={reports() === true} />
-          </button>
+            {/* One sentence for both directions, because both end
+                the same way: this device does not know the flag's
+                state. Claiming to know it is the failure the row
+                exists to avoid. */}
+            <Show
+              when={!reportsError()}
+              fallback={CRASH_REPORTS_SETTING.unavailable}
+            >
+              {CRASH_REPORTS_SETTING.body}
+            </Show>
+          </SwitchRow>
           </div>
         </div>
 
@@ -471,5 +437,35 @@ function IosToggle(props: { on: boolean }): JSX.Element {
         style={{ left: props.on ? "22px" : "2px" }}
       />
     </span>
+  );
+}
+
+/** The sheet's switch row: owns the `role="switch"` semantics `IosToggle` defers to. */
+function SwitchRow(props: {
+  on: boolean;
+  onToggle: () => void;
+  title: JSX.Element;
+  children: JSX.Element;
+  disabled?: boolean;
+  ariaLabel?: string;
+}): JSX.Element {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={props.on}
+      aria-label={props.ariaLabel}
+      disabled={props.disabled}
+      onClick={() => props.onToggle()}
+      class="flex w-full items-center gap-3 border-t border-(--color-outl-border)/30 px-4 py-3.5 text-left active:bg-(--color-outl-border)/30 disabled:opacity-50"
+    >
+      <span class="min-w-0 flex-1">
+        <span class="block text-callout font-medium text-(--color-outl-fg)">{props.title}</span>
+        <span class="mt-0.5 block text-footnote leading-snug text-(--color-outl-fg-dim)">
+          {props.children}
+        </span>
+      </span>
+      <IosToggle on={props.on} />
+    </button>
   );
 }

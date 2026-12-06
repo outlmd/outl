@@ -20,7 +20,7 @@ import { setDiagramsMode } from "@outl/shared/diagram";
 
 import { getSettings, updateSettings, type Settings } from "../lib/api";
 import { appState, setAppState } from "../lib/store";
-import { setStreamEnabled, streamEnabled } from "../lib/journal-stream-store";
+import { setStreamEnabled, streamEnabled } from "@outl/shared/journal-stream";
 import { SyncPanel } from "./SyncPanel";
 import { rovingKeydown } from "../lib/keyboard-reach";
 import { switchWorkspaceHint } from "../lib/switch-workspace";

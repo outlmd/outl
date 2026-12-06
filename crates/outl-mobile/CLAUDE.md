@@ -43,7 +43,7 @@ The remaining seams are in that issue, and the props rule an extraction must not
 
 ## The journal is one scroll (RFC 0362)
 
-**On by default**; `lib/journal-stream-pref.ts` (`outl.journal-stream` in `localStorage`, Settings → "Continuous journal") only turns it off.
+**On by default**; `@outl/shared/journal-stream` (`pref.ts`) (`outl.journal-stream` in `localStorage`, Settings → "Continuous journal") only turns it off.
 Scrolling past the end of the open day shows the days before it, newest first, below the day you are on.
 `Journal.tsx` owns none of it: it renders `JournalDays` (`components/JournalStream.tsx`) around the same block rows as a render prop (`live`), so the open day is drawn by the code that always drew it.
 The flow (spine, batches, eviction, sentinel, scroll anchor) is `@outl/shared/journal-stream`'s; this client adds only what a phone needs.

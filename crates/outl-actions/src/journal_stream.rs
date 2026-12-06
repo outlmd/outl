@@ -28,7 +28,7 @@ use outl_core::id::NodeId;
 use outl_core::property::PropValue;
 use outl_core::workspace::Workspace;
 
-use crate::dates::{date_from_slug, journal_slug};
+use crate::dates::iso_date_from_slug;
 use crate::page::{canonical_root_for_slug, PageKind, KIND_KEY, SLUG_KEY};
 use crate::scan_count::note_node_scan;
 use crate::tree::{children_index_unordered, ChildrenIndex};
@@ -99,9 +99,7 @@ fn days_with_content(
         if PageKind::parse(tree.property(id, KIND_KEY)) != PageKind::Journal {
             continue;
         }
-        // `journal_slug` round-trip rejects `2026-1-5`: ISO order is the
-        // only order a string sort agrees with a date sort on.
-        let Some(date) = date_from_slug(slug).filter(|d| journal_slug(*d) == *slug) else {
+        let Some(date) = iso_date_from_slug(slug) else {
             continue;
         };
         if keep(date) {
@@ -128,18 +126,6 @@ pub fn journal_spine(workspace: &Workspace, before: NaiveDate) -> Vec<String> {
     let mut days = days_with_content(workspace, |d| d < before);
     days.reverse();
     days.into_iter().map(|(_, slug)| slug).collect()
-}
-
-/// Journals with content between `from` and `to` inclusive, ascending.
-pub fn journal_days_with_content_in(
-    workspace: &Workspace,
-    from: NaiveDate,
-    to: NaiveDate,
-) -> Vec<String> {
-    days_with_content(workspace, |d| d >= from && d <= to)
-        .into_iter()
-        .map(|(_, slug)| slug)
-        .collect()
 }
 
 /// The nearest day with content on either side of `date`, never later
