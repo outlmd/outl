@@ -10,7 +10,7 @@ import { isAssetLink } from "@outl/shared/links";
 
 import { resetForNavigation } from "./page-change";
 import { applyPageState } from "./page-view";
-import { setAppState } from "./store";
+import { appState, setAppState } from "./store";
 
 /**
  * Where a click inside a rendered block goes: a ref, a tag, a link, or
@@ -38,7 +38,10 @@ export function applyView(view: PageView): void {
   applyPageState(view);
   void runAutoRunBlocks(view.page.id)
     .then((reply) => {
-      if (reply.ran > 0) applyPageState(reply.view);
+      // The page may have changed while the blocks ran.
+      if (reply.ran > 0 && appState.page?.id === reply.view.page.id) {
+        applyPageState(reply.view);
+      }
     })
     .catch(() => {});
 }

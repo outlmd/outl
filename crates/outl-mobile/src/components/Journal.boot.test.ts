@@ -11,6 +11,9 @@ const commands = vi.hoisted(() => ({
 }));
 vi.mock("@outl/shared/api/commands", () => commands);
 
+const graph = vi.hoisted(() => ({ openExistingPage: vi.fn() }));
+vi.mock("@outl/shared/api/graph", () => graph);
+
 const bootApi = vi.hoisted(() => ({
   bootMark: vi.fn(),
   waitWorkspaceReady: vi.fn(async () => true),
@@ -230,12 +233,62 @@ describe("pull and reload", () => {
   it("reopens the page and applies what landed", async () => {
     const next = view("2026-10-14", [{ id: "b1" }, { id: "b2" }]);
     commands.openJournalFor.mockResolvedValue(next);
-    const { boot, state } = harness({ view: () => view() });
+    const { boot, state } = harness({ view: () => view(), todaySlug: () => "2026-10-14" });
 
     await boot.pullAndReload();
 
     expect(state.applied).toEqual([next]);
     expect(state.syncing).toBe(false);
+  });
+
+  it("reopens an older journal day without creating it", async () => {
+    const next = view("2026-10-10", [{ id: "b1" }, { id: "b2" }]);
+    graph.openExistingPage.mockResolvedValue(next);
+    const { boot, state } = harness({
+      view: () => view("2026-10-10"),
+      todaySlug: () => "2026-10-14",
+    });
+
+    await boot.pullAndReload();
+
+    expect(commands.openJournalFor).not.toHaveBeenCalled();
+    expect(state.applied).toEqual([next]);
+  });
+
+  it("a day a peer deleted stays deleted and the poll stays quiet", async () => {
+    graph.openExistingPage.mockRejectedValue(new Error("page not found"));
+    const { boot, state } = harness({
+      view: () => view("2026-10-10"),
+      todaySlug: () => "2026-10-14",
+    });
+
+    await boot.pullAndReload({ background: true });
+
+    expect(commands.openJournalFor).not.toHaveBeenCalled();
+    expect(state.applied).toEqual([]);
+    expect(state.error).toBeNull();
+  });
+
+  it("drops a reply about a day the reader tapped away from during the await", async () => {
+    commands.openJournalFor.mockResolvedValue(view("2026-10-14", [{ id: "b2" }]));
+    let open = view();
+    const { boot, state } = harness({ view: () => open, todaySlug: () => "2026-10-14" });
+    commands.openJournalFor.mockImplementation(async () => {
+      open = { ...view("2026-10-10"), page: { ...view().page, id: "page-other", slug: "2026-10-10" } } as PageView;
+      return view("2026-10-14", [{ id: "b2" }]);
+    });
+
+    await boot.pullAndReload();
+
+    expect(state.applied).toEqual([]);
+  });
+
+  it("tells the stream a reload landed", async () => {
+    commands.openJournalFor.mockResolvedValue(view("2026-10-14", [{ id: "b9" }]));
+    const onReloaded = vi.fn();
+    const { boot } = harness({ view: () => view(), todaySlug: () => "2026-10-14", onReloaded });
+    await boot.pullAndReload();
+    expect(onReloaded).toHaveBeenCalledWith("2026-10-14");
   });
 
   /**
@@ -248,6 +301,7 @@ describe("pull and reload", () => {
     commands.openJournalFor.mockResolvedValue(view("2026-10-14", [{ id: "b2" }]));
     const { boot, state } = harness({
       view: () => view(),
+      todaySlug: () => "2026-10-14",
       // Not wrapped by `withError`: this is the caller's own code, which
       // is exactly the gap a trailing `setSyncing(false)` could not cover.
       applyView: () => {

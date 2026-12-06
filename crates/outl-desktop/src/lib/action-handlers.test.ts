@@ -85,9 +85,9 @@ function block(id: string, text: string): BlockNode {
   };
 }
 
-function pageView(): PageView {
+function pageView(id = "pg-source"): PageView {
   return {
-    page: { id: "pg-source", slug: "source", title: "Source", kind: "page" },
+    page: { id, slug: "source", title: "Source", kind: "page" },
     outline: [],
     backlinks: [],
     backlinks_order: "newest",
@@ -229,7 +229,7 @@ describe("Undo / Redo (Cmd+Z / Cmd+Shift+Z)", () => {
   });
 
   it("undoes on the current page and applies the restored view", async () => {
-    const view = pageView();
+    const view = pageView("pg-1");
     vi.mocked(undoPage).mockResolvedValue(view);
 
     const handlers = buildHandlers({ applyView, setError });
@@ -241,7 +241,7 @@ describe("Undo / Redo (Cmd+Z / Cmd+Shift+Z)", () => {
   });
 
   it("redoes on the current page and applies the restored view", async () => {
-    const view = pageView();
+    const view = pageView("pg-1");
     vi.mocked(redoPage).mockResolvedValue(view);
 
     const handlers = buildHandlers({ applyView, setError });
@@ -309,7 +309,7 @@ describe("block clipboard (cut / paste)", () => {
   });
 
   it("paste after a cut moves by id, consumes the clipboard, follows the block", async () => {
-    const view = pageView();
+    const view = pageView("pg-1");
     vi.mocked(moveBlockAfter).mockResolvedValue(view);
     setAppState("blockClipboard", { kind: "cut", nodeId: "blk-a" });
     setAppState("selectedBlockId", "blk-b");

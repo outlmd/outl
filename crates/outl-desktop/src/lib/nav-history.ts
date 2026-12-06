@@ -17,6 +17,7 @@ import {
 } from "@outl/shared/navigation";
 
 import { resetForNavigation } from "./page-change";
+import { markHistoryArrival, streamLocationSlug } from "./stream-nav";
 import { appState, setAppState } from "./store";
 
 export function currentLocation(): NavLocation | null {
@@ -24,7 +25,9 @@ export function currentLocation(): NavLocation | null {
   if (!page) return null;
   return {
     kind: page.kind === "journal" ? "journal" : "page",
-    slug: page.slug,
+    // In the journal stream "where I am" is the day it was entered on, not
+    // whichever day has focus: moving focus is not a place change.
+    slug: streamLocationSlug() ?? page.slug,
     focusBlockId: appState.focusBlockId,
   };
 }
@@ -36,7 +39,8 @@ export function createDesktopNav(applyView: (view: PageView) => void): NavRecord
     open: createLocationOpener({
       apply: (view) => {
         resetForNavigation();
-        applyView(view);
+        // A stream mounted by this reopen gives focus back to its old day.
+        markHistoryArrival(view.page.slug, () => applyView(view));
       },
       setFocus: (id) => setAppState("focusBlockId", id),
     }),

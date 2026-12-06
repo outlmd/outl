@@ -18,6 +18,7 @@ import { diagramsMode, setDiagramsMode, type DiagramsMode } from "@outl/shared/d
 import { createSheetDrag } from "../lib/sheet-drag";
 import { haptic } from "../lib/haptics";
 import { getEditorDiagrams, setEditorDiagrams } from "../lib/api";
+import { setStreamEnabled, streamEnabled } from "../lib/journal-stream-pref";
 
 /**
  * `<SettingsSheet />` — mobile's preferences surface.
@@ -314,6 +315,30 @@ export function SettingsSheet(props: {
               <option value="off">Off</option>
             </select>
           </label>
+
+          {/* Per device, in `localStorage` like the toolbar rows: it is how
+              this phone reads, not workspace content. On by default. */}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={streamEnabled()}
+            onClick={() => {
+              haptic("light");
+              setStreamEnabled(!streamEnabled());
+            }}
+            class="flex w-full items-center gap-3 border-t border-(--color-outl-border)/30 px-4 py-3.5 text-left active:bg-(--color-outl-border)/30"
+          >
+            <span class="min-w-0 flex-1">
+              <span class="block text-callout font-medium text-(--color-outl-fg)">
+                Continuous journal
+              </span>
+              <span class="mt-0.5 block text-footnote leading-snug text-(--color-outl-fg-dim)">
+                Scroll past the end of a day to read the days before it. Off
+                shows one day at a time. This device only.
+              </span>
+            </span>
+            <IosToggle on={streamEnabled()} />
+          </button>
 
           <div class="px-4 pb-1 pt-3">
             <span class="text-footnote font-semibold uppercase tracking-wide text-(--color-outl-fg-dim)">

@@ -394,6 +394,9 @@ pub fn read_page_outline(root: &Path, meta: &PageMeta) -> Result<PageOutline, Ac
 
 mod sidecar;
 use sidecar::SidecarAccess;
+
+mod batch;
+pub use batch::{project_outlines, project_outlines_with_page_props, ProjectedPage};
 pub use sidecar::SidecarIdentity;
 
 /// [`read_page_outline`] for a caller that holds no workspace guards.

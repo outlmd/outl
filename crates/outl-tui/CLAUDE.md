@@ -982,3 +982,8 @@ builds this binary — see the comment there.
    Most common bite: ``[`SomeType`]`` in a `//!` module doc where the type is `pub(crate)` triggers `rustdoc::private_intra_doc_links`.
    Drop the brackets, keep the backticks: `` `SomeType` ``.
 5. Manual smoke in a real terminal: `outl init /tmp/x && outl --path /tmp/x`
+
+### Journal crossing
+
+Only Normal-mode plain `j` / `k` / arrows cross a day edge (`move_selection`); Insert, Visual, zoom, the wheel and delete side effects call `move_selection_in_page`.
+`select_last_visible_block` walks to the true last row (linked references included) so `k` and `j` are inverses.

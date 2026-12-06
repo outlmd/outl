@@ -158,7 +158,7 @@ fn every_client_declares_support_for_every_capability() {
             let _ = s.get(client);
         }
     }
-    assert_eq!(Capability::ALL.len(), 33, "Capability::ALL changed size");
+    assert_eq!(Capability::ALL.len(), 34, "Capability::ALL changed size");
 }
 
 #[test]
@@ -237,4 +237,18 @@ fn a_cli_only_capability_is_declared_with_a_reason_and_really_unreachable() {
              exemption starts hiding a real gap",
         );
     }
+}
+
+#[test]
+fn the_journal_stream_is_full_on_the_guis_and_partial_on_the_tui_with_the_why() {
+    let s = capability_support(Capability::JournalStream);
+    assert!(matches!(s.desktop, Full));
+    assert!(matches!(s.mobile, Full));
+    let Support::Partial(why) = s.tui else {
+        panic!("the TUI shows one day at a time: the row is Partial");
+    };
+    assert!(
+        why.contains("one day at a time") && why.contains("previous day"),
+        "the nudge has to say what the TUI does instead: {why:?}",
+    );
 }

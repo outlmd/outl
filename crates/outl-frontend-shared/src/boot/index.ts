@@ -44,6 +44,23 @@ export const BOOT_MARKS = [
 
 export type BootMark = (typeof BOOT_MARKS)[number];
 
+let resolveFirstContent: () => void = () => undefined;
+const firstContent = new Promise<void>((resolve) => {
+  resolveFirstContent = resolve;
+});
+
+/**
+ * Resolves once this client has reported `first_content`, immediately if
+ * it already did. Work the first frame does not need (the journal stream
+ * fetching older days) waits here, so it never competes with the paint.
+ *
+ * Resolved by the local {@link bootMark} call, not by the backend: the
+ * frame is the client's to know about. It never rejects.
+ */
+export function whenFirstContent(): Promise<void> {
+  return firstContent;
+}
+
 /**
  * Report a launch milestone to the backend.
  *
@@ -60,6 +77,7 @@ export type BootMark = (typeof BOOT_MARKS)[number];
  * all costs the gate's whole deadline.
  */
 export function bootMark(mark: BootMark): void {
+  if (mark === "first_content") resolveFirstContent();
   void invoke("boot_mark", { name: mark }).catch(() => undefined);
 }
 

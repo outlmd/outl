@@ -78,6 +78,7 @@ pub mod history;
 pub mod index;
 pub mod insert;
 pub mod journal;
+pub mod journal_stream;
 pub mod link_rewrite;
 pub mod mentions;
 pub mod merge_pages;
@@ -103,6 +104,7 @@ pub mod recover;
 pub mod refusal;
 pub mod reminders;
 pub mod resolve;
+mod scan_count;
 pub mod storage_scope;
 pub mod sync;
 pub mod tasks;
@@ -153,15 +155,19 @@ pub use journal::{
     reproject_stale_md, sidecar_can_answer, sidecar_can_vouch_for, write_md_atomic,
     ProjectionFailure, ProjectionRefusal, ProjectionSweep,
 };
+pub use journal_stream::{
+    journal_days_with_content_in, journal_neighbour, journal_roots, journal_spine, Dir,
+    PREVIEW_MAX_ROWS, STREAM_BATCH_MAX,
+};
 pub use merge_pages::{merge_pages, MergeReport, PropertyConflict};
 pub use namespace::{descendants as namespace_descendants, NamespaceChild};
 pub use nav_history::{BracketWalk, NavHistory, DEFAULT_NAV_CAP};
 pub use outl_md::parse::{ParseWarning, ParseWarningKind};
 pub use outline::{
     flat_index_for_block, flatten_subtree_paths, project_outline, project_outline_node,
-    project_parsed_subtree, read_page_outline, read_page_outline_readonly,
-    read_page_outline_with_workspace, read_page_view, read_page_view_with_workspace, OutlineNode,
-    PageOutline, SidecarIdentity,
+    project_outlines, project_outlines_with_page_props, project_parsed_subtree, read_page_outline,
+    read_page_outline_readonly, read_page_outline_with_workspace, read_page_view,
+    read_page_view_with_workspace, OutlineNode, PageOutline, ProjectedPage, SidecarIdentity,
 };
 pub use outline_subtree::{clone_capped, truncate_children_depth, SUBTREE_MAX_DEPTH};
 pub use page::{

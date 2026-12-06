@@ -1706,12 +1706,12 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cargo/bin/cargo-tauri
-          key: ${{ runner.os }}-cargo-tauri-v2
+          key: ${{ runner.os }}-cargo-tauri-2.12
 
       - name: Install tauri-cli
         run: |
           if ! command -v cargo-tauri >/dev/null; then
-            cargo install tauri-cli --version "^2.0" --locked
+            cargo install tauri-cli --version "^2.12" --locked
           fi
 
       - name: Install Bun

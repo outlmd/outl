@@ -20,6 +20,7 @@
  */
 
 import { blockIdFromElement } from "@outl/shared/drag-drop";
+import { readStreamPin } from "@outl/shared/journal-stream";
 import { flattenVisible, visualRangeSet } from "@outl/shared/outline";
 
 import { appState, setAppState, visibleRoots } from "./store";
@@ -155,11 +156,16 @@ export function createBlockDragSelect(opts: DragSelectOptions): BlockDragSelect 
    *  column misses every row, so the miss retries down the middle of
    *  the scroller: vertical position is what picks the row. */
   function rowAt(x: number, y: number, ids: readonly string[]): string | null {
-    const hit = outlineBlockIdAt(hitTest(x, y), ids);
+    const scroller = opts.scroller();
+    const rect = scroller?.getBoundingClientRect();
+    // A pointer over the pinned day heading hits no row; the first row
+    // below it is the one the drag is reaching for.
+    const pin = readStreamPin(scroller);
+    const py = rect && pin > 0 ? Math.max(y, rect.top + pin) : y;
+    const hit = outlineBlockIdAt(hitTest(x, py), ids);
     if (hit) return hit;
-    const rect = opts.scroller()?.getBoundingClientRect();
     if (!rect || rect.width === 0) return null;
-    return outlineBlockIdAt(hitTest(rect.left + rect.width / 2, y), ids);
+    return outlineBlockIdAt(hitTest(rect.left + rect.width / 2, py), ids);
   }
 
   function markDragging(on: boolean) {
@@ -209,7 +215,9 @@ export function createBlockDragSelect(opts: DragSelectOptions): BlockDragSelect 
     const scroller = opts.scroller();
     if (g.crossed && scroller) {
       const rect = scroller.getBoundingClientRect();
-      const delta = edgeScrollDelta(g.y, rect.top, rect.bottom);
+      // The edge band starts below the pinned heading: inside it the
+      // pointer is over the heading and no row can be reached.
+      const delta = edgeScrollDelta(g.y, rect.top + readStreamPin(scroller), rect.bottom);
       if (delta !== 0) {
         scroller.scrollTop += delta;
         track(g.x, g.y);

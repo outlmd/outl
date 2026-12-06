@@ -1,6 +1,6 @@
 import { For, Show } from "solid-js";
 
-import type { PageView } from "@outl/shared/api/types";
+import type { PageMeta, PageView } from "@outl/shared/api/types";
 import type { FocusView } from "@outl/shared/outline";
 import { GraphIcon, HistoryIcon, PageGlyph, PaperclipIcon } from "@outl/shared/icons";
 
@@ -34,7 +34,28 @@ export function PageHeader(props: {
   onLinkClick: (href: string) => void;
   onSetPageProperty: (key: string, value: string) => void;
   onRenamed: (view: PageView) => void;
+  /**
+   * Journal stream: the day this header names. Omitted for the pinned
+   * header, which always names `appState.page`.
+   */
+  page?: PageMeta;
+  /** An unfocused stream day: same typography, none of the actions. */
+  readOnly?: boolean;
+  /**
+   * `pinned` sits above the scroller (its own `px-12`); `first` / `next`
+   * are inline in the stream, where the scroller already pads the sides.
+   * `next` is a day below another one, so it carries less top room.
+   */
+  placement?: "pinned" | "first" | "next";
 }) {
+  const page = () => props.page ?? appState.page;
+  const placement = () => props.placement ?? "pinned";
+  // In the stream the header has no box of its own (`contents`): its
+  // eyebrow + title are the day's pinned unit and must be a direct child of
+  // the day's section for sticky to be bounded by it (`StreamDay`). The
+  // property band stays out of the unit so a pinned heading is two lines,
+  // never a form.
+  const inStream = () => placement() !== "pinned";
   // The controls below — the title's rename door, Attach file, Page
   // history — are one roving group. They are chrome, not catalog
   // actions, so arrows are their reach and no chord is minted
@@ -50,11 +71,11 @@ export function PageHeader(props: {
   // buttons are their own targets and stay clickable.
   return (
     <header
-      class="px-12 pt-16 pb-3"
+      class={inStream() ? "contents" : "px-12 pt-16 pb-3"}
       data-tauri-drag-region={dragRegion()}
       onKeyDown={pageHeaderKeydown}
     >
-      <div class="mx-auto max-w-3xl">
+      <div class={inStream() ? "contents" : "mx-auto max-w-3xl"}>
         {/*
          * When zoomed (Roam/Workflowy focus) the header becomes the
          * focused block's own page-like header: a clickable path back
@@ -64,7 +85,11 @@ export function PageHeader(props: {
         <Show
           when={props.focus()}
           fallback={
-            <>
+            <div
+              class={inStream() ? "outl-stream-pin pt-11 pb-2" : undefined}
+              data-stream-pin={inStream() ? "" : undefined}
+              data-tauri-drag-region={inStream() ? dragRegion() : undefined}
+            >
               {/*
                * Breadcrumb — mirrors the TUI's
                * `📅 Journal · Thursday, 2026-06-04` header. For pages,
@@ -82,22 +107,22 @@ export function PageHeader(props: {
                 class="mb-2 flex min-h-5 items-baseline gap-1.5 text-chrome-secondary text-(--color-outl-fg-dim)"
                 data-tauri-drag-region={dragRegion()}
               >
-                <Show when={appState.page}>
+                <Show when={page()}>
                   <PageGlyph
-                    icon={appState.page?.icon}
-                    kind={appState.page?.kind}
+                    icon={page()?.icon}
+                    kind={page()?.kind}
                     class="self-center"
                   />
-                  <Show when={appState.page?.kind === "journal"}>
+                  <Show when={page()?.kind === "journal"}>
                     <span>Journal ·</span>
                   </Show>
-                  <span class="font-mono">{appState.page?.slug}</span>
+                  <span class="font-mono">{page()?.slug}</span>
                 </Show>
                 {/* Page chrome that is not the title: attach a file,
                  *  and page history (issue #241). A labelled `Attach
                  *  file` button over the first block put UI between
                  *  the title and the page's own text. */}
-                <Show when={appState.page}>
+                <Show when={page() && !props.readOnly}>
                   <span class="ml-auto flex items-center gap-2.5">
                     <button
                       type="button"
@@ -126,7 +151,7 @@ export function PageHeader(props: {
                       title="Local graph — the pages this one links with"
                       aria-label="Local graph"
                       onClick={() => {
-                        const slug = appState.page?.slug;
+                        const slug = page()?.slug;
                         if (slug) toggleGraph({ focus: slug });
                       }}
                     >
@@ -138,7 +163,7 @@ export function PageHeader(props: {
 
               <h1 class="text-[24px] font-semibold leading-[1.2] tracking-[-0.011em]">
                 <Show
-                  when={appState.page}
+                  when={page()}
                   fallback={<span class="opacity-40">No page open</span>}
                 >
                   {/* The title is the rename door. `applyView` is the
@@ -152,7 +177,7 @@ export function PageHeader(props: {
                   )}
                 </Show>
               </h1>
-            </>
+            </div>
           }
         >
           {(fv) => (
@@ -225,16 +250,18 @@ export function PageHeader(props: {
          * while zoomed: the header is a *block* then, and page
          * metadata under a block title reads as the block's.
          */}
-        <Show when={!props.focus() && appState.page}>
-          <PagePropertyBand
-            properties={appState.pageProperties}
-            pageTitle={appState.page?.title ?? ""}
-            onCommit={props.onSetPageProperty}
-            onError={(msg) => setAppState("lastError", msg)}
-            chipClass="rounded bg-(--color-outl-fg)/8 px-1.5 py-0.5 text-chrome-secondary opacity-70 hover:opacity-100"
-            inputClass="rounded border border-(--color-outl-accent)/50 bg-(--color-outl-bg) px-1.5 py-0.5 text-chrome-secondary outline-none"
-          />
-        </Show>
+        <div class={inStream() ? "pb-2" : undefined}>
+          <Show when={!props.focus() && !props.readOnly && page()}>
+            <PagePropertyBand
+              properties={appState.pageProperties}
+              pageTitle={appState.page?.title ?? ""}
+              onCommit={props.onSetPageProperty}
+              onError={(msg) => setAppState("lastError", msg)}
+              chipClass="rounded bg-(--color-outl-fg)/8 px-1.5 py-0.5 text-chrome-secondary opacity-70 hover:opacity-100"
+              inputClass="rounded border border-(--color-outl-accent)/50 bg-(--color-outl-bg) px-1.5 py-0.5 text-chrome-secondary outline-none"
+            />
+          </Show>
+        </div>
       </div>
     </header>
   );

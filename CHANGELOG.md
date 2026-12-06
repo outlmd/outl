@@ -7,6 +7,13 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Added
 
+- **The journal reads as one scroll on every client, and the keyboard walks it.**
+  Scrolling down shows older days, each laid out as a full page with its own header (the desktop has no pinned header in the stream), loaded as you near the end, so it feels like turning to the previous page.
+  On the desktop and the TUI, plain `j` / `k` and the arrows cross the edge of a day (linked references included) in Normal mode and land on the first or last row, so `j` then `k` comes back to the same row.
+  Insert, Visual, zoom and the wheel never cross, and an empty day is crossed to without writing to it.
+  A reply that arrives after focus moved no longer repaints the day you left, and a preview you edited keeps what you saved.
+  The wheel and Insert do not cross in the TUI ([Journal stream](docs/rfcs/0362-journal-stream.md#keyboard)).
+
 - **A graph view on the desktop: every page a node, every link an edge.**
   Open it from the graph button in the top bar, or around the current page from the button in the page header, or type "graph" in the `Cmd+P` palette.
   It is a live canvas, not a picture: zoom at the cursor, pan, and drag a node to watch its neighbours follow, Shift+drag to pin it.

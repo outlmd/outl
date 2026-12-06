@@ -35,6 +35,10 @@ import {
   type CaretLandingTarget,
   resolveCaretExit,
 } from "@outl/shared/caret-nav";
+import { findBlock, rawTextWithTodo } from "@outl/shared/outline";
+
+import { appState } from "../lib/store";
+import { canStepInStream, stepInStream } from "../lib/stream-nav";
 
 export type { CaretLandingTarget };
 
@@ -47,12 +51,51 @@ export interface CaretNavOpsDeps {
   setEditingId: (id: string) => void;
 }
 
+/** Targets that mean "cross into the next day", not "land in this block". */
+const crossings = new WeakMap<CaretLandingTarget, CaretExit>();
+
 export function createCaretNavOps(deps: CaretNavOpsDeps) {
+  /** Edit-mode edge of a day: keep walking into the neighbouring day. */
+  async function crossDay(origin: CaretLandingTarget, exit: CaretExit): Promise<void> {
+    const forward = exit.to === "next";
+    const result = await stepInStream(forward ? "older" : "newer", forward ? "first" : "last");
+    // Landed on a day with no blocks: focus moved, and there is nothing to
+    // open an editor on (reopening `origin` would edit the day just left).
+    if (result === "moved" && appState.selectedBlockId === null) return;
+    const landed = result === "moved" ? deps.navBlocks() : null;
+    const id = landed ? (appState.selectedBlockId ?? origin.id) : origin.id;
+    if (!landed) {
+      deps.setCaretIntent(origin.caret);
+    } else {
+      const found = findBlock(landed, id);
+      const text = found ? rawTextWithTodo(found) : "";
+      deps.setCaretIntent(forward ? 0 : [...text].length);
+    }
+    deps.setSelectedBlockId(id);
+    deps.setEditingId(id);
+  }
+
   return {
     /** Which block `exit` hands the caret to, or `null` when the
      *  keystroke goes nowhere and belongs to the browser. */
-    resolveCaretExit: (id: string, exit: CaretExit) =>
-      resolveCaretExit(deps.navBlocks(), id, exit),
+    resolveCaretExit: (id: string, exit: CaretExit): CaretLandingTarget | null => {
+      const target = resolveCaretExit(deps.navBlocks(), id, exit);
+      if (target) return target;
+      // The edge of the day, and the stream has a day on that side: the
+      // caret steps into it like it steps into a block. With none (the top
+      // of the anchor, the end of the journal) the key stays with the
+      // browser, so nothing commits and no editor remounts for nothing.
+      if (!canStepInStream(exit.to === "next" ? "older" : "newer")) return null;
+      const here = findBlock(deps.navBlocks(), id);
+      const text = here ? rawTextWithTodo(here) : "";
+      const origin: CaretLandingTarget = {
+        id,
+        caret: exit.to === "next" ? [...text].length : 0,
+        text,
+      };
+      crossings.set(origin, exit);
+      return origin;
+    },
 
     /**
      * Put Insert mode on `target`, caret included.
@@ -63,6 +106,11 @@ export function createCaretNavOps(deps: CaretNavOpsDeps) {
      * already use.
      */
     openCaretLanding(target: CaretLandingTarget) {
+      const exit = crossings.get(target);
+      if (exit) {
+        void crossDay(target, exit);
+        return;
+      }
       deps.setCaretIntent(target.caret);
       deps.setSelectedBlockId(target.id);
       deps.setEditingId(target.id);

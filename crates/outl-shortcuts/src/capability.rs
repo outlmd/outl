@@ -395,6 +395,10 @@ pub enum Capability {
 
     /// Opening an image in a block full screen to zoom and pan it.
     ImageViewer,
+
+    /// Scrolling past the end of a journal day continues into the
+    /// previous days that have something written.
+    JournalStream,
 }
 
 impl Capability {
@@ -440,6 +444,7 @@ impl Capability {
         Capability::TextSize,
         Capability::CopyInlineTarget,
         Capability::ImageViewer,
+        Capability::JournalStream,
     ];
 }
 
@@ -451,7 +456,7 @@ mod tests {
     /// what makes forgetting impossible: it will not compile once a
     /// new variant exists until this function's `match` grows an arm
     /// for it too.
-    const EXPECTED_33: usize = 33;
+    const EXPECTED_34: usize = 34;
 
     fn name(cap: Capability) -> &'static str {
         match cap {
@@ -488,6 +493,7 @@ mod tests {
             Capability::TextSize => "TextSize",
             Capability::CopyInlineTarget => "CopyInlineTarget",
             Capability::ImageViewer => "ImageViewer",
+            Capability::JournalStream => "JournalStream",
         }
     }
 
@@ -504,9 +510,9 @@ mod tests {
         );
         assert_eq!(
             names.len(),
-            EXPECTED_33,
-            "Capability::ALL has {} entries but the enum has {EXPECTED_33} variants \
-             : add the new variant to Capability::ALL (and bump EXPECTED_33)",
+            EXPECTED_34,
+            "Capability::ALL has {} entries but the enum has {EXPECTED_34} variants \
+             : add the new variant to Capability::ALL (and bump EXPECTED_34)",
             names.len(),
         );
     }

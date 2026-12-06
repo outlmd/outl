@@ -45,7 +45,7 @@ function block(id: string): BlockNode {
   };
 }
 
-const view = { page: {}, outline: [] } as unknown as PageView;
+const view = { page: { id: "pg-1" }, outline: [] } as unknown as PageView;
 const applyView = vi.fn();
 const setError = vi.fn();
 const settle: Array<() => void> = [];

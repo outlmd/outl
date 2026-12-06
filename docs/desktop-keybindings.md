@@ -61,6 +61,28 @@ Chord tables are [`docs/shortcuts.md`](shortcuts.md); which client performs whic
 The chrome buttons mirror chords, and quick capture is its own surface: [`docs/desktop-ux.md`](desktop-ux.md#chrome-capsules-status-bar-help-and-quick-capture).
 An affordance carries no business logic — clicking flips the same store signal the dispatcher flips, so button and keyboard cannot drift.
 
+### Keys in the journal stream — `lib/stream-nav.ts`
+
+On a journal with no zoom (and the preference on) the desktop shows a stream of days, and only the **focused** day takes keys.
+
+- **`j` / `k`** walk `visibleRoots()`, the focused day. `j` on its last block moves focus to the first block of the older day, and `k` on the first block to the last block of the newer day (`stepInStream` with a landing), so the keyboard walks the stream like the scroll does. They stop on the anchor (nothing newer) and at the start of the journal.
+- **`[` / `]`** move focus to the older / newer neighbour in the spine Rust sent (`stepInStream`).
+  A day not loaded yet is loaded first, and the new day is scrolled to the top.
+  Focus moves under `navRecorder().suppress`, so it is **not** navigation and adds no history entry.
+  `]` on the anchor has no newer day in the stream and keeps the calendar step; `[` past the first day of the journal does nothing.
+- **`g [` / `g ]`** stay calendar steps and **re-anchor** the stream, like the quick switcher, the calendar pickers and a `[[date]]` click: any arrival at a journal day that is not the focused one starts a new stream there (`installStreamNav`).
+- **A key that writes** (every group in `blockHandlers`, `pageHandlers`, `visualHandlers`, `clipboardHandlers`) first calls `ensureFocusedVisible()`, so `dd`, `o` or `p` never edit a block the reader scrolled away from.
+  Undo / redo act on the focused day's page id and nothing else.
+- **Back / forward** record the **anchor**, not the focused day (`streamLocationSlug`).
+  Leaving for `[[X]]` and pressing back reopens the anchor, and the stream loads until the day that had focus and focuses it again.
+  That resume only happens for a history reopen (`markHistoryArrival`); asking for the same day afresh starts clean.
+
+- **Where crossing stops.** Past the last row means past the last linked-reference row too: `j` walks the day's blocks, then its backlinks, then crosses.
+  An empty day is crossed to (focus moves, no caret, nothing written) so the walk never skips it, and going newer it ends at the anchor, which is always reachable even when empty.
+  Only Normal mode crosses.
+  Insert crosses only from the caret at the first or last row's edge, and not at all while zoomed; the wheel and Visual never cross.
+  Every await re-checks that the focused day is still the one the step started from, so a stale step is dropped (`stepInStream` answers `"stale"`).
+
 ### Keyboard reach for the chrome — `lib/keyboard-reach.ts`
 
 Everything the mouse can hit, the keyboard reaches without a chord to memorise.

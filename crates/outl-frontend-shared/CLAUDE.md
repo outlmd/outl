@@ -115,6 +115,11 @@ crates/outl-frontend-shared/
     │   ├── day-clock.ts    # createDayClock + shouldWakeToToday — which day it is, for a client open past midnight (re-exported from index.ts)
     │   ├── day-clock.test.ts
     │   └── journal.test.ts
+    ├── journal-stream/
+    │   ├── index.ts        # barrel (@outl/shared/journal-stream): model + the three below
+    │   ├── sentinel.ts     # observeSentinel (rearm after render, rAF recheck) + observeDayHeadings: the one owner of this feature's IntersectionObservers
+    │   ├── scroll-anchor.ts # preserveScrollAnchor + findBlockAnchor: manual scrollTop correction (WKWebView ignores overflow-anchor); the caller names the anchor
+    │   └── stream-step.ts  # streamStep: neighbour lookup in the Rust-provided slug list, never date arithmetic
     ├── outline/
     │   ├── index.ts        # rawTextWithTodo, findBlock, flattenNodes, countDescendants + id walks (flattenVisible/All/Parents, next/previousVisibleId, visualRange*)
     │   ├── move-gate.ts    # createMoveGate — one block move in flight at a time; a held chord drops the repeats that arrive while one is pending

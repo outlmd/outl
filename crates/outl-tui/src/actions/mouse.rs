@@ -24,8 +24,8 @@ impl App {
             // Wheel moves the selection one block; the render's
             // auto-scroll then keeps it on screen, so this composes with
             // the existing viewport math instead of fighting it.
-            MouseEventKind::ScrollDown => self.move_selection(1),
-            MouseEventKind::ScrollUp => self.move_selection(-1),
+            MouseEventKind::ScrollDown => self.move_selection_in_page(1),
+            MouseEventKind::ScrollUp => self.move_selection_in_page(-1),
 
             MouseEventKind::Down(MouseButton::Left) => {
                 if let Some(idx) = self.block_at_position(ev.column, ev.row) {

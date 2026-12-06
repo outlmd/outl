@@ -6,6 +6,7 @@ import {
   bootMark,
   cacheBootStyle,
   waitWorkspaceReady,
+  whenFirstContent,
 } from "./index";
 
 const invoke = vi.hoisted(() => vi.fn());
@@ -104,5 +105,28 @@ describe("the boot style cache", () => {
     } as Partial<Storage>);
 
     expect(() => cacheBootStyle("--color-outl-bg:#fff;")).not.toThrow();
+  });
+});
+
+describe("whenFirstContent", () => {
+  it("when_first_content_resolves_on_the_mark_and_after_it", async () => {
+    vi.resetModules();
+    const fresh = await import("./index");
+    let early = false;
+    void fresh.whenFirstContent().then(() => (early = true));
+    fresh.bootMark("theme_applied");
+    await Promise.resolve();
+    expect(early).toBe(false);
+
+    fresh.bootMark("first_content");
+    await fresh.whenFirstContent();
+    expect(early).toBe(true);
+
+    // After the mark: resolves immediately, same call shape.
+    await expect(fresh.whenFirstContent()).resolves.toBeUndefined();
+  });
+
+  it("is imported so the module-level latch is the one under test", () => {
+    expect(typeof whenFirstContent).toBe("function");
   });
 });

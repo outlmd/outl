@@ -230,6 +230,7 @@ An existing `config.toml` needs no edit.
 |---|---|---|---|---|
 | `icons` | `"emoji"` \| `"nerd-font"` | `"emoji"` | TUI only | Selects the TUI chrome icon set. `emoji` works with ordinary terminal fonts; `nerd-font` opts into compact Font Awesome / Material Design Nerd Font glyphs. |
 | `mouse_capture` | bool | `false` | TUI only | When `true`, the TUI captures mouse events: the scroll wheel moves the outline selection, a click selects the block under the pointer, and dragging selects a range that is copied as clean outl markdown to the OS clipboard on release. Default is `false` because capturing the mouse disables the terminal's own text-selection (Shift-drag). The keyboard yank (`yy` / `Y` / Visual `y`) always writes to the clipboard regardless of this flag. |
+| `journal_stream` | bool | `true` | TUI only | When `true`, `j` on the last block of a journal day continues into the previous day that has something written, and `k` on the first block walks back toward today. Only plain `j` / `k` / arrows in Normal mode cross; `Ctrl+D`, `PgDn`, `G`, Insert, Visual and a zoomed block never do. Crossing never creates a journal file and never runs `auto-run` blocks. `false` restores the old stop at the day's edge. The TUI shows one day at a time, so the stream is by cursor, not by scrolling several days on screen. |
 
 #### `[display]`
 
@@ -513,3 +514,5 @@ If you upgrade from one of those builds:
 - Your workspace's `ops/` directory is unchanged — only the **client's** identity rotates, not the workspace's history.
 
 If you want to preserve the old actor id, copy it from the old path into `~/.config/outl/actor` before launching the desktop.
+
+`journal_stream` crossing is Normal mode only: Insert (Backspace on an empty first block included), Visual, zoom and the mouse wheel never cross, and `k` ends on today even when it is empty.

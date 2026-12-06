@@ -153,7 +153,9 @@ pub(crate) fn handle_insert_key(app: &mut App, key: KeyEvent) -> Result<()> {
             if should_delete {
                 app.abort_insert();
                 app.delete_current();
-                app.move_selection(-1);
+                // `abort_insert` already left Insert, so a crossing move
+                // would carry the delete into the newer day.
+                app.move_selection_in_page(-1);
             }
         }
         KeyCode::Delete => {

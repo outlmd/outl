@@ -14,9 +14,10 @@ use std::str::FromStr;
 use chrono::NaiveDate;
 use outl_actions::{
     date_from_slug, page_meta as page_meta_action, project_outline,
-    read_page_outline_with_workspace, render_page_md, ActionError, HistoryStacks, PageOutline,
-    ProjectionRefusal,
+    read_page_outline_with_workspace, render_page_md, ActionError, HistoryStacks, OutlineNode,
+    PageMeta, PageOutline, ProjectionRefusal,
 };
+use outl_config::BacklinksOrder;
 use outl_core::id::NodeId;
 use outl_core::workspace::Workspace;
 use tracing::warn;
@@ -120,13 +121,35 @@ pub fn build_page_view(
     // `page_backlinks` command after the outline paints — same policy the
     // TUI has always used (lazy, cached, toggle-gated).
     let backlinks_order = outl_config::load().display.backlinks_order;
-    Ok(PageView {
+    let mut view = page_view_from_tree_parts(
+        meta,
+        page_outline.nodes,
+        outl_actions::property::page_properties(workspace, page_id),
+        backlinks_order,
+    );
+    view.warnings = page_outline.warnings;
+    Ok(view)
+}
+
+/// The one place a [`PageView`] is assembled from its parts.
+///
+/// Backlinks are empty and every open-path verdict is unset: those are
+/// stamped by the commands that actually run the check. Taking
+/// `backlinks_order` as a value, instead of reading the config here, is
+/// what lets a batch (the journal stream) load it once for N days.
+pub fn page_view_from_tree_parts(
+    meta: PageMeta,
+    outline: Vec<OutlineNode>,
+    page_properties: Vec<(String, String)>,
+    backlinks_order: BacklinksOrder,
+) -> PageView {
+    PageView {
         page: meta,
-        outline: page_outline.nodes,
+        outline,
         backlinks: Vec::new(),
         backlinks_order,
-        page_properties: outl_actions::property::page_properties(workspace, page_id),
-        warnings: page_outline.warnings,
+        page_properties,
+        warnings: Vec::new(),
         // Set by the open commands, which are the ones that attempt the
         // re-projection this flag reports on. Reading the `.md` never
         // discovers the condition on its own, so the view leaves both
@@ -138,7 +161,7 @@ pub fn build_page_view(
         // Set by the one command that can discover it, `edit_block`, via
         // `PageView::with_dropped_edit`.
         dropped_edit: None,
-    })
+    }
 }
 
 /// Build a page view **straight from the workspace tree**, without
@@ -161,18 +184,12 @@ pub fn build_page_view_from_tree(
         .ok_or_else(|| ActionError::NotInTree(page_id.to_string()))?;
     let outline = project_outline(workspace, page_id);
     let backlinks_order = outl_config::load().display.backlinks_order;
-    Ok(PageView {
-        page: meta,
+    Ok(page_view_from_tree_parts(
+        meta,
         outline,
-        backlinks: Vec::new(),
+        outl_actions::property::page_properties(workspace, page_id),
         backlinks_order,
-        page_properties: outl_actions::property::page_properties(workspace, page_id),
-        warnings: Vec::new(),
-        md_ahead_of_log: None,
-        md_ahead_of_log_checked: false,
-        projection_error: None,
-        dropped_edit: None,
-    })
+    ))
 }
 
 /// What a stale-`.md` refresh attempt has to say back to its caller.

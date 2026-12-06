@@ -1,0 +1,223 @@
+[
+  {
+    "slug": "2026-12-01",
+    "view": {
+      "page": {
+        "id": "01JQ0000000000000000000000",
+        "slug": "infra",
+        "title": "Infra",
+        "kind": "page",
+        "icon": "🛠",
+        "pinned": true,
+        "page_type": "person",
+        "aliases": [
+          "Infra"
+        ]
+      },
+      "outline": [
+        {
+          "id": "01JQ0000000000000000000001",
+          "text": "restarted the ingest worker",
+          "todo": "TODO",
+          "collapsed": true,
+          "properties": [
+            [
+              "owner",
+              "avelino"
+            ]
+          ],
+          "tokens": [],
+          "table": {
+            "aligns": [
+              "none",
+              "right"
+            ],
+            "header": [
+              [
+                {
+                  "kind": "plain",
+                  "value": "Route"
+                }
+              ],
+              [
+                {
+                  "kind": "plain",
+                  "value": "Pax"
+                }
+              ]
+            ],
+            "rows": [
+              [
+                [
+                  {
+                    "kind": "plain",
+                    "value": "SP"
+                  }
+                ],
+                [
+                  {
+                    "kind": "plain",
+                    "value": "1203"
+                  }
+                ]
+              ]
+            ]
+          },
+          "children": [
+            {
+              "id": "01JQ0000000000000000000002",
+              "text": "child of the cited block",
+              "todo": null,
+              "collapsed": true,
+              "properties": [
+                [
+                  "owner",
+                  "avelino"
+                ]
+              ],
+              "tokens": [],
+              "children": []
+            }
+          ]
+        }
+      ],
+      "backlinks": [
+        {
+          "block_id": "01JQ0000000000000000000003",
+          "block_text": "see [[infra]]",
+          "todo": "DONE",
+          "source_page": {
+            "id": "01JQ0000000000000000000000",
+            "slug": "infra",
+            "title": "Infra",
+            "kind": "page",
+            "icon": "🛠",
+            "pinned": true,
+            "page_type": "person",
+            "aliases": [
+              "Infra"
+            ]
+          },
+          "source_block": {
+            "id": "01JQ0000000000000000000001",
+            "text": "restarted the ingest worker",
+            "todo": "TODO",
+            "collapsed": true,
+            "properties": [
+              [
+                "owner",
+                "avelino"
+              ]
+            ],
+            "tokens": [],
+            "table": {
+              "aligns": [
+                "none",
+                "right"
+              ],
+              "header": [
+                [
+                  {
+                    "kind": "plain",
+                    "value": "Route"
+                  }
+                ],
+                [
+                  {
+                    "kind": "plain",
+                    "value": "Pax"
+                  }
+                ]
+              ],
+              "rows": [
+                [
+                  [
+                    {
+                      "kind": "plain",
+                      "value": "SP"
+                    }
+                  ],
+                  [
+                    {
+                      "kind": "plain",
+                      "value": "1203"
+                    }
+                  ]
+                ]
+              ]
+            },
+            "children": [
+              {
+                "id": "01JQ0000000000000000000002",
+                "text": "child of the cited block",
+                "todo": null,
+                "collapsed": true,
+                "properties": [
+                  [
+                    "owner",
+                    "avelino"
+                  ]
+                ],
+                "tokens": [],
+                "children": []
+              }
+            ]
+          },
+          "source_block_path": [
+            0,
+            2
+          ],
+          "ancestors": [
+            {
+              "id": "01JQ0000000000000000000002",
+              "text": "week 34 — [[infra]]",
+              "tokens": [
+                {
+                  "kind": "plain",
+                  "value": "week 34 — "
+                },
+                {
+                  "kind": "ref",
+                  "value": "infra"
+                }
+              ]
+            }
+          ],
+          "source_path": "/w/pages/journal.md"
+        }
+      ],
+      "backlinks_order": "newest",
+      "page_properties": [
+        [
+          "icon",
+          "🛠"
+        ]
+      ],
+      "warnings": [
+        {
+          "line": 3,
+          "raw": "# a heading",
+          "kind": "unrecognized_block_marker"
+        }
+      ],
+      "md_ahead_of_log": {
+        "path": "/w/pages/infra.md",
+        "lines": 12,
+        "sample": "\"restarted the ingest worker\""
+      },
+      "md_ahead_of_log_checked": true,
+      "projection_error": "disk full",
+      "dropped_edit": {
+        "block": "01JQ0000000000000000000002",
+        "kept_as": "01JQ0000000000000000000009",
+        "message": "That block is gone, so your text was kept as a new block at the end of this page."
+      }
+    },
+    "hidden_rows": 2800
+  },
+  {
+    "slug": "2026-11-30",
+    "view": null,
+    "hidden_rows": 0
+  }
+]
