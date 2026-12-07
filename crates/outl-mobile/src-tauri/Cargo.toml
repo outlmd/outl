@@ -53,7 +53,7 @@ dirs = { workspace = true }
 # Pin the rustls crypto provider. iroh pulls rustls with default features off,
 # dropping the workspace-wide default provider, which makes reqwest (Tauri's
 # webview asset protocol) panic at boot. `run()` installs `aws-lc-rs` explicitly.
-rustls = { workspace = true }
+rustls = { workspace = true, features = ["aws_lc_rs"] }
 # Code-block runtime. `lang-rust` deliberately disabled: it pulls in
 # wasmtime + Cranelift JIT, which inflates the IPA and runs into iOS
 # code-signing restrictions on dynamic code generation. JS / Python /
