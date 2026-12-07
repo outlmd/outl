@@ -330,6 +330,19 @@ fn action_matches_its_union() {
     assert_tagged_enum(outl_shortcuts::Action::ALL, "Action", "kind");
 }
 
+/// The filter facet is tagged on `kind`, and `outl_actions` owns the enum;
+/// the TypeScript union lives in `@outl/shared/api/backlinks.ts`.
+#[test]
+fn backlink_filter_facet_matches_its_union() {
+    use outl_actions::BacklinkFilterFacet as F;
+    let variants = wire_variants!(F;
+        F::Page { .. } => F::page("ops", "Ops", Some("01JQ0000000000000000000005".into()))
+            .expect("a page facet"),
+        F::Text { .. } => F::text("deploy prod").expect("a text facet"),
+    );
+    assert_tagged_enum(&variants, "BacklinkFilterFacet", "kind");
+}
+
 // --- hand-written tags ----------------------------------------------------
 
 /// `TimelineEventDto.change` is a `String` the DTO builder writes by

@@ -5,6 +5,8 @@ import type { BlockHit } from "@outl/shared/api/commands";
 import type { EmojiHit } from "@outl/shared/api/commands";
 import { PageGlyph } from "@outl/shared/icons";
 
+import { POPUP_SHELL_CLASS } from "../lib/chrome-classes";
+
 /**
  * The floating suggestion lists the desktop shows while the caret sits
  * inside an open trigger — `[[…]]`, `((…))`, `:shortcode`, `/command`.
@@ -36,7 +38,7 @@ function SuggestPopup<T>(props: {
   return (
     <Show when={props.items.length > 0}>
       <ul
-        class={`absolute top-full left-0 z-30 mt-1 max-h-56 overflow-y-auto rounded-pop border border-(--color-outl-border)/60 bg-(--color-outl-bg-elev) p-1 text-chrome shadow-pop ${props.widthClass}`}
+        class={`absolute top-full left-0 z-30 mt-1 ${POPUP_SHELL_CLASS} ${props.widthClass}`}
         role="listbox"
       >
         <For each={props.items}>

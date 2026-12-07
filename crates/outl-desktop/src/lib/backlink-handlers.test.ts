@@ -94,6 +94,7 @@ import {
 } from "@outl/shared/api/commands";
 
 import { buildHandlers } from "./action-handlers";
+import { setSectionFolded } from "@outl/shared/section-fold";
 import { appState, setAppState } from "./store";
 
 function block(id: string, text: string): BlockNode {
@@ -132,6 +133,8 @@ function backlinksReply(rows: Backlink[]): PageBacklinks {
   return {
     backlinks: rows,
     backlinks_order: "newest",
+    backlinks_filter: { clauses: [] },
+    backlinks_total: 0,
     namespace_backlinks: [],
     namespace_backlinks_total: 0,
     namespace_children: [],
@@ -156,6 +159,7 @@ describe("acting on a focused backlink row", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    setSectionFolded("backlinks", false, null);
     // The cross-page pair every gesture on a row goes through. The
     // `block.rs` twins below stay mocked because the *outline* path
     // still uses them, and because "never the twin" is an assertion.
@@ -183,7 +187,6 @@ describe("acting on a focused backlink row", () => {
       page: { id: "pg-1", slug: "today", title: "Today", kind: "journal" },
       outline: [block("blk-1", "mine")],
       backlinks: [row("blk-a"), row("blk-b")],
-      backlinksOpen: true,
       // Reset explicitly: `backlinkRowIds()` reads it, so a zoom left
       // behind by one test takes the cursor out of the section for every
       // test after it.
@@ -395,12 +398,10 @@ describe("acting on a focused backlink row", () => {
 
   it("does nothing once the panel is closed under the cursor", async () => {
     // `ToggleBacklinks` is **Global** (`defaults.rs`), so `Cmd+Shift+B`
-    // fires from anywhere, and `togglePanel` flips the flag and nothing
-    // else — no writer of `selectedBacklinkBlockId` is reached, and
-    // removing a node from the DOM does not reliably fire `blur`. So the
-    // cursor is still on a row the section no longer draws, and a
-    // mutation from here edits a page nothing on screen shows.
-    setAppState("backlinksOpen", false);
+    // fires from anywhere, and a DOM removal does not reliably fire
+    // `blur`. So the cursor can be on a row the section no longer
+    // draws, and a mutation from here edits a page nothing shows.
+    setSectionFolded("backlinks", true, null);
 
     const h = handlers();
     await h.DeleteBlock?.();
@@ -422,7 +423,7 @@ describe("acting on a focused backlink row", () => {
   });
 
   it("creates on the page being read, never the source, once the panel is closed", async () => {
-    setAppState("backlinksOpen", false);
+    setSectionFolded("backlinks", true, null);
 
     await handlers().NewBlockBelow?.();
 
@@ -439,7 +440,7 @@ describe("acting on a focused backlink row", () => {
 
   it("does nothing while zoomed, for the same reason", async () => {
     // `<PageSections zoomed>` draws nothing of the page's own, so the
-    // rows are off screen with `backlinksOpen` still true.
+    // rows are off screen with the section still unfolded.
     setAppState("focusBlockId", "blk-1");
 
     const h = handlers();
@@ -534,12 +535,13 @@ describe("acting on a focused backlink row", () => {
      *  two page-scoped fold handlers genuinely fire rather than finding
      *  nothing to fold — otherwise their exemption would be satisfied by
      *  an empty fixture instead of by being true. */
-    const armRow = () =>
+    const armRow = () => {
+      // `ToggleBacklinks` folds the section for the rest of the loop.
+      setSectionFolded("backlinks", false, null);
       setAppState({
         page: { id: "pg-1", slug: "today", title: "Today", kind: "journal" },
         outline: [{ ...block("blk-p", "parent"), children: [block("blk-c", "child")] }],
         backlinks: [row("blk-a"), row("blk-b")],
-        backlinksOpen: true,
         focusBlockId: null,
         selectedBlockId: null,
         selectedBacklinkBlockId: "blk-a",
@@ -548,6 +550,7 @@ describe("acting on a focused backlink row", () => {
         blockClipboard: null,
         visualAnchorId: null,
       });
+    };
 
     for (const action of Object.keys(h)) {
       if (action in pageScoped) continue;

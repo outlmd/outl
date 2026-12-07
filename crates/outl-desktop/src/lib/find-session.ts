@@ -95,7 +95,7 @@ function captureOrigin(): FindOrigin {
  *  modal with a backdrop. Listed by exclusion, so a new modal is
  *  covered the day its flag lands. Truthy, not `=== true`: `graphOpen`
  *  is open as `"global"` or `{ focus }`, never `true`. */
-const SIDE_PANELS = new Set<PanelFlag>(["sidebarOpen", "backlinksOpen"]);
+const SIDE_PANELS = new Set<PanelFlag>(["sidebarOpen"]);
 
 /**
  * A modal is on screen. `FindInPage` is a `Global` chord, so it reaches

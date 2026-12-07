@@ -104,6 +104,21 @@ pub const MOBILE_NO_GRAPH: &str =
     "The graph view isn't on mobile yet — open the desktop app to see it, or check a page's \
      backlinks to see what links to it.";
 
+/// The terminal's `Ctrl+B` hides the whole backlinks panel and the
+/// choice is not remembered, so it shares the chord's name with the
+/// desktop's fold but not its meaning: `Partial`, not `Full`.
+pub const TUI_HIDES_BACKLINKS: &str =
+    "The terminal hides the whole backlinks panel with `Ctrl+B` instead of folding it under its header, and it shows again the next time you open outl.";
+
+/// Mobile has no handler for `ToggleBacklinks`; its Backlinks section
+/// is always drawn below the page.
+pub const MOBILE_NO_BACKLINKS_FOLD: &str =
+    "Backlinks can't be folded on the phone yet, so they always show below the page. Scroll past them to reach nested pages.";
+
+/// Mobile shows one pane at a time, so there is no sidebar to toggle.
+pub const MOBILE_SINGLE_PANE: &str =
+    "Mobile is single-pane — the page switcher replaces the sidebar.";
+
 #[cfg(test)]
 mod tests {
     use crate::{support, Action, Client, Support};

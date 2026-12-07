@@ -176,6 +176,92 @@ The direction — `newest` (default, most recently referenced page on top) or `o
 
 See [config.md → `[display]`](config.md#display) for the schema and [shortcuts.md](shortcuts.md) for the TUI chord.
 
+## Section fold (issue #683)
+
+Three sections under the outline fold independently: **Backlinks**, **Nested pages** and **Mentions under this namespace**.
+The header is a `▸` / `▾` toggle, and a folded header keeps its count (`Backlinks · 312`), so a fold hides rows and never hides that they exist.
+`@outl/shared/section-fold` owns it: `FoldHeader` is the one header, and `sectionFolded` / `setSectionFolded` / `toggleSectionFolded` are the one reader and writers.
+
+- **The fold is one global flag per device, never per page.**
+  It lives in `localStorage` under `outl.section-fold.backlinks`, `outl.section-fold.nested-pages` and `outl.section-fold.namespace-mentions`, with the same safe-store shape as the [journal stream](rfcs/0362-journal-stream.md) pref (a throwing store costs persistence, never the fold).
+  Defaults are today's behaviour: Backlinks open, Nested pages open, Mentions folded.
+- **It is view state, so it is not an op.**
+  Two devices have no reason to agree on whether a section is folded ([invariant 7](../CLAUDE.md#critical-invariants-never-violate), [`UX.md` §5](../UX.md)).
+  It is not `config.toml` either: a Nix-managed config makes `outl_config::save` a no-op, and this is GUI-only state.
+- **A folded Backlinks section is unreachable, not just hidden.**
+  `sectionOnScreen()` in `cursor-region.ts` reads the fold, so `j` / `k` skip the rows and no row chord can act on a row nobody sees.
+  Folding with the cursor on a row, or with a row editor open, commits the draft and lands the cursor on the last outline block, so unfolding never brings back an editor with the cursor elsewhere.
+- **Nested pages and Mentions rows are not `j` / `k` reachable**, folded or not (no third cursor region).
+- **`Cmd/Ctrl+Shift+B` (`Action::ToggleBacklinks`) folds the Backlinks section** instead of removing it.
+  The chord had no Ctrl spelling before, so it never fired on Linux and Windows.
+
+| Client | Backlinks | Nested pages | Mentions |
+|---|---|---|---|
+| Desktop | Fold, `Cmd/Ctrl+Shift+B` or the header | Fold, the header | Fold, the header |
+| Mobile | Not foldable yet (`Missing` for `ToggleBacklinks`) | Fold, the header (44pt target) | Fold, the header (44pt target) |
+| TUI | `Ctrl+B` hides the whole panel (`Partial`) | Not foldable, always shows | Not shown |
+
+The verdicts and their sentences live in `outl_shortcuts::support` and `capability_support`, and [client-parity.md](client-parity.md) is generated from them.
+
+## Backlinks filter (issue #685)
+
+The desktop narrows a page's direct backlinks by page, tag or words.
+The logic is Rust (`outl_actions::backlinks_filter`), so a second client takes the same answer instead of writing its own.
+
+**Model.**
+A `BacklinkFilter` is a list of clauses that AND together.
+A clause is a facet plus an `exclude` flag, and a facet is a `Page` or a `Text`.
+There is exactly one predicate, `facet_present`, and a clause holds iff `facet_present(..) != exclude` ([invariant 14](../CLAUDE.md#critical-invariants-never-violate)): no `NotFoo` variant, so include and exclude of one facet partition the rows and cannot both match or both miss.
+
+- **`Page`** matches a page the cited block or its subtree names, as a `[[ref]]` or a `#tag` (the same page, as in `TargetKey::Tag`), or the page the block lives on.
+  The host page is what makes filtering by a journal day work.
+  A page is identified by its `page_id`, so a chip follows a rename.
+  A merge turns the source's slug into an alias of the target, and the stored slug resolves through it.
+  `slug` is the fallback for a page that does not exist yet, and `label` is display only.
+- **`Text`** is `SearchQuery::matches_any` over the folded texts of the block and its subtree, so the words may be spread across the children.
+  The stored `query` is the normalized phrase (`SearchQuery::phrase`).
+- **Subtree depth is capped at `SUBTREE_MAX_DEPTH` (4 levels)**, because the filter reads what the index stored.
+  A mention or a word deeper than that is not seen.
+- **Direct backlinks only.**
+  Namespace mentions are never filtered.
+  The CLI / MCP index (`build_backlink_index`) has no subtree, so it never applies the filter.
+  The TUI's from-disk index carries the same capped subtrees as the GUI path; the TUI just never calls the filter (`Capability::BacklinkFilter` is `Missing`).
+- **Values that can only match nothing are refused**, as the query DSL does: a blank text, a slug `is_valid_slug` rejects, and a clause naming the page itself (every row already points at it).
+  A clause naming the current page that is already stored is skipped when applying, never evaluated.
+
+**Where it runs.**
+`shape_reply` in `outl-tauri-shared`'s `page_backlinks` filters the direct hits before the sort and before the `SUBTREE_NODE_BUDGET`, with no lock held, so filtered-out rows never spend the budget.
+The reply carries `backlinks_filter` (relabelled to the current titles) and `backlinks_total` (direct hits before the filter), which is what the header's `12 of 312 refs` reads.
+Page facts come from the keys the index already stored for each hit and its subtree, taken under the lock at refcount cost and only when a page clause exists.
+The filter never tokenizes, and one reply builds at most one name table ([invariant 15](../CLAUDE.md#critical-invariants-never-violate)).
+
+**Facets only while the popover is open.**
+`backlink_facets(slug)` lists every page a direct hit names, plus each hit's host page, with a count over the **unfiltered** hits, so the counts do not move as clauses are added.
+It sorts by count, then label, never lists the current page, and includes journals.
+It is asked once when the popover opens and not refreshed until it reopens, so a peer edit shows up on the next open.
+Every candidate is a facet the predicate can match: an include clause built from a facet keeps exactly `count` rows.
+
+**Persistence: per page, per device, per workspace.**
+The filter is saved by `set_backlinks_filter` in `<root>/.outl/state/backlink-filters-<actor>.json`, keyed by the page's id (it survives a rename).
+The file is per actor for the reason `merges-<actor>.json` is: a transport that copies `.outl/state/` must never make two devices overwrite, or prune, each other's filters.
+An empty filter deletes its key, ids of pages that no longer exist are pruned on write (this device's own file only), and losing the file loses a view preference and nothing else.
+It is not an op and not a page property: a property would write the `.md` and drop the backlink index on every click ([invariant 7](../CLAUDE.md#critical-invariants-never-violate), [`UX.md` §5](../UX.md)).
+`BacklinkFilterSlot` (`outl-tauri-shared`) keeps the book in memory, so `page_backlinks` on every peer reload never reads the file.
+
+**Clicks are optimistic and serialized.**
+`changeBacklinksFilter` writes the new filter to the signal first, so a second quick click builds on the first, then sends one `set_backlinks_filter` at a time, latest wins.
+A reply for an older generation, or a drain reply that lands while a set is in flight, is dropped.
+No page-level load state: the rows stay until the reply, and only the section header shows `loading…`.
+
+| Client | Filter | Why |
+|---|---|---|
+| Desktop | Filter button in the Backlinks header, chips, popover (`Capability::BacklinkFilter`, `Full`) | |
+| Mobile | `Missing` | "Backlinks can't be filtered on the phone yet, so every one is listed. The desktop app can narrow them, and keeps that filter on that computer." |
+| TUI | `Missing` | "The terminal lists every backlink to the page; it can't narrow them by page, tag or words yet. The desktop app can." |
+
+The sentences are the catalog's (`capability_support/why.rs`), never a client's.
+The popover, the chips and the keyboard reach are in [desktop-ux.md](desktop-ux.md#backlinks-fold-and-filter).
+
 ## Backlink breadcrumbs
 
 When a citing block sits nested inside an outline (not at the page's root level), the "Linked from" panel shows the chain of parent blocks as a dimmed breadcrumb directly above the citing block, root-first — e.g. `Planejamento Q3 › Objetivos`.
@@ -243,11 +329,12 @@ Comparison is per **slugified segment**, so `OS/Linux` and `os/linux` are one na
 
 | Client | Section | Open a row |
 |---|---|---|
-| TUI | `view/namespace.rs`, below the backlinks | **No** — `j`/`k` stop at the backlinks section; open one with the picker (`Ctrl+P`) |
-| Desktop | `<NestedPages />` in `OutlineView` | Click |
-| Mobile | `<NestedPages />` in `Journal` | Tap |
+| TUI | `view/namespace.rs`, below the backlinks | **No** — `j`/`k` stop at the backlinks section; open one with the picker (`Ctrl+P`). Not foldable, it always shows |
+| Desktop | `<NestedPages />` in `OutlineView` | Click. The header folds the list ([Section fold](#section-fold-issue-683)) |
+| Mobile | `<NestedPages />` in `Journal` | Tap. The header folds the list |
 
 The TUI gap is recorded as `Capability::NestedPages` → `Partial` in `outl_shortcuts::capability_support` (see [client-parity.md](client-parity.md)), and the section header carries the nudge so the user is not left wondering whether the keys are broken.
+The same sentence now says the list can't be folded in the terminal either.
 
 The rows ride the `page_backlinks` reply (`PageBacklinks.namespace_children`) rather than a command of their own: they answer the same question at the same moment, off the page list that call already read.
 

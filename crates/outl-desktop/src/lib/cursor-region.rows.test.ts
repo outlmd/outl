@@ -10,6 +10,7 @@ import type { Backlink, BlockNode } from "@outl/shared/api/types";
 
 import { backlinkRowByKey, backlinkRowIds, backlinkRows } from "./cursor-region";
 import { setAppState } from "./store";
+import { setSectionFolded } from "@outl/shared/section-fold";
 
 function block(id: string, children: BlockNode[] = []): BlockNode {
   return {
@@ -36,9 +37,9 @@ function link(node: BlockNode): Backlink {
 
 describe("backlinkRowIds", () => {
   beforeEach(() => {
+    setSectionFolded("backlinks", false, null);
     setAppState({
       backlinks: [link(block("a", [block("k1"), block("k2")])), link(block("b"))],
-      backlinksOpen: true,
       focusBlockId: null,
     });
   });
@@ -59,7 +60,7 @@ describe("backlinkRowIds", () => {
   });
 
   it("is empty while the section is not on screen", () => {
-    setAppState("backlinksOpen", false);
+    setSectionFolded("backlinks", true, null);
     expect(backlinkRowIds()).toEqual([]);
   });
 });

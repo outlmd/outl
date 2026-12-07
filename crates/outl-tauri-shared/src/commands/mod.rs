@@ -71,6 +71,7 @@
 
 pub mod asset;
 pub mod backlink_edit;
+pub mod backlink_filter;
 pub mod block;
 pub mod boot;
 pub mod exec;
@@ -90,6 +91,7 @@ pub mod plugin;
 pub mod property;
 pub mod reminders;
 pub mod shortcuts;
+mod subtree_budget;
 pub mod tasks;
 pub mod telemetry;
 pub mod template;

@@ -71,7 +71,6 @@ let dispose: (() => void) | undefined;
 function mount(backlinks: Backlink[]): HTMLElement {
   setAppState({
     page: { id: "tag", slug: "project", title: "project", kind: "page" },
-    backlinksOpen: true,
     backlinks,
     backlinksLoading: false,
     editingBacklink: null,

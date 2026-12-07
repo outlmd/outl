@@ -17,6 +17,7 @@
 //! the file split.
 
 pub(crate) mod asset;
+pub(crate) mod backlink_filter;
 pub(crate) mod block;
 pub(crate) mod boot;
 pub(crate) mod capture;
@@ -41,6 +42,7 @@ pub(crate) mod trash;
 pub(crate) mod workspace;
 
 pub(crate) use asset::*;
+pub(crate) use backlink_filter::*;
 pub(crate) use block::*;
 pub(crate) use boot::*;
 pub(crate) use capture::*;

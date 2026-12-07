@@ -14,7 +14,7 @@ use outl_md::index::WorkspaceIndex;
 use outl_md::search::{rank_pages, SearchQuery};
 use outl_md::{BlockEntry, BlockIndex};
 
-use crate::commands::page_backlinks::compute_backlinks_offloaded;
+use crate::commands::page_backlinks::backlinks_reply;
 pub use crate::commands::page_backlinks::SUBTREE_NODE_BUDGET;
 use crate::commit::finish_in_page;
 use crate::helpers::{
@@ -204,11 +204,7 @@ pub fn emoji_search(query: String, limit: usize) -> Result<Vec<outl_md::emoji::E
 /// unknown slug is a soft error the frontend can ignore (the page may
 /// have just been deleted).
 pub async fn page_backlinks<S: AppHost>(state: &S, slug: String) -> Result<BacklinksReply, String> {
-    let root = state.storage_root()?;
-    let workspace = state.workspace_arc();
-    let index = state.backlink_index();
-    let barrier = state.projection_writer().map(|w| w.barrier());
-    compute_backlinks_offloaded(workspace, index, barrier, root, slug).await
+    backlinks_reply(state, slug, None).await
 }
 
 /// Persist the backlinks-list direction (`[display] backlinks_order`,
@@ -233,11 +229,7 @@ pub async fn set_backlinks_order<S: AppHost>(
     };
     outl_config::save(&cfg).map_err(|e| e.to_string())?;
 
-    let root = state.storage_root()?;
-    let workspace = state.workspace_arc();
-    let index = state.backlink_index();
-    let barrier = state.projection_writer().map(|w| w.barrier());
-    compute_backlinks_offloaded(workspace, index, barrier, root, slug).await
+    backlinks_reply(state, slug, None).await
 }
 
 /// Resolve a batch of block ids to the distinct page/journal slugs they

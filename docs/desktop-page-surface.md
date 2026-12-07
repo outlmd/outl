@@ -49,8 +49,13 @@ Entering Insert by a path that bypasses `startEdit` (`i` / `A`, which write `edi
 ## Backlinks, nested pages, and the loading rule
 
 `components/PageSections.tsx` mounts `<InlineBacklinks />` then `<NestedPages />` below the outline (issue #275); what each renders is in [`docs/desktop-ux.md`](desktop-ux.md#backlinks-and-nested-pages-below-the-outline).
-They look alike and answer different questions — backlinks point *at* this page, nested pages live *under* its namespace — which is why the second is **not** gated on `backlinksOpen`.
-Folding the toggles together would hide one when the user muted the other.
+They look alike and answer different questions — backlinks point *at* this page, nested pages live *under* its namespace — which is why they fold independently (`@outl/shared/section-fold`, one global per-device flag each) and nothing gates one on the other.
+Backlinks is gated on its own fold: a folded section is unreachable, so `sectionOnScreen()` in `lib/cursor-region.ts` is false, `backlinkRowIds()` is empty, `j` / `k` skip the rows and no row chord can act on them.
+`toggleBacklinksFold` (`lib/backlinks-fold.ts`) is the one writer of that fold from the chord and the header.
+Folding with the cursor on a row or with a row editor open first commits the draft through the editor's own blur, then clears `editingBacklink` and `selectedBacklinkBlockId` together and lands on the last outline block, so `isEditing()` and `backlinkCursor()` never disagree after an unfold.
+Filtering is `lib/backlinks-filter.ts`: it holds the filter and the unfiltered total beside the rows, applies a reply only when its generation is current, and when a filter drops the row under the cursor lands on the first remaining row (else the last outline block).
+`applyBacklinksReply` in `lib/backlinks-fetch.ts` is the one owner of reading a reply, and a drain reply asked before a filter change, or landing while a set is in flight, is dropped like one asked before an order change.
+The header is [`BacklinksHeader.tsx`](desktop-ux.md#backlinks-fold-and-filter); the contract is [`client-backlinks.md`](client-backlinks.md#section-fold-issue-683).
 
 **Page deletion has two doors and one flow.**
 `g d` routes through `DeletePage`, which runs the same `window.confirm` + `deletePage(slug)` path as the sidebar row's hover `×` ([gesture](desktop-ux.md#sidebar--hover--to-delete-a-page)).

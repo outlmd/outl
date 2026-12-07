@@ -87,6 +87,8 @@ function reply(backlinks: Backlink[]): PageBacklinks {
   return {
     backlinks,
     backlinks_order: "newest",
+    backlinks_filter: { clauses: [] },
+    backlinks_total: 0,
     namespace_children: [],
     namespace_backlinks: [],
     namespace_backlinks_total: 0,
@@ -100,7 +102,6 @@ let dispose: (() => void) | undefined;
 function mount(backlinks: Backlink[]): HTMLElement {
   setAppState({
     page: OPEN_PAGE,
-    backlinksOpen: true,
     backlinks,
     backlinksOrder: "newest",
     editingBacklink: null,
@@ -126,7 +127,6 @@ afterEach(() => {
   setAppState({
     page: null,
     backlinks: [],
-    backlinksOpen: true,
     backlinksLoading: false,
     editingBacklink: null,
     lastError: null,

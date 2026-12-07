@@ -18,12 +18,12 @@ use serde::{Deserialize, Serialize};
 /// A user-facing capability that is NOT reachable through a chord.
 ///
 /// **Do not add a capability that already has an [`crate::Action`].**
-/// Backlinks (`ToggleBacklinks`), block properties (`OpenProperties`
-/// / `AddProperty`) and reminders (`OpenReminders` / `InsertRemind`)
-/// all have chords and full parity already, tracked in the `Action`
-/// table — a second entry here for any of them would be two catalogs
-/// disagreeing about the same fact, which is the drift RFC 0253
-/// exists to prevent.
+/// Folding the backlinks (`ToggleBacklinks`), block properties
+/// (`OpenProperties` / `AddProperty`) and reminders (`OpenReminders` /
+/// `InsertRemind`) already have chords, tracked in the `Action` table,
+/// each with its own per-client verdict. A second entry here for the
+/// same fact would be two catalogs disagreeing about it, which is the
+/// drift RFC 0253 exists to prevent.
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, Serialize, Deserialize)]
 #[serde(tag = "kind")]
 pub enum Capability {
@@ -303,7 +303,7 @@ pub enum Capability {
     ///
     /// A capability and not an `Action` on purpose. Many chords reach
     /// it and none of them is *the* chord for it, and
-    /// `Action::ToggleBacklinks` already covers the panel's visibility,
+    /// `Action::ToggleBacklinks` already covers folding the section,
     /// which is a different fact. Recording this one there would be two
     /// catalogs disagreeing about one thing.
     ///
@@ -332,6 +332,22 @@ pub enum Capability {
     /// `BacklinkInlineEdit` row used to be `Partial` for: nothing in
     /// its panel opened the source page.
     BacklinkOpenContext,
+
+    /// Narrowing the backlinks to a page by the pages, tags and words
+    /// they cite: include and exclude chips, matched on the cited block,
+    /// its subtree and the page it lives on
+    /// (`outl_actions::backlinks_filter`).
+    ///
+    /// A capability and not an `Action` on purpose. No chord reaches it
+    /// (it is a button in the Backlinks header and a popover), and
+    /// `Action::ToggleBacklinks` covers folding the section, which is a
+    /// different fact. Recording this one there would be two catalogs
+    /// disagreeing about one thing.
+    ///
+    /// The filter is device-local view state kept per page, and it
+    /// applies to direct backlinks only: the namespace mentions stay
+    /// unfiltered. The desktop is the only client that has it.
+    BacklinkFilter,
 
     /// Turning the selected block into a blockquote, or back, in one
     /// gesture — without typing the `"> "` marker.
@@ -438,6 +454,7 @@ impl Capability {
         Capability::PageEmbed,
         Capability::BacklinkInlineEdit,
         Capability::BacklinkOpenContext,
+        Capability::BacklinkFilter,
         Capability::BlockquoteToggle,
         Capability::PasteUrlOverSelection,
         Capability::DragToSelectBlocks,
@@ -456,7 +473,7 @@ mod tests {
     /// what makes forgetting impossible: it will not compile once a
     /// new variant exists until this function's `match` grows an arm
     /// for it too.
-    const EXPECTED_34: usize = 34;
+    const EXPECTED_35: usize = 35;
 
     fn name(cap: Capability) -> &'static str {
         match cap {
@@ -487,6 +504,7 @@ mod tests {
             Capability::PageEmbed => "PageEmbed",
             Capability::BacklinkInlineEdit => "BacklinkInlineEdit",
             Capability::BacklinkOpenContext => "BacklinkOpenContext",
+            Capability::BacklinkFilter => "BacklinkFilter",
             Capability::BlockquoteToggle => "BlockquoteToggle",
             Capability::PasteUrlOverSelection => "PasteUrlOverSelection",
             Capability::DragToSelectBlocks => "DragToSelectBlocks",
@@ -510,9 +528,9 @@ mod tests {
         );
         assert_eq!(
             names.len(),
-            EXPECTED_34,
-            "Capability::ALL has {} entries but the enum has {EXPECTED_34} variants \
-             : add the new variant to Capability::ALL (and bump EXPECTED_34)",
+            EXPECTED_35,
+            "Capability::ALL has {} entries but the enum has {EXPECTED_35} variants \
+             : add the new variant to Capability::ALL (and bump EXPECTED_35)",
             names.len(),
         );
     }

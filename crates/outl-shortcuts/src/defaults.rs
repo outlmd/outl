@@ -20,6 +20,7 @@ mod find;
 mod focus;
 mod move_block;
 mod overlay;
+mod panels;
 mod tasks;
 mod visual;
 
@@ -43,8 +44,8 @@ use chords::{
 /// - `Cmd+\` is **1Password's** global autofill shortcut on macOS.
 ///   Hijacking it breaks every user who has 1Password installed.
 ///
-/// Sidebar / backlinks panel toggles ride `Cmd+Shift+E` (mirrors
-/// VS Code's "explorer" pane) and `Cmd+Shift+B`.
+/// Sidebar toggle and backlinks fold ride `Cmd/Ctrl+Shift+E` (mirrors
+/// VS Code's "explorer" pane) and `Cmd/Ctrl+Shift+B`; see `panels.rs`.
 pub fn default_bindings() -> Vec<Binding> {
     use Mode::*;
 
@@ -57,18 +58,6 @@ pub fn default_bindings() -> Vec<Binding> {
         // every outliner has: `T` for *task* / TODO. We freed `Cmd+T`
         // for the ToggleTodo binding below.
         Binding::new(meta('j'), Global, Action::OpenToday, "Open today's journal"),
-        Binding::new(
-            shift_meta_ch('e'),
-            Global,
-            Action::ToggleSidebar,
-            "Toggle sidebar",
-        ),
-        Binding::new(
-            shift_meta_ch('b'),
-            Global,
-            Action::ToggleBacklinks,
-            "Toggle backlinks panel",
-        ),
         Binding::new(meta(','), Global, Action::OpenSettings, "Open settings"),
         Binding::new(meta('['), Global, Action::NavigateBack, "Back / prev day"),
         Binding::new(meta(']'), Global, Action::NavigateForward, "Fwd / next day"),
@@ -741,5 +730,6 @@ pub fn default_bindings() -> Vec<Binding> {
     rows.extend(visual::bindings());
     rows.extend([overlay::bindings(), capture::bindings(), focus::bindings()].concat());
     rows.extend([tasks::bindings(), move_block::bindings(), find::bindings()].concat());
+    rows.extend(panels::bindings());
     rows
 }

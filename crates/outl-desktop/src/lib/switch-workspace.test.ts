@@ -80,7 +80,7 @@ describe("switchWorkspace", () => {
       selectedBlockId: "b1",
       editingBlockId: "b1",
       mode: "edit",
-      backlinks: [{ block_id: "x" } as never],
+      backlinks: [{ block_id: "x", source_block: { id: "x", children: [] } } as never],
     });
     dialog.open.mockResolvedValue("/ws/other");
     const d = deps();

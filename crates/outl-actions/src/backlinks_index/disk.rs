@@ -38,7 +38,7 @@ use crate::page::PageMeta;
 pub fn build_backlink_index_from_disk(metas: &[PageMeta], root: &Path) -> BacklinkIndex {
     let started = std::time::Instant::now();
     let mut index = BacklinkIndex {
-        claims: PageClaims::from_metas(metas),
+        claims: Arc::new(PageClaims::from_metas(metas)),
         ..BacklinkIndex::default()
     };
     for meta in metas {

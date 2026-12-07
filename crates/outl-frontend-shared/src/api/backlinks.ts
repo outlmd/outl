@@ -18,11 +18,73 @@
 import { invoke } from "@tauri-apps/api/core";
 
 import type {
+  Backlink,
   BacklinksOrder,
   CreateBlockReply,
-  PageBacklinks,
+  NamespaceChild,
   PageView,
 } from "./types";
+
+/** Mirrors `outl_actions::BacklinkFilterFacet` (tagged on `kind`). */
+export type BacklinkFilterFacet =
+  | { kind: "page"; slug: string; label: string; page_id: string | null }
+  | { kind: "text"; query: string };
+
+/** Mirrors `outl_actions::BacklinkFilterClause`. */
+export interface BacklinkFilterClause {
+  facet: BacklinkFilterFacet;
+  exclude: boolean;
+}
+
+/** Mirrors `outl_actions::BacklinkFilter`. Clauses AND. */
+export interface BacklinkFilter {
+  clauses: BacklinkFilterClause[];
+}
+
+/** Mirrors `outl_actions::BacklinkFacet`: one popover candidate. */
+export interface BacklinkFacet {
+  slug: string;
+  page_id: string | null;
+  label: string;
+  is_journal: boolean;
+  count: number;
+}
+
+/**
+ * Reply from `pageBacklinks(slug)`, `setBacklinksOrder(...)` and
+ * `setBacklinksFilter(...)`.
+ *
+ * Backlinks are fetched lazily, decoupled from {@link PageView}, so the
+ * O(blocks-in-workspace) `backlinks_for_page` scan never blocks the
+ * journal appearing. Mirrors the Rust `BacklinksReply`.
+ */
+export interface PageBacklinks {
+  backlinks: Backlink[];
+  backlinks_order: BacklinksOrder;
+  /** The filter this reply was narrowed by; `{ clauses: [] }` when none. */
+  backlinks_filter: BacklinkFilter;
+  /** Direct backlinks before the filter ("12 of 312"). */
+  backlinks_total: number;
+  /**
+   * Blocks that reached this page only through a descendant —
+   * `#os/linux` arriving at `os` (issue #275). **Capped** server-side;
+   * `namespace_backlinks_total` is the real count, so a client can say
+   * "showing 50 of 3,221" instead of implying the list is complete.
+   *
+   * Its own field rather than mixed into `backlinks` because the set
+   * has no natural size: on a real workspace `buser` names 448 sources
+   * and collects 3,221 more this way. Render it as a collapsed section.
+   */
+  namespace_backlinks: Backlink[];
+  /** Blocks reaching this page through a descendant, before the cap. */
+  namespace_backlinks_total: number;
+  /**
+   * Pages nested under this one's namespace — `os` gets `os/linux` and
+   * `os/linux/debian` (issue #275). Title-sorted, every level, each row
+   * carrying its `depth` so no client splits a title on `/` itself.
+   */
+  namespace_children: NamespaceChild[];
+}
 
 /**
  * Compute a page's backlinks lazily, off the page-open path.
@@ -49,6 +111,27 @@ export function setBacklinksOrder(
   slug: string,
 ): Promise<PageBacklinks> {
   return invoke<PageBacklinks>("set_backlinks_order", { order, slug });
+}
+
+/**
+ * Save the backlinks filter for `slug` on this device and get its backlinks
+ * back narrowed by it. View state: never an `Op`, never a page property.
+ * Rejects with the backend's sentence for a blank text, an invalid slug or
+ * the page's own clause.
+ */
+export function setBacklinksFilter(
+  slug: string,
+  filter: BacklinkFilter,
+): Promise<PageBacklinks> {
+  return invoke<PageBacklinks>("set_backlinks_filter", { slug, filter });
+}
+
+/**
+ * The popover's candidates with counts, over the unfiltered direct hits.
+ * Ask only while the filter popover is open (root `CLAUDE.md` invariant 15).
+ */
+export function backlinkFacets(slug: string): Promise<BacklinkFacet[]> {
+  return invoke<BacklinkFacet[]>("backlink_facets", { slug });
 }
 
 /**

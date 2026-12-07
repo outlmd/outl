@@ -134,7 +134,7 @@ describe("vim keys in the stream", () => {
   it("j_inside_the_backlinks_does_not_cross_until_the_last_row", () => {
     focusDay(D1, [block("a")], "a");
     const link = (id: string) => ({ block_id: id, source_block: block(id), ancestors: [] });
-    setAppState({ backlinks: [link("r1"), link("r2")], backlinksOpen: true } as never);
+    setAppState({ backlinks: [link("r1"), link("r2")] } as never);
     const ids = backlinkRowIds();
     expect(ids.length).toBe(2);
     setAppState({ selectedBlockId: null, selectedBacklinkBlockId: ids[0] } as never);

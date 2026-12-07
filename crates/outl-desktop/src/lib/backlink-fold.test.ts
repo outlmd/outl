@@ -97,7 +97,6 @@ describe("ToggleCollapsed on a focused backlink row", () => {
       page: { id: "pg-1", slug: "today", title: "Today", kind: "journal" },
       outline: [block("blk-1", { children: [block("blk-2")] })],
       backlinks,
-      backlinksOpen: true,
       focusBlockId: null,
       selectedBlockId: null,
       selectedBacklinkBlockId: "blk-a",
@@ -120,6 +119,8 @@ describe("ToggleCollapsed on a focused backlink row", () => {
     vi.mocked(pageBacklinks).mockResolvedValue({
       backlinks: [],
       backlinks_order: "newest",
+      backlinks_filter: { clauses: [] },
+      backlinks_total: 0,
       namespace_backlinks: [],
       namespace_backlinks_total: 0,
       namespace_children: [],

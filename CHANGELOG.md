@@ -7,6 +7,18 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Added
 
+- **Backlinks, Nested pages and Mentions fold under their header on the desktop.**
+  Click the `▸` / `▾` header, or press `Cmd/Ctrl+Shift+B` for Backlinks.
+  A folded header keeps its count (`Backlinks · 312`), `j` / `k` skip rows you can't see, and folding with the cursor on a row saves your draft and moves you back to the outline.
+  The fold is one setting per device, not per page, and the phone gets it for Nested pages and Mentions.
+  `Cmd/Ctrl+Shift+B` now fires with Ctrl on Linux and Windows too, and it used to remove the section instead of folding it ([Section fold](docs/client-backlinks.md#section-fold-issue-683)).
+
+- **Filter a page's backlinks by page, tag or words on the desktop.**
+  The filter button in the Backlinks header opens a list of the pages your backlinks mention, with counts.
+  Click to include one, Shift+click to leave it out, or type words and press Enter (include) or Shift+Enter (exclude).
+  Chips in the header show what is active, the count reads `12 of 312 refs`, and each filter sticks to its page on that device.
+  A chip follows its page through a rename or a merge, and the terminal and the phone still list every backlink ([Backlinks filter](docs/client-backlinks.md#backlinks-filter-issue-685)).
+
 - **The journal reads as one scroll on every client, and the keyboard walks it.**
   Scrolling down shows older days, each laid out as a full page with its own header (the desktop has no pinned header in the stream), loaded as you near the end, so it feels like turning to the previous page.
   On the desktop and the TUI, plain `j` / `k` and the arrows cross the edge of a day (linked references included) in Normal mode and land on the first or last row, so `j` then `k` comes back to the same row.

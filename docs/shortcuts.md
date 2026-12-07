@@ -66,8 +66,9 @@ Only [`client-parity.md`](client-parity.md) is generated.
 | Toggle focus mode (outline only) | `z f` (chord; `F` is find-backward and a terminal sees `Ctrl+Shift+F` as `Ctrl+F`) | `Cmd/Ctrl+Shift+F` | focus button in the capsule |
 | Quick capture to today | _open today and add a block_ | `Cmd/Ctrl+Shift+Space` (from anywhere) | capture button / `outl://capture` |
 | Sync panel (pending per device, merged edits, undo) | `:sync` | Settings, Sync | Devices sheet |
-| Toggle backlinks panel | `Ctrl+B` | `Cmd/Ctrl+Shift+B` | inline below outline |
+| Fold or unfold backlinks (the TUI hides the whole panel; it shows again the next time you open outl; the phone can't fold backlinks yet) | `Ctrl+B` (hides) | `Cmd/Ctrl+Shift+B`, or click the header | _not yet_ |
 | Toggle backlinks order (newest/oldest) | `Ctrl+O` | direction button in the backlinks header | direction button in the backlinks header |
+| Filter backlinks by page, tag or words | _not in the terminal_ | filter button in the backlinks header (no chord; `F6` reaches the header) | _not on the phone_ |
 | Open settings | _via `:settings`_ | `Cmd/Ctrl+,` | gear icon |
 | Toggle help overlay | `?` | `?` (nothing focused) | help button |
 | Quit | `q q` (chord) / `Z Z` (vim alias) / `Ctrl+C` | `Cmd/Ctrl+Q` (OS) | none |
@@ -77,9 +78,9 @@ Only [`client-parity.md`](client-parity.md) is generated.
 > **`Ctrl+T` on a query-result row (TUI).** A [query](query.md) result is a block whose whole text is one `!((blk-…))` embed. Cycling it acts on the *source* block, never prefixing the token, which would destroy the reference, then re-runs the page's query so the list updates on the spot.
 
 **Defaults the user often asks about.**
-Both clients ship with **sidebar and backlinks panel HIDDEN** (`show_sidebar: false`, `show_backlinks: false`).
-Editor-hero on first launch, the user opts the panels in with the chord.
-This matches Bear / Ulysses on the desktop and `outl-tui`'s historical behaviour.
+Both clients ship with the **sidebar hidden** and the **backlinks shown** (the desktop's `sidebarOpen` starts `false`, and its backlinks section starts unfolded).
+The sidebar chord opens the sidebar.
+On the desktop the backlinks chord folds the section under its header, and the fold is remembered for every page on that device; the terminal's `Ctrl+B` hides the whole panel.
 
 ### Why the shifted variants for sidebar / backlinks
 

@@ -170,12 +170,12 @@ pub fn support(action: Action) -> ClientSupport {
         // Mobile: type `>` in the Search or Pages sheet.
         Action::OpenCommandPalette => row!(Full, Full, Full),
         Action::ToggleHelp => row!(Full, Full, Full),
-        Action::ToggleSidebar => row!(
+        Action::ToggleSidebar => row!(Full, Full, NotApplicable(why::MOBILE_SINGLE_PANE)),
+        Action::ToggleBacklinks => row!(
+            Partial(why::TUI_HIDES_BACKLINKS),
             Full,
-            Full,
-            NotApplicable("Mobile is single-pane — the page switcher replaces the sidebar.")
+            Missing(why::MOBILE_NO_BACKLINKS_FOLD)
         ),
-        Action::ToggleBacklinks => row!(Full, Full, Full),
         Action::OpenSettings => row!(Full, Full, Full),
         Action::QuickCapture => row!(Missing(why::TUI_NO_CAPTURE), Full, Full),
         Action::ExportMarkdown => row!(Missing(why::TUI_NO_EXPORT), Full, Full),

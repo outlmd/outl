@@ -158,7 +158,7 @@ fn every_client_declares_support_for_every_capability() {
             let _ = s.get(client);
         }
     }
-    assert_eq!(Capability::ALL.len(), 34, "Capability::ALL changed size");
+    assert_eq!(Capability::ALL.len(), 35, "Capability::ALL changed size");
 }
 
 #[test]
@@ -251,4 +251,30 @@ fn the_journal_stream_is_full_on_the_guis_and_partial_on_the_tui_with_the_why() 
         why.contains("one day at a time") && why.contains("previous day"),
         "the nudge has to say what the TUI does instead: {why:?}",
     );
+}
+
+#[test]
+fn backlink_filter_is_desktop_only_and_says_why() {
+    let s = capability_support(Capability::BacklinkFilter);
+    assert!(matches!(s.desktop, Full));
+    for client in [Client::Tui, Client::Mobile] {
+        let why = s
+            .get(client)
+            .nudge()
+            .expect("a Missing client explains itself");
+        assert!(why.contains("desktop"), "{client:?}: {why}");
+    }
+    assert!(matches!(s.tui, Missing(_)));
+    assert!(matches!(s.mobile, Missing(_)));
+}
+
+#[test]
+fn toggle_backlinks_states_each_client_honestly() {
+    let s = crate::support::support(crate::Action::ToggleBacklinks);
+    // The terminal hides the whole panel: not the same thing as a fold.
+    assert!(matches!(s.tui, Support::Partial(_)));
+    assert!(matches!(s.desktop, Support::Full));
+    assert!(matches!(s.mobile, Support::Missing(_)));
+    assert!(s.tui.nudge().is_some_and(|why| why.contains("hides")));
+    assert!(s.mobile.nudge().is_some_and(|why| why.contains("fold")));
 }

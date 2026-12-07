@@ -519,8 +519,8 @@ pub(crate) fn handle_normal_key(app: &mut App, key: KeyEvent) -> Result<bool> {
         KeyCode::Char('$') | KeyCode::End => app.cursor_to_end(),
         // Toggle backlinks panel. `Ctrl+B` (Ctrl+Shift+B too — most
         // terminals collapse them). Mirrors the desktop's
-        // `Cmd+Shift+B`; both clients hide backlinks by default and
-        // open them on demand.
+        // `Cmd+Shift+B`, which folds the section; here it hides it.
+        // See `Action::ToggleBacklinks` in `support.rs`.
         //
         // Must come **before** the unconditional `Char('b')` (vim
         // word-left) below — Rust matches arms top-to-bottom and a

@@ -200,19 +200,6 @@ export interface AppStateShape {
    */
   sidebarOpen: boolean;
   /**
-   * Backlinks (right pane) visibility. Toggled with
-   * `Cmd/Ctrl+Shift+B` (mirrors the TUI's `Ctrl+B`; we picked the
-   * shifted variant on the desktop to keep `Cmd+B` reserved for the
-   * universal markdown "bold" chord).
-   *
-   * Defaults to `true`: references stay visible below the outline so
-   * a page's incoming links are discoverable without a chord. The
-   * inline section only renders when the page actually has backlinks
-   * (`<InlineBacklinks />` guards on `appState.backlinks.length`), so
-   * an open default costs nothing on pages with no references.
-   */
-  backlinksOpen: boolean;
-  /**
    * Direction of the backlinks list (issue #142): `"newest"` puts the
    * most recently referenced page on top (default), `"oldest"` flips
    * it. Loaded from `config.toml` at boot (via `getSettings`) and
@@ -403,7 +390,6 @@ const [state, setState] = createStore<AppStateShape>({
   lastVisualRange: null,
   blockClipboard: null,
   sidebarOpen: false,
-  backlinksOpen: true,
   backlinksOrder: "newest",
   backlinksLoading: false,
   caretIntent: null,
@@ -434,8 +420,9 @@ export { state as appState, setState as setAppState };
  * the click path each carried their own list — a seven-key union in
  * `chrome-handlers.ts`, five inline flips in `<ChromeToggleBar />` — and
  * the two never agreed: `trashOpen` and `marketplaceOpen` are clickable
- * and absent from the union, `backlinksOpen` and `tasksOpen` are the
- * other way round.
+ * and absent from the union, `tasksOpen` is the
+ * other way round. (The Backlinks fold is not a flag: it is
+ * `@outl/shared/section-fold`'s per-device preference.)
  */
 export type PanelFlag = Exclude<Extract<keyof AppStateShape, `${string}Open`>, "graphOpen">;
 

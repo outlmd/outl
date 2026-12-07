@@ -52,7 +52,7 @@ It is the string the client shows when the user reaches for the action, so it is
 | `OpenCommandPalette` | ✅ | ✅ | ✅ |
 | `ToggleHelp` | ✅ | ✅ | ✅ |
 | `ToggleSidebar` | ✅ | ✅ | — _Mobile is single-pane — the page switcher replaces the sidebar._ |
-| `ToggleBacklinks` | ✅ | ✅ | ✅ |
+| `ToggleBacklinks` | ⚠️ The terminal hides the whole backlinks panel with `Ctrl+B` instead of folding it under its header, and it shows again the next time you open outl. | ✅ | ❌ Backlinks can't be folded on the phone yet, so they always show below the page. Scroll past them to reach nested pages. |
 | `OpenSettings` | ✅ | ✅ | ✅ |
 | `QuickCapture` | ❌ The terminal has no capture box yet; open today's journal and add a block. | ✅ | ✅ |
 | `ExportMarkdown` | ❌ Export isn't in the terminal yet; the workspace `.md` files are already plain Markdown. | ✅ | ✅ |
@@ -181,7 +181,7 @@ the drift this RFC exists to prevent.
 | `Assets` | ✅ | ✅ | ✅ |
 | `PeerPairing` | ❌ Pairing a new device isn't in the TUI — run `outl peer pair` or `outl peer qr` from a terminal, or pair from the desktop or mobile app. | ⚠️ The desktop can host a pairing (show the QR / ticket) but has no camera to scan one — to join an existing workspace from a desktop, run `outl peer pair` in a terminal. | ✅ |
 | `ReminderNotificationActions` | ❌ Reminder banners can't carry buttons here — open the reminders list (g n in the TUI, Cmd/Ctrl+Shift+R on desktop) to snooze or tick off what came due. | ❌ Reminder banners can't carry buttons here — open the reminders list (g n in the TUI, Cmd/Ctrl+Shift+R on desktop) to snooze or tick off what came due. | ✅ |
-| `NestedPages` | ⚠️ The TUI lists nested pages but can't open one from that list — press Ctrl+P and type the page name (`os/linux`) to jump there. | ✅ | ✅ |
+| `NestedPages` | ⚠️ The TUI lists nested pages but can't open one from that list — press Ctrl+P and type the page name (`os/linux`) to jump there. The list can't be folded in the terminal either; it always shows. | ✅ | ✅ |
 | `ToolbarOrderLock` | — _There's no on-screen toolbar to pin here — these actions have fixed keyboard shortcuts, so they never move._ | — _There's no on-screen toolbar to pin here — these actions have fixed keyboard shortcuts, so they never move._ | ✅ |
 | `OpenExternalFile` | — _A file manager has no terminal client to hand a file to — open the file in the desktop app, or paste its text into a block._ | ✅ | ❌ Opening a file into outl from another app isn't wired up on mobile yet — send it to a computer and open it there, or paste the text into a block. |
 | `TableRendering` | ⚠️ A table wider than the pane wraps instead of scrolling sideways — every row is still there, the columns just stop lining up. Widen the terminal, or open the page in the desktop app. | ✅ | ✅ |
@@ -199,6 +199,7 @@ the drift this RFC exists to prevent.
 | `PageEmbed` | ✅ | ✅ | ✅ |
 | `BacklinkInlineEdit` | ✅ | ✅ | ✅ |
 | `BacklinkOpenContext` | ✅ | ✅ | ✅ |
+| `BacklinkFilter` | ❌ The terminal lists every backlink to the page; it can't narrow them by page, tag or words yet. The desktop app can. | ✅ | ❌ Backlinks can't be filtered on the phone yet, so every one is listed. The desktop app can narrow them, and keeps that filter on that computer. |
 | `BlockquoteToggle` | ❌ There's no one-gesture blockquote here yet. Type `> ` at the front of a block to quote it, and delete those two characters to unquote it. On a task block it goes after the marker rather than before it, which is what keeps the checkbox. | ✅ | ✅ |
 | `PasteUrlOverSelection` | ✅ | ✅ | ✅ |
 | `DragToSelectBlocks` | ⚠️ Dragging across blocks selects them once `[tui] mouse_capture = true` is set in `outl.toml`. It is off by default because it replaces the terminal's own text selection. Without it, press `V` to start a range and `j` / `k` to grow it. | ✅ | ⚠️ On the phone a drag scrolls the page. Long-press a block, choose "Select blocks", then tap another block to grow the range. |

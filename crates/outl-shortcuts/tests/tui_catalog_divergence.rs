@@ -307,6 +307,12 @@ const AGREED: &[(&str, Mode, Action)] = &[
     ("Ctrl+Enter", Mode::Normal, Action::ToggleTodo),
     ("Ctrl+t", Mode::Normal, Action::ToggleTodo),
     ("Ctrl+f", Mode::Global, Action::FindInPage),
+    // The TUI's `Char('b' | 'B') if CONTROL` arm (`input/normal.rs`) toggles
+    // the same panel; it hides instead of folding, which `support.rs`
+    // records as `Partial`.
+    ("Ctrl+Shift+b", Mode::Global, Action::ToggleBacklinks),
+    // The `Ctrl+E` arm matches both cases.
+    ("Ctrl+Shift+e", Mode::Global, Action::ToggleSidebar),
     // `/` is vim's search key on both: the TUI's Normal arm opens the
     // find bar, the slash menu it used to open moved to `\`.
     ("/", Mode::Normal, Action::FindInPage),

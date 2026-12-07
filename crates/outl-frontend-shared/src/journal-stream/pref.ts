@@ -1,5 +1,7 @@
 import { createSignal } from "solid-js";
 
+import { safeStore, type PrefStore } from "../local-store";
+
 /**
  * Whether the journal shows the days before the open one, one scroll.
  *
@@ -11,17 +13,7 @@ import { createSignal } from "solid-js";
  */
 export const STREAM_PREF_KEY = "outl.journal-stream";
 
-type Store = Pick<Storage, "getItem" | "setItem">;
-
-function safeStore(): Store | null {
-  try {
-    return typeof localStorage === "undefined" ? null : localStorage;
-  } catch {
-    return null;
-  }
-}
-
-export function readStreamPreference(store: Store | null = safeStore()): boolean {
+export function readStreamPreference(store: PrefStore | null = safeStore()): boolean {
   try {
     return store?.getItem(STREAM_PREF_KEY) !== "false";
   } catch {
@@ -34,7 +26,7 @@ const [enabled, setEnabledSignal] = createSignal(readStreamPreference());
 /** Whether the stream is on. Default `true`. */
 export const streamEnabled = enabled;
 
-export function setStreamEnabled(next: boolean, store: Store | null = safeStore()): void {
+export function setStreamEnabled(next: boolean, store: PrefStore | null = safeStore()): void {
   setEnabledSignal(next);
   try {
     store?.setItem(STREAM_PREF_KEY, String(next));

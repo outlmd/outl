@@ -17,6 +17,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 
 import { openFind } from "./find-session";
 import { type HandlerCtx, lookupBlock } from "./handler-context";
+import { toggleBacklinksFold } from "./backlinks-fold";
 import { type ActionHandlers } from "./shortcuts";
 import { appState, setAppState, toggleGraph, togglePanel } from "./store";
 import { exitVisual } from "./visual-handlers";
@@ -67,7 +68,7 @@ export function chromeHandlers(ctx: HandlerCtx): ActionHandlers {
     FindInPage: openFind,
     OpenSettings: () => togglePanel("settingsOpen"),
     ToggleSidebar: () => togglePanel("sidebarOpen"),
-    ToggleBacklinks: () => togglePanel("backlinksOpen"),
+    ToggleBacklinks: toggleBacklinksFold,
     ToggleHelp: () => togglePanel("helpOpen"),
     // ── read-only panels ──────────────────────────────────────────
     //

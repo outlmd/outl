@@ -86,6 +86,12 @@ impl SearchQuery {
         Some(Self { phrase, check })
     }
 
+    /// The normalized phrase: lowercased, terms joined by one space.
+    /// `SearchQuery::new(q.phrase())` parses back to an equal query.
+    pub fn phrase(&self) -> &str {
+        &self.phrase
+    }
+
     /// Whether the query is one word, so the phrase and the term coincide.
     pub fn is_single_word(&self) -> bool {
         self.check.len() == 1 && self.phrase == self.check[0]

@@ -55,6 +55,7 @@ pub mod asset;
 pub mod backlinks;
 pub mod backlinks_create;
 pub mod backlinks_crumbs;
+pub mod backlinks_filter;
 pub mod backlinks_index;
 mod backlinks_keys;
 pub mod backlinks_sort;
@@ -121,6 +122,11 @@ pub use asset::{assets_dir, import_asset, import_asset_bytes, resolve_asset_path
 pub use backlinks::{backlinks_for_page, backlinks_for_target, extract_refs, Backlink};
 pub use backlinks_create::{create_from_backlink_row, RowLanding, RowSide};
 pub use backlinks_crumbs::BacklinkCrumb;
+pub use backlinks_filter::{
+    apply_backlink_filter, backlink_facets, backlink_filters_path, BacklinkFacet, BacklinkFilter,
+    BacklinkFilterBook, BacklinkFilterClause, BacklinkFilterError, BacklinkFilterFacet,
+    FilterScope, HitMentions,
+};
 pub use backlinks_index::{
     build_backlink_index, build_backlink_index_from_disk, BacklinkIndex, SplitBacklinks,
 };

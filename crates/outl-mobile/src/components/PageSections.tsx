@@ -121,6 +121,7 @@ export function PageSections(props: PageSectionsProps): JSX.Element {
 
       <NestedPages
         class="px-5 pt-4"
+        headerClass="min-h-11"
         children={props.backlinks?.namespace_children ?? []}
         // Always a regular page: `outl_actions::namespace::descendants`
         // filters journals out, pinned by `a_journal_is_never_nested`.
@@ -129,6 +130,7 @@ export function PageSections(props: PageSectionsProps): JSX.Element {
 
       <NamespaceMentions
         class="px-5 pt-4"
+        headerClass="min-h-11"
         backlinks={props.backlinks?.namespace_backlinks ?? []}
         total={props.backlinks?.namespace_backlinks_total ?? 0}
         onOpen={(slug) => props.onOpenPage(slug, "page")}

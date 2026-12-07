@@ -469,6 +469,14 @@ pub fn capability_support(cap: Capability) -> ClientSupport {
             mobile: Full,
         },
 
+        // Desktop: the filter button in the Backlinks header (`BacklinkFilterPopover.tsx`),
+        // matched in `outl_actions::backlinks_filter`. Mobile and the TUI list every row.
+        Capability::BacklinkFilter => ClientSupport {
+            tui: Missing(why::TUI_NO_BACKLINK_FILTER),
+            desktop: Full,
+            mobile: Missing(why::MOBILE_NO_BACKLINK_FILTER),
+        },
+
         // The `/quote` row of the inline slash menu on both GUI clients,
         // which `@outl/shared/slash`'s `createNativeSlashOps` routes to
         // the `toggle_quote` command every Tauri client registers. The

@@ -16,7 +16,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use super::BacklinkIndex;
-use crate::backlinks_keys::{name_keys_for_page, TargetKey};
+use crate::backlinks_keys::{name_key_table, TargetKey};
 use crate::graph::{GraphEdge, GraphNode, PageGraph};
 use crate::page::PageMeta;
 
@@ -46,7 +46,7 @@ impl BacklinkIndex {
             .map(|(m, i)| (m.slug.as_str(), i))
             .collect();
 
-        let targets = self.targets_by_key(&pages);
+        let targets = name_key_table(&pages, &self.claims);
         let links = self.links(&index_of, &targets);
 
         let mut neighbours: Vec<BTreeSet<u32>> = vec![BTreeSet::new(); pages.len()];
@@ -82,26 +82,6 @@ impl BacklinkIndex {
         PageGraph { nodes, edges }
     }
 
-    /// `Ref` / `Tag` key → the pages answering to it, built once.
-    /// Several pages can answer to one key (`#foo` reaches both the
-    /// page titled "Foo" and the page slugged `foo`), the same way the
-    /// backlinks panel shows that block on both.
-    fn targets_by_key(&self, pages: &[&PageMeta]) -> HashMap<TargetKey, Vec<u32>> {
-        let mut targets: HashMap<TargetKey, Vec<u32>> = HashMap::new();
-        for (meta, i) in pages.iter().zip(0u32..) {
-            for key in name_keys_for_page(meta, &self.claims) {
-                if !matches!(key, TargetKey::Ref(_) | TargetKey::Tag(_)) {
-                    continue;
-                }
-                let slot = targets.entry(key).or_default();
-                if !slot.contains(&i) {
-                    slot.push(i);
-                }
-            }
-        }
-        targets
-    }
-
     /// Walk each citing page's indexed blocks and aggregate per pair.
     fn links(
         &self,
@@ -120,7 +100,7 @@ impl BacklinkIndex {
                     continue;
                 };
                 hit.clear();
-                for key in &entry.keys {
+                for key in entry.keys.iter() {
                     let by_ref = matches!(key, TargetKey::Ref(_));
                     for &target in targets.get(key).into_iter().flatten() {
                         if target != source {

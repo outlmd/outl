@@ -357,6 +357,13 @@ pub struct BacklinksReply {
     pub backlinks: Vec<Backlink>,
     /// Direction the list was sorted in (`[display] backlinks_order`).
     pub backlinks_order: outl_config::BacklinksOrder,
+    /// The filter this reply was narrowed by (#685), relabelled to current
+    /// titles; empty when none. Device-local, per page: see
+    /// `outl_actions::backlinks_filter`.
+    pub backlinks_filter: outl_actions::BacklinkFilter,
+    /// Direct backlinks **before** the filter, so a client can say
+    /// "12 of 312".
+    pub backlinks_total: usize,
     /// Blocks that reached this page only through a descendant —
     /// `#os/linux` arriving at `os` (issue #275). **Capped** at
     /// `commands::page_backlinks::NAMESPACE_BACKLINK_CAP`;

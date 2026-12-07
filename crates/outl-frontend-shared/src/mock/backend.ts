@@ -1,4 +1,4 @@
-import type { Backlink, Palette, PageMeta, TimelineEvent } from "../api/types";
+import type { Backlink, BacklinkFilter, PageBacklinks, Palette, PageMeta, TimelineEvent } from "../api/types";
 import presets from "./presets.json";
 import { matchesQuery, searchQuery } from "../search";
 import { journalSlug, MockWorkspace, shiftDay } from "./workspace";
@@ -137,6 +137,19 @@ export function createMockBackend(ws = new MockWorkspace(), today = new Date()) 
     return out;
   };
 
+  const backlinksReply = (slug: string, filter: BacklinkFilter): PageBacklinks => {
+    const hits = backlinks(slug);
+    return {
+      backlinks: hits,
+      backlinks_order: settings.backlinks_order as PageBacklinks["backlinks_order"],
+      backlinks_filter: filter,
+      backlinks_total: hits.length,
+      namespace_backlinks: [],
+      namespace_backlinks_total: 0,
+      namespace_children: [],
+    };
+  };
+
   /**
    * A stand-in for `graph_snapshot`, over the mock's own backlinks. The
    * real graph is `outl_actions::BacklinkIndex::page_graph`; this is not
@@ -251,13 +264,10 @@ export function createMockBackend(ws = new MockWorkspace(), today = new Date()) 
         const p = ws.bySlug(slug);
         return { slug, view: p && p.meta.kind === "journal" ? ws.view(p) : null, hidden_rows: 0 };
       }),
-    page_backlinks: (a) => ({
-      backlinks: backlinks(String(a.slug)),
-      backlinks_order: settings.backlinks_order,
-      namespace_backlinks: [],
-      namespace_backlinks_total: 0,
-      namespace_children: [],
-    }),
+    page_backlinks: (a) => backlinksReply(String(a.slug), { clauses: [] }),
+    // Echoes the filter without narrowing: the mock has no facet matcher.
+    set_backlinks_filter: (a) => backlinksReply(String(a.slug), a.filter as BacklinkFilter),
+    backlink_facets: () => [],
     resolve_page_labels: (a) => (a.nodeIds as string[]).map(() => ""),
     resolve_embeds: () => [],
     known_property_keys: () => [],

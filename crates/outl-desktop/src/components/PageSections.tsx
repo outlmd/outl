@@ -26,13 +26,13 @@ export interface PageSectionsProps {
  * is the reason they sit together here rather than being nested in
  * each other:
  *
- * - **Backlinks** — blocks that point *at* this page. Toggled by
- *   `Cmd/Ctrl+Shift+B`, derived from referencing blocks.
+ * - **Backlinks** — blocks that point *at* this page. Folded by
+ *   `Cmd/Ctrl+Shift+B` or its header, derived from referencing blocks.
  * - **Nested pages** — pages that live *under* this one's namespace
- *   (`os` → `os/linux`, `os/linux/debian`, issue #275). Deliberately
- *   **not** gated on `backlinksOpen`: folding the two toggles together
- *   would hide one when the user muted the other. Derived from page
- *   titles.
+ *   (`os` → `os/linux`, `os/linux/debian`, issue #275). Folds on its own
+ *   header (`@outl/shared/section-fold`, one preference per section):
+ *   folding the sections together would hide one when the user muted the
+ *   other. Derived from page titles.
  *
  * Each section renders nothing when it has nothing to show, so this
  * component is free when a page has neither.

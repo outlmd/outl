@@ -5,12 +5,12 @@ import {
   backlinkRowOp,
   openRef,
   runCodeBlock,
-  setBacklinksOrder,
 } from "@outl/shared/api/commands";
 import { backlinkCommitPlan } from "@outl/shared/backlink-edit";
 import { lateSectionVisible, sameCrumbTrail } from "@outl/shared/outline";
 import type { Backlink, BlockNode, PageKind } from "@outl/shared/api/types";
 import { PageGlyph } from "@outl/shared/icons";
+import { sectionFolded } from "@outl/shared/section-fold";
 
 import {
   backlinkCursor,
@@ -26,9 +26,11 @@ import {
 import { resetForNavigation } from "../lib/page-change";
 import { applyPageState, resolveBacklinkTransclusions } from "../lib/page-view";
 import { trackBacklinks } from "../lib/backlinks-fetch";
+import { backlinksFilterActive, backlinksTotal } from "../lib/backlinks-filter";
 import { appState, setAppState } from "../lib/store";
 import { openBacklinkContext } from "../lib/backlink-jump";
 import { BacklinkRowItem } from "./BacklinkRow";
+import { BacklinksHeader } from "./BacklinksHeader";
 import type { BodyCallbacks } from "./block-callbacks";
 
 interface Group {
@@ -52,15 +54,21 @@ interface Group {
  * `outl-tui` so a user moving between clients sees the same
  * structure.
  *
- * Hidden when:
+ * **Folded, not hidden.** `Cmd/Ctrl+Shift+B` and the header fold the rows
+ * (`@outl/shared/section-fold`); the header keeps its count, which is
+ * what makes a fold reversible without remembering a chord. A folded
+ * section is unreachable for the cursor (`lib/cursor-region.ts`).
  *
- * - `appState.backlinksOpen === false` (toggled with
- *   `Cmd/Ctrl+Shift+B`), or
- * - `lateSectionVisible` says no (`@outl/shared/outline`, which owns
- *   the rule and the measurement): there are no rows in hand, so a
- *   first load draws nothing at all and an empty answer leaves nothing
- *   to take away. An empty section doesn't earn its space here, and a
- *   skeleton that collapses into one is the blink.
+ * **Filtered by a clause list** (`<BacklinksHeader />`): the header reads
+ * `N of M refs` with a chip per clause, and a filter that matches nothing
+ * keeps the header, the chips and a line saying so, never an empty
+ * section the user cannot undo.
+ *
+ * Hidden when `lateSectionVisible` says no (`@outl/shared/outline`,
+ * which owns the rule and the measurement): there are no rows in hand,
+ * so a first load draws nothing at all and an empty answer leaves
+ * nothing to take away. An empty section doesn't earn its space here,
+ * and a skeleton that collapses into one is the blink.
  *
  * Each backlink row is **navigable and editable**: vim `j/k` extends
  * past the outline's last block into this section, and a click, `i` or
@@ -253,20 +261,6 @@ export function InlineBacklinks() {
     };
   }
 
-  /** Flip newest ⇄ oldest, persist it, and swap in the re-sorted view
-   *  the backend returns (issue #142). No-op with no page open. */
-  async function toggleOrder() {
-    const slug = appState.page?.slug;
-    if (!slug) return;
-    const next = appState.backlinksOrder === "newest" ? "oldest" : "newest";
-    try {
-      const r = await setBacklinksOrder(next, slug);
-      setAppState({ backlinksOrder: r.backlinks_order, backlinks: r.backlinks });
-    } catch (e) {
-      setAppState("lastError", e instanceof Error ? e.message : String(e));
-    }
-  }
-
   /**
    * Open the source page from a group header (jumps to the page, no
    * per-block positioning). The other door is a row's breadcrumb line,
@@ -374,12 +368,13 @@ export function InlineBacklinks() {
   return (
     <Show
       when={
-        appState.backlinksOpen &&
         lateSectionVisible({
           // The one fetch owner flips this flag, so "a reply for this
           // page has landed" needs no second signal.
           answered: !appState.backlinksLoading,
-          count: appState.backlinks.length,
+          // A filter that matches nothing keeps the section (and the
+          // chips that undo it): the unfiltered total is what counts.
+          count: Math.max(appState.backlinks.length, backlinksTotal()),
           // The desktop never draws an empty backlinks box.
           keepWhenEmpty: false,
         })
@@ -389,112 +384,81 @@ export function InlineBacklinks() {
         {/* Soft full-width rule — mirrors the TUI's `─` separator. */}
         <div class="border-t border-(--color-outl-border) opacity-60" />
 
-        <header class="mt-3 mb-2 flex items-baseline justify-between gap-2">
-          <span class="flex items-baseline gap-2 text-chrome-secondary font-semibold uppercase tracking-wide opacity-60">
-            {/* Always a real count: the section is only on screen once
-                a scan has produced rows, so this never stands in for a
-                pending one (`0 refs` would be a wrong answer). */}
-            <span>
-              Backlinks · {appState.backlinks.length} ref
-              {appState.backlinks.length === 1 ? "" : "s"}
-            </span>
-            {/* Reachable only on a refetch, which is the one moment the
-                mark is owed: the rows are up, the user is looking at
-                them, and they are about to change. The outline keeps
-                the caret and the keystrokes throughout (`UX.md` →
-                Never block a keystroke). */}
-            <Show when={appState.backlinksLoading}>
-              <span
-                data-backlinks-pending
-                class="animate-pulse font-normal normal-case tracking-normal opacity-70"
-              >
-                loading…
-              </span>
-            </Show>
-          </span>
-          {/* Direction toggle (issue #142). The arrow tracks the order:
-              ↓ newest-on-top, ↑ oldest-on-top. */}
-          <button
-            type="button"
-            onClick={() => void toggleOrder()}
-            title={
-              appState.backlinksOrder === "newest"
-                ? "Newest first — click for oldest first"
-                : "Oldest first — click for newest first"
+        <BacklinksHeader />
+
+        <Show when={!sectionFolded("backlinks")}>
+          <Show
+            when={!(backlinksFilterActive() && appState.backlinks.length === 0)}
+            fallback={
+              <p class="px-1 text-chrome-secondary opacity-60">
+                No backlinks match these filters. Remove a filter above to see more.
+              </p>
             }
-            class="flex items-center gap-1 rounded px-1.5 py-0.5 text-chrome-secondary opacity-60 active:bg-(--color-outl-fg)/5 hover:opacity-100"
           >
-            <span aria-hidden="true">
-              {appState.backlinksOrder === "newest" ? "↓" : "↑"}
-            </span>
-            <span>
-              {appState.backlinksOrder === "newest" ? "Newest" : "Oldest"}
-            </span>
-          </button>
-        </header>
-
-        <div class="space-y-4">
-          <For each={groupKeys()}>
-            {(gkey) => {
-              const group = () => layout().groups.get(gkey);
-              return (
-                <Show when={group()}>
-                  {(g) => (
-                    <div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void jumpTo(
-                            gkey === "__orphan__" ? undefined : gkey,
-                          )
-                        }
-                        class="flex w-full items-baseline gap-2 rounded px-1 py-0.5 text-left text-chrome font-semibold active:bg-(--color-outl-fg)/5"
-                      >
-                        <PageGlyph
-                          icon={g().icon}
-                          kind={g().kind}
-                          class="self-center"
-                        />
-                        <span>{g().title}</span>
-                        <span class="text-chrome-secondary opacity-50">
-                          {g().rootKeys.length}
-                        </span>
-                      </button>
-
-                      {/* `pl-2`, not `pl-6`: each row now opens with the
-                          16px fold-chevron slot, so the bullets sit where
-                          they always did. */}
-                      <ul class="mt-1 space-y-1 pl-2">
-                        <For each={g().rootKeys}>
-                          {(key) => (
-                            <BacklinkRowItem
-                              rowKey={key}
-                              cursor={cursor}
-                              showCrumbs={layout().crumbs.has(key)}
-                              childKeys={layout().childKeys.get(key) ?? []}
-                              onToggle={(l, n) =>
-                                void backlinkRowCommit(l, n, "toggle-todo")
-                              }
-                              onFold={(l, n, collapse) =>
-                                void backlinkRowCommit(
-                                  l,
-                                  n,
-                                  collapse ? "collapse" : "expand",
-                                )
-                              }
-                              bodyCallbacks={backlinkBodyCallbacks}
-                              onCrumbClick={(l) => void openBacklinkContext(l)}
+            <div class="space-y-4">
+              <For each={groupKeys()}>
+                {(gkey) => {
+                  const group = () => layout().groups.get(gkey);
+                  return (
+                    <Show when={group()}>
+                      {(g) => (
+                        <div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void jumpTo(
+                                gkey === "__orphan__" ? undefined : gkey,
+                              )
+                            }
+                            class="flex w-full items-baseline gap-2 rounded px-1 py-0.5 text-left text-chrome font-semibold active:bg-(--color-outl-fg)/5"
+                          >
+                            <PageGlyph
+                              icon={g().icon}
+                              kind={g().kind}
+                              class="self-center"
                             />
-                          )}
-                        </For>
-                      </ul>
-                    </div>
-                  )}
-                </Show>
-              );
-            }}
-          </For>
-        </div>
+                            <span>{g().title}</span>
+                            <span class="text-chrome-secondary opacity-50">
+                              {g().rootKeys.length}
+                            </span>
+                          </button>
+
+                          {/* `pl-2`, not `pl-6`: each row now opens with the
+                              16px fold-chevron slot, so the bullets sit where
+                              they always did. */}
+                          <ul class="mt-1 space-y-1 pl-2">
+                            <For each={g().rootKeys}>
+                              {(key) => (
+                                <BacklinkRowItem
+                                  rowKey={key}
+                                  cursor={cursor}
+                                  showCrumbs={layout().crumbs.has(key)}
+                                  childKeys={layout().childKeys.get(key) ?? []}
+                                  onToggle={(l, n) =>
+                                    void backlinkRowCommit(l, n, "toggle-todo")
+                                  }
+                                  onFold={(l, n, collapse) =>
+                                    void backlinkRowCommit(
+                                      l,
+                                      n,
+                                      collapse ? "collapse" : "expand",
+                                    )
+                                  }
+                                  bodyCallbacks={backlinkBodyCallbacks}
+                                  onCrumbClick={(l) => void openBacklinkContext(l)}
+                                />
+                              )}
+                            </For>
+                          </ul>
+                        </div>
+                      )}
+                    </Show>
+                  );
+                }}
+              </For>
+            </div>
+          </Show>
+        </Show>
       </section>
     </Show>
   );

@@ -19,6 +19,7 @@ import { reconcile } from "solid-js/store";
 
 import { setWorkspace } from "./api";
 import { emptyBacklinks } from "./backlinks-fetch";
+import { resetBacklinksFilter } from "./backlinks-filter";
 import { setAppState, setOutline } from "./store";
 
 /** Title of the folder dialog. */
@@ -89,6 +90,7 @@ export function resetPageState(): void {
     lastError: null,
     ...emptyBacklinks(),
   });
+  resetBacklinksFilter();
   // A store setter merges plain objects, so `{}` alone would keep the old keys.
   setAppState("embeds", reconcile({}));
   setOutline([]);

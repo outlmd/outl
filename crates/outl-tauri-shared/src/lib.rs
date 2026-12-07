@@ -32,6 +32,7 @@
 //!   delegates to `outl-actions` — this crate is glue, same hard rule as
 //!   the client crates.
 
+pub mod backlink_filters;
 pub mod boot_ready;
 pub mod capture_inbox;
 pub mod commands;

@@ -67,6 +67,7 @@ import { PageSections } from "../components/PageSections";
 import { buildHandlers } from "./action-handlers";
 import { backlinkCursor } from "./cursor-region";
 import { isEditing } from "./mode";
+import { setSectionFolded } from "@outl/shared/section-fold";
 import { appState, setAppState, setOutline, zoomView } from "./store";
 
 function block(id: string): BlockNode {
@@ -112,7 +113,6 @@ let dispose: (() => void) | undefined;
 function mountPage(): HTMLElement {
   setAppState({
     page: { id: "page-1", slug: "project", title: "project", kind: "page" },
-    backlinksOpen: true,
     backlinksLoading: false,
     backlinks: [backlink("src-1")],
     backlinksOrder: "newest",
@@ -153,10 +153,10 @@ afterEach(() => {
   dispose?.();
   dispose = undefined;
   vi.clearAllMocks();
+  setSectionFolded("backlinks", false, null);
   setAppState({
     page: null,
     backlinks: [],
-    backlinksOpen: true,
     selectedBlockId: null,
     selectedBacklinkBlockId: null,
     focusBlockId: null,

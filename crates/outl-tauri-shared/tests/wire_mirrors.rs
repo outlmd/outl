@@ -124,6 +124,48 @@ fn page_graph_matches_its_interfaces() {
     assert_wire_shape(&dto, "PageGraph", &[]);
 }
 
+// --- @outl/shared/api/backlinks.ts (the filter) -----------------------------
+//
+// `BacklinkFilterFacet` is a tagged union and is pinned in `wire_enums.rs`;
+// what is left here is the structs around it.
+
+fn page_clause() -> outl_actions::BacklinkFilterClause {
+    outl_actions::BacklinkFilterClause {
+        facet: outl_actions::BacklinkFilterFacet::page(
+            "ops",
+            "Ops",
+            Some("01JQ0000000000000000000005".into()),
+        )
+        .expect("a page facet"),
+        exclude: true,
+    }
+}
+
+#[test]
+fn backlink_filter_matches_its_interface() {
+    let dto = outl_actions::BacklinkFilter {
+        clauses: vec![page_clause()],
+    };
+    assert_wire_shape(&dto, "BacklinkFilter", &[]);
+}
+
+#[test]
+fn backlink_filter_clause_matches_its_interface() {
+    assert_wire_shape(&page_clause(), "BacklinkFilterClause", &[]);
+}
+
+#[test]
+fn backlink_facet_matches_its_interface() {
+    let dto = outl_actions::BacklinkFacet {
+        slug: "2026-11-20".into(),
+        page_id: Some("01JQ0000000000000000000005".into()),
+        label: "November 20th, 2026".into(),
+        is_journal: true,
+        count: 41,
+    };
+    assert_wire_shape(&dto, "BacklinkFacet", &[]);
+}
+
 // --- @outl/shared/api/page-merge.ts ----------------------------------------
 //
 // `RenamePageReply` is a tagged union and is pinned in `wire_enums.rs`;

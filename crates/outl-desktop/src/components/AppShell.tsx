@@ -86,8 +86,8 @@ import { NoticeToast } from "./NoticeToast";
  *
  * The TUI renders backlinks **inline below the outline**, not as a
  * side panel — same shape here so a user moving between clients
- * sees the same structure. `Cmd/Ctrl+Shift+B` toggles the inline
- * section (`<InlineBacklinks />` reads `appState.backlinksOpen`).
+ * sees the same structure. `Cmd/Ctrl+Shift+B` folds the inline
+ * section (`toggleBacklinksFold`); it stays on screen with its count.
  * `Cmd/Ctrl+Shift+E` toggles the sidebar.
  */
 export function AppShell() {

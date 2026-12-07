@@ -14,6 +14,8 @@
 //! re-derive what counts as a mention, which is the drift that once
 //! made self-references visible on one client and not another.
 
+use std::collections::HashMap;
+
 use outl_core::workspace::Workspace;
 
 use crate::alias_conflicts::PageClaims;
@@ -166,6 +168,34 @@ pub(crate) fn name_keys_for_page(meta: &PageMeta, claims: &PageClaims) -> Vec<Ta
         keys.push(TargetKey::Namespace(outl_md::slug::slugify(&meta.title)));
     }
     keys
+}
+
+/// `Ref` / `Tag` key -> the indices (into `pages`) of the pages answering
+/// to it, built once.
+///
+/// Several pages can answer to one key (`#foo` reaches both the page
+/// titled "Foo" and the page slugged `foo`), the same way the backlinks
+/// panel shows that block on both. The one owner of "which pages answer
+/// to a mention key": the page graph and the backlinks filter both ask it,
+/// so a block cannot be an edge to a page the filter says it does not name.
+pub(crate) fn name_key_table(
+    pages: &[&PageMeta],
+    claims: &PageClaims,
+) -> HashMap<TargetKey, Vec<u32>> {
+    crate::scan_count::note_name_table_build();
+    let mut targets: HashMap<TargetKey, Vec<u32>> = HashMap::new();
+    for (meta, i) in pages.iter().zip(0u32..) {
+        for key in name_keys_for_page(meta, claims) {
+            if !matches!(key, TargetKey::Ref(_) | TargetKey::Tag(_)) {
+                continue;
+            }
+            let slot = targets.entry(key).or_default();
+            if !slot.contains(&i) {
+                slot.push(i);
+            }
+        }
+    }
+    targets
 }
 
 /// The template invocation name of `meta`'s page, when it is a template

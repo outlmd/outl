@@ -48,6 +48,7 @@ import { createEffect, on } from "solid-js";
 import { createBacklinksKey } from "@outl/shared/namespace";
 
 import { emptyBacklinks, trackBacklinks } from "./backlinks-fetch";
+import { resetBacklinksFilter } from "./backlinks-filter";
 import { appState, setAppState } from "./store";
 
 export function installBacklinksEffect(): void {
@@ -61,6 +62,7 @@ export function installBacklinksEffect(): void {
       // actually changed now, which is the one moment page A's rows
       // under page B's title would be wrong.
       setAppState(emptyBacklinks());
+      resetBacklinksFilter();
       // Never awaited: `trackBacklinks` runs it behind the page, and
       // the only thing that waits is that section (`UX.md` → Never
       // block a keystroke). It takes no slug: the page it asks about is

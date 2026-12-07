@@ -111,6 +111,8 @@ function reply(rows: Backlink[]): PageBacklinks {
   return {
     backlinks: rows,
     backlinks_order: "newest",
+    backlinks_filter: { clauses: [] },
+    backlinks_total: 0,
     namespace_backlinks: [],
     namespace_backlinks_total: 0,
     namespace_children: [],
@@ -143,7 +145,6 @@ describe("acting on a backlink row that is a descendant", () => {
       page: { id: "pg-1", slug: "today", title: "Today", kind: "journal" },
       outline: [block("mine")],
       backlinks: tree(),
-      backlinksOpen: true,
       focusBlockId: null,
       selectedBlockId: null,
       selectedBacklinkBlockId: "blk-a",

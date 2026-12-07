@@ -71,9 +71,20 @@ pub const TUI_CALENDAR_IS_READ_ONLY: &str =
 /// is present and the *open it from the list* half is not,
 /// which is what `Partial` means (same shape as
 /// `TUI_CALENDAR_IS_READ_ONLY`).
+///
+/// Folding is part of the section on desktop and mobile; the terminal
+/// has no fold for it either.
 pub const TUI_NESTED_PAGES_ARE_READ_ONLY: &str =
     "The TUI lists nested pages but can't open one from that list — press Ctrl+P and type \
-     the page name (`os/linux`) to jump there.";
+     the page name (`os/linux`) to jump there. The list can't be folded in the terminal either; it always shows.";
+
+/// The terminal draws every backlink row and has no clause model.
+pub const TUI_NO_BACKLINK_FILTER: &str =
+    "The terminal lists every backlink to the page; it can't narrow them by page, tag or words yet. The desktop app can.";
+
+/// The phone's Backlinks section has no filter control.
+pub const MOBILE_NO_BACKLINK_FILTER: &str =
+    "Backlinks can't be filtered on the phone yet, so every one is listed. The desktop app can narrow them, and keeps that filter on that computer.";
 
 /// The TUI has no pairing flow (no ticket display, no scanner) —
 /// pairing a device against a TUI-run workspace goes through the

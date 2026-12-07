@@ -113,7 +113,6 @@ beforeEach(() => {
     page: { id: "pg-1", slug: "today", title: "Today", kind: "journal" },
     outline: [block("blk-a", "a"), block("blk-b", "b")],
     backlinks: [],
-    backlinksOpen: true,
     focusBlockId: null,
     selectedBlockId: "blk-a",
     selectedBacklinkBlockId: null,

@@ -509,6 +509,25 @@ fn backlinks_reply_matches_page_backlinks() {
     let dto = BacklinksReply {
         backlinks: vec![backlink()],
         backlinks_order: outl_config::BacklinksOrder::Oldest,
+        backlinks_filter: outl_actions::BacklinkFilter {
+            clauses: vec![
+                outl_actions::BacklinkFilterClause {
+                    facet: outl_actions::BacklinkFilterFacet::page(
+                        "ops",
+                        "Ops",
+                        Some("01JQ0000000000000000000005".into()),
+                    )
+                    .expect("a page facet"),
+                    exclude: false,
+                },
+                outl_actions::BacklinkFilterClause {
+                    facet: outl_actions::BacklinkFilterFacet::text("deploy prod")
+                        .expect("a text facet"),
+                    exclude: true,
+                },
+            ],
+        },
+        backlinks_total: 312,
         namespace_backlinks: vec![backlink()],
         namespace_backlinks_total: 3221,
         namespace_children: vec![namespace_child()],

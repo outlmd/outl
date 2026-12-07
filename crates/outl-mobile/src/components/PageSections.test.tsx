@@ -55,6 +55,8 @@ function reply(count: number): PageBacklinks {
       source_block_path: [],
     })),
     backlinks_order: "newest",
+    backlinks_filter: { clauses: [] },
+    backlinks_total: count,
     namespace_children: [],
     namespace_backlinks: [],
     namespace_backlinks_total: 0,
@@ -111,6 +113,26 @@ describe("the backlinks card never answers before the scan does", () => {
   it("stays absent on a journal that the scan says has none", () => {
     const host = mount(reply(0), "journal");
     expect(host.querySelector("section")).toBeNull();
+  });
+
+  it("the_mobile_fold_headers_meet_the_touch_floor", () => {
+    const host = mount(
+      {
+        ...reply(1),
+        namespace_children: [
+          {
+            page: { id: "c", slug: "os-linux", title: "os/linux", kind: "page", icon: null },
+            label: "linux",
+            depth: 1,
+          },
+        ],
+        namespace_backlinks_total: 1,
+      } as unknown as PageBacklinks,
+      "page",
+    );
+    const toggles = host.querySelectorAll("[data-section-fold]");
+    expect(toggles.length).toBe(2);
+    for (const t of toggles) expect(t.className).toContain("min-h-11");
   });
 
   it("shows the rows once the scan finds them", () => {

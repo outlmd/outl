@@ -33,6 +33,21 @@ describe("mock backend", () => {
     expect(reply.backlinks.length).toBe(2);
   });
 
+  it("the backlinks reply carries the filter and the unfiltered total", () => {
+    const call = fresh();
+    const reply = call("page_backlinks", { slug: "outl" }) as {
+      backlinks: unknown[];
+      backlinks_filter: { clauses: unknown[] };
+      backlinks_total: number;
+    };
+    expect(reply.backlinks_filter).toEqual({ clauses: [] });
+    expect(reply.backlinks_total).toBe(reply.backlinks.length);
+    const filter = { clauses: [{ facet: { kind: "text", query: "x" }, exclude: false }] };
+    const set = call("set_backlinks_filter", { slug: "outl", filter }) as typeof reply;
+    expect(set.backlinks_filter).toEqual(filter);
+    expect(call("backlink_facets", { slug: "outl" })).toEqual([]);
+  });
+
   it("answers null for a command it does not know", () => {
     expect(fresh()("not_a_command")).toBeNull();
   });

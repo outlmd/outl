@@ -47,6 +47,7 @@ Functions **never**:
   - `.md` projection: `journal::write_md_atomic`, `ProjectionLock`, `history::restore_page_md`.
   - non-op bytes: `asset::import_asset` (`<root>/assets/<hash>.<ext>`, tmp file + rename), `backup::*` (a git repo), `export_md`.
   - local state files: `capture::write_capture` / `drain_captures` (inbox), `merges` (`.outl/state/*.json`), `reminders::fired` (`reminders-fired.json`).
+  - per-device view state: `backlinks_filter::store` (`.outl/state/backlink-filters-<actor>.json`).
   - read-only: `open_with::read_source`.
 
   Before adding a new filesystem user, answer "is this workspace state?".
@@ -423,6 +424,12 @@ Three rules:
   A change to the rule changes both, and the sentence is the only client-side half.
 
 Contract and per-client behaviour: [`docs/client-backlinks.md`](../../docs/client-backlinks.md#creating-a-block-from-a-row).
+
+## The backlinks filter
+
+`backlinks_filter.rs` (issue #685): `facet_present` is the only matcher and an exclude is its `!` (root invariant 14).
+A hit's pages are the keys the index already stored (`hit_mentions`), never a new tokenize; the module doc owns the rest.
+Contract and per-client reach: [`docs/client-backlinks.md`](../../docs/client-backlinks.md).
 
 ## Merging and renaming pages
 

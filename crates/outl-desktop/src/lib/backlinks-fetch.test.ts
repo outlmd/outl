@@ -21,6 +21,7 @@ import { resolve } from "node:path";
 import { createRenderEffect, createRoot } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { setBacklinksFilter } from "@outl/shared/api/backlinks";
 import { pageBacklinks } from "@outl/shared/api/commands";
 import type {
   Backlink,
@@ -30,12 +31,20 @@ import type {
 } from "@outl/shared/api/types";
 
 vi.mock("@outl/shared/api/commands", () => ({ pageBacklinks: vi.fn() }));
+vi.mock("@outl/shared/api/backlinks", () => ({ setBacklinksFilter: vi.fn() }));
 
 import {
-  backlinksState,
+  applyBacklinksReply,
   emptyBacklinks,
+  readBacklinksReply,
   trackBacklinks,
 } from "./backlinks-fetch";
+import {
+  backlinksFilter,
+  backlinksTotal,
+  changeBacklinksFilter,
+  resetBacklinksFilter,
+} from "./backlinks-filter";
 import { appState, setAppState } from "./store";
 
 function page(slug: string, title = slug): PageMeta {
@@ -67,6 +76,8 @@ function reply(ids: string[], order: "newest" | "oldest" = "newest"): PageBackli
   return {
     backlinks: ids.map(row),
     backlinks_order: order,
+    backlinks_filter: { clauses: [] },
+    backlinks_total: ids.length,
     namespace_children: [] as NamespaceChild[],
     namespace_backlinks: [] as Backlink[],
     namespace_backlinks_total: 0,
@@ -121,6 +132,7 @@ beforeEach(() => {
     backlinksOrder: "newest",
     backlinksLoading: false,
   });
+  resetBacklinksFilter();
 });
 
 afterEach(async () => {
@@ -259,7 +271,7 @@ describe("only the order the user currently wants reaches the screen", () => {
    * **Rows and label, together.** The reply's `backlinks` are sorted by
    * the `backlinks_order` it reports, so refusing only the label would
    * paint the new direction over the old sort: the same lie, one field
-   * along. `backlinksState` writes the pair, and the guard refuses the
+   * along. `readBacklinksReply` carries the pair, and the guard refuses the
    * pair.
    */
   function toggleLands(order: "newest" | "oldest", ids: string[]) {
@@ -345,7 +357,7 @@ describe("the two slice owners cannot drift from the DTO", () => {
   function declaredFields(): string[] {
     const src = readFileSync(
       // vitest runs from the package root (`crates/outl-desktop`).
-      resolve(process.cwd(), "../outl-frontend-shared/src/api/types.ts"),
+      resolve(process.cwd(), "../outl-frontend-shared/src/api/backlinks.ts"),
       "utf8",
     );
     const start = src.indexOf("export interface PageBacklinks {");
@@ -362,19 +374,98 @@ describe("the two slice owners cannot drift from the DTO", () => {
         return Reflect.get(target, key, receiver);
       },
     });
-    backlinksState(spy);
+    readBacklinksReply(spy);
 
     // A field added to the interface and wired nowhere is read by no
-    // one, so it shows up here as declared-but-unread.
+    // one, so it shows up here as declared-but-unread. Seven fields:
+    // the five slices, the filter and the unfiltered total.
     expect([...read].sort()).toEqual(declaredFields());
+    expect(read.size).toBe(7);
   });
 
   it("fills exactly the slices that emptying clears", () => {
     // A field wired into `backlinksState` and forgotten in
     // `emptyBacklinks` would leave page A's rows under page B.
-    expect(Object.keys(backlinksState(reply([]))).sort()).toEqual(
+    expect(Object.keys(readBacklinksReply(reply([])).state).sort()).toEqual(
       Object.keys(emptyBacklinks()).sort(),
     );
+  });
+
+  it("a_navigation_clears_the_filter_and_total_with_the_rows", () => {
+    applyBacklinksReply({
+      ...reply(["a"]),
+      backlinks_filter: { clauses: [{ facet: { kind: "text", query: "x" }, exclude: false }] },
+      backlinks_total: 9,
+    });
+    expect(backlinksFilter().clauses).toHaveLength(1);
+    expect(backlinksTotal()).toBe(9);
+
+    // What `installBacklinksEffect` and a workspace switch do together.
+    setAppState(emptyBacklinks());
+    resetBacklinksFilter();
+
+    expect(ids()).toEqual([]);
+    expect(backlinksFilter().clauses).toEqual([]);
+    expect(backlinksTotal()).toBe(0);
+  });
+});
+
+describe("only the filter the user currently has reaches the screen", () => {
+  it("a_reply_asked_before_a_filter_change_is_dropped", async () => {
+    const running = deferred();
+    vi.mocked(pageBacklinks)
+      .mockReturnValueOnce(running.promise)
+      // The refused reply is asked again, and the answer is the narrowed one.
+      .mockResolvedValue(reply(["narrowed"]));
+    vi.mocked(setBacklinksFilter).mockResolvedValue({
+      ...reply(["narrowed"]),
+      backlinks_total: 5,
+    });
+
+    const done = trackBacklinks();
+    changeBacklinksFilter({
+      clauses: [{ facet: { kind: "text", query: "x" }, exclude: false }],
+    });
+    await flush();
+    running.settle(reply(["unfiltered"]));
+    await done;
+
+    // The scan went out before the change, so its rows are not narrowed
+    // by it: drawing them under the new chips is the stale-rows bug.
+    expect(ids()).toEqual(["narrowed"]);
+  });
+
+  it("a_drain_reply_landing_while_a_set_is_in_flight_is_dropped", async () => {
+    const set = deferred();
+    vi.mocked(setBacklinksFilter).mockReturnValueOnce(set.promise);
+    vi.mocked(pageBacklinks)
+      .mockResolvedValueOnce(reply(["from-the-drain"]))
+      .mockResolvedValue(reply(["from-the-set"]));
+
+    changeBacklinksFilter({
+      clauses: [{ facet: { kind: "text", query: "x" }, exclude: false }],
+    });
+    await trackBacklinks();
+    // The drain is done, the set is not: its reply carries fresher rows.
+    expect(ids()).toEqual([]);
+
+    set.settle(reply(["from-the-set"]));
+    await flush();
+    expect(ids()).toEqual(["from-the-set"]);
+  });
+
+  it("a_reply_sets_rows_filter_and_total_together", async () => {
+    vi.mocked(pageBacklinks).mockResolvedValueOnce({
+      ...reply(["a", "b"]),
+      backlinks_filter: { clauses: [{ facet: { kind: "text", query: "x" }, exclude: true }] },
+      backlinks_total: 40,
+    });
+
+    await trackBacklinks();
+
+    expect(ids()).toEqual(["a", "b"]);
+    expect(backlinksFilter().clauses).toHaveLength(1);
+    expect(backlinksTotal()).toBe(40);
   });
 });
 
@@ -417,6 +508,8 @@ describe("one ask behaves as it did before it was coalesced", () => {
     vi.mocked(pageBacklinks).mockResolvedValue({
       backlinks: [row("b1")],
       backlinks_order: "oldest",
+      backlinks_filter: { clauses: [] },
+      backlinks_total: 1,
       namespace_children: [{ slug: "project/sub", title: "sub" }],
       namespace_backlinks: [row("nested")],
       namespace_backlinks_total: 7,

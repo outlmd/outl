@@ -143,6 +143,7 @@ macro_rules! __tauri_command_entry {
     };
 }
 
+pub mod backlink_filter;
 pub mod boot;
 pub mod capture;
 pub mod catalog;

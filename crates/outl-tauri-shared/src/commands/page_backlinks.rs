@@ -10,22 +10,67 @@
 //! The reply also carries the page's nested-pages rows (issue #275),
 //! derived from the page list phase 1 already read — see
 //! [`finish_lookup`].
+//!
+//! ## The filter (#685)
+//!
+//! The reply is narrowed by the page's saved filter inside
+//! [`shape_reply`], **before** the sort and before the subtree budget, so
+//! a row the filter removes never spends [`SUBTREE_NODE_BUDGET`]. Only the
+//! direct backlinks are filtered; the namespace set is not. The filter is
+//! read from the host's [`BacklinkFilterSlot`] between phase 1 and phase 2,
+//! with no workspace or index lock held.
+//!
+//! Page facts come from the index's stored keys, gathered under the lock
+//! at refcount cost, and only when the filter has a page clause
+//! (`want_mentions`). The facets command is the other consumer of those
+//! facts and runs only while the popover is open.
+//!
+//! **Ordering.** `slot.set` runs inside the offload after phase 1, so a
+//! concurrent drain `page_backlinks` can read the slot just before a set
+//! lands. That is safe only because the client serializes sets and drops
+//! drain replies while a set is in flight; a second client of
+//! `set_backlinks_filter` must do the same.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use outl_actions::{
-    build_backlink_index_from_disk, find_by_slug, list_pages, namespace_descendants,
-    page_meta as page_meta_action, sort_backlinks, BacklinkIndex, OutlineNode, PageMeta,
+    apply_backlink_filter, backlink_facets, build_backlink_index_from_disk, find_by_slug,
+    list_pages, namespace_descendants, page_meta as page_meta_action, sort_backlinks,
+    BacklinkFacet, BacklinkFilter, BacklinkIndex, FilterScope, HitMentions, OutlineNode, PageMeta,
 };
+use outl_core::id::ActorId;
 use outl_core::workspace::Workspace;
 use parking_lot::Mutex;
+use tracing::debug;
 
+use crate::backlink_filters::BacklinkFilterSlot;
 use crate::helpers::parse_node_id;
+use crate::host::AppHost;
 use crate::offload;
 use crate::projection::ProjectionBarrier;
 use crate::state::{BacklinksReply, ERR_LOADING};
+
+use super::subtree_budget::{node_count, SubtreeBudget};
+
+/// The one entry for `page_backlinks`, `set_backlinks_order` and
+/// `set_backlinks_filter`: gather the host's slots (and this device's
+/// actor) and compute the reply. `set` saves that filter for the page
+/// first.
+pub(crate) async fn backlinks_reply<S: AppHost>(
+    state: &S,
+    slug: String,
+    set: Option<BacklinkFilter>,
+) -> Result<BacklinksReply, String> {
+    let root = state.storage_root()?;
+    let workspace = state.workspace_arc();
+    let index = state.backlink_index();
+    let barrier = state.projection_writer().map(|w| w.barrier());
+    let actor = state.hlc().actor();
+    let filters = state.backlink_filters();
+    compute_backlinks_offloaded(workspace, index, barrier, root, slug, actor, filters, set).await
+}
 
 /// Resolve a page's backlinks off the Tauri IPC/main thread, from the
 /// pre-computed index (built lazily from the `.md` projection on disk).
@@ -42,12 +87,16 @@ use crate::state::{BacklinksReply, ERR_LOADING};
 /// `com.apple.main-thread`); (3) an `O(refs)` lookup under a brief lock.
 /// Run off the IPC thread so the WebView stays responsive; the panel
 /// fills in a beat later.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn compute_backlinks_offloaded(
     workspace: Arc<Mutex<Option<Workspace>>>,
     index: Option<Arc<Mutex<Option<BacklinkIndex>>>>,
     barrier: Option<ProjectionBarrier>,
     root: PathBuf,
     slug: String,
+    actor: ActorId,
+    filters: Option<Arc<BacklinkFilterSlot>>,
+    set: Option<BacklinkFilter>,
 ) -> Result<BacklinksReply, String> {
     // The command this module's shape was first proven by, now routed
     // through the shared owner of that shape (`crate::offload`) so there
@@ -68,6 +117,17 @@ pub(crate) async fn compute_backlinks_offloaded(
             (list_pages(ws), meta)
         };
         let backlinks_order = outl_config::load().display.backlinks_order;
+        // No lock held: the slot's mutex is never taken inside either.
+        let filter = match set {
+            Some(mut f) => {
+                f.resolve_page_ids(&metas);
+                f.refuse_current_page(&meta).map_err(|e| e.to_string())?;
+                let live: Vec<&str> = metas.iter().map(|m| m.id.as_str()).collect();
+                crate::backlink_filters::save(filters.as_deref(), &root, &actor, &meta.id, f, &live)
+            }
+            None => crate::backlink_filters::load(filters.as_deref(), &root, &actor, &meta.id),
+        };
+        let want_mentions = filter.has_page_clause();
         // Phases 2 and 3: the shared warm-index dance. `shape_reply` runs
         // after it returns, so every lock is already dropped.
         let looked = with_backlink_index(
@@ -76,9 +136,49 @@ pub(crate) async fn compute_backlinks_offloaded(
             barrier.as_ref(),
             &root,
             &metas,
-            |idx, ws| look_up(idx, ws, &meta),
+            |idx, ws| look_up(idx, ws, &meta, want_mentions),
         )?;
-        Ok(shape_reply(looked, &meta, &metas, backlinks_order))
+        Ok(shape_reply(looked, &meta, &metas, backlinks_order, filter))
+    })
+    .await
+}
+
+/// Candidate pages for the filter popover, counted over the **unfiltered**
+/// direct hits. Only the popover asks (invariant 15): this is `O(hits)`
+/// and nobody looks at the answer until it opens.
+pub(crate) async fn compute_backlink_facets_offloaded(
+    workspace: Arc<Mutex<Option<Workspace>>>,
+    index: Option<Arc<Mutex<Option<BacklinkIndex>>>>,
+    barrier: Option<ProjectionBarrier>,
+    root: PathBuf,
+    slug: String,
+) -> Result<Vec<BacklinkFacet>, String> {
+    offload::run("backlink_facets", move || {
+        let (metas, meta) = {
+            let guard = workspace.lock();
+            let ws = guard.as_ref().ok_or_else(|| ERR_LOADING.to_string())?;
+            let id = find_by_slug(ws, &slug).ok_or_else(|| format!("page not found: {slug}"))?;
+            let meta = page_meta_action(ws, id).ok_or_else(|| format!("page not found: {slug}"))?;
+            (list_pages(ws), meta)
+        };
+        let (split, subtrees, mentions) = with_backlink_index(
+            &workspace,
+            index.as_deref(),
+            barrier.as_ref(),
+            &root,
+            &metas,
+            |idx, ws| look_up_hits(idx, ws, &meta, true),
+        )?;
+        let by_hit: HashMap<&str, &[OutlineNode]> = split
+            .direct
+            .iter()
+            .zip(&subtrees)
+            .filter_map(|(b, kids)| Some((b.block_id.as_str(), &**kids.as_ref()?)))
+            .collect();
+        let scope = FilterScope::new(&metas, mentions);
+        Ok(backlink_facets(&scope, &meta, &split.direct, |id| {
+            by_hit.get(id).copied()
+        }))
     })
     .await
 }
@@ -245,42 +345,6 @@ pub(crate) const NAMESPACE_BACKLINK_CAP: usize = 50;
 /// Numbers in `docs/performance.md`.
 pub const SUBTREE_NODE_BUDGET: usize = 2_000;
 
-/// Spends [`SUBTREE_NODE_BUDGET`] in display order, **as a prefix**: the
-/// first hit whose subtree does not fit closes the budget for it and
-/// every hit after, so what a reader sees is "rows from the top have
-/// their children, rows below do not" and never a gap in the middle.
-struct SubtreeBudget {
-    left: usize,
-    open: bool,
-}
-
-impl SubtreeBudget {
-    fn new(nodes: usize) -> Self {
-        Self {
-            left: nodes,
-            open: true,
-        }
-    }
-
-    /// Take `nodes` out of the budget, or close it. Counting is a read
-    /// of an `Arc` the index already holds: nothing is allocated for a
-    /// hit that is turned away.
-    fn admit(&mut self, nodes: usize) -> bool {
-        if self.open && nodes <= self.left {
-            self.left -= nodes;
-            true
-        } else {
-            self.open = false;
-            false
-        }
-    }
-}
-
-/// Nodes in a forest, the node itself included.
-fn node_count(nodes: &[OutlineNode]) -> usize {
-    nodes.iter().map(|n| 1 + node_count(&n.children)).sum()
-}
-
 /// A lookup's answer: the split, plus each **direct** hit's stored
 /// subtree, in the same order. Everything in it is a leaf clone or a
 /// refcount, so it is safe to build while both locks are held.
@@ -289,24 +353,49 @@ struct Looked {
     /// Parallel to `split.direct`. The deep copy into the reply is
     /// [`shape_reply`]'s, after the locks drop.
     subtrees: Vec<Option<Arc<[OutlineNode]>>>,
+    /// The stored page keys of every direct hit, when the filter has a
+    /// page clause; `None` otherwise (nothing gathered them).
+    mentions: Option<HitMentions>,
     /// Ids of the shipped nodes the op log has folded. See [`collapsed_ids`].
     collapsed: HashSet<String>,
 }
 
-/// The phase-3 lookup. `for_page_split` returns shallow leaves, and
+type HitLookup = (
+    outl_actions::SplitBacklinks,
+    Vec<Option<Arc<[OutlineNode]>>>,
+    Option<HitMentions>,
+);
+
+/// The direct hits, each one's stored subtree, and (when asked) the page
+/// keys behind them. `for_page_split` returns shallow leaves, and
 /// `BacklinkIndex::subtree` is one hash lookup + `Arc` clone per direct
 /// hit — together `O(refs)` with no subtree copied under the lock.
-fn look_up(idx: &BacklinkIndex, ws: &Workspace, meta: &PageMeta) -> Looked {
+/// The owner of the one `.subtree(` call, shared by the reply and the
+/// facets command.
+fn look_up_hits(
+    idx: &BacklinkIndex,
+    ws: &Workspace,
+    meta: &PageMeta,
+    want_mentions: bool,
+) -> HitLookup {
     let split = idx.for_page_split(ws, meta);
     let subtrees: Vec<_> = split
         .direct
         .iter()
         .map(|b| idx.subtree(&b.block_id))
         .collect();
+    let mentions = want_mentions.then(|| idx.hit_mentions(&split.direct));
+    (split, subtrees, mentions)
+}
+
+/// The phase-3 lookup of the reply: [`look_up_hits`] plus the folded marks.
+fn look_up(idx: &BacklinkIndex, ws: &Workspace, meta: &PageMeta, want_mentions: bool) -> Looked {
+    let (split, subtrees, mentions) = look_up_hits(idx, ws, meta, want_mentions);
     let collapsed = collapsed_ids(ws, &split.direct, &subtrees);
     Looked {
         split,
         subtrees,
+        mentions,
         collapsed,
     }
 }
@@ -376,15 +465,22 @@ fn mark_collapsed(node: &mut OutlineNode, collapsed: &HashSet<String>) {
 /// lock is time the window spends not accepting keystrokes. Sorting, the
 /// `O(hits)` subtree copy and the `O(pages)` namespace walk all run after
 /// the caller's locks drop.
+///
+/// The filter narrows the direct hits **before** the sort and the budget:
+/// a filtered-out row never spends [`SUBTREE_NODE_BUDGET`]. One
+/// [`FilterScope`] serves the filter and the relabel, so the reply builds
+/// at most one name table.
 fn shape_reply(
     looked: Looked,
     meta: &PageMeta,
     metas: &[PageMeta],
     backlinks_order: outl_config::BacklinksOrder,
+    mut filter: BacklinkFilter,
 ) -> BacklinksReply {
     let Looked {
         split,
         subtrees,
+        mentions,
         collapsed,
     } = looked;
     // Keyed by block id because the sort below moves the hits: the budget
@@ -396,6 +492,22 @@ fn shape_reply(
         .filter_map(|(b, kids)| Some((b.block_id.clone(), kids?)))
         .collect();
     let mut backlinks = split.direct;
+    let backlinks_total = backlinks.len();
+    let started = std::time::Instant::now();
+    let scope = FilterScope::new(metas, mentions);
+    apply_backlink_filter(&filter, &scope, meta, &mut backlinks, |id| {
+        subtrees.get(id).map(|kids| &**kids)
+    });
+    filter.relabel(&scope);
+    filter.drop_current_page(meta);
+    if !filter.is_empty() {
+        debug!(
+            hits = backlinks_total,
+            kept = backlinks.len(),
+            filter_us = started.elapsed().as_micros() as u64,
+            "backlinks filter"
+        );
+    }
     sort_backlinks(&mut backlinks, backlinks_order.newest_first());
     let mut budget = SubtreeBudget::new(SUBTREE_NODE_BUDGET);
     let backlinks: Vec<_> = backlinks
@@ -426,6 +538,8 @@ fn shape_reply(
     BacklinksReply {
         backlinks,
         backlinks_order,
+        backlinks_filter: filter,
+        backlinks_total,
         namespace_backlinks,
         namespace_backlinks_total,
         // Derived from the page list phase 1 already read — the title
@@ -439,18 +553,6 @@ fn shape_reply(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_budget_is_a_prefix_not_a_best_fit() {
-        let mut b = SubtreeBudget::new(10);
-        assert!(b.admit(4));
-        assert!(b.admit(6), "exactly the remainder fits");
-        assert!(!b.admit(1), "spent");
-        let mut b = SubtreeBudget::new(10);
-        assert!(b.admit(4));
-        assert!(!b.admit(7), "does not fit");
-        assert!(!b.admit(1), "and a smaller one behind it is not let past");
-    }
 
     /// The install guard is only as good as this answer: a commit that
     /// left the generation where it was would let a pre-commit build be

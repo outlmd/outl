@@ -26,7 +26,7 @@ pub enum Action {
     ToggleHelp,
     /// Toggle the left sidebar.
     ToggleSidebar,
-    /// Toggle the right backlinks panel.
+    /// Fold or unfold the Backlinks section below the outline.
     ToggleBacklinks,
     /// Open the settings modal.
     OpenSettings,
