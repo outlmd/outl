@@ -19,9 +19,12 @@
 //! 4. wait for the runtime to be up;
 //! 5. a confirmed zero paired peers is "nothing pending";
 //! 6. enqueue one **sequenced** forced pass;
-//! 7. wait for *that* pass, and for the device to stop serving inbound pushes.
+//! 7. wait for *that* pass, and for the device to stop serving inbound pushes;
+//! 8. only then decide `Synced` or `Unreachable`, from whether any peer was
+//!    reached in the window.
 //!
-//! "Registered but not started" is never a success.
+//! "Registered but not started" is never a success, and neither is a pass that
+//! reached nobody.
 
 use std::time::{Duration, Instant};
 
@@ -38,7 +41,7 @@ use super::{peer_count_at, BgSync, BgTransport, SlotState, POLL_INTERVAL};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BgOutcome {
-    /// A forced pass ran and settled.
+    /// A forced pass ran, settled, and a peer was reached in the window.
     Synced,
     /// The transport is up and there is nobody to sync with.
     NothingPending,
@@ -52,17 +55,24 @@ pub enum BgOutcome {
     /// iOS pulled the window before the pass finished. **Log only**: a run
     /// never returns it, the expiry handler writes it.
     Expired,
+    /// The transport is up and at least one peer is paired, but no peer was
+    /// reached in the window: every dial failed, or none landed in time. A
+    /// pass that merely *completed* is not enough for `Synced`, because the
+    /// catch-up drain counts a pass done once every dial has succeeded **or
+    /// failed**.
+    Unreachable,
 }
 
 impl BgOutcome {
     /// Every outcome, in code order.
-    pub const ALL: [BgOutcome; 6] = [
+    pub const ALL: [BgOutcome; 7] = [
         BgOutcome::Synced,
         BgOutcome::NothingPending,
         BgOutcome::TransportNotReady,
         BgOutcome::NoTransport,
         BgOutcome::TimedOut,
         BgOutcome::Expired,
+        BgOutcome::Unreachable,
     ];
 
     /// The `Int32` Swift receives from `outl_ios_bg_window_run`.
@@ -74,6 +84,7 @@ impl BgOutcome {
             BgOutcome::NoTransport => 3,
             BgOutcome::TimedOut => 4,
             BgOutcome::Expired => 5,
+            BgOutcome::Unreachable => 6,
         }
     }
 
@@ -83,8 +94,8 @@ impl BgOutcome {
         Self::ALL.into_iter().find(|o| o.code() == code)
     }
 
-    /// Only two outcomes tell the OS the window did its job: peers are known
-    /// to be up to date, or there was nobody to be out of date with.
+    /// Only two outcomes tell the OS the window did its job: a peer was reached
+    /// and the pass settled, or there was nobody to be out of date with.
     pub fn succeeded(self) -> bool {
         matches!(self, BgOutcome::Synced | BgOutcome::NothingPending)
     }
@@ -98,6 +109,7 @@ impl BgOutcome {
             BgOutcome::NoTransport => "no_transport",
             BgOutcome::TimedOut => "timed_out",
             BgOutcome::Expired => "expired",
+            BgOutcome::Unreachable => "unreachable",
         }
     }
 }
@@ -221,7 +233,7 @@ pub fn drive_sync_polling(
     let seq = transport.sync_now_seq();
     if seq == 0 {
         // `is_running()` is true, and while it is, `sync_now_seq` does not
-        // return 0 — so this is a runtime torn down between the two calls.
+        // return 0, so this is a runtime torn down between the two calls.
         // Nothing was enqueued and nothing will complete, which is a
         // transport that is not usable, not a pass that finished.
         warn!("bg-sync: runtime reported up but nothing could be queued");
@@ -232,27 +244,43 @@ pub fn drive_sync_polling(
         //
         // `inbound_serves()` counts ONLY responder-side exchanges. Waiting on
         // our outbound dials as well made the predicate unreachable exactly
-        // when the device was worst off: a dial to an
-        // unreachable peer costs 15s (5s direct + 10s relay) while the
-        // catch-up loop starts another every 8s, so with one peer offline the
-        // outbound set is never empty. On device that read as
-        // `window elapsed before pass #107 settled` — the full cap burned on
-        // a condition that could not become true, which iOS repays by
-        // granting fewer windows.
+        // when the device was worst off: a dial to an unreachable peer costs
+        // 15s (5s direct + 10s relay) while the catch-up loop starts another
+        // every 8s, so with one peer offline the outbound set is never empty.
+        // On device that read as `window elapsed before pass #107 settled`,
+        // the full cap burned on a condition that could not become true,
+        // which iOS repays by granting fewer windows.
         //
-        // Our dials do not need the wait: `completed_sync_passes() >= seq`
-        // already covers the pass we asked for, and one hung on a dead peer
-        // will not land inside any window. An inbound serve is the half worth
-        // holding the OS open for — someone else's ops, seconds from the
-        // durable-ingest confirmation that stops them being re-sent.
+        // Our dials do not need the wait here: the pass joins the dial that
+        // was already running to each peer, so `completed_sync_passes() >= seq`
+        // covers the pass we asked for, and one hung on a dead peer will not
+        // land inside any window. An inbound serve is the half worth holding
+        // the OS open for: someone else's ops, seconds from the durable-ingest
+        // confirmation that stops them being re-sent.
         transport.completed_sync_passes() >= seq && transport.inbound_serves() == 0
     });
-    if settled {
+    if !settled {
+        info!("bg-sync: window elapsed before pass #{seq} settled");
+        return ended(BgOutcome::TimedOut);
+    }
+
+    // A pass that completed says its dial cycle ended, not that anyone
+    // answered: with every peer offline each dial fails and the pass is still
+    // "done". So the verdict comes from the traffic counters. A dial still on
+    // the wire may yet land (the pass joined the one already running, but a
+    // catch-up or gossip dial can start after it), so hold the verdict while
+    // one is, up to the deadline. `outbound_dials` only ever postpones
+    // "unreachable"; it never decides "settled", for the reason above.
+    let reached = || transport.peers_reached_since(since) > 0;
+    wait_until(remaining(deadline), poll, || {
+        reached() || transport.outbound_dials() == 0
+    });
+    if reached() {
         info!("bg-sync: forced pass #{seq} completed, returning window early");
         ended(BgOutcome::Synced)
     } else {
-        info!("bg-sync: window elapsed before pass #{seq} settled");
-        ended(BgOutcome::TimedOut)
+        info!("bg-sync: pass #{seq} settled but no peer was reached");
+        ended(BgOutcome::Unreachable)
     }
 }
 
@@ -268,7 +296,7 @@ fn await_registration(
     }
     match bg.state() {
         SlotState::Registered(reg) => Ok(reg),
-        SlotState::Disabled => Err(BgOutcome::NoTransport),
+        SlotState::Disabled(_) => Err(BgOutcome::NoTransport),
         SlotState::Pending => Err(match wait {
             // Setup never got as far as deciding, in the whole window.
             RegistrationWait::Wait => BgOutcome::TransportNotReady,

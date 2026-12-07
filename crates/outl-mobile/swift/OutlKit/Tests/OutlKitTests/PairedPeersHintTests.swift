@@ -41,6 +41,17 @@ final class PairedPeersHintTests: XCTestCase {
         XCTAssertEqual(hint.decision(liveCount: -1), .skip)
     }
 
+    /// A device that never saw a peer has nothing to arm for, so an unknown
+    /// count with no stored hint skips. Once any live count has been recorded
+    /// as positive, the same unknown count schedules.
+    func testUnknownSkipsUntilAPositiveCountIsRecorded() {
+        XCTAssertNil(stored)
+        XCTAssertEqual(hint.decision(liveCount: -1), .skip)
+
+        hint.record(liveCount: 1)
+        XCTAssertEqual(hint.decision(liveCount: -1), .schedule)
+    }
+
     // MARK: - Known live count
 
     func testLiveZeroCancelsAndRecordsFalse() {

@@ -101,7 +101,7 @@ describe("<BackgroundSyncSection />", () => {
     expect(second.textContent).not.toContain("started sync");
   });
 
-  it("renders a null count as a dash and not as zero", () => {
+  it("renders a null count as n/a and not as zero", () => {
     mount([
       win({
         outcome: "no_transport",
@@ -113,14 +113,14 @@ describe("<BackgroundSyncSection />", () => {
     ]);
     const text = rows()[0].textContent ?? "";
     expect(text).toContain("No transport");
-    expect(text).toContain("—");
+    expect(text).toContain("n/a");
     expect(text).not.toMatch(/peer|↓|↑/);
     expect(text).not.toMatch(/\b0\b/);
   });
 
   it("keeps a real zero beside an unavailable count", () => {
     mount([win({ ops_received: null, ops_sent: 0 })]);
-    expect(rows()[0].textContent).toContain("1 peer · ↓— ↑0");
+    expect(rows()[0].textContent).toContain("1 peer · ↓n/a ↑0");
   });
 
   it("paints the dot from a token, and writes the outcome beside it", () => {
@@ -133,6 +133,18 @@ describe("<BackgroundSyncSection />", () => {
       "var(--color-outl-warn)",
     ]);
     expect(rows()[1].textContent).toContain("Timed out");
+  });
+
+  it("paints an unreachable window with the same warn token as a timed out one", () => {
+    mount([win({ outcome: "timed_out" }), win({ outcome: "unreachable" })]);
+    const dots = [
+      ...document.body.querySelectorAll<HTMLElement>("li [aria-hidden='true']"),
+    ];
+    expect(dots.map((d) => d.style.background)).toEqual([
+      "var(--color-outl-warn)",
+      "var(--color-outl-warn)",
+    ]);
+    expect(rows()[1].textContent).toContain("No peer reachable");
   });
 
   it("is not interactive: no button, link or focus stop", () => {

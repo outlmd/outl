@@ -210,6 +210,13 @@ public final class OutlBackgroundRefresh: NSObject {
     private static var flushTaskId: UIBackgroundTaskIdentifier = .invalid
     private static let flushLock = NSLock()
 
+    /// The window record of the flush in flight, `0` when there is none (the
+    /// Rust side never hands out `0`). Guarded by `flushLock`. Whoever takes
+    /// the id out and resets it to `0` is the one reporter allowed to mark the
+    /// record expired; the run's normal end resets it too, so a handler that
+    /// fires after the run finished finds nothing to report.
+    private static var flushWindow: UInt64 = 0
+
     /// Seconds held back from `backgroundTimeRemaining` so the FFI returns and
     /// the assertion is released *before* the expiration handler is the one
     /// doing it. Ending on our own terms keeps the connection teardown
@@ -261,11 +268,13 @@ public final class OutlBackgroundRefresh: NSObject {
     ///   smaller than usual. The FFI thread unwinds on its own afterwards and
     ///   its late `endFlush()` is a no-op. The flush is the third window kind
     ///   (`BackgroundWindowKind.flush`), so it gets the same per-window record
-    ///   as the two BGTask windows. Unlike those, its expiration handler does
-    ///   not mark that record expired: the handler is created before the
-    ///   window exists, and handing the id across would put a second piece of
-    ///   state under `flushLock` for a log line. A flush the OS cut short
-    ///   therefore ends in the record as whatever the FFI later returned.
+    ///   as the two BGTask windows, and its expiration handler marks that
+    ///   record expired the same way they do. The handler is created before
+    ///   the window exists, so the id travels through `flushWindow`, under
+    ///   `flushLock`: the run opens the window and publishes the id in one
+    ///   locked step, and a flush that already expired opens no window at
+    ///   all. Whichever of the handler and the run's normal end clears the id
+    ///   first is the only one that touches the record.
     /// - Skipped with a CONFIRMED zero paired peers (nothing to flush) and
     ///   when the assertion is denied (`.invalid`, i.e. iOS is already
     ///   suspending us). An unknown count is not a zero: the Rust side may
@@ -280,7 +289,17 @@ public final class OutlBackgroundRefresh: NSObject {
             return
         }
         let id = UIApplication.shared.beginBackgroundTask(withName: "app.outl.sync.flush") {
-            // iOS is reclaiming the window — end now or be terminated.
+            // iOS is reclaiming the window. Mark its record expired if one is
+            // open, then end now or be terminated. Taking the id out under the
+            // lock makes this the only reporter; `endFlush()` takes the same
+            // lock, so it runs after the unlock below.
+            flushLock.lock()
+            let window = flushWindow
+            flushWindow = 0
+            flushLock.unlock()
+            if window != 0 {
+                outlIosBgWindowExpired(window)
+            }
             endFlush()
         }
         guard id != .invalid else {
@@ -293,6 +312,8 @@ public final class OutlBackgroundRefresh: NSObject {
         // static and leak this identifier: any handler on another thread
         // blocks on `flushLock` until the id is visible, and one on main
         // cannot run while this function does. Do not reorder these two lines.
+        // The window id follows the same rule: the async block below
+        // publishes `flushWindow` under `flushLock` before it unlocks.
         flushTaskId = id
         flushLock.unlock()
 
@@ -334,9 +355,42 @@ public final class OutlBackgroundRefresh: NSObject {
             let live = outlIosPeerCountOrUnknown()
             hint.record(liveCount: live)
             if live != 0 {
+                // Open the window and publish its id in ONE locked step, for
+                // the same reason `flushTaskId` is assigned before its unlock:
+                // an expiration handler on another thread blocks on
+                // `flushLock` until the id is visible, so it either finds the
+                // id and marks the record, or ran first and left
+                // `flushTaskId` cleared, in which case no window is opened at
+                // all. `outlIosBgWindowBegin` is cheap and waits for nothing,
+                // so holding the lock across it does not stall the handler.
+                // Do not move the `begin` out of the lock, and do not call
+                // `endFlush` while holding it (it takes the same lock).
+                flushLock.lock()
+                guard flushTaskId == id else {
+                    // Expired, or ended by the foreground observer, before
+                    // this thread got going. `endFlush(matching:)` would find
+                    // the same mismatch and do nothing, so there is nothing
+                    // left to release.
+                    flushLock.unlock()
+                    NSLog("[outl] bg flush: ended before the final pass started")
+                    return
+                }
                 let window = outlIosBgWindowBegin(BackgroundWindowKind.flush.rawValue)
+                flushWindow = window
+                flushLock.unlock()
+
                 let code = outlIosBgWindowRun(window, cap)
                 NSLog("[outl] bg flush: final pass ended (\(outcomeLabel(code))) within \(cap)s cap")
+
+                // The run closed the record itself. Clear the id before the
+                // assertion is released so a late handler has nothing to
+                // report. Only if it is still ours: after a foreground bounce
+                // the next flush may already have published its own id.
+                flushLock.lock()
+                if flushWindow == window {
+                    flushWindow = 0
+                }
+                flushLock.unlock()
             }
             endFlush(matching: id)
         }
@@ -410,17 +464,61 @@ public final class OutlBackgroundRefresh: NSObject {
         NSLog("[outl] background tasks registered (refresh=\(refreshOk) sync=\(syncOk))")
     }
 
-    /// Shared BG-task driver: reschedule, open the window record, run the
-    /// window off-thread, report completion exactly once.
+    /// Shared BG-task driver: arm the expiration handler, reschedule, open the
+    /// window record, run the window off-thread, report completion exactly
+    /// once.
     @available(iOS 13.0, *)
     private static func handleTask(
         _ task: BGTask,
         kind: BackgroundWindowKind,
         seconds: UInt32,
-        reschedule: () -> Void
+        reschedule: @escaping () -> Void
     ) {
-        // Reschedule FIRST, ahead of anything that touches the Rust side. On
-        // a cold launch this handler runs before the transport is registered;
+        // Report completion exactly once: the sync work and the OS
+        // expiration handler race, and BGTaskScheduler rejects a double
+        // `setTaskCompleted`. Only the caller that claims the report may touch
+        // the window record, so a late return from the FFI can never overwrite
+        // the expiry.
+        //
+        // `window` is the record id, `0` until `outlIosBgWindowBegin` has
+        // returned (the Rust side never hands out `0`). Both it and `reported`
+        // are guarded by `lock`, because the handler can fire before the
+        // record exists.
+        let lock = NSLock()
+        var reported = false
+        var window: UInt64 = 0
+        func claimReport() -> (won: Bool, window: UInt64) {
+            lock.lock()
+            defer { lock.unlock() }
+            guard !reported else { return (false, 0) }
+            reported = true
+            return (true, window)
+        }
+        func complete(_ success: Bool) -> Bool {
+            guard claimReport().won else { return false }
+            task.setTaskCompleted(success: success)
+            return true
+        }
+
+        // Set FIRST, ahead of the reschedule and of the record, so an expiry
+        // that lands while the next request is being submitted is still
+        // reported.
+        task.expirationHandler = {
+            // iOS pulled the window. Report failure now, then mark the
+            // record expired if that report was ours and the record exists.
+            // When it does not exist yet, the code below closes it as soon as
+            // it is opened. The FFI thread unwinds on its own and its later
+            // `complete(_:)` is a no-op.
+            let claim = claimReport()
+            guard claim.won else { return }
+            task.setTaskCompleted(success: false)
+            if claim.window != 0 {
+                outlIosBgWindowExpired(claim.window)
+            }
+        }
+
+        // Reschedule before anything that touches the Rust side. On a cold
+        // launch this handler runs before the transport is registered;
         // gating the next window on that registration (or waiting on it before
         // arming) is what let the chain of windows die on the first cold
         // launch. The decision inside needs no Rust state: it uses the live
@@ -429,32 +527,18 @@ public final class OutlBackgroundRefresh: NSObject {
         // this handler never gets to finish.
         reschedule()
 
-        let window = outlIosBgWindowBegin(kind.rawValue)
-
-        // Report completion exactly once — the sync work and the OS
-        // expiration handler race, and BGTaskScheduler rejects a double
-        // `setTaskCompleted`. The result says whether THIS call was the one
-        // that reported: only that caller may touch the window record, so a
-        // late return from the FFI can never overwrite the expiry.
-        let lock = NSLock()
-        var reported = false
-        func complete(_ success: Bool) -> Bool {
-            lock.lock()
-            defer { lock.unlock() }
-            guard !reported else { return false }
-            reported = true
-            task.setTaskCompleted(success: success)
-            return true
-        }
-
-        // Set before the work starts, so an early expiry cannot be missed.
-        task.expirationHandler = {
-            // iOS pulled the window — report failure now, then mark the
-            // record expired if that report was ours. The FFI thread unwinds
-            // on its own and its later `complete(_:)` is a no-op.
-            if complete(false) {
-                outlIosBgWindowExpired(window)
-            }
+        let openedWindow = outlIosBgWindowBegin(kind.rawValue)
+        lock.lock()
+        window = openedWindow
+        let expiredEarly = reported
+        lock.unlock()
+        if expiredEarly {
+            // The handler already told iOS and could not name the record, so
+            // closing it is left to this path. Running the pass now would only
+            // spend a window iOS has taken back.
+            outlIosBgWindowExpired(openedWindow)
+            NSLog("[outl] bg \(task.identifier): expired before the window opened")
+            return
         }
 
         // Drive the actual pull/push on a background queue: the FFI blocks
@@ -464,7 +548,7 @@ public final class OutlBackgroundRefresh: NSObject {
         // can't reach the phone directly.
         DispatchQueue.global(qos: .background).async {
             let started = Date()
-            let code = outlIosBgWindowRun(window, seconds)
+            let code = outlIosBgWindowRun(openedWindow, seconds)
             let took = String(format: "%.1f", Date().timeIntervalSince(started))
             // Success only for a pass that synced or had nothing to send. Any
             // other code, including one this build does not know, is a
@@ -477,6 +561,13 @@ public final class OutlBackgroundRefresh: NSObject {
             // registered unless the run itself said it never was, in which
             // case the count is unknown and the hint is left alone.
             hint.record(liveCount: outlIosPeerCountOrUnknown())
+            // Arm the next window again now that the hint is fresh. The
+            // reschedule at the top of the handler ran while the count was
+            // still unknown, and with no hint stored yet (the first background
+            // run after an update) that read skipped, so the chain would end
+            // here. Submitting the same identifier twice just replaces the
+            // request.
+            reschedule()
         }
     }
 

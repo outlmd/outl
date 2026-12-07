@@ -185,7 +185,9 @@ The rules that matter, each of which a first version got wrong:
 1. **Info.plist** declares `UIBackgroundModes` (`fetch` + `processing`) and `BGTaskSchedulerPermittedIdentifiers` (`app.outl.mobile-app.refresh`, `app.outl.mobile-app.sync`).
    Without these the toggle never shows in Settings and `BGTaskScheduler.register`/`submit` fail silently.
 2. **`OutlBackgroundRefresh.swift`** registers both tasks (`+load` → `install`) through one shared `handleTask` helper.
-   It reschedules **first**, before anything that can fail or time out, runs the Rust window on a background queue, and completes the task exactly once — the work and the OS expiration handler race.
+   It arms the expiration handler first, before the reschedule and before the window begins, so an expiry that lands while the next request is being submitted is still reported.
+   It then reschedules, before anything that can fail or time out, runs the Rust window on a background queue, and completes the task exactly once, because the work and the OS expiration handler race.
+   It reschedules again once the paired-peers hint is recorded, because the first background run after an update starts with no hint and the first reschedule skips.
    The `refresh` (`BGAppRefreshTask`, ~30s windows) gets a **25s** cap for the whole Rust call (registration wait, workspace open, transport start and the pass together), so it returns before the OS expires it.
    The `sync` (`BGProcessingTask`, `requiresNetworkConnectivity = true`) gets **50s**.
    The flush keeps its own `backgroundTimeRemaining`-sized cap.
@@ -200,7 +202,9 @@ The rules that matter, each of which a first version got wrong:
    The pass is the sequenced `sync_now_seq()` (a forced delta-sync against every peer, mobile side initiating, which is NAT-friendly).
    It dials every peer **at once**, not one after another: an unreachable peer costs up to 15s, so a laptop asleep at the head of `peers.json` used to burn the whole refresh window before the always-on peer behind it was dialed.
    Concurrent, a pass costs the slowest single dial instead of the sum.
-   The window then polls for that pass every 250ms, returning as soon as it lands — the cap is a fallback, not a fixed sleep.
+   A peer whose dial is already in flight (boot, catch-up or gossip holds the slot) is **joined, not skipped**: the pass completes only after that dial ends, so a pass that landed means every peer was actually dialed.
+   The window then polls for that pass every 250ms, returning as soon as it lands.
+   The cap is a fallback, not a fixed sleep.
 
 ### The C exports
 
@@ -211,7 +215,7 @@ The names changed on purpose, so a Swift binding left over from the old ones fai
 | `outl_ios_bg_window_begin(kind: u8) -> u64` | A window id. `kind` is `0` refresh, `1` processing, `2` flush |
 | `outl_ios_bg_window_run(window: u64, seconds: u32) -> i32` | The outcome code, see [What a window reports](#what-a-window-reports). `seconds` is clamped to 1..=60, so an expired budget can't hang the thread |
 | `outl_ios_bg_window_expired(window: u64)` | Nothing. Marks the window `expired` in the [log](#the-window-log) |
-| `outl_ios_peer_count_or_unknown() -> i32` | `-1` Rust has not registered yet, or `<root>/.outl/peers.json` is unreadable; `0` confirmed none, or iroh is disabled; `> 0` the count. Read fresh from disk, so post-boot pairings count |
+| `outl_ios_peer_count_or_unknown() -> i32` | `-1` Rust has not registered yet, `<root>/.outl/peers.json` is unreadable, or the transport is disabled for a transient reason (endpoint busy, build error); `0` confirmed none, or the config selects the file transport; `> 0` the count. Read fresh from disk, so post-boot pairings count |
 
 ### A window that cold-launches the app
 
@@ -229,7 +233,9 @@ The Swift handler runs before any of that, so the rule for the Rust side is that
 4. Zero paired peers: `NothingPending`.
 5. Fire the sequenced pass (`sync_now_seq`).
    A `0` once the runtime is up means no pass could be sequenced: `TransportNotReady`.
-   Otherwise wait for it to land (`Synced`) or for the cap (`TimedOut`).
+   Otherwise wait for it to land, or for the cap (`TimedOut`).
+6. After the pass settles, decide `Synced` or `Unreachable` from the traffic counters: `Synced` when at least one peer was reached (an inbound serve counts as reached), `Unreachable` when none was.
+   While an outbound dial is still in flight the window keeps waiting, up to the cap.
 
 `request_start` is `FirstPaintGate::expedite()`.
 **Only the iroh start job can leave early.**
@@ -248,14 +254,16 @@ Every other outcome reports `false`.
 
 | Code | Outcome | Meaning | `success` |
 |---|---|---|---|
-| 0 | `Synced` | The pass landed inside the cap | `true` |
+| 0 | `Synced` | The pass landed inside the cap and reached at least one peer | `true` |
 | 1 | `NothingPending` | No paired peers, nothing to dial | `true` |
 | 2 | `TransportNotReady` | Registration, runtime start or the pass itself did not come up inside the cap | `false` |
 | 3 | `NoTransport` | iroh is off or the file transport is selected | `false` |
 | 4 | `TimedOut` | The pass was fired and had not landed when the cap ran out | `false` |
 | 5 | `expired` | iOS called the expiration handler first | `false`, reported once |
+| 6 | `Unreachable` | transport up, at least one paired peer, no peer reached in the window | `false` |
 
 Code `5` exists only in the log: Swift marks it through `outl_ios_bg_window_expired`, and `outl_ios_bg_window_run` never returns it.
+A flush window that iOS expires is recorded as `expired` too.
 
 ### The window log
 
@@ -265,7 +273,7 @@ An entry holds:
 - the start time (UTC), the duration and the kind;
 - the outcome, `expired` included;
 - whether the window had to start the transport itself;
-- peers reached, ops received and ops sent (`IrohSyncTransport::peers_reached_since` and `traffic`), which are `null` — unavailable — when the transport never came up.
+- peers reached, ops received and ops sent (`IrohSyncTransport::peers_reached_since` and `traffic`), which are `null` (unavailable) when the transport never came up.
 
 The last 20 are kept, newest first, in `bg-sync-windows.json` under the app's local data dir, the same directory as `identity.key`.
 That directory is **not** the workspace, so the file is per device and never syncs.

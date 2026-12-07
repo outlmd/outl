@@ -53,7 +53,7 @@ fn the_swift_outcome_table_matches_the_rust_codes_and_names() {
         .map(|o| (o.as_str().to_string(), i64::from(o.code())))
         .collect();
     assert!(
-        swift.len() >= 6,
+        swift.len() >= 7,
         "the parser found {} cases in the Swift file",
         swift.len()
     );
@@ -92,7 +92,7 @@ fn outcome_codes_round_trip_and_only_two_succeed() {
         assert_eq!(BgOutcome::from_code(outcome.code()), Some(*outcome));
     }
     assert_eq!(BgOutcome::from_code(-1), None);
-    assert_eq!(BgOutcome::from_code(6), None);
+    assert_eq!(BgOutcome::from_code(7), None);
     let ok: Vec<_> = BgOutcome::ALL.iter().filter(|o| o.succeeded()).collect();
     assert_eq!(ok, [&BgOutcome::Synced, &BgOutcome::NothingPending]);
 }
@@ -106,6 +106,7 @@ fn outcome_names_on_the_wire_are_the_documented_snake_case() {
         (BgOutcome::NoTransport, "no_transport"),
         (BgOutcome::TimedOut, "timed_out"),
         (BgOutcome::Expired, "expired"),
+        (BgOutcome::Unreachable, "unreachable"),
     ];
     assert_eq!(names.len(), BgOutcome::ALL.len());
     for (outcome, name) in names {

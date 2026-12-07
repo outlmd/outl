@@ -1,6 +1,5 @@
 //! IrohSyncTransport — implements SyncTransport using iroh QUIC + iroh-gossip.
 
-use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
@@ -535,7 +534,7 @@ async fn run_iroh(
     let append_lock: AppendLock = Arc::new(tokio::sync::Mutex::new(()));
     // Defense in depth: skip launching a second delta_sync for a peer that
     // already has one running. See `InFlightPeers`.
-    let in_flight: InFlightPeers = Arc::new(std::sync::Mutex::new(HashSet::new()));
+    let in_flight = InFlightPeers::default();
 
     // One pool for every sync path. A connection opened by the boot connect is
     // the same one the catch-up loop, gossip-triggered sync and forced passes

@@ -24,6 +24,7 @@ export type BgWindowOutcome =
   | "transport_not_ready"
   | "no_transport"
   | "timed_out"
+  | "unreachable"
   | "expired";
 
 /** One window, key for key as the `bg_sync_windows` command serialises it. */
@@ -55,7 +56,7 @@ export interface BgWindowRow {
   coldStart: string | null;
 }
 
-const UNAVAILABLE = "—";
+const UNAVAILABLE = "n/a";
 
 const KIND_LABEL: Record<BgWindowKind, string> = {
   refresh: "Refresh",
@@ -71,6 +72,7 @@ const OUTCOME_LABEL: Record<BgWindowOutcome, string> = {
   transport_not_ready: "Transport not ready",
   no_transport: "No transport",
   timed_out: "Timed out",
+  unreachable: "No peer reachable",
   expired: "Expired by the system",
 };
 
@@ -97,7 +99,7 @@ export async function listBgSyncWindows(): Promise<BgSyncWindow[]> {
   }
 }
 
-/** "3.2 s", or "850 ms" under a second; a dash for a value that is not a duration. */
+/** "3.2 s", or "850 ms" under a second; "n/a" for a value that is not a duration. */
 function formatDuration(ms: number): string {
   if (typeof ms !== "number" || !Number.isFinite(ms) || ms < 0)
     return UNAVAILABLE;
@@ -113,9 +115,9 @@ function count(n: number | null): string {
 }
 
 /**
- * "1 peer · ↓12 ↑0". A `null` is a dash and never a zero: zero says the
+ * "1 peer · ↓12 ↑0". A `null` is "n/a" and never a zero: zero says the
  * pass looked and found nothing, `null` says the transport never came up
- * to look. A window with all three unavailable is one dash, because three
+ * to look. A window with all three unavailable is one "n/a", because three
  * of them in a row read as a rendering fault.
  */
 function formatTraffic(w: BgSyncWindow): string {
