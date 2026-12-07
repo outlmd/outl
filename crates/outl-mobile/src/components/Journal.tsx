@@ -267,14 +267,14 @@ export function Journal() {
     if (!sel || !cur) return null;
     return visualRangeSet(sel.anchorId, sel.cursorId, cur.outline);
   });
-  /** Press-and-hold on the page title opens the sheet on the page's
-   *  own properties. It is the only door that does not need a block:
-   *  a page with no blocks has nothing to long-press, and `icon::` /
-   *  `type::` are page metadata anyway, so routing them through a
-   *  block was always the indirect path. */
+  /** Press-and-hold on the page title opens the sheet on the page's own
+   *  properties: the one door that needs no block (a page with no blocks
+   *  has nothing to long-press). It is the open page's sheet, so a stream
+   *  scrolled into another day is brought back to that page first. */
   const titleLongPress = createLongPress({
     onLongPress: () => {
       if (!pageId()) return false;
+      dayNav.showOpenDay();
       setPropertiesTarget({ blockId: null, scope: "page" });
     },
   });
@@ -1242,7 +1242,7 @@ export function Journal() {
         peers={peers()}
         syncing={syncing()}
         refreshing={refreshing()}
-        todaySlug={dayNav.today()}
+        todaySlug={dayNav.today()} daySlug={dayNav.shownDay()}
         toolbarButtons={toolbarButtons()}
         titleLongPress={titleLongPress}
         onRenameTitle={pageRename.start}
@@ -1258,7 +1258,7 @@ export function Journal() {
         onOpenSettings={() => setSettingsOpen(true)}
       />
 
-      <Show when={dayNav.weekStripSlug()}>
+      <Show when={dayNav.shownDay()}>
         {(slug) => (
           <WeekStrip
             selectedSlug={slug()}

@@ -30,6 +30,7 @@ vi.mock("@outl/shared/api/commands", () => ({
   resolvePageEmbeds: () => Promise.resolve({}),
 }));
 
+import { revealStreamDay, streamReading } from "../lib/stream-anchor";
 import { JournalStream, type JournalStreamProps } from "./JournalStream";
 
 const block = (id: string, text: string): BlockNode => ({
@@ -235,21 +236,7 @@ describe("JournalStream", () => {
     expect(sentinel.className).toContain("100dvh");
   });
 
-  it("an_older_day_heads_with_the_page_title_type_not_a_small_label", async () => {
-    mount();
-    await flush();
-    enterSentinel();
-    await vi.waitFor(() => expect(host.textContent).toContain("text of 2026-12-05"));
-    const h = host.querySelector<HTMLElement>('[data-stream-day="2026-12-05"]')!;
-    const title = h.querySelector<HTMLElement>("[data-stream-title]")!;
-    expect(title.className).toContain("text-body");
-    expect(title.className).toContain("font-semibold");
-    expect(title.className).not.toContain("text-callout");
-    expect(h.querySelector("[data-stream-date]")?.className).toContain("text-caption1");
-    expect(h.className).toContain("text-center");
-  });
-
-  it("each_day_heading_is_pinned_inside_its_own_section_and_the_scroller_reserves_room", async () => {
+  it("a_day_draws_no_heading_the_journal_header_names_it", async () => {
     mount();
     await flush();
     enterSentinel();
@@ -257,14 +244,56 @@ describe("JournalStream", () => {
     const sections = [...host.querySelectorAll<HTMLElement>("[data-stream-section]")];
     expect(sections.length).toBeGreaterThan(1);
     for (const section of sections) {
-      const h = section.querySelector<HTMLElement>("[data-stream-day]")!;
-      // A direct child: sticky is bounded by its containing block, the section.
-      expect(h.parentElement).toBe(section);
-      expect(h.classList.contains("outl-stream-pin")).toBe(true);
-      expect(h.hasAttribute("data-stream-pin")).toBe(true);
+      // The section itself carries the day: nothing drawn, nothing pinned.
+      expect(section.dataset.streamDay).toBe(section.dataset.streamSection);
+      expect(section.querySelector("h2, [data-stream-title], [data-stream-date]")).toBeNull();
+      expect(section.querySelector("[data-stream-pin], .outl-stream-pin")).toBeNull();
     }
+    // Still named for assistive tech.
+    const older = host.querySelector<HTMLElement>('[data-stream-section="2026-12-05"]')!;
+    expect(older.getAttribute("aria-label")).toContain("December 5, 2026");
+    // The scroller class stays (it trims the cursor room); the pin is 0.
     expect(host.classList.contains("outl-stream-scroller")).toBe(true);
-    expect(host.style.getPropertyValue("--outl-stream-pin")).toMatch(/^\d+px$/);
+    expect(host.style.getPropertyValue("--outl-stream-pin")).toBe("0px");
+  });
+
+  it("the_day_being_read_is_published_for_the_chrome_and_cleared_on_unmount", async () => {
+    mount();
+    await flush();
+    enterSentinel();
+    await vi.waitFor(() => expect(host.textContent).toContain("text of 2026-12-05"));
+    expect(streamReading()).toBe("2026-12-06");
+
+    const days = observers.find((o) => o.options?.rootMargin === "0px 0px -70% 0px")!;
+    const older = host.querySelector<HTMLElement>('[data-stream-day="2026-12-05"]')!;
+    days.cb([{ isIntersecting: true, target: older } as unknown as IntersectionObserverEntry], {} as IntersectionObserver);
+    await flush();
+    expect(streamReading()).toBe("2026-12-05");
+
+    dispose?.();
+    dispose = undefined;
+    expect(streamReading()).toBeNull();
+  });
+
+  it("asking_for_the_open_day_scrolls_back_to_it", async () => {
+    mount();
+    await flush();
+    enterSentinel();
+    await vi.waitFor(() => expect(host.textContent).toContain("text of 2026-12-05"));
+    const days = observers.find((o) => o.options?.rootMargin === "0px 0px -70% 0px")!;
+    const older = host.querySelector<HTMLElement>('[data-stream-day="2026-12-05"]')!;
+    days.cb([{ isIntersecting: true, target: older } as unknown as IntersectionObserverEntry], {} as IntersectionObserver);
+    await flush();
+
+    const scrollTo = vi.fn();
+    host.scrollTo = scrollTo as unknown as typeof host.scrollTo;
+    // Another day is the re-anchor's job, not the reveal's.
+    revealStreamDay("2026-12-05");
+    expect(scrollTo).not.toHaveBeenCalled();
+
+    revealStreamDay("2026-12-06");
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0 });
+    expect(streamReading()).toBe("2026-12-06");
   });
 
   it("the_back_button_appears_only_when_the_reader_is_on_another_day", async () => {

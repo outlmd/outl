@@ -22,7 +22,6 @@ import {
   observeDayHeadings,
   observeSentinel,
   preserveScrollAnchor,
-  syncStreamPin,
   type DayHeadingsHandle,
   type SentinelHandle,
   type StreamIntent,
@@ -31,6 +30,8 @@ import {
 import {
   saveStreamResume,
   setStreamAnchor,
+  setStreamReading,
+  setStreamRevealHook,
   takeStreamResume,
 } from "../lib/stream-anchor";
 import { createStreamFocus, type StreamFocusDeps } from "../lib/stream-focus";
@@ -95,6 +96,8 @@ export interface JournalStreamProps {
  * - **A longer lookahead.** The shared observer looks 150% of the viewport
  *   ahead; the sentinel sits one more viewport earlier so momentum scrolling
  *   does not outrun a batch.
+ * - **No day headings.** The journal header names the day being read
+ *   (`streamReading`), so a day is its rows and a hairline, nothing more.
  * - **Nothing before the first frame.** Observers start on `whenFirstContent`.
  */
 export function JournalStream(props: JournalStreamProps): JSX.Element {
@@ -125,8 +128,10 @@ export function JournalStream(props: JournalStreamProps): JSX.Element {
 
   if (resumed) focus.seedSnapshot(resumed.anchorView);
   createEffect(() => setStreamAnchor(anchor()));
+  createEffect(() => setStreamReading(reading()));
   onCleanup(() => {
     setStreamAnchor(null);
+    setStreamReading(null);
     const kept = anchor() !== focus.focusedSlug() ? focus.snapshots().get(anchor()) : undefined;
     const focused = focus.focusedSlug();
     if (kept && focused) saveStreamResume({ anchor: anchor(), focused, anchorView: kept });
@@ -199,7 +204,6 @@ export function JournalStream(props: JournalStreamProps): JSX.Element {
     }
     // Mounting or unmounting a day above the reader moves what they read.
     void preserveScrollAnchor(root, () => first, () => void setVisible(seen));
-    syncStreamPin(root);
   }
 
   async function loadNext() {
@@ -218,16 +222,18 @@ export function JournalStream(props: JournalStreamProps): JSX.Element {
   }
 
   onMount(() => {
-    // Pinned headings cover the top of the scroller; reveals stop below them.
+    // Nothing is pinned (the pin is 0), but the scroller class is what trims
+    // the cursor room to 1rem: stacked above a stream's rows the full third
+    // of a screen would scroll a tapped row half out of reach.
     const pinRoot = props.scroller();
-    if (pinRoot) {
-      onCleanup(installStreamPin(pinRoot));
-      requestAnimationFrame(() => alive && syncStreamPin(pinRoot));
-    }
+    if (pinRoot) onCleanup(installStreamPin(pinRoot));
     void whenFirstContent().then(() => {
       const root = props.scroller();
       if (!alive || !root || !sentinelEl) return;
       sentinel = observeSentinel(sentinelEl, root, () => void loadNext());
+      // The observer looks at the top 30% of the scroller and reports the
+      // topmost carrier there. Sections are contiguous, so that is the one
+      // covering the top edge: the day being read, scrolling either way.
       headings = observeDayHeadings(root, setReading);
       for (const h of root.querySelectorAll<HTMLElement>("[data-stream-day]")) headings.observe(h);
       let frame = 0;
@@ -288,14 +294,27 @@ export function JournalStream(props: JournalStreamProps): JSX.Element {
     );
   }
 
+  function scrollToDay(slug: string) {
+    const root = props.scroller();
+    if (!root) return;
+    // The anchor is the top of the stream: back to offset 0, not to the
+    // section, which sits under whatever the live day draws above it.
+    if (slug === anchor()) root.scrollTo?.({ top: 0 });
+    else root.querySelector<HTMLElement>(`[data-stream-section="${slug}"]`)?.scrollIntoView({ block: "start" });
+    setReading(slug);
+  }
+
   function backToFocused() {
     const slug = focus.focusedSlug();
-    if (!slug) return;
-    props
-      .scroller()
-      ?.querySelector<HTMLElement>(`[data-stream-section="${slug}"]`)
-      ?.scrollIntoView({ block: "start" });
+    if (slug) scrollToDay(slug);
   }
+
+  // The chrome asked for the day already open: the page does not change, so
+  // the re-anchor above never runs. A different day is that re-anchor's job.
+  setStreamRevealHook((slug) => {
+    if (slug === focus.focusedSlug()) scrollToDay(slug);
+  });
+  onCleanup(() => setStreamRevealHook(null));
 
   const readingAway = () => reading() !== focus.focusedSlug();
   const focusedTitle = () => {
@@ -347,7 +366,7 @@ export function JournalStream(props: JournalStreamProps): JSX.Element {
       {/* Zero height, so showing it never moves a line of text. Scrolling
           never moves focus, so this is the way back to the day a tap would
           write to (the report behind #364: stopping on the wrong day). */}
-      <div class="sticky top-[calc(var(--outl-stream-pin,0px)+0.5rem)] z-20 h-0 overflow-visible">
+      <div class="sticky top-2 z-20 h-0 overflow-visible">
         <Show when={readingAway()}>
           <div class="flex justify-center">
             <button

@@ -134,6 +134,11 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Changed
 
+- **On the phone, the journal header names the day you scrolled into, and the week strip follows it.**
+  Each day in the continuous journal used to carry its own title and date, a sixth of the screen per day, and the header and the week strip stayed on the open day however far you scrolled.
+  Now a hairline separates the days, the header says which one is at the top, and `‹ ›` step from that day.
+  Tapping the open day in the week strip, or Today, scrolls back to it instead of doing nothing.
+
 - **Flipping the backlinks order on one device flips it on all.**
   `Ctrl+O` in the terminal no longer writes `config.toml`.
   `[display] backlinks_order` is now only the default, until some device flips the order. After that the workspace value wins for that workspace and there is no reset ([Backlinks order](docs/client-backlinks.md#backlinks-order-issue-142)).

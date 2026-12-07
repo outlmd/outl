@@ -1699,11 +1699,11 @@ Nothing was measured in a running app, because a webview and a screen are not av
 
 A stream day is a page, not a label.
 On the desktop each day carries its own inline `PageHeader` (same title size, weight and date line as the single journal page; `placement` `first` / `next` only changes the top room), and an unfocused day's is `readOnly`.
-Mobile draws the same type as `JournalHeader` in a centred `<h2>`.
+Mobile draws no heading in the stream: a title and date line per day cost a sixth of a phone screen, and `JournalHeader` already names a day.
+There the header (and the week strip under it) names the day whose section covers the top of the scroller (`streamReading`), so the chrome is the heading; a day is its rows, a hairline and an `aria-label`.
 The separator between days uses a palette token in both `StreamDay` components, never a client-local colour (invariant 13).
 
-The heading of the day being read is pinned to the top of the scroller, and the next (older) day's heading pushes it off.
+On the desktop, the heading of the day being read is pinned to the top of the scroller, and the next (older) day's heading pushes it off.
 The pinned unit is the meta line and the title, nothing else: the property band and the "+ prop" affordance stay in the flow.
 It is `.outl-stream-pin` (`polish/styles.css`): `position: sticky; top: 0` inside its own day section, background `--color-outl-bg` so rows never show through, `z-index: 15` (over rows, gutters and the property affordance at 10, under the chrome toggle bar at 20, popovers at 30, and modals and the error toast at 50).
 It takes no space of its own, so no row moves; the desktop unit carries the capsule clearance (`pt-11`) that the header's top padding used to, and the day's section carries the rest, so the flow height is unchanged.
-On mobile the scroller already starts below the journal header and the week strip, so `top: 0` is just below the app's chrome.

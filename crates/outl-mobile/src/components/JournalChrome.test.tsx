@@ -25,6 +25,7 @@ function mount(
     syncing?: boolean;
     refreshing?: boolean;
     todaySlug?: string;
+    daySlug?: string;
     pageKind?: "journal" | "page";
     canBack?: boolean;
     canForward?: boolean;
@@ -66,6 +67,7 @@ function mount(
         syncing={syncing()}
         refreshing={refreshing()}
         todaySlug={opts.todaySlug ?? null}
+        daySlug={opts.daySlug}
         toolbarButtons={[]}
         titleLongPress={lp}
         onJumpToday={noop}
@@ -124,6 +126,13 @@ describe("JournalChrome title while the first page opens", () => {
     const { host } = mount();
 
     expect(host.querySelector("h1")?.textContent).toBe("");
+  });
+});
+
+describe("JournalChrome journal title", () => {
+  it("names the day being read, not the open page", () => {
+    const { host } = mount({ pageKind: "journal", todaySlug: "2026-12-07", daySlug: "2026-12-07" });
+    expect(host.querySelector("h1")?.textContent).toBe("Today");
   });
 });
 
@@ -233,5 +242,25 @@ describe("JournalChrome navigation history", () => {
     const { host } = mount({ pageKind: "journal", canForward: true });
     expect(q(host, "Back")).toBeNull();
     expect(q(host, "Forward")).not.toBeNull();
+  });
+});
+
+describe("JournalChrome actions on the open page", () => {
+  it("bring the stream back to the open day before folding it", async () => {
+    const { setStreamReading, setStreamRevealHook } = await import("../lib/stream-anchor");
+    const reveal = vi.fn();
+    setStreamRevealHook(reveal);
+    setStreamReading("2026-12-04");
+    const { host } = mount({ pageKind: "journal", daySlug: "2026-12-04" });
+    host.querySelector<HTMLButtonElement>('button[aria-label="Fold all"]')!.click();
+    expect(reveal).toHaveBeenCalledWith("p");
+
+    // Already on the open day: nothing scrolls.
+    reveal.mockClear();
+    setStreamReading("p");
+    host.querySelector<HTMLButtonElement>('button[aria-label="Unfold all"]')!.click();
+    expect(reveal).not.toHaveBeenCalled();
+    setStreamReading(null);
+    setStreamRevealHook(null);
   });
 });

@@ -7,6 +7,7 @@ import { focusMode } from "@outl/shared/polish";
 import { journalHeading } from "@outl/shared/journal";
 import { haptic } from "../lib/haptics";
 import { createLongPress, type LongPressHandlers } from "../lib/long-press";
+import { bringBackOpenDay } from "../lib/stream-anchor";
 
 /**
  * The journal's top chrome: back capsule, title / day stepper, and the
@@ -43,6 +44,11 @@ export function JournalChrome(props: {
   refreshing: boolean;
   /** Today's ISO slug, or `null` before the first resolve. */
   todaySlug: string | null;
+  /**
+   * The journal day the title names, when it is not the open page: in the
+   * journal stream, the day being read. Absent = the open page's slug.
+   */
+  daySlug?: string | null;
   /** Plugin-contributed toolbar buttons. */
   toolbarButtons: PluginToolbarButton[];
   /** Press-and-hold on the title opens page properties. */
@@ -101,6 +107,17 @@ export function JournalChrome(props: {
   const bootTitle = () => {
     const today = props.todaySlug;
     return today === null ? "" : (journalHeading(today, today)?.title ?? "");
+  };
+  /**
+   * Fold all and Unfold all change the open page. The title names the day
+   * being read, so with the stream scrolled into another day the change
+   * would land off screen under a title naming a day it did not touch:
+   * bring the open day back first.
+   */
+  const onOpenPage = (fn: () => void) => () => {
+    const open = props.view?.page.slug;
+    if (open) bringBackOpenDay(open);
+    fn();
   };
   const devicesLongPress = createLongPress({
     onLongPress: () => props.onOpenDevices(),
@@ -243,7 +260,7 @@ export function JournalChrome(props: {
             }
           >
             <JournalHeader
-              slug={props.view?.page.slug ?? ""}
+              slug={props.daySlug ?? props.view?.page.slug ?? ""}
               todaySlug={props.todaySlug}
               onPrev={props.onPrevDay}
               onNext={props.onNextDay}
@@ -262,7 +279,7 @@ export function JournalChrome(props: {
           <button
             type="button"
             aria-label="Fold all"
-            onClick={props.onFoldAll}
+            onClick={onOpenPage(props.onFoldAll)}
             class="flex h-9 w-9 items-center justify-center rounded-full active:bg-(--color-outl-border)/40"
           >
             <svg
@@ -282,7 +299,7 @@ export function JournalChrome(props: {
           <button
             type="button"
             aria-label="Unfold all"
-            onClick={props.onUnfoldAll}
+            onClick={onOpenPage(props.onUnfoldAll)}
             class="flex h-9 w-9 items-center justify-center rounded-full active:bg-(--color-outl-border)/40"
           >
             <svg

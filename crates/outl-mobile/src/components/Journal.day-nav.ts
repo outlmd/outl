@@ -17,7 +17,7 @@ import { nextDay, openJournalFor, openTodayJournal, previousDay, todaySlug } fro
 import { shouldWakeToToday } from "@outl/shared/journal";
 
 import { haptic } from "../lib/haptics";
-import { streamAnchor } from "../lib/stream-anchor";
+import { bringBackOpenDay, revealStreamDay, streamAnchor, streamReading } from "../lib/stream-anchor";
 
 export interface DayNavDeps {
   view: () => PageView | null;
@@ -54,10 +54,16 @@ export function createDayNav(deps: DayNavDeps) {
     }
   }
 
+  /** Show `next`, and scroll the stream back to it when it was already open. */
+  function land(next: PageView) {
+    deps.openView(next);
+    revealStreamDay(next.page.slug);
+  }
+
   async function open(slug: string) {
     haptic("light");
     const next = await deps.withError(() => openJournalFor(slug));
-    if (next) deps.openView(next);
+    if (next) land(next);
   }
 
   async function step(by: -1 | 1) {
@@ -66,9 +72,10 @@ export function createDayNav(deps: DayNavDeps) {
     // Off a journal there is no day to step from: anchor on today, as the
     // TUI and desktop do.
     if (cur.page.kind !== "journal") return dayFromToday(by);
-    const slug = await deps.withError(() =>
-      by < 0 ? previousDay(cur.page.slug) : nextDay(cur.page.slug),
-    );
+    // From the day the header names, which in the stream is the one being
+    // read: ‹ under "Thursday" has to mean Wednesday, not the open page's eve.
+    const from = shownDay() ?? cur.page.slug;
+    const slug = await deps.withError(() => (by < 0 ? previousDay(from) : nextDay(from)));
     if (slug) await open(slug);
   }
 
@@ -87,11 +94,16 @@ export function createDayNav(deps: DayNavDeps) {
   async function jumpToday() {
     haptic("light");
     const next = await deps.withError(openTodayJournal);
-    if (next) deps.openView(next);
+    if (next) land(next);
   }
 
   /**
-   * Which day the week strip highlights, and `null` to hide it.
+   * The day the chrome names: the journal header's title and the day the
+   * week strip highlights. `null` off a journal, which hides the strip.
+   *
+   * With the journal stream mounted it is the day being read
+   * (`streamReading`), not the open page: scrolling into Thursday has to
+   * say Thursday, because the stream draws no heading of its own.
    *
    * Before the first reply lands this is today's slug, because that is
    * knowable without the workspace: `today_slug` is pure date math, it
@@ -100,10 +112,10 @@ export function createDayNav(deps: DayNavDeps) {
    * user's thumb (`UX.md` → Never block a keystroke: a load state belongs
    * to the section whose own content is missing).
    */
-  const weekStripSlug = createMemo(() => {
+  const shownDay = createMemo(() => {
     const v = deps.view();
     if (!v) return today();
-    return v.page.kind === "journal" ? v.page.slug : null;
+    return v.page.kind === "journal" ? (streamReading() ?? v.page.slug) : null;
   });
 
   void refreshToday();
@@ -140,7 +152,7 @@ export function createDayNav(deps: DayNavDeps) {
   return {
     /** Today's slug, or `null` until the backend answers. */
     today,
-    weekStripSlug,
+    shownDay,
     prevDay: () => step(-1),
     nextDay: () => step(1),
     yesterday: () => dayFromToday(-1),
@@ -148,5 +160,10 @@ export function createDayNav(deps: DayNavDeps) {
     jumpToday,
     /** Open a day; `open_journal_for` creates it, so any date lands. */
     pickDay: open,
+    /** Before an action on the open page: scroll the stream back to it (`bringBackOpenDay`). */
+    showOpenDay: () => {
+      const v = deps.view();
+      if (v) bringBackOpenDay(v.page.slug);
+    },
   };
 }
