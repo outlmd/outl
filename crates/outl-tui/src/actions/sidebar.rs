@@ -6,8 +6,8 @@
 //! it, and what happens on `Enter`.
 //!
 //! Public surface called from `input.rs`:
-//! - [`App::sidebar_open_focused`]  — `\` while closed
-//! - [`App::sidebar_close`]         — `\` while open (any focus)
+//! - [`App::sidebar_open_focused`]  — `Ctrl+E` to open, `F6` to refocus
+//! - [`App::sidebar_close`]         — `Ctrl+E` while open (any focus)
 //! - [`App::sidebar_blur`]          — `Esc` to return focus to the outline
 //! - [`App::sidebar_cycle_section`] — `Tab` / `Shift-Tab`
 //! - [`App::sidebar_move`]          — `j`/`k` inside the focused section
@@ -25,8 +25,7 @@ use chrono::NaiveDate;
 use std::path::PathBuf;
 
 impl App {
-    /// `\` while the sidebar is closed: open it and drop focus onto
-    /// the first non-empty section.
+    /// Make the sidebar visible and focus its first non-empty section.
     ///
     /// Pinned wins by default (the user explicitly curated those).
     /// If Pinned is empty, fall back to Recent so `Enter` still does
@@ -47,16 +46,14 @@ impl App {
         self.sidebar_cursor = 0;
     }
 
-    /// `\` while the sidebar is open: hide it and drop focus.
+    /// Hide the sidebar and drop focus.
     pub(crate) fn sidebar_close(&mut self) {
         self.show_sidebar = false;
         self.sidebar_focus = None;
         self.sidebar_cursor = 0;
     }
 
-    /// `Esc` inside a focused sidebar: keep the sidebar visible but
-    /// hand the keyboard back to the outline. The cursor remembers
-    /// its position so Tab can re-enter the same item.
+    /// Keep the sidebar visible and hand the keyboard back to the outline.
     pub(crate) fn sidebar_blur(&mut self) {
         self.sidebar_focus = None;
     }

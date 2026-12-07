@@ -5,6 +5,10 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ## [Unreleased]
 
+### Added
+
+- In the TUI, press `F6` or `Shift+F6` to return focus to the open sidebar after `Esc`.
+
 ## [0.14.0] — 2026-12-07
 
 ### Added

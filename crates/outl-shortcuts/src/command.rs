@@ -53,6 +53,7 @@ pub fn command_name(action: Action) -> &'static str {
         Action::OpenCommandPalette => "open-command-palette",
         Action::ToggleHelp => "help",
         Action::ToggleSidebar => "toggle-sidebar",
+        Action::CycleRegionFocus => "cycle-region-focus",
         Action::ToggleBacklinks => "toggle-backlinks",
         Action::OpenSettings => "open-settings",
         Action::QuickCapture => "quick-capture",

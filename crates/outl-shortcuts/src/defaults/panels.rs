@@ -1,9 +1,10 @@
 //! Sidebar and backlinks toggles. Same owner as `defaults.rs`, split out
 //! only because that file sits at its size ceiling.
 
-use super::chords::{shift_ctrl_ch, shift_meta_ch};
+use super::chords::{key, shift, shift_ctrl_ch, shift_meta_ch};
 use crate::action::Action;
 use crate::binding::{Binding, Mode};
+use crate::Key;
 
 /// `Cmd/Ctrl+Shift+E` toggles the sidebar and `Cmd/Ctrl+Shift+B` folds
 /// the Backlinks section. Spelled for both OSes because the desktop
@@ -12,6 +13,7 @@ use crate::binding::{Binding, Mode};
 pub(super) fn bindings() -> Vec<Binding> {
     let sidebar = "Toggle sidebar";
     let backlinks = "Fold or unfold backlinks";
+    let region_focus = "Cycle keyboard focus between visible regions";
     vec![
         Binding::new(
             shift_meta_ch('e'),
@@ -24,6 +26,18 @@ pub(super) fn bindings() -> Vec<Binding> {
             Mode::Global,
             Action::ToggleSidebar,
             sidebar,
+        ),
+        Binding::new(
+            key(Key::Function(6)),
+            Mode::Normal,
+            Action::CycleRegionFocus,
+            region_focus,
+        ),
+        Binding::new(
+            shift(Key::Function(6)),
+            Mode::Normal,
+            Action::CycleRegionFocus,
+            region_focus,
         ),
         Binding::new(
             shift_meta_ch('b'),

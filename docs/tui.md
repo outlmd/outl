@@ -275,6 +275,7 @@ Details, including SSH and tmux behaviour, are in [Clipboard](#clipboard).
 | `g d` | Delete the page, after a `y/n` |
 | `g x` | Run the code block under the cursor, or open the link under it |
 | `Ctrl+E` | Show or hide the sidebar |
+| `F6` / `Shift+F6` | Move focus between the outline and the open sidebar |
 | `Ctrl+B` | Show or hide the backlinks section |
 | `Ctrl+O` | Flip the backlinks order |
 | `g r` / `g R` | Add `remind:: 9am` to the block / the "nag me" preset |
@@ -417,6 +418,7 @@ A 24-column pane with three sections:
 
 Opening it moves focus to the first non-empty section (Pinned, then Recent, then Calendar).
 `j` / `k` move, `g` / `G` jump to first and last, `Tab` / `Shift+Tab` cycle sections, `Enter` opens the highlighted page, `Esc` hands the keyboard back to the outline and leaves the sidebar open, `Ctrl+E` closes it.
+In Normal mode, `F6` or `Shift+F6` moves focus between the outline and the open sidebar without hiding it.
 `Enter` on a calendar day does nothing yet.
 Step through days with `g [` and `g ]`, or type the date in `Ctrl+P`.
 
