@@ -42,8 +42,8 @@ outl-sync-iroh = { workspace = true }
 dirs = { workspace = true }
 # Pin the rustls crypto provider. iroh pulls rustls with default features off,
 # dropping the workspace-wide default provider, which makes reqwest (Tauri's
-# webview asset protocol) panic at boot. `run()` installs `ring` explicitly.
-rustls = { workspace = true }
+# webview asset protocol) panic at boot. `run()` installs `aws-lc-rs` explicitly.
+rustls = { workspace = true, features = ["aws_lc_rs"] }
 
 # `macos-private-api`: the macOS window is transparent so the sidebar can show
 # the system material (`tauri.macos.conf.json`, `windowEffects`). Tauri gates a
