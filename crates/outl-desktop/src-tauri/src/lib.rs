@@ -159,10 +159,12 @@ pub fn run() {
     // consumer builds a client. iroh pulls rustls with `default-features =
     // false`, dropping the workspace-wide default provider — so reqwest
     // (Tauri's webview asset protocol) panics in `ClientBuilder::build()` at
-    // boot. Install `ring` explicitly. This is only the process default:
-    // the iroh endpoints pass their own aws-lc-rs provider (post-quantum
-    // key exchange, `outl_sync_iroh::bind`), so it does not decide peer TLS.
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    // boot. Install aws-lc-rs explicitly (rustls deprecates its `ring`
+    // provider, which has no post-quantum algorithms). This is only the
+    // process default: the iroh endpoints keep passing their own aws-lc-rs
+    // provider (post-quantum key exchange, `outl_sync_iroh::bind`, see
+    // `pq.rs`), so it does not decide peer TLS.
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 
     // `PendingOpenFile` is managed here, not in `setup`: on macOS the
     // "open documents" Apple Event can reach `RunEvent::Opened` before

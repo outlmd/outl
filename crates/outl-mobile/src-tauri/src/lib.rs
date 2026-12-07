@@ -198,9 +198,12 @@ pub fn run() {
     // `default-features = false`, which drops the feature-selected default
     // provider for the whole workspace — so reqwest (Tauri's asset protocol,
     // serving the webview) panics in `ClientBuilder::build()` at boot. Install
-    // `ring` as the process default (iroh endpoints bring their own aws-lc-rs
-    // provider, see `outl_sync_iroh::bind`). Ignore the error: already set.
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    // aws-lc-rs as the process default (rustls deprecates its `ring` provider,
+    // which has no post-quantum algorithms). It is only the process default:
+    // iroh endpoints keep their own aws-lc-rs provider, see
+    // `outl_sync_iroh::bind`, so it does not decide peer TLS. Ignore the
+    // error: already set.
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 
     // Start LAN peer discovery before the transport binds. Order is not
     // load-bearing (an unregistered advertiser makes `publish` a no-op, and
