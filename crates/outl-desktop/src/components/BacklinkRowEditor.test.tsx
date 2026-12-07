@@ -132,6 +132,7 @@ function backlinksReply(links: Backlink[]): PageBacklinks {
     backlinks: links,
     backlinks_order: "newest",
     backlinks_filter: { clauses: [] },
+    saved_backlinks_filter: { clauses: [] },
     backlinks_total: 0,
     namespace_children: [],
     namespace_backlinks: [],

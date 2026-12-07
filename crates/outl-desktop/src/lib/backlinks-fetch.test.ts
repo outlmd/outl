@@ -378,8 +378,12 @@ describe("the two slice owners cannot drift from the DTO", () => {
 
     // A field added to the interface and wired nowhere is read by no
     // one, so it shows up here as declared-but-unread. Seven fields:
-    // the five slices, the filter and the unfiltered total.
-    expect([...read].sort()).toEqual(declaredFields());
+    // the five slices, the filter and the unfiltered total. The eighth,
+    // `saved_backlinks_filter`, is the phone's change detector (it compares
+    // a reopened view against the reply on screen); the desktop re-asks
+    // the reply instead, so declaring it unread here is deliberate.
+    const phoneOnly = ["saved_backlinks_filter"];
+    expect([...read].sort()).toEqual(declaredFields().filter((f) => !phoneOnly.includes(f)));
     expect(read.size).toBe(7);
   });
 

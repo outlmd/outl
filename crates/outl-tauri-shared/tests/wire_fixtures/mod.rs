@@ -124,6 +124,15 @@ pub fn page_view() -> PageView {
         outline: vec![outline_node()],
         backlinks: vec![backlink()],
         backlinks_order: outl_config::BacklinksOrder::Newest,
+        // `Some` on purpose, like `dropped_edit` below: both
+        // `skip_serializing_if`, so a `None` would drop the key.
+        section_folds: Some(outl_actions::SectionFolds::default()),
+        saved_backlinks_filter: Some(outl_actions::BacklinkFilter {
+            clauses: vec![outl_actions::BacklinkFilterClause {
+                facet: outl_actions::BacklinkFilterFacet::text("deploy").expect("a text facet"),
+                exclude: false,
+            }],
+        }),
         page_properties: vec![("icon".into(), "🛠".into())],
         warnings: vec![parse_warning()],
         md_ahead_of_log: Some(md_ahead_of_log()),

@@ -23,4 +23,12 @@ describe("chrome classes", () => {
     ]);
     expect(set.size).toBe(3);
   });
+
+  it("the_include_chip_names_only_outl_tokens_the_phone_declares", () => {
+    // `bg-selected` is a desktop-only alias; the shared class must resolve
+    // on the phone too (ux-parity-docs 1).
+    expect(filterChipClass("on")).toBe(
+      "rounded-full px-2.5 py-0.5 bg-(--color-outl-accent) text-(--color-outl-accent-fg)",
+    );
+  });
 });

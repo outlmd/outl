@@ -98,6 +98,7 @@ Silently changing pinned behaviour is the regression this process exists to catc
 | [0363](0363-ios-quick-capture.md) | Capture from outside the iOS app lands through an inbox the app drains | Accepted | #363 |
 | [0557](0557-page-merge-and-rename.md) | Merging pages: move the blocks, trash the source, leave its names behind as aliases | Proposed | PR #557 |
 | [0653](0653-pq-key-exchange.md) | Peer sync requires a post-quantum key exchange, enforced by a hook | Accepted | #653 |
+| [0683](0683-synced-backlinks-view.md) | The backlinks view (filter, order, section folds) converges between devices as an op | Accepted | #683, #685 |
 
 ## How the retroactive set was chosen
 

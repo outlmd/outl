@@ -214,3 +214,35 @@ fn repair_never_drops_an_orphaned_op() {
         messages(&report)
     );
 }
+
+/// RFC 0683 R13: the synced backlinks view is a `SetProp` on `NodeId::root()`,
+/// which is never in `Tree::nodes`. The check that flagged it as "never
+/// created here" told every workspace that ever folded a section to run
+/// `outl sync`.
+#[test]
+fn doctor_does_not_flag_root_or_trash_as_unmaterialized() {
+    let (_dir, root, paths) = fresh();
+    seed_page(&root, "notes", &["a block"]);
+    let actor = crate::ws::open(&root).expect("open").actor;
+    for node in [NodeId::root(), NodeId::trash()] {
+        append_raw_op(
+            &paths.ops,
+            actor,
+            outl_core::op::Op::SetProp {
+                node,
+                key: "outl-section-fold-backlinks".into(),
+                value: Some(outl_core::property::PropValue::List(vec![
+                    outl_core::property::PropValue::Text("true".into()),
+                ])),
+                old_value: None,
+            },
+        );
+    }
+
+    let report = collect(&root, false).expect("doctor runs");
+    let msgs = messages(&report);
+    assert!(
+        !has(&report, "never arrived") && !has(&report, "never created"),
+        "root and trash are not unmaterialized, got: {msgs:#?}"
+    );
+}

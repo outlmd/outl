@@ -25,6 +25,7 @@ vi.mock("@tauri-apps/api/window", () => ({
 }));
 
 vi.mock("@outl/shared/api/commands", () => ({
+  persistSectionFold: vi.fn(() => new Promise(() => {})),
   copyBlockMarkdown: vi.fn(),
   copyMarkdown: vi.fn(),
   createBlock: vi.fn(),
@@ -67,7 +68,7 @@ import { PageSections } from "../components/PageSections";
 import { buildHandlers } from "./action-handlers";
 import { backlinkCursor } from "./cursor-region";
 import { isEditing } from "./mode";
-import { setSectionFolded } from "@outl/shared/section-fold";
+import { resetSectionFolds } from "@outl/shared/section-fold";
 import { appState, setAppState, setOutline, zoomView } from "./store";
 
 function block(id: string): BlockNode {
@@ -153,7 +154,7 @@ afterEach(() => {
   dispose?.();
   dispose = undefined;
   vi.clearAllMocks();
-  setSectionFolded("backlinks", false, null);
+  resetSectionFolds();
   setAppState({
     page: null,
     backlinks: [],

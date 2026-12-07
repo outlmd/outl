@@ -1,174 +1,25 @@
-//! The backlinks filter (#685) through the real commands.
+//! The backlinks filter (#685, RFC 0683) through the real commands.
 //!
-//! `outl_actions::backlinks_filter` owns the predicate and has its own
-//! tests; what is asserted here is what only the wiring can break: that a
-//! saved filter reaches `page_backlinks` through the slot, that the reply
-//! says what it was narrowed by, that a filtered-out row never spends the
-//! subtree budget, and that the file is read once per `(root, actor)`.
+//! `outl_actions::backlinks_filter` owns the predicate and
+//! `outl_actions::view_prefs` the storage; both have their own tests. What
+//! is asserted here is what only the wiring can break: that the filter
+//! lives in the workspace (not a file) and a second replica sees it, that a
+//! set is a three-way merge, that the reply says what it was narrowed by,
+//! that a filtered-out row never spends the subtree budget, and that a
+//! write announces before the index rebuilds.
 //!
 //! The *cheap once* half is a source census in the style of
 //! `backlinks_reply_children.rs`: a type cannot bound how many times a
 //! caller asks, so the call sites are counted.
 
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
+mod view_host;
 
-use outl_actions::{
-    append_block, apply_page_md_with_sidecar, backlink_filters_path, find_by_slug, list_pages,
-    merge_pages, open_or_create_page, rename_page, BacklinkFilter, BacklinkFilterFacet,
-    BacklinkIndex, PageKind, SyncTransport,
-};
-use outl_core::hlc::HlcGenerator;
-use outl_core::id::{ActorId, NodeId};
+use outl_actions::{append_block, merge_pages, rename_page, BacklinkFilter};
 use outl_core::workspace::Workspace;
-use outl_exec::RuntimeRegistry;
-use outl_tauri_shared::backlink_filters::BacklinkFilterSlot;
-use outl_tauri_shared::commands::backlink_filter::{backlink_facets, set_backlinks_filter};
-use outl_tauri_shared::commands::page::{page_backlinks, SUBTREE_NODE_BUDGET};
-use outl_tauri_shared::host::AppHost;
-use outl_tauri_shared::state::BacklinksReply;
-use outl_tauri_shared::ProjectionWriter;
-use parking_lot::Mutex;
+use outl_tauri_shared::commands::backlink_filter::backlink_facets;
+use outl_tauri_shared::commands::page::SUBTREE_NODE_BUDGET;
 use tauri::async_runtime::block_on;
-use tempfile::TempDir;
-
-struct TestHost {
-    workspace: Arc<Mutex<Option<Workspace>>>,
-    hlc: HlcGenerator,
-    root: PathBuf,
-    registry: Arc<RuntimeRegistry>,
-    backlinks: Arc<Mutex<Option<BacklinkIndex>>>,
-    /// `None` is a host that wired no slot (the trait default).
-    slot: Option<Arc<BacklinkFilterSlot>>,
-}
-
-impl AppHost for TestHost {
-    fn workspace(&self) -> &Mutex<Option<Workspace>> {
-        &self.workspace
-    }
-    fn workspace_arc(&self) -> Arc<Mutex<Option<Workspace>>> {
-        self.workspace.clone()
-    }
-    fn hlc(&self) -> &HlcGenerator {
-        &self.hlc
-    }
-    fn storage_root(&self) -> Result<PathBuf, String> {
-        Ok(self.root.clone())
-    }
-    fn sync_transport(&self) -> Option<Arc<dyn SyncTransport>> {
-        None
-    }
-    fn exec_registry(&self) -> Arc<RuntimeRegistry> {
-        self.registry.clone()
-    }
-    fn backlink_index(&self) -> Option<Arc<Mutex<Option<BacklinkIndex>>>> {
-        Some(self.backlinks.clone())
-    }
-    fn projection_writer(&self) -> Option<&ProjectionWriter> {
-        None
-    }
-    fn backlink_filters(&self) -> Option<Arc<BacklinkFilterSlot>> {
-        self.slot.clone()
-    }
-}
-
-/// Re-project every live page and drop the cached index, the two things
-/// a commit does before the next `page_backlinks`.
-fn reproject(host: &TestHost) {
-    let guard = host.workspace.lock();
-    let ws = guard.as_ref().expect("workspace");
-    for m in list_pages(ws) {
-        let id = find_by_slug(ws, &m.slug).expect("a listed page resolves");
-        apply_page_md_with_sidecar(ws, &host.root, id).expect("projected");
-    }
-    drop(guard);
-    *host.backlinks.lock() = None;
-}
-
-/// `target` is cited three times by `notes`: one block also names `ops`,
-/// one names `ops` and `infra`, one names neither. `extra` writes more
-/// into the workspace before it is projected.
-fn host_with(extra: impl FnOnce(&mut Workspace, &HlcGenerator, NodeId)) -> (TempDir, TestHost) {
-    let tmp = TempDir::new().expect("tmp");
-    let root = tmp.path().to_path_buf();
-    let actor = ActorId::new();
-    let hlc = HlcGenerator::new(actor);
-    let mut ws = Workspace::open_in_memory(actor).expect("in-memory workspace");
-
-    open_or_create_page(&mut ws, &hlc, "target", "target", PageKind::Page).expect("target");
-    open_or_create_page(&mut ws, &hlc, "ops", "Ops", PageKind::Page).expect("ops");
-    open_or_create_page(&mut ws, &hlc, "infra", "Infra", PageKind::Page).expect("infra");
-    let notes =
-        open_or_create_page(&mut ws, &hlc, "notes", "notes", PageKind::Page).expect("notes");
-    for text in [
-        "alpha [[target]] [[ops]]",
-        "beta [[target]] [[ops]] [[infra]]",
-        "gamma [[target]] plain",
-    ] {
-        append_block(&mut ws, &hlc, Some(notes), Some(text)).expect("a citing block");
-    }
-    extra(&mut ws, &hlc, notes);
-
-    let host = TestHost {
-        workspace: Arc::new(Mutex::new(Some(ws))),
-        hlc,
-        root,
-        registry: Arc::new(RuntimeRegistry::new()),
-        backlinks: Arc::new(Mutex::new(None)),
-        slot: Some(Arc::default()),
-    };
-    reproject(&host);
-    (tmp, host)
-}
-
-fn host() -> (TempDir, TestHost) {
-    host_with(|_, _, _| {})
-}
-
-fn page_clause(slug: &str, exclude: bool) -> BacklinkFilter {
-    BacklinkFilter {
-        clauses: vec![outl_actions::BacklinkFilterClause {
-            facet: BacklinkFilterFacet::page(slug, "", None).expect("a valid slug"),
-            exclude,
-        }],
-    }
-}
-
-fn text_clause(raw: &str, exclude: bool) -> BacklinkFilter {
-    BacklinkFilter {
-        clauses: vec![outl_actions::BacklinkFilterClause {
-            facet: BacklinkFilterFacet::text(raw).expect("a word"),
-            exclude,
-        }],
-    }
-}
-
-fn ids(reply: &BacklinksReply) -> Vec<String> {
-    let mut v: Vec<_> = reply.backlinks.iter().map(|b| b.block_id.clone()).collect();
-    v.sort();
-    v
-}
-
-fn set(host: &TestHost, slug: &str, filter: BacklinkFilter) -> BacklinksReply {
-    block_on(set_backlinks_filter(host, slug.into(), filter)).expect("set")
-}
-
-fn get(host: &TestHost, slug: &str) -> BacklinksReply {
-    block_on(page_backlinks(host, slug.into())).expect("page_backlinks")
-}
-
-fn nodes(forest: &[outl_actions::OutlineNode]) -> usize {
-    forest.iter().map(|n| 1 + nodes(&n.children)).sum()
-}
-
-fn kids_shipped(reply: &BacklinksReply, word: &str) -> usize {
-    reply
-        .backlinks
-        .iter()
-        .filter(|b| b.source_block.text.contains(word))
-        .map(|b| nodes(&b.source_block.children))
-        .sum()
-}
+use view_host::*;
 
 // ---------------------------------------------------------------------
 // Still right.
@@ -339,6 +190,41 @@ fn a_page_chip_follows_its_page_through_a_merge() {
 }
 
 #[test]
+fn two_chips_merged_into_one_page_show_once_and_clear_together() {
+    let (_tmp, host) = host();
+    let mut both = page_clause("infra", false);
+    both.clauses.extend(page_clause("ops", false).clauses);
+    set(&host, "target", both);
+    {
+        let mut guard = host.workspace.lock();
+        let ws = guard.as_mut().expect("workspace");
+        merge_pages(ws, &host.hlc, "ops", "infra").expect("merge");
+    }
+    reproject(&host);
+
+    let reply = get(&host, "target");
+    let json = serde_json::to_value(&reply.backlinks_filter).unwrap();
+    assert_eq!(
+        json["clauses"].as_array().map(Vec::len),
+        Some(1),
+        "one chip per target: {json}"
+    );
+    set_from(
+        &host,
+        "target",
+        reply.backlinks_filter.clone(),
+        BacklinkFilter::default(),
+    )
+    .expect("clearing is accepted");
+    let after = serde_json::to_value(&get(&host, "target").backlinks_filter).unwrap();
+    assert_eq!(
+        after["clauses"].as_array().map(Vec::len),
+        Some(0),
+        "the clause behind the shown chip is gone too: {after}"
+    );
+}
+
+#[test]
 fn a_chip_merged_into_this_page_disappears_and_later_saves_go_through() {
     let (_tmp, host) = host();
     set(&host, "infra", page_clause("ops", true));
@@ -364,109 +250,40 @@ fn a_chip_merged_into_this_page_disappears_and_later_saves_go_through() {
     // The client echoes what it was shown, plus one more clause.
     let mut next = reply.backlinks_filter.clone();
     next.clauses.extend(text_clause("prod", true).clauses);
-    block_on(set_backlinks_filter(&host, "infra".into(), next)).expect("save is not refused");
+    set_from(&host, "infra", reply.backlinks_filter.clone(), next).expect("save is not refused");
 }
 
 #[test]
 fn a_clause_naming_this_page_is_refused_with_a_sentence() {
     let (_tmp, host) = host();
-    let err = block_on(set_backlinks_filter(
+    let before = host
+        .workspace
+        .lock()
+        .as_ref()
+        .expect("workspace")
+        .log()
+        .len();
+    let err = set_from(
         &host,
-        "target".into(),
+        "target",
+        BacklinkFilter::default(),
         page_clause("target", false),
-    ))
+    )
     .expect_err("refused");
     assert!(err.contains("already points at this page"), "{err}");
     assert!(
         get(&host, "target").backlinks_filter.is_empty(),
         "nothing saved"
     );
-}
-
-// ---------------------------------------------------------------------
-// The file.
-// ---------------------------------------------------------------------
-
-fn file_of(host: &TestHost) -> PathBuf {
-    backlink_filters_path(&host.root, &host.hlc.actor())
-}
-
-#[test]
-fn an_empty_filter_deletes_its_key_on_disk() {
-    let (_tmp, host) = host();
-    set(&host, "target", page_clause("ops", false));
-    let body = std::fs::read_to_string(file_of(&host)).expect("written");
-    assert!(body.contains("\"ops\""), "{body}");
-
-    set(&host, "target", BacklinkFilter::default());
-    let body: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(file_of(&host)).expect("rewritten")).unwrap();
-    assert!(
-        body["pages"].as_object().expect("pages").is_empty(),
-        "{body}"
-    );
-}
-
-#[test]
-fn the_slot_reads_the_file_once_per_root() {
-    let (_tmp, host) = host();
-    set(&host, "target", page_clause("ops", false));
-    std::fs::remove_file(file_of(&host)).expect("the file was written");
-
-    assert_eq!(
-        get(&host, "target").backlinks.len(),
-        2,
-        "served from memory: the slot did not look at the disk again"
-    );
-
-    // A different root is a different book: the slot reloads, and finds
-    // nothing there.
-    let slot = host.slot.as_ref().expect("slot");
-    let other = TempDir::new().expect("other root");
-    let actor = host.hlc.actor();
-    let page_id = {
-        let guard = host.workspace.lock();
-        let ws = guard.as_ref().expect("workspace");
-        let id = find_by_slug(ws, "target").expect("target");
-        outl_actions::page_meta(ws, id).expect("meta").id
-    };
-    assert!(slot.filter_for(other.path(), &actor, &page_id).is_empty());
-}
-
-#[test]
-fn two_actors_on_one_root_keep_separate_files() {
-    let (_tmp, a) = host();
-    let b = TestHost {
-        workspace: a.workspace.clone(),
-        hlc: HlcGenerator::new(ActorId::new()),
-        root: a.root.clone(),
-        registry: a.registry.clone(),
-        backlinks: a.backlinks.clone(),
-        slot: Some(Arc::default()),
-    };
-    set(&b, "target", page_clause("ops", false));
-
-    assert_eq!(
-        get(&a, "target").backlinks.len(),
-        3,
-        "B's set is not A's view"
-    );
-    assert!(!file_of(&a).exists(), "A's file was never written");
-    assert!(file_of(&b).exists());
-    assert_ne!(file_of(&a), file_of(&b));
-}
-
-#[test]
-fn a_host_without_a_slot_still_applies_the_file() {
-    let (_tmp, mut host) = host();
-    host.slot = None;
-    let reply = set(&host, "target", page_clause("ops", false));
-    assert_eq!(reply.backlinks.len(), 2);
-    assert_eq!(
-        get(&host, "target").backlinks.len(),
-        2,
-        "read back from the file"
-    );
+    let after = host
+        .workspace
+        .lock()
+        .as_ref()
+        .expect("workspace")
+        .log()
+        .len();
+    assert_eq!(before, after, "and no op was appended");
+    assert!(announces(&host).is_empty(), "nor announced");
 }
 
 // ---------------------------------------------------------------------
@@ -516,35 +333,6 @@ fn namespace_mentions_are_never_filtered() {
 // ---------------------------------------------------------------------
 // Cheap once (source census).
 // ---------------------------------------------------------------------
-
-fn workspace_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .expect("the workspace root is two levels above this crate")
-}
-
-fn production(file: &str) -> String {
-    let path = workspace_root()
-        .join("crates/outl-tauri-shared/src")
-        .join(file);
-    let src = std::fs::read_to_string(&path).expect("source file");
-    // Comments are dropped so a doc line naming a call is not read as one.
-    src.split("#[cfg(test)]")
-        .next()
-        .expect("a first segment")
-        .lines()
-        .filter(|l| !l.trim_start().starts_with("//"))
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-fn count(src: &str, needle: &str) -> usize {
-    src.lines()
-        .filter(|l| !l.trim_start().starts_with("//"))
-        .map(|l| l.matches(needle).count())
-        .sum()
-}
 
 /// Facets cost an `O(hits)` pass nobody looks at until the popover opens.
 #[test]

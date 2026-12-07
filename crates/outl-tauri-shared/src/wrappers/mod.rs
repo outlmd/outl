@@ -155,3 +155,4 @@ pub mod page_merge;
 pub mod reminders;
 pub mod telemetry;
 pub mod trash;
+pub mod view_prefs;

@@ -7,6 +7,7 @@
  * a generator.
  */
 
+import type { BacklinkFilter } from "./backlinks";
 import type { TableView } from "./table";
 import type { InlineToken } from "./tokens";
 
@@ -278,40 +279,47 @@ export interface Backlink {
   source_path?: string;
 }
 
+/** Mirrors `outl_actions::FoldSection` (kebab-case). */
+export type FoldableSection = "backlinks" | "nested-pages" | "namespace-mentions";
+
+/** Mirrors `outl_actions::SectionFolds`; `true` = folded. */
+export interface SectionFolds {
+  backlinks: boolean;
+  nested_pages: boolean;
+  namespace_mentions: boolean;
+}
+
 export interface PageView {
   page: PageMeta;
   outline: BlockNode[];
   /**
-   * **Always empty from the open commands now.** Backlinks moved off the
-   * page-open path (`backlinks_for_page` is an O(blocks-in-workspace)
-   * scan that used to block the first journal paint on a large
-   * workspace). Fetch them lazily with {@link PageBacklinks} via
-   * `pageBacklinks(slug)` after the outline renders — the same lazy
-   * policy the TUI uses. Kept in the wire shape for back-compat.
+   * **Always empty from the open commands now.** `backlinks_for_page` is an
+   * O(blocks-in-workspace) scan that blocked the first journal paint, so
+   * fetch them lazily with {@link PageBacklinks} (`pageBacklinks(slug)`)
+   * after the outline renders. Kept in the wire shape for back-compat.
    */
   backlinks: Backlink[];
-  /** Direction `backlinks` was sorted in (issue #142) — `"newest"` or
-   * `"oldest"`. Lets a client's direction toggle show the right arrow
-   * without a separate settings read. Mirrors `PageView.backlinks_order`. */
+  /** Sort direction: the workspace value, which syncs (RFC 0683). The
+   * desktop takes its order from `PageBacklinks`; the phone compares this. */
   backlinks_order: BacklinksOrder;
+  /** Section folds as stored. Only the open commands fill it; `null` or
+   * absent means "not read here", never "defaults". Hydrate at boot, switch
+   * and peer reload only, never from a stream or snapshot view. */
+  section_folds?: SectionFolds | null;
+  /** The page's stored filter, un-relabelled; same rules as `section_folds`. */
+  saved_backlinks_filter?: BacklinkFilter | null;
   /**
    * The page's own `key:: value` properties (`icon::`, `type::`, …),
-   * alpha-sorted, with the structural keys (`page-slug`, `page-kind`)
-   * already filtered out by the backend. Same shape as
-   * {@link BlockNode.properties}, so one editor serves both.
-   *
-   * Optional on the wire only for back-compat with an older binary;
-   * a current backend always sends it (empty array when the page has
-   * no properties). Mirrors `PageView.page_properties`.
+   * alpha-sorted, structural keys already filtered out by the backend.
+   * Same shape as {@link BlockNode.properties}. Optional on the wire only
+   * for an older binary; a current backend always sends it.
    */
   page_properties?: Array<[string, string]>;
   /**
-   * Parser recovery records for the page's `.md`. Empty (or
-   * absent) when the file is fully in the outl dialect. Drives
-   * the `<ParseWarningsBanner />` above the outline so the user
-   * knows outl had to keep lines that don't match the dialect
-   * (e.g. a leading `# heading`, a stray paragraph, imported
-   * markdown). Mirrors `outl_md::ParseWarning` exactly.
+   * Parser recovery records for the page's `.md`, empty or absent when it
+   * is fully in the outl dialect. Drives `<ParseWarningsBanner />`: outl
+   * had to keep lines that don't match (a leading `# heading`, a stray
+   * paragraph). Mirrors `outl_md::ParseWarning` exactly.
    */
   warnings?: ParseWarning[];
   /**
@@ -326,19 +334,11 @@ export interface PageView {
    */
   md_ahead_of_log?: MdAheadOfLog;
   /**
-   * `true` when this reply actually ran the check, so
-   * {@link PageView.md_ahead_of_log} is authoritative **in both
-   * directions**: absent then means the page is healthy again, and the
-   * banner must clear.
-   *
-   * Only the open commands run it. A mutation reply is built from the
-   * tree and can never carry the notice, which is why a client keeps the
-   * banner across those (clearing it there would drop the warning on the
-   * user's first edit — the very action it warns against). This bit is
-   * what tells the client when clearing *is* correct, e.g. right after
-   * `outl reconcile --ahead-of-log` fixed the page.
-   *
-   * Mirrors `outl_tauri_shared::state::PageView.md_ahead_of_log_checked`.
+   * `true` when this reply ran the check, so {@link PageView.md_ahead_of_log}
+   * is authoritative **in both directions**: absent then means healthy, and
+   * the banner must clear. Only the open commands run it; a mutation reply
+   * can never carry the notice, so a client keeps the banner across those
+   * (clearing it on the first edit would drop the warning it gives).
    */
   md_ahead_of_log_checked?: boolean;
   /** Non-refusal projection failure after this mutation already committed. */

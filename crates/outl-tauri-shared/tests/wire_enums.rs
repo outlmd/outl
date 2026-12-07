@@ -95,6 +95,19 @@ fn column_align_matches_its_union() {
     assert_string_enum(&variants, "ColumnAlign");
 }
 
+/// The command argument of `set_section_folded` (RFC 0683). Kebab-case on
+/// the wire, the TS `FoldableSection` the section-fold module already used.
+#[test]
+fn fold_section_matches_its_union() {
+    use outl_actions::FoldSection as F;
+    let variants = wire_variants!(F;
+        F::Backlinks => F::Backlinks,
+        F::NestedPages => F::NestedPages,
+        F::NamespaceMentions => F::NamespaceMentions,
+    );
+    assert_string_enum(&variants, "FoldableSection");
+}
+
 #[test]
 fn page_kind_matches_its_union() {
     use outl_actions::PageKind as K;

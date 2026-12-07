@@ -130,7 +130,7 @@ describe("changes are optimistic and serialized", () => {
     first.settle(reply(["x"], filterOf("a")));
     await flush();
     expect(setBacklinksFilter).toHaveBeenCalledTimes(2);
-    expect(vi.mocked(setBacklinksFilter).mock.calls[1][1].clauses).toHaveLength(2);
+    expect(vi.mocked(setBacklinksFilter).mock.calls[1][2].clauses).toHaveLength(2);
 
     second.settle(reply(["y"], filterOf("a", "b"), 12));
     await flush();
@@ -180,7 +180,7 @@ describe("changes are optimistic and serialized", () => {
 
     // b and c were superseded before they went out.
     expect(setBacklinksFilter).toHaveBeenCalledTimes(2);
-    expect(vi.mocked(setBacklinksFilter).mock.calls[1][1]).toEqual(filterOf("d"));
+    expect(vi.mocked(setBacklinksFilter).mock.calls[1][2]).toEqual(filterOf("d"));
     expect(ids()).toEqual(["last"]);
   });
 
@@ -220,7 +220,39 @@ describe("changes are optimistic and serialized", () => {
     vi.mocked(setBacklinksFilter).mockResolvedValue(reply([], filterOf("a")));
     changeBacklinksFilter(filterOf("a"));
     await flush();
-    expect(setBacklinksFilter).toHaveBeenCalledWith("project", filterOf("a"));
+    expect(setBacklinksFilter).toHaveBeenCalledWith("project", EMPTY_BACKLINK_FILTER, filterOf("a"));
+  });
+});
+
+describe("the base a set carries (RFC 0683 three-way merge)", () => {
+  it("base_is_the_filter_on_screen_when_the_user_clicks", async () => {
+    vi.mocked(setBacklinksFilter).mockResolvedValue(reply([], filterOf("a")));
+    // The user clicks with `a` on screen: that is the base the backend
+    // merges against, read before the optimistic write moves the signal.
+    changeBacklinksFilter(filterOf("a"));
+    await flush();
+    changeBacklinksFilter(filterOf("a", "b"));
+    await flush();
+    expect(vi.mocked(setBacklinksFilter).mock.calls[0][1]).toEqual(EMPTY_BACKLINK_FILTER);
+    expect(vi.mocked(setBacklinksFilter).mock.calls[1][1]).toEqual(filterOf("a"));
+  });
+
+  it("a_coalesced_ask_keeps_its_first_base", async () => {
+    const first = deferred();
+    vi.mocked(setBacklinksFilter)
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValue(reply([], filterOf("a", "b", "c")));
+
+    changeBacklinksFilter(filterOf("a")); // on the wire, base empty
+    changeBacklinksFilter(filterOf("a", "b")); // queued, base a
+    changeBacklinksFilter(filterOf("a", "b", "c")); // overwrites, still base a
+    first.settle(reply([], filterOf("a")));
+    await flush();
+
+    expect(setBacklinksFilter).toHaveBeenCalledTimes(2);
+    const [, base, next] = vi.mocked(setBacklinksFilter).mock.calls[1];
+    expect(base).toEqual(filterOf("a"));
+    expect(next).toEqual(filterOf("a", "b", "c"));
   });
 });
 
@@ -269,6 +301,28 @@ describe("the cursor after a filter", () => {
     await flush();
 
     expect(appState.selectedBlockId).toBe("o1");
+  });
+});
+
+describe("a failed set does not eat the change queued behind it", () => {
+  it("the_follow_up_is_rebased_onto_the_base_of_the_ask_that_failed", async () => {
+    const first = deferred();
+    vi.mocked(setBacklinksFilter)
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValue(reply(["rows"], filterOf("x", "y")));
+    vi.mocked(pageBacklinks).mockResolvedValue(reply([], EMPTY_BACKLINK_FILTER));
+
+    changeBacklinksFilter(filterOf("x"));
+    // Queued while the first is on the wire: its base is the optimistic {x}.
+    changeBacklinksFilter(filterOf("x", "y"));
+    first.fail(new Error("lock busy"));
+    await flush();
+    await flush();
+
+    const second = vi.mocked(setBacklinksFilter).mock.calls[1];
+    // The backend never got x, so the merge must see x as part of this diff.
+    expect(second[1]).toEqual(EMPTY_BACKLINK_FILTER);
+    expect(second[2]).toEqual(filterOf("x", "y"));
   });
 });
 

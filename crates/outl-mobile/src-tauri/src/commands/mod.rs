@@ -41,6 +41,7 @@ pub(crate) mod template;
 pub(crate) mod theme;
 pub(crate) mod timeline;
 pub(crate) mod trash;
+pub(crate) mod view_prefs;
 pub(crate) mod workspace;
 
 pub(crate) use asset::*;
@@ -67,4 +68,5 @@ pub(crate) use template::*;
 pub(crate) use theme::*;
 pub(crate) use timeline::*;
 pub(crate) use trash::*;
+pub(crate) use view_prefs::*;
 pub(crate) use workspace::*;

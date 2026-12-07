@@ -344,9 +344,11 @@ pub enum Capability {
     /// different fact. Recording this one there would be two catalogs
     /// disagreeing about one thing.
     ///
-    /// The filter is device-local view state kept per page, and it
+    /// The filter is saved per page and synced through the op log
+    /// (RFC 0683), so a filter set on one device shows on the others. It
     /// applies to direct backlinks only: the namespace mentions stay
-    /// unfiltered. The desktop is the only client that has it.
+    /// unfiltered. The desktop edits it; the phone shows it and removes a
+    /// clause (`Partial`); the terminal does not apply it.
     BacklinkFilter,
 
     /// Turning the selected block into a blockquote, or back, in one

@@ -202,10 +202,12 @@ export interface AppStateShape {
   /**
    * Direction of the backlinks list (issue #142): `"newest"` puts the
    * most recently referenced page on top (default), `"oldest"` flips
-   * it. Loaded from `config.toml` at boot (via `getSettings`) and
-   * flipped by the toggle in `<InlineBacklinks />`, which persists it
-   * through the `set_backlinks_order` command and swaps in the
-   * re-sorted view. A pure display preference — never an Op.
+   * it. The workspace's synced value (RFC 0683): it arrives with every
+   * backlinks reply (`applyBacklinksReply`, the only place the desktop
+   * takes it) and is flipped by the toggle in `<InlineBacklinks />`, which
+   * persists it through the `set_backlinks_order` command and swaps in the
+   * re-sorted view. `config.toml` is only the default for a workspace that
+   * never set one, and `applyPageState` never writes it.
    */
   backlinksOrder: BacklinksOrder;
   /**
@@ -422,7 +424,7 @@ export { state as appState, setState as setAppState };
  * the two never agreed: `trashOpen` and `marketplaceOpen` are clickable
  * and absent from the union, `tasksOpen` is the
  * other way round. (The Backlinks fold is not a flag: it is
- * `@outl/shared/section-fold`'s per-device preference.)
+ * `@outl/shared/section-fold`'s synced workspace preference.)
  */
 export type PanelFlag = Exclude<Extract<keyof AppStateShape, `${string}Open`>, "graphOpen">;
 

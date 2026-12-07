@@ -464,15 +464,15 @@ export function redoPage(pageId: string): Promise<PageView> {
 // unchanged.
 export { pasteBlockAfter, pasteMarkdown, pastePlain } from "./paste";
 
-// The backlinks panel's commands live in `./backlinks`, together because
-// two return the same `PageBacklinks` and the rest are the mutations
-// that act on a row of it; re-exported here so the import path stays one
-// (the `./paste` move's precedent).
+// The backlinks panel's commands live in `./backlinks` (two return the same
+// `PageBacklinks`, the rest act on a row of it, the section fold is its
+// header's); re-exported here so the import path stays one (`./paste`'s).
 export {
   backlinkRowOp,
   createBacklinkSibling,
   editBacklinkBlock,
   pageBacklinks,
+  persistSectionFold,
   setBacklinksOrder,
   unfoldAncestors,
 } from "./backlinks";

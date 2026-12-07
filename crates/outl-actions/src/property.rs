@@ -197,21 +197,7 @@ pub fn normalize_key(raw: &str) -> String {
 /// vanish on the next read, and in a page header it takes every
 /// property below it along.
 pub fn key_rejection(key: &str) -> Option<String> {
-    if key.is_empty() {
-        return Some("property key cannot be empty".to_string());
-    }
-    if key.chars().any(char::is_whitespace) {
-        return Some(format!(
-            "`{key}` cannot be a property key: keys cannot contain spaces (try `{}`)",
-            key.split_whitespace().collect::<Vec<_>>().join("-")
-        ));
-    }
-    if crate::tree::is_page_model_key(key) {
-        return Some(format!(
-            "`{key}` defines the page and cannot be edited as a property; rename the page instead"
-        ));
-    }
-    None
+    crate::view_prefs::key_rejection_in(key, true)
 }
 
 /// A page's user-facing properties (`icon::`, `type::`, `title::`, …),

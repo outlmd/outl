@@ -1,12 +1,16 @@
 import { render } from "solid-js/web";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("../api/commands", () => ({
+  persistSectionFold: async () => ({
+    backlinks: false,
+    nested_pages: false,
+    namespace_mentions: true,
+  }),
+}));
 
 import type { Backlink, NamespaceChild } from "../api/types";
-import {
-  SECTION_FOLD_DEFAULTS,
-  setSectionFolded,
-  type FoldableSection,
-} from "../section-fold";
+import { resetSectionFolds } from "../section-fold";
 import { NamespaceMentions, NestedPages } from "./NestedPages";
 
 let dispose: (() => void) | undefined;
@@ -14,9 +18,7 @@ afterEach(() => {
   dispose?.();
   dispose = undefined;
   document.body.innerHTML = "";
-  for (const section of Object.keys(SECTION_FOLD_DEFAULTS) as FoldableSection[]) {
-    setSectionFolded(section, SECTION_FOLD_DEFAULTS[section], null);
-  }
+  resetSectionFolds();
 });
 
 function mount(jsx: () => import("solid-js").JSX.Element): HTMLElement {

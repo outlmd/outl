@@ -70,14 +70,6 @@ pub trait AppHost: Send + Sync {
         None
     }
 
-    /// This device's backlinks-filter book, held in memory so
-    /// `page_backlinks` (every peer reload) never reads the file. The
-    /// default `None` makes each call read the file instead: correct,
-    /// slower, and what a test host gets.
-    fn backlink_filters(&self) -> Option<Arc<crate::backlink_filters::BacklinkFilterSlot>> {
-        None
-    }
-
     /// Background `.md` + sidecar projection writer, when the client
     /// wires one. `Some` makes [`crate::commit::finish_in_page_with`]
     /// build the reply view from the tree and **queue** the projection

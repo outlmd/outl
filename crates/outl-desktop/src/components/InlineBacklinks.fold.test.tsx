@@ -11,7 +11,8 @@ import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setBacklinksFilter } from "@outl/shared/api/backlinks";
-import { setSectionFolded } from "@outl/shared/section-fold";
+import { NO_BACKLINKS_MATCH } from "@outl/shared/backlink-filter";
+import { resetSectionFolds } from "@outl/shared/section-fold";
 import type { BacklinkFilter, PageBacklinks } from "@outl/shared/api/backlinks";
 import type { Backlink, BlockNode } from "@outl/shared/api/types";
 
@@ -20,6 +21,7 @@ vi.mock("@outl/shared/api/backlinks", () => ({
   backlinkFacets: vi.fn().mockResolvedValue([]),
 }));
 vi.mock("@outl/shared/api/commands", () => ({
+  persistSectionFold: vi.fn(() => new Promise(() => {})),
   editBacklinkBlock: vi.fn(),
   listInsertCommands: vi.fn().mockResolvedValue([]),
   listTemplates: vi.fn().mockResolvedValue([]),
@@ -88,6 +90,7 @@ function reply(
     backlinks: ids.map(link),
     backlinks_order: "newest",
     backlinks_filter: filter,
+    saved_backlinks_filter: { clauses: [] },
     backlinks_total: total,
     namespace_children: [],
     namespace_backlinks: [],
@@ -120,7 +123,7 @@ const header = (host: HTMLElement) =>
   host.querySelector<HTMLElement>('[data-section-fold="backlinks"]')!.textContent!;
 
 beforeEach(() => {
-  setSectionFolded("backlinks", false, null);
+  resetSectionFolds();
   resetBacklinksFilter();
 });
 
@@ -128,7 +131,7 @@ afterEach(() => {
   dispose?.();
   dispose = undefined;
   vi.clearAllMocks();
-  setSectionFolded("backlinks", false, null);
+  resetSectionFolds();
   resetBacklinksFilter();
   setAppState({ page: null, backlinks: [] });
   setOutline([]);
@@ -161,7 +164,7 @@ describe("the Backlinks header", () => {
     expect(host.querySelector('[data-section-fold="backlinks"]')).not.toBeNull();
     expect(host.querySelectorAll("[data-backlink-chip]")).toHaveLength(1);
     expect(host.textContent).toContain(
-      "No backlinks match these filters. Remove a filter above to see more.",
+      NO_BACKLINKS_MATCH,
     );
     expect(header(host)).toContain("0 of 4 refs");
   });

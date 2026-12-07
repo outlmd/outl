@@ -78,13 +78,15 @@ pub const TUI_NESTED_PAGES_ARE_READ_ONLY: &str =
     "The TUI lists nested pages but can't open one from that list — press Ctrl+P and type \
      the page name (`os/linux`) to jump there. The list can't be folded in the terminal either; it always shows.";
 
-/// The terminal draws every backlink row and has no clause model.
+/// The terminal draws every backlink row and has no clause model, so a
+/// filter saved for the page (it syncs, RFC 0683) is simply not applied.
 pub const TUI_NO_BACKLINK_FILTER: &str =
-    "The terminal lists every backlink to the page; it can't narrow them by page, tag or words yet. The desktop app can.";
+    "The terminal lists every backlink to the page, even when the desktop app saved a filter for it. The desktop app can narrow them, and the phone shows that filter.";
 
-/// The phone's Backlinks section has no filter control.
-pub const MOBILE_NO_BACKLINK_FILTER: &str =
-    "Backlinks can't be filtered on the phone yet, so every one is listed. The desktop app can narrow them, and keeps that filter on that computer.";
+/// The phone applies the synced filter and shows its chips with "N of M",
+/// and a chip's × removes that clause. It has no popover to add one.
+pub const MOBILE_PARTIAL_BACKLINK_FILTER: &str =
+    "The phone shows the filter saved for this page and lets you remove a part of it with ×. Adding one is in the desktop app.";
 
 /// The TUI has no pairing flow (no ticket display, no scanner) —
 /// pairing a device against a TUI-run workspace goes through the

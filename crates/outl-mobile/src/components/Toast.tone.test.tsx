@@ -115,3 +115,36 @@ describe("Toast dwell", () => {
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("Toast action", () => {
+  it("the action button says Retry unless told otherwise", () => {
+    const { host } = mount({ onRetry: () => {} });
+    expect(host.textContent).toContain("Retry");
+  });
+
+  it("a named action runs the handler, dismisses, and dwells like a confirmation", () => {
+    const onRetry = vi.fn();
+    const { host, onDismiss } = mount({
+      tone: "success",
+      message: "Filter removed.",
+      onRetry,
+      actionLabel: "Undo",
+    });
+    expect(host.textContent).toContain("Undo");
+    expect(host.textContent).not.toContain("Retry");
+
+    // A Retry pins the toast; an Undo is an offer that lapses.
+    vi.advanceTimersByTime(5000);
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+
+    const button = [...host.querySelectorAll("button")].find((b) => b.textContent === "Undo")!;
+    button.click();
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it("a Retry still pins the toast", () => {
+    const { onDismiss } = mount({ onRetry: () => {} });
+    vi.advanceTimersByTime(60000);
+    expect(onDismiss).not.toHaveBeenCalled();
+  });
+});

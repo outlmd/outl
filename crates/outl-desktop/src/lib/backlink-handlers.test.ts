@@ -39,6 +39,7 @@ vi.mock("@tauri-apps/api/window", () => ({
 }));
 
 vi.mock("@outl/shared/api/commands", () => ({
+  persistSectionFold: vi.fn(() => new Promise(() => {})),
   backlinkRowOp: vi.fn(),
   copyBlockMarkdown: vi.fn(),
   createBacklinkSibling: vi.fn(),
@@ -94,7 +95,7 @@ import {
 } from "@outl/shared/api/commands";
 
 import { buildHandlers } from "./action-handlers";
-import { setSectionFolded } from "@outl/shared/section-fold";
+import { resetSectionFolds, setSectionFolded } from "@outl/shared/section-fold";
 import { appState, setAppState } from "./store";
 
 function block(id: string, text: string): BlockNode {
@@ -133,7 +134,7 @@ function backlinksReply(rows: Backlink[]): PageBacklinks {
   return {
     backlinks: rows,
     backlinks_order: "newest",
-    backlinks_filter: { clauses: [] },
+    backlinks_filter: { clauses: [] }, saved_backlinks_filter: { clauses: [] },
     backlinks_total: 0,
     namespace_backlinks: [],
     namespace_backlinks_total: 0,
@@ -159,7 +160,7 @@ describe("acting on a focused backlink row", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    setSectionFolded("backlinks", false, null);
+    resetSectionFolds();
     // The cross-page pair every gesture on a row goes through. The
     // `block.rs` twins below stay mocked because the *outline* path
     // still uses them, and because "never the twin" is an assertion.
@@ -401,7 +402,7 @@ describe("acting on a focused backlink row", () => {
     // fires from anywhere, and a DOM removal does not reliably fire
     // `blur`. So the cursor can be on a row the section no longer
     // draws, and a mutation from here edits a page nothing shows.
-    setSectionFolded("backlinks", true, null);
+    setSectionFolded("backlinks", true);
 
     const h = handlers();
     await h.DeleteBlock?.();
@@ -423,7 +424,7 @@ describe("acting on a focused backlink row", () => {
   });
 
   it("creates on the page being read, never the source, once the panel is closed", async () => {
-    setSectionFolded("backlinks", true, null);
+    setSectionFolded("backlinks", true);
 
     await handlers().NewBlockBelow?.();
 
@@ -537,7 +538,7 @@ describe("acting on a focused backlink row", () => {
      *  an empty fixture instead of by being true. */
     const armRow = () => {
       // `ToggleBacklinks` folds the section for the rest of the loop.
-      setSectionFolded("backlinks", false, null);
+      resetSectionFolds();
       setAppState({
         page: { id: "pg-1", slug: "today", title: "Today", kind: "journal" },
         outline: [{ ...block("blk-p", "parent"), children: [block("blk-c", "child")] }],

@@ -36,8 +36,8 @@ import { appState, setAppState } from "./store";
  * Navigation must clear all of them: the fetch's failure is swallowed,
  * and leaving page A's rows under page B is worse than an empty
  * section — the nested-page rows are navigation buttons.
- * `backlinksOrder` is a display preference, not page data, so it is
- * carried over rather than reset.
+ * `backlinksOrder` is a workspace preference (synced, RFC 0683), not page
+ * data, so it is carried over rather than reset.
  *
  * **Only a navigation may call this.** It is what unmounts the section
  * (`lateSectionVisible` hides a section with no rows), so a *refetch*
@@ -156,9 +156,9 @@ let draining: Promise<void> | null = null;
  *   comparison; a second opinion here is how the two drift.
  * - **It must be the direction the user currently wants.** The page key
  *   compares page identity, so it does not cover the sort. The backend
- *   reads `[display] backlinks_order` from `config.toml` *before* its
+ *   reads the workspace's order (`outl_actions::view_prefs`) *before* its
  *   whole-workspace index build (`commands/page_backlinks.rs`), and
- *   `set_backlinks_order` writes that key and then computes its own
+ *   `set_backlinks_order` writes that value and then computes its own
  *   reply — so a scan that read the old direction and answers after the
  *   toggle's answer is a same-page reply sorted the other way round.
  *   Dropping only its `backlinks_order` would be the same lie one field
@@ -172,8 +172,11 @@ let draining: Promise<void> | null = null;
  *   every reply disagree, and the store never catches up, so the rows
  *   would freeze for the rest of the session. The first cannot leave
  *   the rows older than the drop's cause, because the only thing that
- *   moves the direction is the toggle, whose own reply has already
- *   landed — and it scanned *after* the ask being dropped.
+ *   moves the direction under an ask is the toggle, whose own reply has
+ *   already landed — and it scanned *after* the ask being dropped. A
+ *   peer's toggle arrives as a reply's `backlinks_order` and is applied
+ *   as one: this module is the only place the desktop takes the order
+ *   from the backend.
  * - **It must be the filter the user currently has.** The same shape
  *   as the direction, one field along: the reply's rows are narrowed by
  *   the filter it reports. Dropped when the filter moved under the ask

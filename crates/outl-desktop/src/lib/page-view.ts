@@ -24,6 +24,7 @@
  */
 
 import { resolveEmbeds, resolvePageEmbeds } from "@outl/shared/api/commands";
+import { hydrateSectionFolds, type FoldTicket } from "@outl/shared/section-fold";
 
 import type { BlockNode, PageView } from "@outl/shared/api/types";
 
@@ -114,7 +115,29 @@ export function resolveBacklinkTransclusions(nodes: BlockNode[]): void {
   transclusionOps().resolve(nodes, "backlinks");
 }
 
+let bootFoldTicket: FoldTicket | null = null;
+
+/**
+ * Arm the one hydration of the synced section folds a cold start owes
+ * (boot, or a workspace switch), taken **before** the first open is sent.
+ * Whatever produced the first view that carries folds (today, a deep
+ * link, an open-file) consumes it, and after that `applyPageState` touches no fold: a stream
+ * `activate`, a held reconcile or a snapshot carries folds built before
+ * the user's last click (RFC 0683, P6). A peer reload hydrates from
+ * `refreshActivePage`, not from here.
+ */
+export function armBootFoldHydration(ticket: FoldTicket): void {
+  bootFoldTicket = ticket;
+}
+
 export function applyPageState(view: PageView): void {
+  // A view that carries no folds (a stream day, a preview) is not the
+  // open the ticket was taken for: it keeps the arm for the one that does.
+  if (bootFoldTicket && view.section_folds) {
+    const ticket = bootFoldTicket;
+    bootFoldTicket = null;
+    hydrateSectionFolds(view.section_folds, ticket);
+  }
   // A newer view of the page supersedes a read held back for the editor.
   discardHeldReconcile();
   if (view.projection_error) setAppState("lastError", view.projection_error);

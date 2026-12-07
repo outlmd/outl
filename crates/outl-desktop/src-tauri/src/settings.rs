@@ -131,10 +131,10 @@ pub struct Settings {
     /// Sync transport: `"iroh"` (P2P, default) or `"file"` (iCloud /
     /// shared filesystem opt-out). The Sync panel writes this.
     pub sync_transport: String,
-    /// Backlinks list direction: `"newest"` (default) or `"oldest"`
-    /// (issue #142). Read-only here — the backlinks toggle writes it via
-    /// the dedicated `set_backlinks_order` command, and `save` restores
-    /// it from disk so a settings-modal write can't clobber it.
+    /// The `config.toml` **default** direction (`"newest"` / `"oldest"`,
+    /// issue #142), used only by a workspace that never set one; the toggle
+    /// writes the workspace's synced value (RFC 0683). `save` restores it
+    /// from disk, so a modal write can't clobber it.
     pub backlinks_order: String,
     /// Whether this device registers OS notifications for `remind::`
     /// rules. Defaults **on**: writing `remind::` on a block is
@@ -238,10 +238,8 @@ impl From<Settings> for Config {
             // `[storage]` is core-managed (LRU cap for JsonlStorage);
             // same restore-on-save pattern as the other core sections.
             storage: outl_config::StorageCfg::default(),
-            // `[display]` (backlinks order) is written by the dedicated
-            // `set_backlinks_order` command, not the settings modal. `save`
-            // restores it from disk so a modal write doesn't clobber the
-            // toggle (same restore-on-save pattern as `[calendar]`).
+            // `[display]` is only the outl-backlinks-order default, not edited by
+            // the modal; `save` restores it from disk (like `[calendar]`).
             display: DisplayCfg {
                 backlinks_order: parse_backlinks_order(&s.backlinks_order),
             },
@@ -340,8 +338,8 @@ fn restore_unmodeled_sections(cfg: &mut Config, on_disk: &Config) {
     // now would silently overwrite whatever the user just picked in the
     // modal with the stale on-disk pair. See `settings.rs`'s theme-pair
     // test for the regression this guards against.
-    // The backlinks toggle owns `[display]` via `set_backlinks_order`;
-    // restore it so a modal save can't revert the user's direction.
+    // `[display]` is only the default direction (the toggle writes the
+    // workspace value); restore it so a modal save can't revert it.
     cfg.display = on_disk.display.clone();
     // `[assets]` (upload size cap) is core-managed and not modeled in the
     // flat Settings; restore it so a modal save keeps a custom max_bytes.

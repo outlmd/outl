@@ -7,17 +7,22 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Added
 
+- **The backlinks filter, order and section folds follow you between devices.**
+  Set a filter, flip the order or fold a section on one device and the others show the same.
+  The phone now shows the filter chips and `3 of 12`, removes a chip with × (and Undo if you slip), and folds Nested pages and Mentions with the synced value.
+  Adding a filter stays on the desktop ([RFC 0683](docs/rfcs/0683-synced-backlinks-view.md)).
+
 - **Backlinks, Nested pages and Mentions fold under their header on the desktop.**
   Click the `▸` / `▾` header, or press `Cmd/Ctrl+Shift+B` for Backlinks.
   A folded header keeps its count (`Backlinks · 312`), `j` / `k` skip rows you can't see, and folding with the cursor on a row saves your draft and moves you back to the outline.
-  The fold is one setting per device, not per page, and the phone gets it for Nested pages and Mentions.
+  The fold is one setting for the whole workspace, not per page, and the phone gets it for Nested pages and Mentions.
   `Cmd/Ctrl+Shift+B` now fires with Ctrl on Linux and Windows too, and it used to remove the section instead of folding it ([Section fold](docs/client-backlinks.md#section-fold-issue-683)).
 
 - **Filter a page's backlinks by page, tag or words on the desktop.**
   The filter button in the Backlinks header opens a list of the pages your backlinks mention, with counts.
   Click to include one, Shift+click to leave it out, or type words and press Enter (include) or Shift+Enter (exclude).
-  Chips in the header show what is active, the count reads `12 of 312 refs`, and each filter sticks to its page on that device.
-  A chip follows its page through a rename or a merge, and the terminal and the phone still list every backlink ([Backlinks filter](docs/client-backlinks.md#backlinks-filter-issue-685)).
+  Chips in the header show what is active, the count reads `12 of 312 refs`, and each filter sticks to its page.
+  A chip follows its page through a rename or a merge, and the terminal still lists every backlink ([Backlinks filter](docs/client-backlinks.md#backlinks-filter-issue-685)).
 
 - **The journal reads as one scroll on every client, and the keyboard walks it.**
   Scrolling down shows older days, each laid out as a full page with its own header (the desktop has no pinned header in the stream), loaded as you near the end, so it feels like turning to the previous page.
@@ -129,6 +134,10 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Changed
 
+- **Flipping the backlinks order on one device flips it on all.**
+  `Ctrl+O` in the terminal no longer writes `config.toml`.
+  `[display] backlinks_order` is now only the default, until some device flips the order. After that the workspace value wins for that workspace and there is no reset ([Backlinks order](docs/client-backlinks.md#backlinks-order-issue-142)).
+
 - **BREAKING: sync now requires a post-quantum key exchange.**
   Every peer connection has to negotiate the hybrid group X25519MLKEM768 (ML-KEM-768 with X25519), and anything else is refused.
   Every device has to be updated together: the updated device reports the old peer as "Sync failed" with the detail "peer runs an outl build without post-quantum sync; update outl on that device", the old build shows a generic error, and nothing syncs between them until both are updated.
@@ -225,6 +234,9 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
   A peer stored on a self-hosted relay is dialed on that relay only ([Relay & NAT traversal](docs/relay.md#before-relayoutlapp-the-hosted-relay)).
 
 ### Fixed
+
+- **The backlinks order toggle did nothing with `managed = true`.**
+  The setting went to `config.toml`, which a managed config never writes. It is saved in the workspace now.
 
 - **Search finds a page or block when you skip or reorder words, and ignores case everywhere** ([#639](https://github.com/outlmd/outl/issues/639)).
   `terma termc` now finds "TermA TermB TermC": every word has to appear in the title, slug or an alias (or in the block), in any order, and typing the whole title still puts it first.

@@ -930,6 +930,8 @@ The migration resolves each op's node to its page's slug through the materialize
 
 ### What is still ahead
 
+**Page-root view state rides the shard.** The synced backlinks filter is a `SetProp` on the page root, so in a per-page workspace it routes to that page's shard, which iroh does not sync today. The order and the section folds sit on `NodeId::root()`, route `Global`, and sync in every layout ([RFC 0683](rfcs/0683-synced-backlinks-view.md)).
+
 **Nothing flips the switch.** No page count is watched and no workspace converts itself at the 10k wall, so a user who never runs the command never gets the layout. Tracked with the rest of the op-log growth work in [#110](https://github.com/outlmd/outl/issues/110).
 
 ## Snapshots

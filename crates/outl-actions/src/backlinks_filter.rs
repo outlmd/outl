@@ -1,5 +1,6 @@
 //! The backlinks filter (#685): narrow a page's **direct** backlinks by the
-//! pages they name and by words, for one device.
+//! pages they name and by words. The filter is synced view state
+//! ([`crate::view_prefs`], RFC 0683).
 //!
 //! A filter is a list of clauses that AND together. A clause is a facet
 //! (`Page` or `Text`) and a polarity (`exclude`).
@@ -51,7 +52,8 @@
 //! [`FilterScope`], and only when a page clause exists. An empty filter
 //! returns before touching anything.
 //!
-//! The filter is view state of one device (see the `store` module), not an `Op`.
+//! The filter is stored as an `Op::SetProp` on the page root (see
+//! [`crate::view_prefs`]); writes go through [`reconcile_for_write`].
 
 use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
@@ -67,14 +69,14 @@ use crate::outline::OutlineNode;
 use crate::page::{is_valid_slug, PageMeta};
 
 mod facets;
-mod store;
+mod identity;
 #[cfg(test)]
 mod tests;
 
 pub use facets::{backlink_facets, BacklinkFacet};
-pub use store::{backlink_filters_path, BacklinkFilterBook};
+pub use identity::reconcile_for_write;
 
-/// What a clause looks for in a citing block. Device-local view state.
+/// What a clause looks for in a citing block. Synced view state.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", try_from = "FacetWire")]
 pub enum BacklinkFilterFacet {
@@ -219,16 +221,6 @@ impl BacklinkFilterFacet {
     }
 }
 
-/// Whether a page clause names `page`, by id or by slug.
-fn names_page(clause: &BacklinkFilterClause, page: &PageMeta) -> bool {
-    match &clause.facet {
-        BacklinkFilterFacet::Page { slug, page_id, .. } => {
-            *slug == page.slug || page_id.as_deref() == Some(page.id.as_str())
-        }
-        BacklinkFilterFacet::Text { .. } => false,
-    }
-}
-
 impl BacklinkFilter {
     /// No clause at all.
     pub fn is_empty(&self) -> bool {
@@ -257,80 +249,6 @@ impl BacklinkFilter {
             }
         }
         Self { clauses }
-    }
-
-    /// Save-time only: fill `page_id` for page clauses without one whose
-    /// slug is a live page in `metas` (exact slug).
-    pub fn resolve_page_ids(&mut self, metas: &[PageMeta]) {
-        let wants = |c: &BacklinkFilterClause| {
-            matches!(&c.facet, BacklinkFilterFacet::Page { page_id: None, .. })
-        };
-        if !self.clauses.iter().any(wants) {
-            return;
-        }
-        let by_slug: HashMap<&str, &str> = metas
-            .iter()
-            .map(|m| (m.slug.as_str(), m.id.as_str()))
-            .collect();
-        for clause in &mut self.clauses {
-            if let BacklinkFilterFacet::Page { slug, page_id, .. } = &mut clause.facet {
-                if page_id.is_none() {
-                    *page_id = by_slug.get(slug.as_str()).map(|id| (*id).to_string());
-                }
-            }
-        }
-    }
-
-    /// `Err(CurrentPage)` when a page clause names `current`, by id or by
-    /// slug.
-    pub fn refuse_current_page(&self, current: &PageMeta) -> Result<(), BacklinkFilterError> {
-        if self.clauses.iter().any(|c| names_page(c, current)) {
-            Err(BacklinkFilterError::CurrentPage)
-        } else {
-            Ok(())
-        }
-    }
-
-    /// Reply-time, after [`Self::relabel`]: drop the clauses that now resolve
-    /// to `current` (a merge or an alias made a stored chip name the page
-    /// being viewed). `compile` already ignores them, so the reply stops
-    /// showing a chip that does nothing and the client stops echoing one
-    /// that [`Self::refuse_current_page`] would refuse on every later save.
-    pub fn drop_current_page(&mut self, current: &PageMeta) {
-        self.clauses.retain(|c| !names_page(c, current));
-    }
-
-    /// Reply-time: each page clause's `slug` / `label` becomes the current
-    /// slug / title of the page `page_id` names (a rename), else of the page
-    /// the stored slug resolves to through the scope's name table (a merge).
-    /// A name nothing answers to keeps both.
-    pub fn relabel(&mut self, scope: &FilterScope<'_>) {
-        if !self.has_page_clause() {
-            return;
-        }
-        let names = scope.names();
-        for clause in &mut self.clauses {
-            let BacklinkFilterFacet::Page {
-                slug,
-                label,
-                page_id,
-            } = &mut clause.facet
-            else {
-                continue;
-            };
-            let meta = page_id
-                .as_deref()
-                .and_then(|id| names.by_id.get(id))
-                .map(|&i| names.pages[i as usize])
-                .or_else(|| names.page_for_slug(slug));
-            if let Some(meta) = meta {
-                slug.clone_from(&meta.slug);
-                label.clone_from(&meta.title);
-                // The chip's identity follows its page: a stale id would
-                // keep `same_target` from matching the live page's clause.
-                *page_id = Some(meta.id.clone());
-            }
-        }
     }
 }
 

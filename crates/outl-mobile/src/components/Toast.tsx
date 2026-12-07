@@ -24,8 +24,14 @@ export interface ToastProps {
    * which tone a message gets.
    */
   tone?: ToastTone;
-  /** Optional retry handler — shown as a button beside the message. */
+  /** Optional action handler — shown as a button beside the message. */
   onRetry?: () => void;
+  /**
+   * What that button says. Default "Retry", which pins the toast (the
+   * affordance is the whole point). Any other label is an offer that
+   * lapses with the usual dwell: an "Undo" does not wait forever.
+   */
+  actionLabel?: string;
   /** Dismiss callback (called on tap-X or after auto-dismiss). */
   onDismiss: () => void;
   /**
@@ -64,7 +70,7 @@ export function Toast(props: ToastProps): JSX.Element {
     const ms = props.autoDismissMs ?? (multiline() ? 12000 : 5000);
     // If there's a retry, keep it pinned — the affordance is the
     // whole point of the toast.
-    if (ms <= 0 || props.onRetry) return;
+    if (ms <= 0 || (props.onRetry && !props.actionLabel)) return;
     timer = setTimeout(props.onDismiss, ms);
   });
 
@@ -164,7 +170,7 @@ export function Toast(props: ToastProps): JSX.Element {
               }}
               class="shrink-0 rounded-full bg-white/20 px-3 py-1 text-footnote font-semibold active:bg-white/30"
             >
-              Retry
+              {props.actionLabel ?? "Retry"}
             </button>
           </Show>
           <button

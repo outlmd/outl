@@ -108,12 +108,12 @@ pub const MOBILE_NO_GRAPH: &str =
 /// choice is not remembered, so it shares the chord's name with the
 /// desktop's fold but not its meaning: `Partial`, not `Full`.
 pub const TUI_HIDES_BACKLINKS: &str =
-    "The terminal hides the whole backlinks panel with `Ctrl+B` instead of folding it under its header, and it shows again the next time you open outl.";
+    "The terminal hides the whole backlinks panel with `Ctrl+B` instead of folding it under its header, and it shows again the next time you open outl. A fold made in the desktop app does not hide the panel here.";
 
 /// Mobile has no handler for `ToggleBacklinks`; its Backlinks section
 /// is always drawn below the page.
 pub const MOBILE_NO_BACKLINKS_FOLD: &str =
-    "Backlinks can't be folded on the phone yet, so they always show below the page. Scroll past them to reach nested pages.";
+    "Backlinks can't be folded on the phone yet, so they always show below the page, even when you folded them in the desktop app. Scroll past them to reach nested pages.";
 
 /// Mobile shows one pane at a time, so there is no sidebar to toggle.
 pub const MOBILE_SINGLE_PANE: &str =

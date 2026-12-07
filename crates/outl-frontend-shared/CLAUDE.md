@@ -115,12 +115,14 @@ crates/outl-frontend-shared/
     │   ├── day-clock.ts    # createDayClock + shouldWakeToToday — which day it is, for a client open past midnight (re-exported from index.ts)
     │   ├── day-clock.test.ts
     │   └── journal.test.ts
-    ├── local-store.ts      # PrefStore + safeStore: the one guarded `localStorage` handle every per-device pref goes through (journal-stream and section-fold)
+    ├── local-store.ts      # PrefStore + safeStore: the one guarded `localStorage` handle every per-device pref goes through (journal-stream)
     ├── section-fold/
     │   ├── index.ts        # barrel (@outl/shared/section-fold): pref + FoldHeader
-    │   ├── pref.ts         # sectionFolded / setSectionFolded / toggleSectionFolded for "backlinks" | "nested-pages" | "namespace-mentions": global per device in `localStorage`, never per page, not config and not an op
+    │   ├── pref.ts         # sectionFolded / setSectionFolded / toggleSectionFolded for "backlinks" | "nested-pages" | "namespace-mentions": workspace-wide, never per page. The source of truth is the workspace (`Op::SetProp`, RFC 0683): written optimistically through `persistSectionFold`, hydrated with `hydrateSectionFolds` behind a `foldReadTicket` only at boot, workspace switch and after a peer reload
     │   └── FoldHeader.tsx  # the one `▸` / `▾` section header (count kept when folded, trailing controls outside the toggle button, `buttonClass` for the mobile 44pt floor)
     ├── backlink-filter/
+    │   ├── FilterChips.tsx # the chips both clients render (a × per clause), plus `filterChipClass`, `backlinksCountOf` ("3 of 12") and `NO_BACKLINKS_MATCH`; chip classes use only `--color-outl-*` tokens
+    │   ├── ask.ts          # askVerdict: the one owner of "may this backlinks reply land" (desktop `replyWanted` and the phone card delegate to it)
     │   └── index.ts        # pure clause edits for the backlinks filter (withClause, toggleClause, withoutClause, pageClause, sameTarget, clauseLabel); Rust normalizes again and owns every matching decision
     ├── journal-stream/
     │   ├── index.ts        # barrel (@outl/shared/journal-stream): model + the three below

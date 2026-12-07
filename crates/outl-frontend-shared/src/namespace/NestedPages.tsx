@@ -28,7 +28,7 @@ export interface NestedPagesProps {
  * splits a title on `/` and three clients cannot disagree about what
  * `OS/Linux` or `os//linux` means.
  *
- * The header folds (`@outl/shared/section-fold`, one per-device pref both
+ * The header folds (`@outl/shared/section-fold`, one synced workspace pref both
  * clients read) and keeps its count while folded.
  *
  * Renders nothing when there are no nested pages: an empty section

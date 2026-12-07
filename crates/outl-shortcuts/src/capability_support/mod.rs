@@ -469,12 +469,12 @@ pub fn capability_support(cap: Capability) -> ClientSupport {
             mobile: Full,
         },
 
-        // Desktop: the filter button in the Backlinks header (`BacklinkFilterPopover.tsx`),
-        // matched in `outl_actions::backlinks_filter`. Mobile and the TUI list every row.
+        // The filter is synced per page (RFC 0683). Desktop edits it in the
+        // header popover; mobile shows the chips and removes one; the TUI lists every row.
         Capability::BacklinkFilter => ClientSupport {
             tui: Missing(why::TUI_NO_BACKLINK_FILTER),
             desktop: Full,
-            mobile: Missing(why::MOBILE_NO_BACKLINK_FILTER),
+            mobile: Partial(why::MOBILE_PARTIAL_BACKLINK_FILTER),
         },
 
         // The `/quote` row of the inline slash menu on both GUI clients,

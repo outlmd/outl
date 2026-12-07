@@ -18,7 +18,8 @@
 //! flat `Settings` adapter deliberately does not model the field and
 //! restores `[telemetry]` from disk on every modal save
 //! (`outl-desktop/src-tauri/src/settings.rs`), the same split
-//! `[display] backlinks_order` has from `set_backlinks_order`. Modelling
+//! `[display] backlinks_order` has from `set_backlinks_order` (the config
+//! key is only the default; the workspace's synced order wins). Modelling
 //! it in both places either makes this toggle inert or flips a user's
 //! opt-out back on with every unrelated settings save, since the default
 //! is `true`.

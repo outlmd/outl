@@ -19,6 +19,7 @@
  * commit may touch (`@outl/shared/backlink-edit`).
  */
 
+import { setBacklinksFilter, type BacklinkFilter } from "@outl/shared/api/backlinks";
 import { pageBacklinks, setBacklinksOrder } from "@outl/shared/api/commands";
 import type {
   BacklinksOrder,
@@ -29,6 +30,13 @@ import {
   backlinkCommitPlan,
   backlinkCreatedElsewhere,
 } from "@outl/shared/backlink-edit";
+import {
+  FILTER_REMOVED,
+  askVerdict,
+  sameClauses,
+  withoutClause,
+} from "@outl/shared/backlink-filter";
+import { hydrateSectionFolds, type FoldTicket } from "@outl/shared/section-fold";
 
 import { haptic } from "../lib/haptics";
 import type { BacklinkCommit } from "./BacklinksSection.row-ops";
@@ -36,8 +44,8 @@ import type { BacklinkCommit } from "./BacklinksSection.row-ops";
 export interface BacklinkCardDeps {
   /** Accessor, never a value: a destructured prop freezes in Solid. */
   view: () => PageView | null;
-  /** The direction the card is sorted in right now. */
-  order: () => BacklinksOrder;
+  /** The reply on screen, or `undefined` while the scan is in flight. */
+  backlinks: () => PageBacklinks | undefined;
   /** Swap the card's rows in place (the resource's `mutate`). */
   mutate: (next: PageBacklinks) => void;
   /**
@@ -54,6 +62,22 @@ export interface BacklinkCardDeps {
    * haptic, and a successful create is not a warning.
    */
   onNotice: (message: string) => void;
+  /**
+   * A confirmation with a way back: the toast says `message` and its action
+   * runs `undo`. The phone cannot add a clause, so this is the only way
+   * back from a mistaken ×.
+   */
+  onUndoable: (message: string, undo: () => void) => void;
+}
+
+/** What a reload is for, so one function serves the user and the poll. */
+interface ReloadOpts {
+  /** A poll's refetch: no `onError(null)`, no buzz, nothing said on failure. */
+  quiet?: boolean;
+  /** The reply to this card's own write, which is not behind that write. */
+  own?: boolean;
+  /** The direction a toggle is moving to, so its reply is not judged against the old one. */
+  wantedOrder?: BacklinksOrder;
 }
 
 /**
@@ -75,6 +99,15 @@ export function backlinkToast(
 }
 
 export function createBacklinkCard(deps: BacklinkCardDeps) {
+  const screenOrder = (): BacklinksOrder => deps.backlinks()?.backlinks_order ?? "newest";
+  /** Each reload takes the next number; only the latest may land. */
+  let latestAsk = 0;
+  let writeInFlight = false;
+  /** A poll found the view moved while a write was running: look again once it settles. */
+  let reaskAfterWrite = false;
+  let lastView: { view: PageView; ticket: FoldTicket } | null = null;
+  let undoFn: (() => void) | null = null;
+
   /** A refusal the user has to read, with the buzz `withError` gives. */
   function refused(message: string) {
     haptic("warning");
@@ -86,36 +119,133 @@ export function createBacklinkCard(deps: BacklinkCardDeps) {
    * may have something to say afterwards, and `onError(null)` below
    * lands in the **same signal** as a notice on this client — so
    * nothing may be said before this returns.
+   *
+   * Latest ask wins, and only on the page that asked
+   * (`@outl/shared/backlink-filter`'s `askVerdict`, the desktop's rule):
+   * a navigation during a cold refetch can no longer put page A's rows
+   * under page B.
    */
   async function reload(
     run: (slug: string) => Promise<PageBacklinks>,
+    opts: ReloadOpts = {},
   ): Promise<boolean> {
     const slug = deps.view()?.page.slug;
     if (!slug) return false;
-    deps.onError(null);
+    const ask = { key: slug as string | undefined, seq: ++latestAsk, order: opts.wantedOrder ?? screenOrder() };
+    if (!opts.quiet) deps.onError(null);
     try {
-      deps.mutate(await run(slug));
+      const next = await run(slug);
+      const verdict = askVerdict(
+        ask,
+        {
+          key: deps.view()?.page.slug,
+          latestSeq: latestAsk,
+          order: opts.wantedOrder ?? screenOrder(),
+          writePending: writeInFlight,
+        },
+        opts.own ?? false,
+      );
+      if (verdict !== "apply") {
+        // Behind a write: the write's own reply answers it, or the
+        // settle below looks again. Behind a newer ask: that one lands.
+        if (verdict === "reask" && writeInFlight) reaskAfterWrite = true;
+        return false;
+      }
+      deps.mutate(next);
       return true;
     } catch (e) {
       // Stale rows with nothing said is the defect, not the fix: the
       // write landed, so the card is now describing the graph as it was
-      // before it.
-      refused(e instanceof Error ? e.message : String(e));
+      // before it. A poll's failure is the exception: the rows on screen
+      // are still the last answer and the next poll asks again.
+      if (!opts.quiet) refused(e instanceof Error ? e.message : String(e));
       return false;
     }
   }
 
+  /** A card write: refetches wait behind it, and one is owed when it settles. */
+  async function write(
+    run: (slug: string) => Promise<PageBacklinks>,
+    wantedOrder?: BacklinksOrder,
+  ): Promise<boolean> {
+    writeInFlight = true;
+    try {
+      return await reload(run, { own: true, wantedOrder });
+    } finally {
+      writeInFlight = false;
+      if (reaskAfterWrite && lastView) {
+        reaskAfterWrite = false;
+        // Only refetches when the write's reply did not already agree.
+        void viewPrefsArrived(lastView.view, lastView.ticket);
+      }
+    }
+  }
+
+  /**
+   * A reopened view (boot, a switch, a peer reload) arrived with the
+   * workspace's values. Folds hydrate through their ticket; the filter and
+   * the order are compared with the reply on screen and a **quiet** refetch
+   * runs only on a difference, never per poll (invariant 15).
+   */
+  async function viewPrefsArrived(view: PageView, ticket: FoldTicket): Promise<void> {
+    hydrateSectionFolds(view.section_folds, ticket);
+    lastView = { view, ticket };
+    const shown = deps.backlinks();
+    // No reply yet: the resource in flight answers with the fresh value.
+    if (!shown) return;
+    const savedMoved =
+      view.saved_backlinks_filter != null &&
+      !sameClauses(view.saved_backlinks_filter, shown.saved_backlinks_filter);
+    if (!savedMoved && view.backlinks_order === shown.backlinks_order) return;
+    if (writeInFlight) {
+      reaskAfterWrite = true;
+      return;
+    }
+    await reload(pageBacklinks, { quiet: true });
+  }
+
   return {
     refused,
+    viewPrefsArrived,
+    /** "Undo" while this card's undo is the armed one; otherwise `undefined`, so the Toast keeps its pinned "Retry". */
+    actionLabel: (armed: (() => void) | null): string | undefined =>
+      armed !== null && armed === undoFn ? "Undo" : undefined,
+    /**
+     * The × on a chip: remove one clause. `base` is the filter the user was
+     * looking at, so a clause a peer wrote meanwhile survives the merge.
+     */
+    async removeFilterClause(index: number): Promise<void> {
+      const shown = deps.backlinks();
+      const slug = deps.view()?.page.slug;
+      if (!shown || !slug) return;
+      haptic("light");
+      const before: BacklinkFilter = shown.backlinks_filter;
+      const next = withoutClause(before, index);
+      if (!(await write((s) => setBacklinksFilter(s, before, next)))) return;
+      const removed = before.clauses[index];
+      const undo = () => {
+        if (deps.view()?.page.slug !== slug) return;
+        // Re-add only the one clause: base and incoming are what is on screen
+        // now, so a clause a peer removed or flipped meanwhile stays that way.
+        const cur = deps.backlinks()?.backlinks_filter ?? next;
+        const at = Math.min(index, cur.clauses.length);
+        const back: BacklinkFilter = {
+          clauses: [...cur.clauses.slice(0, at), removed, ...cur.clauses.slice(at)],
+        };
+        void write((s) => setBacklinksFilter(s, cur, back));
+      };
+      undoFn = undo;
+      deps.onUndoable(FILTER_REMOVED, undo);
+    },
     /** Flip newest ⇄ oldest (issue #142). The backend persists the
      *  preference and answers with the re-sorted rows. */
     async toggleOrder(): Promise<void> {
       haptic("light");
-      const next = deps.order() === "newest" ? "oldest" : "newest";
+      const next = screenOrder() === "newest" ? "oldest" : "newest";
       // Awaited, not fired: the section holds its one-write guard for
       // exactly as long as this promise, so a `void` here releases the
       // guard while the re-ask is still in flight.
-      await reload((slug) => setBacklinksOrder(next, slug));
+      await write((slug) => setBacklinksOrder(next, slug), next);
     },
     /**
      * A mutation through one of the card's rows landed, on the page the

@@ -59,9 +59,13 @@
 //!   crash-reporting opt-out (RFC 0377). Pure config I/O, no workspace
 //!   access, and the **only** writer of that flag: the desktop's flat
 //!   `Settings` restores the section from disk on save, the way it does
-//!   for `[display] backlinks_order`.
+//!   for `[display] backlinks_order` (which is only a default now: the
+//!   workspace's synced order wins, see [`view_prefs`]).
 //! - [`theme`] — resolve a palette preset. Pure; no workspace access.
 //! - [`timeline`] — a page's history, read out of the op log.
+//! - [`view_prefs`]: the synced backlinks view (RFC 0683). The section-fold
+//!   command and the backlinks filter write loop; the reads and the
+//!   storage are `outl_actions::view_prefs`.
 //! - [`trash`] — list what was deleted and put one back. Every verdict
 //!   is `outl_actions::trash`'s; this is the IPC wrapper and the
 //!   landing-page commit (issue #287).
@@ -99,3 +103,4 @@ pub mod theme;
 pub mod timeline;
 pub mod trash;
 pub mod trust;
+pub mod view_prefs;

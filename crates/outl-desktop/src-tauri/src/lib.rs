@@ -337,7 +337,6 @@ pub fn run() {
                 iroh_pairing,
                 history: Mutex::new(std::collections::HashMap::new()),
                 backlink_index: Arc::new(Mutex::new(None)),
-                backlink_filters: Arc::default(),
                 projection_writer,
                 first_paint,
                 workspace_ready,
@@ -437,6 +436,7 @@ pub fn run() {
             // Page graph (read-only): `GraphPanel.tsx`
             graph_snapshot,
             set_backlinks_filter,
+            set_section_folded,
             backlink_facets,
             // Continuous journal (read-only): the spine and day previews
             journal_spine,

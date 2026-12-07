@@ -21,8 +21,10 @@ import type {
   Backlink,
   BacklinksOrder,
   CreateBlockReply,
+  FoldableSection,
   NamespaceChild,
   PageView,
+  SectionFolds,
 } from "./types";
 
 /** Mirrors `outl_actions::BacklinkFilterFacet` (tagged on `kind`). */
@@ -63,6 +65,12 @@ export interface PageBacklinks {
   backlinks_order: BacklinksOrder;
   /** The filter this reply was narrowed by; `{ clauses: [] }` when none. */
   backlinks_filter: BacklinkFilter;
+  /**
+   * The page's synced filter as stored: not relabelled, and the page's own
+   * clause is kept. The phone compares it with the reopened view to notice
+   * a peer's change; the desktop sends `backlinks_filter` back as `base`.
+   */
+  saved_backlinks_filter: BacklinkFilter;
   /** Direct backlinks before the filter ("12 of 312"). */
   backlinks_total: number;
   /**
@@ -100,10 +108,10 @@ export function pageBacklinks(slug: string): Promise<PageBacklinks> {
 }
 
 /**
- * Persist the backlinks-list direction (issue #142) and get `slug`'s
- * backlinks back re-sorted under it. A pure display preference — it lives
- * in `config.toml`, never the op log, so it does not converge between
- * devices (same policy as the theme). Returns only the re-sorted
+ * Write the backlinks-list direction (issue #142) and get `slug`'s
+ * backlinks back re-sorted under it. The value is workspace state: it
+ * converges between devices (RFC 0683), and `config.toml` is only the
+ * default for a workspace that never set one. Returns only the re-sorted
  * backlinks (not a whole `PageView`): the panel already has the outline.
  */
 export function setBacklinksOrder(
@@ -114,16 +122,32 @@ export function setBacklinksOrder(
 }
 
 /**
- * Save the backlinks filter for `slug` on this device and get its backlinks
- * back narrowed by it. View state: never an `Op`, never a page property.
- * Rejects with the backend's sentence for a blank text, an invalid slug or
- * the page's own clause.
+ * Save the backlinks filter for `slug` (synced, RFC 0683) and get its
+ * backlinks back narrowed by it. `base` is the filter the user was looking
+ * at (the last reply's `backlinks_filter`), `filter` the edited one: the
+ * backend applies only the difference to the stored value, so a clause a
+ * peer wrote in the meantime survives. Rejects with the backend's sentence
+ * for a blank text, an invalid slug or the page's own clause.
  */
 export function setBacklinksFilter(
   slug: string,
+  base: BacklinkFilter,
   filter: BacklinkFilter,
 ): Promise<PageBacklinks> {
-  return invoke<PageBacklinks>("set_backlinks_filter", { slug, filter });
+  return invoke<PageBacklinks>("set_backlinks_filter", { slug, base, filter });
+}
+
+/**
+ * Write one section's fold (RFC 0683): a root-level `SetProp`, so it syncs
+ * and the other device's section follows. Resolves to all three folds as
+ * stored after the write. Not `setSectionFolded` (`@outl/shared/section-fold`),
+ * which is the UI-facing, optimistic name.
+ */
+export function persistSectionFold(
+  section: FoldableSection,
+  folded: boolean,
+): Promise<SectionFolds> {
+  return invoke<SectionFolds>("set_section_folded", { section, folded });
 }
 
 /**

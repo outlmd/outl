@@ -14,26 +14,33 @@
  * quick clicks both start from the old filter and the second silently
  * undoes the first.
  *
- * The backend persists the filter inside `set_backlinks_filter`, so two
- * sets in flight could land out of order and leave the file disagreeing
- * with the screen. One set therefore runs at a time, and the queue holds
- * only the newest unsent filter (the shape `trackBacklinks` has for
- * reads, `backlinks-fetch.ts`). A reply is applied only if no newer
+ * The backend writes the filter inside `set_backlinks_filter`, so two
+ * sets in flight could land out of order and leave the workspace
+ * disagreeing with the screen. One set therefore runs at a time, and the
+ * queue holds only the newest unsent filter (the shape `trackBacklinks`
+ * has for reads, `backlinks-fetch.ts`). A reply is applied only if no newer
  * change has been made since and the page is the one it was asked for.
  *
  * No page-level load state: the rows stay until a reply replaces them,
  * and the header's own `loading…` mark reads {@link filterSetInFlight}
  * (`UX.md` → Never block a keystroke).
  *
- * Per-device view state. It is not an `Op` and not a page property; the
- * backend keeps it in this device's own file (`outl_tauri_shared`'s
- * backlink filter book).
+ * ## The filter syncs (RFC 0683)
+ *
+ * It is the workspace's, not this device's: a hidden page property that
+ * travels in the op log, so a peer's change reaches this screen with the
+ * next `page_backlinks` reply (`applyBacklinksReply`), never through a
+ * channel of its own. Every set sends `base`, the filter the user had on
+ * screen when they clicked, next to `filter`, the one they want: the
+ * backend merges the two against whatever a peer wrote meanwhile, so a
+ * click never erases a clause it could not see. A burst coalesced into
+ * one ask keeps the base of its first click.
  */
 
 import { createSignal } from "solid-js";
 
 import { setBacklinksFilter } from "@outl/shared/api/backlinks";
-import { EMPTY_BACKLINK_FILTER, sameTarget } from "@outl/shared/backlink-filter";
+import { EMPTY_BACKLINK_FILTER, askVerdict, sameTarget } from "@outl/shared/backlink-filter";
 import { backlinksKeyOf, sameBacklinksKey } from "@outl/shared/namespace";
 import { flattenVisible } from "@outl/shared/outline";
 import { sectionFolded } from "@outl/shared/section-fold";
@@ -142,17 +149,27 @@ export function openAsk(key: BacklinksKey): ReplyAsk {
  * definition is not behind a set.
  */
 export function replyWanted(ask: ReplyAsk, own = false): boolean {
-  const samePage = sameBacklinksKey(ask.key, backlinksKeyOf(appState.page));
-  const current =
-    samePage &&
-    ask.generation === generation &&
-    (own || (!ask.setPending && !setPendingFor(ask.key)));
+  // The ask carries what it saw, `now` what is true: the verdict itself
+  // is `@outl/shared`'s, so the phone's reply guards cannot drift from this.
+  const key = backlinksKeyOf(appState.page);
+  const verdict = key
+    ? askVerdict(
+        { key: ask.key, seq: ask.generation, order: ask.order },
+        {
+          key,
+          latestSeq: generation,
+          order: appState.backlinksOrder,
+          writePending: ask.setPending || setPendingFor(ask.key),
+        },
+        own,
+        sameBacklinksKey,
+      )
+    : "drop";
   // A moved direction is refused without a re-ask: the toggle that moved
   // it asks again itself when its own reply was refused, and one that was
   // applied scanned after this ask went out.
-  const wanted = current && ask.order === appState.backlinksOrder;
-  if (samePage && !current) reaskAfterDrop(ask.key, own);
-  return wanted;
+  if (verdict === "reask") reaskAfterDrop(ask.key, own);
+  return verdict === "apply";
 }
 
 let reaskAfterSet = false;
@@ -184,6 +201,8 @@ function setPendingFor(key: BacklinksKey): boolean {
 
 interface Queued {
   key: BacklinksKey;
+  /** What the user had on screen when the first coalesced click landed. */
+  base: BacklinkFilter;
   filter: BacklinkFilter;
 }
 
@@ -206,9 +225,21 @@ export function changeBacklinksFilter(next: BacklinkFilter): void {
   const key = backlinksKeyOf(appState.page);
   if (!key) return;
   generation += 1;
+  // Read before the optimistic write: it is the filter this click was
+  // made against, and what the backend merges a peer's change around.
+  // A coalesced ask keeps the base of the first click it replaces, so the
+  // merge sees every change the burst made.
+  const base = queued && sameBacklinksKey(queued.key, key) ? queued.base : filter();
   setFilter(next);
-  queued = { key, filter: next };
+  queued = { key, base, filter: next };
   chain ??= drain();
+}
+
+/** `queued` is reassigned by `changeBacklinksFilter` while `drain` awaits, so read it here. */
+function rebaseQueuedOnto(failed: Queued): void {
+  if (queued && sameBacklinksKey(queued.key, failed.key)) {
+    queued = { ...queued, base: failed.base };
+  }
 }
 
 async function drain(): Promise<void> {
@@ -222,7 +253,7 @@ async function drain(): Promise<void> {
       const ticket = openAsk(ask.key);
       onWire = ask.key;
       try {
-        const reply = await setBacklinksFilter(ask.key.slug, ask.filter);
+        const reply = await setBacklinksFilter(ask.key.slug, ask.base, ask.filter);
         onWire = undefined;
         if (replyWanted(ticket, true)) {
           applyBacklinksReply(reply);
@@ -230,6 +261,10 @@ async function drain(): Promise<void> {
         }
       } catch (e) {
         failed = true;
+        // The backend never got this ask: a follow-up coalesced behind it
+        // was based on the optimistic filter, so rebase it or the merge
+        // would treat this ask's change as already written.
+        rebaseQueuedOnto(ask);
         setAppState("lastError", e instanceof Error ? e.message : String(e));
       } finally {
         onWire = undefined;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { PageView } from "../api/types";
+import type { BacklinkFilter, PageBacklinks, PageView, SectionFolds } from "../api/types";
 import { createMockBackend, MockWorkspace } from "./index";
 import { wantsMock } from "./index";
 
@@ -100,5 +100,36 @@ describe("wantsMock", () => {
     expect(wantsMock("?mock")).toBe(true);
     expect(wantsMock("?mock=0")).toBe(false);
     expect(wantsMock("")).toBe(false);
+  });
+
+  describe("synced view state", () => {
+    const clause = (slug: string): BacklinkFilter => ({
+      clauses: [{ facet: { kind: "page", slug, label: slug, page_id: null }, exclude: false }],
+    });
+
+    it("open_replies_carry_the_defaults_and_set_section_folded_stores_a_fold", () => {
+      const call = fresh();
+      const view = call("open_today_journal") as PageView;
+      expect(view.section_folds).toEqual({ backlinks: false, nested_pages: false, namespace_mentions: true });
+      const next = call("set_section_folded", { section: "nested-pages", folded: true }) as SectionFolds;
+      expect(next.nested_pages).toBe(true);
+      expect((call("open_today_journal") as PageView).section_folds?.nested_pages).toBe(true);
+    });
+
+    it("a_saved_filter_comes_back_on_the_reply_and_on_the_next_open", () => {
+      const call = fresh();
+      const base: BacklinkFilter = { clauses: [] };
+      const reply = call("set_backlinks_filter", { slug: "outl", base, filter: clause("a") }) as PageBacklinks;
+      expect(reply.saved_backlinks_filter).toEqual(clause("a"));
+      expect((call("page_backlinks", { slug: "outl" }) as PageBacklinks).saved_backlinks_filter).toEqual(clause("a"));
+      expect((call("open_page_by_slug", { slug: "outl" }) as PageView).saved_backlinks_filter).toEqual(clause("a"));
+    });
+
+    it("the_order_is_workspace_state_and_open_views_carry_it", () => {
+      const call = fresh();
+      const reply = call("set_backlinks_order", { order: "oldest", slug: "outl" }) as PageBacklinks;
+      expect(reply.backlinks_order).toBe("oldest");
+      expect((call("open_today_journal") as PageView).backlinks_order).toBe("oldest");
+    });
   });
 });

@@ -166,13 +166,19 @@ It is not yet declared in `outl_shortcuts::capability_support`.
 ## Backlinks order (issue #142)
 
 Every client sorts the "Linked from" list the same way: `outl_actions::sort_backlinks` groups backlinks by source page (each page's blocks stay contiguous, in document order) and orders the pages by how recently each was referenced.
-The direction — `newest` (default, most recently referenced page on top) or `oldest` — is a pure display preference stored in `[display] backlinks_order` (`config.toml`), same non-converging policy as `theme.preset`.
+The direction — `newest` (default, most recently referenced page on top) or `oldest` — is workspace state that converges between devices ([RFC 0683](rfcs/0683-synced-backlinks-view.md)).
+It is the `outl-backlinks-order` key on the root node, read and written only through `outl_actions::view_prefs`.
+Every view key is listed for users in [Properties → The backlinks view](properties.md#the-backlinks-view).
+`[display] backlinks_order` (`config.toml`) is the default for a workspace where no device has chosen yet.
+Once any device flips the order, the config value is ignored for that workspace and there is no reset.
 
 | Client | Toggle | Persistence |
 |---|---|---|
-| TUI | `Ctrl+O` (Normal mode) | writes `config.toml` directly via `outl_config::save` |
+| TUI | `Ctrl+O` (Normal mode) | `view_prefs::set_backlinks_order`, re-read after a peer reload |
 | Desktop | direction button in the `InlineBacklinks` header | `set_backlinks_order` Tauri command |
 | Mobile | direction button in the `BacklinksSection` header | `set_backlinks_order` Tauri command |
+
+The CLI and MCP `outl_backlinks` apply neither the order nor the filter.
 
 See [config.md → `[display]`](config.md#display) for the schema and [shortcuts.md](shortcuts.md) for the TUI chord.
 
@@ -182,12 +188,19 @@ Three sections under the outline fold independently: **Backlinks**, **Nested pag
 The header is a `▸` / `▾` toggle, and a folded header keeps its count (`Backlinks · 312`), so a fold hides rows and never hides that they exist.
 `@outl/shared/section-fold` owns it: `FoldHeader` is the one header, and `sectionFolded` / `setSectionFolded` / `toggleSectionFolded` are the one reader and writers.
 
-- **The fold is one global flag per device, never per page.**
-  It lives in `localStorage` under `outl.section-fold.backlinks`, `outl.section-fold.nested-pages` and `outl.section-fold.namespace-mentions`, with the same safe-store shape as the [journal stream](rfcs/0362-journal-stream.md) pref (a throwing store costs persistence, never the fold).
+- **The fold is one flag per section for the whole workspace, never per page.**
+  It is the `outl-section-fold-backlinks`, `outl-section-fold-nested-pages` and `outl-section-fold-namespace-mentions` keys on the root node, and folding on one device folds on the others.
   Defaults are today's behaviour: Backlinks open, Nested pages open, Mentions folded.
-- **It is view state, so it is not an op.**
-  Two devices have no reason to agree on whether a section is folded ([invariant 7](../CLAUDE.md#critical-invariants-never-violate), [`UX.md` §5](../UX.md)).
-  It is not `config.toml` either: a Nix-managed config makes `outl_config::save` a no-op, and this is GUI-only state.
+- **It decides what the page shows, so it is an op.**
+  It converges as an `Op::SetProp` ([RFC 0683](rfcs/0683-synced-backlinks-view.md), [invariant 7](../CLAUDE.md#critical-invariants-never-violate), [`UX.md` §5](../UX.md)), written by `set_section_folded` through `outl_actions::view_prefs`.
+  Nothing renders it into a `.md`, and it is not `config.toml` or `localStorage` either.
+- **Clients hydrate it only where it can have changed.**
+  The open commands' `PageView.section_folds` carries it.
+  Boot, a workspace switch and the reopen after a peer reload read it, behind a ticket that refuses a reply built before a local fold write.
+  A stream day, a commit reply or a preview never does.
+- **The phone does not draw the Backlinks fold.**
+  A synced `outl-section-fold-backlinks = true` is ignored there.
+  Nested pages and Mentions fold on the phone and follow the synced value.
 - **A folded Backlinks section is unreachable, not just hidden.**
   `sectionOnScreen()` in `cursor-region.ts` reads the fold, so `j` / `k` skip the rows and no row chord can act on a row nobody sees.
   Folding with the cursor on a row, or with a row editor open, commits the draft and lands the cursor on the last outline block, so unfolding never brings back an editor with the cursor elsewhere.
@@ -241,24 +254,26 @@ It sorts by count, then label, never lists the current page, and includes journa
 It is asked once when the popover opens and not refreshed until it reopens, so a peer edit shows up on the next open.
 Every candidate is a facet the predicate can match: an include clause built from a facet keeps exactly `count` rows.
 
-**Persistence: per page, per device, per workspace.**
-The filter is saved by `set_backlinks_filter` in `<root>/.outl/state/backlink-filters-<actor>.json`, keyed by the page's id (it survives a rename).
-The file is per actor for the reason `merges-<actor>.json` is: a transport that copies `.outl/state/` must never make two devices overwrite, or prune, each other's filters.
-An empty filter deletes its key, ids of pages that no longer exist are pruned on write (this device's own file only), and losing the file loses a view preference and nothing else.
-It is not an op and not a page property: a property would write the `.md` and drop the backlink index on every click ([invariant 7](../CLAUDE.md#critical-invariants-never-violate), [`UX.md` §5](../UX.md)).
-`BacklinkFilterSlot` (`outl-tauri-shared`) keeps the book in memory, so `page_backlinks` on every peer reload never reads the file.
+**Persistence: per page, converges between devices.**
+The filter is the `outl-backlinks-filter` key on the page's root node (a JSON `BacklinkFilter` in a `List`, so no `.md` ever renders it), keyed by the page's id and so it survives a rename.
+Every view key is listed for users in [Properties → The backlinks view](properties.md#the-backlinks-view).
+`set_backlinks_filter(slug, base, filter)` is a three-way merge: it applies only the difference between `base` (what the client was looking at) and `filter` (what the user made of it) onto the stored value.
+A clause a peer wrote since the client's last reply survives an unrelated removal, and a clause hidden by `drop_current_page` cannot be removed.
+The write is a compare-and-set that re-reconciles on a concurrent set, an empty filter removes the key, and an unchanged filter appends no op.
+Nothing is pruned or relabelled on write, because a device that lags on page sync must not delete another device's clause.
+It is not a page property: a property would write the `.md` and drop the backlink index on every click.
+The reader and writer are `outl_actions::view_prefs`, and the page-root key routes to the page's shard in a per-page workspace, which iroh does not sync today ([RFC 0683](rfcs/0683-synced-backlinks-view.md)).
 
 **Clicks are optimistic and serialized.**
 `changeBacklinksFilter` writes the new filter to the signal first, so a second quick click builds on the first, then sends one `set_backlinks_filter` at a time, latest wins.
 A reply for an older generation, or a drain reply that lands while a set is in flight, is dropped.
 No page-level load state: the rows stay until the reply, and only the section header shows `loading…`.
 
-| Client | Filter | Why |
-|---|---|---|
-| Desktop | Filter button in the Backlinks header, chips, popover (`Capability::BacklinkFilter`, `Full`) | |
-| Mobile | `Missing` | "Backlinks can't be filtered on the phone yet, so every one is listed. The desktop app can narrow them, and keeps that filter on that computer." |
-| TUI | `Missing` | "The terminal lists every backlink to the page; it can't narrow them by page, tag or words yet. The desktop app can." |
+The desktop narrows (button, chips, popover).
+The phone shows the saved filter with "N of M" and removes a clause with ×, with an Undo toast, but cannot add one.
+The terminal lists every backlink.
 
+Every sentence and verdict is in the generated [`client-parity.md`](client-parity.md), so this page does not copy them.
 The sentences are the catalog's (`capability_support/why.rs`), never a client's.
 The popover, the chips and the keyboard reach are in [desktop-ux.md](desktop-ux.md#backlinks-fold-and-filter).
 

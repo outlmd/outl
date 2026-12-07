@@ -92,7 +92,8 @@ crates/outl-desktop/
 │   │                         #   GraphPanel (graph view shell: header, side list,
 │   │                         #     states; lazy-loads graph/GraphCanvas),
 │   │                         #   InlineBacklinks + BacklinksHeader (fold, count,
-│   │                         #     order) + BacklinkFilterPopover / BacklinkFilterChips
+│   │                         #     order) + BacklinkFilterPopover (the chips are
+│   │                         #     `FilterChips` in @outl/shared/backlink-filter)
 │   ├── graph/                 # graph view, a lazy chunk: GraphCanvas (canvas + glue),
 │   │                         #   layout.worker / layout (d3-force physics off the main
 │   │                         #     thread), interaction (pointer/keys state machine),

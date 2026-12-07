@@ -65,6 +65,7 @@ pub fn is_page_model_key(key: &str) -> bool {
         || key == KIND_KEY
         || key == crate::open_with::SOURCE_KEY
         || key == outl_md::PAGE_FRONTMATTER_KEY
+        || outl_md::is_view_state_key(key)
 }
 
 /// A property value as the `.md` dialect renders it, or `None` when it
@@ -73,6 +74,13 @@ pub fn is_page_model_key(key: &str) -> bool {
 /// `Text`, `PageRef` and `Tag` all render as their string form. The
 /// `.md` parser only ever yields `Text`, so a `PageRef` or `Tag` comes
 /// back as `Text` with the same string. `List` has no syntax and is dropped.
+///
+/// **The synced backlinks view depends on that** (RFC 0683,
+/// `crate::view_prefs`): the filter is a `List([Text(json)])` on a page root,
+/// so a binary that does not know the key (every binary since 9a06e322) still
+/// never writes it into a `.md`. Give `List` a render syntax and every stored
+/// filter lands in every page, on every peer. Pinned by
+/// `a_list_value_never_renders_and_the_synced_backlinks_view_depends_on_it`.
 ///
 /// The single owner of that mapping. It exists because four callers
 /// need it — the page renderer, the block renderer, the clipboard and
@@ -210,17 +218,51 @@ mod tests {
     /// The set every surface agrees to hide. Spelled out so adding a key to
     /// the predicate without deciding what it means here is a failing test.
     #[test]
-    fn the_page_model_owns_four_keys_and_no_others() {
+    fn the_page_model_owns_its_keys_and_no_others() {
         for key in [
             SLUG_KEY,
             KIND_KEY,
             crate::open_with::SOURCE_KEY,
             outl_md::PAGE_FRONTMATTER_KEY,
-        ] {
+        ]
+        .into_iter()
+        .chain(outl_md::view_state::VIEW_STATE_KEYS)
+        {
             assert!(is_page_model_key(key), "{key} must be hidden");
         }
         for key in ["title", "icon", "pinned", "page", "frontmatter"] {
             assert!(!is_page_model_key(key), "{key} is the user's");
+        }
+    }
+
+    /// RFC 0683: the synced backlinks view is a `List([Text(json)])` on a
+    /// page root. A binary that does not know the key (`some-future-view-key`
+    /// is what it sees) must still never write it into a `.md` nor index it.
+    #[test]
+    fn a_list_value_never_renders_and_the_synced_backlinks_view_depends_on_it() {
+        let value = PropValue::List(vec![PropValue::Text("{\"clauses\":[]}".into())]);
+        assert_eq!(renderable_prop_value(&value), None);
+
+        let (mut ws, hlc) = workspace();
+        let page = open_or_create(&mut ws, &hlc, "pin", "pin", PageKind::Page).expect("page");
+        for key in [
+            "some-future-view-key",
+            outl_md::view_state::BACKLINKS_FILTER_KEY,
+        ] {
+            set_property(&mut ws, &hlc, page, key, Some(value.clone())).expect("set");
+            let md = crate::journal::render_page_md(&ws, page);
+            assert!(
+                !md.contains(key) && !md.contains("clauses"),
+                "{key} rendered:\n{md}"
+            );
+            // The tree-derived property index reads through the same mapping.
+            let grouped = group_properties_of(&ws, &[page], renderable_prop_value);
+            assert!(
+                grouped
+                    .get(&page)
+                    .is_none_or(|p| p.iter().all(|(k, _)| k != key)),
+                "{key} indexed"
+            );
         }
     }
 

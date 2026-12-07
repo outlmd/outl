@@ -1,4 +1,4 @@
-import type { Backlink, BacklinkFilter, PageBacklinks, Palette, PageMeta, TimelineEvent } from "../api/types";
+import type { Backlink, BacklinkFilter, PageBacklinks, PageView, Palette, PageMeta, SectionFolds, TimelineEvent } from "../api/types";
 import presets from "./presets.json";
 import { matchesQuery, searchQuery } from "../search";
 import { journalSlug, MockWorkspace, shiftDay } from "./workspace";
@@ -83,6 +83,19 @@ export function createMockBackend(ws = new MockWorkspace(), today = new Date()) 
     },
   ];
   const todaySlug = journalSlug(today);
+  // View state the real backend keeps in the workspace (RFC 0683), so it
+  // lives here and not in `settings`, which is the config file's.
+  const folds: SectionFolds = { backlinks: false, nested_pages: false, namespace_mentions: true };
+  const savedFilters = new Map<string, BacklinkFilter>();
+  let order: PageBacklinks["backlinks_order"] = "newest";
+  const saved = (slug: string): BacklinkFilter => savedFilters.get(slug) ?? { clauses: [] };
+  /** Only the open commands carry the prefs, as in the real backend. */
+  const opened = (v: PageView): PageView => ({
+    ...v,
+    backlinks_order: order,
+    section_folds: { ...folds },
+    saved_backlinks_filter: saved(v.page.slug),
+  });
   const settings = {
     last_workspace: "/mock/workspace",
     vim_mode: false,
@@ -105,7 +118,7 @@ export function createMockBackend(ws = new MockWorkspace(), today = new Date()) 
   const open = (slug: string) => {
     const p = ws.bySlug(slug) ?? (/^\d{4}-\d{2}-\d{2}$/.test(slug) ? ws.ensureJournal(slug) : undefined);
     if (!p) throw new Error(`mock: no page ${slug}`);
-    return ws.view(p);
+    return opened(ws.view(p));
   };
   const metas = (): PageMeta[] => [...ws.pages.values()].map((p) => p.meta);
   const search = (query: unknown) => {
@@ -137,12 +150,14 @@ export function createMockBackend(ws = new MockWorkspace(), today = new Date()) 
     return out;
   };
 
-  const backlinksReply = (slug: string, filter: BacklinkFilter): PageBacklinks => {
+  const backlinksReply = (slug: string): PageBacklinks => {
     const hits = backlinks(slug);
+    const filter = saved(slug);
     return {
       backlinks: hits,
-      backlinks_order: settings.backlinks_order as PageBacklinks["backlinks_order"],
+      backlinks_order: order,
       backlinks_filter: filter,
+      saved_backlinks_filter: filter,
       backlinks_total: hits.length,
       namespace_backlinks: [],
       namespace_backlinks_total: 0,
@@ -220,7 +235,7 @@ export function createMockBackend(ws = new MockWorkspace(), today = new Date()) 
     open_existing_page: (a) => {
       const p = ws.bySlug(String(a.slug));
       if (!p) throw new Error(`page \`${String(a.slug)}\` not found`);
-      return ws.view(p);
+      return opened(ws.view(p));
     },
     open_ref: (a) => open(String(a.target)),
     resolve_ref: (a) => ws.bySlug(String(a.target))?.meta ?? null,
@@ -264,9 +279,22 @@ export function createMockBackend(ws = new MockWorkspace(), today = new Date()) 
         const p = ws.bySlug(slug);
         return { slug, view: p && p.meta.kind === "journal" ? ws.view(p) : null, hidden_rows: 0 };
       }),
-    page_backlinks: (a) => backlinksReply(String(a.slug), { clauses: [] }),
-    // Echoes the filter without narrowing: the mock has no facet matcher.
-    set_backlinks_filter: (a) => backlinksReply(String(a.slug), a.filter as BacklinkFilter),
+    page_backlinks: (a) => backlinksReply(String(a.slug)),
+    // Stores the filter without narrowing: the mock has no facet matcher,
+    // and no `base`: there is no second device to merge with.
+    set_backlinks_filter: (a) => {
+      savedFilters.set(String(a.slug), a.filter as BacklinkFilter);
+      return backlinksReply(String(a.slug));
+    },
+    set_backlinks_order: (a) => {
+      order = a.order === "oldest" ? "oldest" : "newest";
+      return backlinksReply(String(a.slug));
+    },
+    set_section_folded: (a) => {
+      const key = String(a.section).replace("-", "_") as keyof SectionFolds;
+      folds[key] = Boolean(a.folded);
+      return { ...folds };
+    },
     backlink_facets: () => [],
     resolve_page_labels: (a) => (a.nodeIds as string[]).map(() => ""),
     resolve_embeds: () => [],

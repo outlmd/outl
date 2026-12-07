@@ -52,7 +52,7 @@ It is the string the client shows when the user reaches for the action, so it is
 | `OpenCommandPalette` | ✅ | ✅ | ✅ |
 | `ToggleHelp` | ✅ | ✅ | ✅ |
 | `ToggleSidebar` | ✅ | ✅ | — _Mobile is single-pane — the page switcher replaces the sidebar._ |
-| `ToggleBacklinks` | ⚠️ The terminal hides the whole backlinks panel with `Ctrl+B` instead of folding it under its header, and it shows again the next time you open outl. | ✅ | ❌ Backlinks can't be folded on the phone yet, so they always show below the page. Scroll past them to reach nested pages. |
+| `ToggleBacklinks` | ⚠️ The terminal hides the whole backlinks panel with `Ctrl+B` instead of folding it under its header, and it shows again the next time you open outl. A fold made in the desktop app does not hide the panel here. | ✅ | ❌ Backlinks can't be folded on the phone yet, so they always show below the page, even when you folded them in the desktop app. Scroll past them to reach nested pages. |
 | `OpenSettings` | ✅ | ✅ | ✅ |
 | `QuickCapture` | ❌ The terminal has no capture box yet; open today's journal and add a block. | ✅ | ✅ |
 | `ExportMarkdown` | ❌ Export isn't in the terminal yet; the workspace `.md` files are already plain Markdown. | ✅ | ✅ |
@@ -199,7 +199,7 @@ the drift this RFC exists to prevent.
 | `PageEmbed` | ✅ | ✅ | ✅ |
 | `BacklinkInlineEdit` | ✅ | ✅ | ✅ |
 | `BacklinkOpenContext` | ✅ | ✅ | ✅ |
-| `BacklinkFilter` | ❌ The terminal lists every backlink to the page; it can't narrow them by page, tag or words yet. The desktop app can. | ✅ | ❌ Backlinks can't be filtered on the phone yet, so every one is listed. The desktop app can narrow them, and keeps that filter on that computer. |
+| `BacklinkFilter` | ❌ The terminal lists every backlink to the page, even when the desktop app saved a filter for it. The desktop app can narrow them, and the phone shows that filter. | ✅ | ⚠️ The phone shows the filter saved for this page and lets you remove a part of it with ×. Adding one is in the desktop app. |
 | `BlockquoteToggle` | ❌ There's no one-gesture blockquote here yet. Type `> ` at the front of a block to quote it, and delete those two characters to unquote it. On a task block it goes after the marker rather than before it, which is what keeps the checkbox. | ✅ | ✅ |
 | `PasteUrlOverSelection` | ✅ | ✅ | ✅ |
 | `DragToSelectBlocks` | ⚠️ Dragging across blocks selects them once `[tui] mouse_capture = true` is set in `outl.toml`. It is off by default because it replaces the terminal's own text selection. Without it, press `V` to start a range and `j` / `k` to grow it. | ✅ | ⚠️ On the phone a drag scrolls the page. Long-press a block, choose "Select blocks", then tap another block to grow the range. |

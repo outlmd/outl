@@ -1,17 +1,23 @@
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("../api/commands", () => ({
+  persistSectionFold: async () => ({
+    backlinks: false,
+    nested_pages: false,
+    namespace_mentions: true,
+  }),
+}));
+
 import { FoldHeader } from "./FoldHeader";
-import { SECTION_FOLD_DEFAULTS, setSectionFolded, type FoldableSection } from "./pref";
+import { resetSectionFolds, setSectionFolded } from "./pref";
 
 let dispose: (() => void) | undefined;
 afterEach(() => {
   dispose?.();
   dispose = undefined;
   document.body.innerHTML = "";
-  for (const section of Object.keys(SECTION_FOLD_DEFAULTS) as FoldableSection[]) {
-    setSectionFolded(section, SECTION_FOLD_DEFAULTS[section], null);
-  }
+  resetSectionFolds();
 });
 
 function mount(jsx: () => import("solid-js").JSX.Element): HTMLElement {
@@ -23,7 +29,7 @@ function mount(jsx: () => import("solid-js").JSX.Element): HTMLElement {
 
 describe("FoldHeader", () => {
   it("the_folded_header_keeps_its_count", () => {
-    setSectionFolded("backlinks", true, null);
+    setSectionFolded("backlinks", true);
     const host = mount(() => (
       <FoldHeader section="backlinks" title="Backlinks" count={<>312</>} />
     ));

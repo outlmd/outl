@@ -85,9 +85,6 @@ pub(crate) struct AppState {
     /// it (off the IPC thread) and every later navigation is an
     /// `O(refs)` lookup instead of a full `O(blocks)` re-scan.
     pub(crate) backlink_index: Arc<Mutex<Option<BacklinkIndex>>>,
-    /// This device's backlinks filters, held in memory so `page_backlinks`
-    /// never reads the file (`outl_tauri_shared::backlink_filters`).
-    pub(crate) backlink_filters: Arc<outl_tauri_shared::backlink_filters::BacklinkFilterSlot>,
     /// Background `.md` + sidecar projection writer. Mutations queue
     /// their page here instead of rendering + hashing + writing inline,
     /// so a commit never blocks the next tap on disk I/O (the outl
@@ -164,12 +161,6 @@ impl AppHost for AppState {
 
     fn backlink_index(&self) -> Option<Arc<Mutex<Option<BacklinkIndex>>>> {
         Some(self.backlink_index.clone())
-    }
-
-    fn backlink_filters(
-        &self,
-    ) -> Option<Arc<outl_tauri_shared::backlink_filters::BacklinkFilterSlot>> {
-        Some(self.backlink_filters.clone())
     }
 
     fn projection_writer(&self) -> Option<&ProjectionWriter> {

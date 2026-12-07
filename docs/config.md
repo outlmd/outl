@@ -88,7 +88,8 @@ relay_url = ""
 [display]
 # Direction of the backlinks ("Linked from") list. "newest" (default)
 # puts the most recently referenced page at the top; "oldest" flips
-# it. A pure display preference — never converges between devices.
+# it. Only the default: once any device flips the order, the workspace
+# value wins and this key is ignored for that workspace.
 backlinks_order = "newest"
 
 [assets]
@@ -236,7 +237,7 @@ An existing `config.toml` needs no edit.
 
 | Field | Type | Default | Read by | Effect |
 |---|---|---|---|---|
-| `backlinks_order` | `"newest"` \| `"oldest"` | `"newest"` | every client (TUI, desktop, mobile) | Sort direction for the backlinks ("Linked from") list. `"newest"` puts the page holding the most recently created referencing block at the top; `"oldest"` flips it. Blocks within a page always keep document order. The TUI toggles it with `Ctrl+O` (see [shortcuts.md](shortcuts.md)); the desktop and mobile apps expose a direction button in the backlinks header. A pure display preference — it never converges between devices (issue #142). |
+| `backlinks_order` | `"newest"` \| `"oldest"` | `"newest"` | every client (TUI, desktop, mobile) | Sort direction for the backlinks ("Linked from") list. `"newest"` puts the page holding the most recently created referencing block at the top; `"oldest"` flips it. Blocks within a page always keep document order. The TUI toggles it with `Ctrl+O` (see [shortcuts.md](shortcuts.md)); the desktop and mobile apps expose a direction button in the backlinks header. This is only the default for a workspace where no device has chosen yet. Once any device flips the order it is saved in the workspace and syncs, so this key is ignored for that workspace and there is no reset (issue #142, [RFC 0683](rfcs/0683-synced-backlinks-view.md)). |
 
 #### `[assets]`
 

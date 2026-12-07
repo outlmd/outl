@@ -6431,6 +6431,7 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "fs2",
+ "outl-config",
  "outl-core",
  "outl-exec",
  "outl-md",

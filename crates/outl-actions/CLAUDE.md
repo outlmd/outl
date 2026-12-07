@@ -47,7 +47,6 @@ Functions **never**:
   - `.md` projection: `journal::write_md_atomic`, `ProjectionLock`, `history::restore_page_md`.
   - non-op bytes: `asset::import_asset` (`<root>/assets/<hash>.<ext>`, tmp file + rename), `backup::*` (a git repo), `export_md`.
   - local state files: `capture::write_capture` / `drain_captures` (inbox), `merges` (`.outl/state/*.json`), `reminders::fired` (`reminders-fired.json`).
-  - per-device view state: `backlinks_filter::store` (`.outl/state/backlink-filters-<actor>.json`).
   - read-only: `open_with::read_source`.
 
   Before adding a new filesystem user, answer "is this workspace state?".

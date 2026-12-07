@@ -98,10 +98,11 @@ This section captures only the **architectural / TUI-specific behaviour** a cont
   When yank (`y`), delete (`d`), or `Esc` exits Visual, `remember_visual_range` walks the selected ids and drops any id whose ancestor is also in the selection (it already comes inside the ancestor's subtree via `copy_markdown`).
   This prevents the same block appearing twice in the copied markdown when a parent and child are both in the Visual range.
 - **`Ctrl+O` toggles the backlinks sort direction.**
-  Flips `App::backlinks_newest_first` and persists the choice to `[display] backlinks_order` in `~/.config/outl/config.toml`; no index rebuild, since `sort_backlinks` runs on every read.
-  Same pure-display-preference policy as `theme.preset` — it never converges between devices.
+  Flips `App::backlinks_newest_first` and writes it to the workspace through `outl_actions::view_prefs::set_backlinks_order`, so it converges between devices ([RFC 0683](../../docs/rfcs/0683-synced-backlinks-view.md)) and never calls `outl_config::save`; no index rebuild, since `sort_backlinks` runs on every read.
+  `[display] backlinks_order` is only the default, kept as `App::backlinks_order_default`, and the order is re-read from the workspace after every peer reload.
   The panel header shows the current direction (`↓ newest (^O)` / `↑ oldest (^O)`).
-  Read once at boot in `runtime/mod.rs` and set post-construction on `App` (mirrors `mouse_capture`'s wiring).
+  Read at boot in `runtime/mod.rs` (workspace value first, config default only when unset) and set post-construction on `App` (mirrors `mouse_capture`'s wiring).
+  The TUI applies no backlinks filter and draws no section fold.
   Ordering itself runs through `outl_actions::sort_backlinks` in `App::backlinks_for_slug`, the same function the desktop and mobile clients call.
 - **Mouse capture (opt-in).**
   Set `[tui] mouse_capture = true` in `~/.config/outl/config.toml` to enable `Event::Mouse` handling (`actions/mouse.rs`).

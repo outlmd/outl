@@ -379,3 +379,31 @@ fn no_foreign_crate_gap_is_actually_reachable() {
         "a TypeScript name is listed twice"
     );
 }
+
+// --- @outl/shared/section-fold/pref.ts ---------------------------------------
+
+/// The client shows `SECTION_FOLD_DEFAULTS` until the first open reply
+/// hydrates it, so a drift from the owner flashes the wrong fold. Read the
+/// literal out of the TypeScript source rather than retyping the table here:
+/// a table retyped in a test is a second owner of the fact.
+#[test]
+fn section_fold_defaults_match_the_owner() {
+    let src = ts_parser::mirror_source("../outl-frontend-shared/src/section-fold/pref.ts");
+    let body = src
+        .split("SECTION_FOLD_DEFAULTS")
+        .nth(1)
+        .and_then(|rest| rest.split('{').nth(1))
+        .and_then(|rest| rest.split('}').next())
+        .expect("SECTION_FOLD_DEFAULTS is an object literal");
+    let read = |key: &str| -> bool {
+        let line = body
+            .lines()
+            .find(|l| l.contains(key))
+            .unwrap_or_else(|| panic!("no `{key}` in SECTION_FOLD_DEFAULTS"));
+        line.contains("true")
+    };
+    let owner = outl_actions::SectionFolds::default();
+    assert_eq!(read("backlinks:"), owner.backlinks);
+    assert_eq!(read("\"nested-pages\""), owner.nested_pages);
+    assert_eq!(read("\"namespace-mentions\""), owner.namespace_mentions);
+}

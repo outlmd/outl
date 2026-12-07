@@ -32,11 +32,12 @@ function mount(filter: BacklinkFilter): HTMLElement {
     backlinks: [],
   });
   vi.mocked(setBacklinksFilter).mockImplementation(
-    async (_slug, f) =>
+    async (_slug, _base, f) =>
       ({
         backlinks: [],
         backlinks_order: "newest",
         backlinks_filter: structuredClone(f),
+        saved_backlinks_filter: { clauses: [] },
         backlinks_total: 0,
         namespace_children: [],
         namespace_backlinks: [],

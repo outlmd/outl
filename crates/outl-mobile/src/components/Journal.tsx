@@ -151,18 +151,15 @@ export function Journal() {
   // ref rendered as its raw handle (issue #16).
   const refs = createEmbedResolver(() => view()?.page.slug ?? "");
   // Fetched lazily, off the page-open path (`view().backlinks` is always empty:
-  // the O(blocks-in-workspace) scan blocked the first paint). The key refires
-  // on a slug or `title::` change, so navigation and namespace renames refetch.
+  // the scan blocked the first paint). The key refires on a slug or `title::` change.
   const [backlinks, { mutate: mutateBacklinks }] = createResource(
     createBacklinksKey(() => view()?.page),
     (key) => pageBacklinks(key.slug),
   );
   const [loaded, setLoaded] = createSignal(false);
   const [refreshing, setRefreshing] = createSignal(false);
-  // Loading message + failure flag drive the initial-load placeholder.
-  // The `SkeletonOutline` placeholder is the user-facing signal that
-  // we're still loading; `loadFailed` flips only when we give up so
-  // the retry button has a clean condition to render against.
+  // `SkeletonOutline` is the "still loading" signal; `loadFailed` flips only
+  // when we give up, so the retry button has a clean condition.
   const [loadFailed, setLoadFailed] = createSignal(false);
   const [editingId, setEditingId] = createSignal<string | null>(null);
   // Zoom/focus view-state — local per device, never round-trips to the
@@ -189,14 +186,14 @@ export function Journal() {
     applyView: (v) => applyView(v),
     onError: (m) => setError(m),
   });
-  // The backlinks card's writes: its direction, and the re-ask after a
-  // commit through one of its rows. See `./Journal.backlinks`.
+  // The backlinks card's writes and refetches. See `./Journal.backlinks`.
   const backlinkCard = createBacklinkCard({
     view,
-    order: () => backlinks()?.backlinks_order ?? "newest",
+    backlinks: () => (backlinks.loading ? undefined : backlinks()),
     mutate: mutateBacklinks,
     applyView: (v) => applyView(v),
     ...backlinkToast(() => setErrorRetry(null), (m) => setError(m)),
+    onUndoable: (m, undo) => { notify(m); setErrorRetry(() => undo); },
   });
   // The chrome walkthrough ([#574]): once per device, re-openable from
   // Settings. Read in the body, so a device that saw it never arms.
@@ -437,6 +434,7 @@ export function Journal() {
     refreshPeerStatus,
     todaySlug: () => dayNav.today(),
     onReloaded: notifyStreamReload,
+    onViewPrefs: backlinkCard.viewPrefsArrived,
   });
   const { loadTodayWithRetry, pullAndReload } = boot;
   // Connectivity listeners + the background tickers (`Journal.polls.ts`).
@@ -1411,6 +1409,7 @@ export function Journal() {
           blank={isBlankOutline(outlineRoots())}
           zoomed={focusView() !== null}
           onToggleOrder={backlinkCard.toggleOrder}
+          onRemoveFilterClause={backlinkCard.removeFilterClause}
           onEditCommitted={backlinkCard.committed}
           onError={backlinkCard.refused}
           onOpenPage={handlePickPage}
@@ -1448,6 +1447,7 @@ export function Journal() {
         message={error()}
         tone={toastTone()}
         onRetry={errorRetry() ?? undefined}
+        actionLabel={backlinkCard.actionLabel(errorRetry())}
         onDismiss={dismissToast}
       />
       <PageRenameOverlays rename={pageRename} />

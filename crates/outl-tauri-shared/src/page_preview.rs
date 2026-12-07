@@ -166,6 +166,9 @@ fn page_preview(root: &Path, slug: &str, kind: PageKind) -> Option<PageView> {
         // load (`@outl/shared/outline`).
         backlinks: Vec::new(),
         backlinks_order: outl_config::BacklinksOrder::default(),
+        // A preview has no workspace, so it has no synced state to carry.
+        section_folds: None,
+        saved_backlinks_filter: None,
         // Page properties live in the `.md` frontmatter the parser
         // already read, but resolving them the way the real view does
         // needs `outl_actions::property::page_properties`, which reads

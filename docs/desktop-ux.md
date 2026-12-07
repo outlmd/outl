@@ -129,7 +129,7 @@ Block results need `BLOCK_QUERY_MIN` characters and arrive after the pages, debo
 It also lists actions that have no chord at all, from `CHORDLESS_ACTIONS` in `lib/palette-results.ts` (today only "Export as Markdown"), and splits task hits (shared `taskState`) out of block hits.
 `Enter` on a name that matches no page creates it through `open_ref`.
 
-The sidebar (`components/Sidebar.tsx`) is hidden at launch (`sidebarOpen: false`, not persisted) while the backlinks section is unfolded (a global per-device pref, `outl.section-fold.backlinks`, default open).
+The sidebar (`components/Sidebar.tsx`) is hidden at launch (`sidebarOpen: false`, not persisted) while the backlinks section is unfolded (workspace state that syncs between devices, `outl-section-fold-backlinks`, default open).
 Top to bottom: Search (opens the palette), Today, a month calendar (a dot per journal that exists, a ring on today, accent on the day on screen), Pinned (pages with `pinned:: true`, alphabetical) and Recent.
 Recent lives in `localStorage` because "recent on this device" is the right scope and is not state that should converge.
 
@@ -203,7 +203,8 @@ Contract: [`client-backlinks.md` → Backlinks order](client-backlinks.md#backli
 ### Backlinks fold and filter
 
 Each of the three sections has a `▸` / `▾` header (`FoldHeader` from `@outl/shared/section-fold`), and a folded header keeps its count (`Backlinks · 312`).
-The fold is one flag per device, shared by every page.
+The fold is one flag per section for the whole workspace, shared by every page, and it follows the user to the other devices ([RFC 0683](rfcs/0683-synced-backlinks-view.md)).
+A peer folding Backlinks while the cursor sits on a backlink row moves the cursor to the last outline block.
 `Cmd/Ctrl+Shift+B` folds or unfolds Backlinks.
 Folded, `j` / `k` skip the rows; folding with the cursor on a row, or with a row editor open, saves the draft and moves the cursor to the last block of the outline.
 Contract: [`client-backlinks.md` → Section fold](client-backlinks.md#section-fold-issue-683).
@@ -609,7 +610,7 @@ What the modal exchanges with the backend is a flat JSON DTO from `src-tauri/src
   "theme_mode": "auto",       // "light" | "dark" | "auto"
   "font_size": 15,
   "sync_transport": "iroh",  // "iroh" (P2P, default) | "file" (iCloud/fs)
-  "backlinks_order": "newest",  // "newest" (default) | "oldest" — read-only, see below
+  "backlinks_order": "newest",  // "newest" (default) | "oldest" — the default only, see below
   "reminders_enabled": true,   // OS notifications for remind:: on this device
   "reminders_quiet_hours": "",  // "22:00-07:00", or "" for none
   "diagrams": "pele"  // "pele" (default) | "off". Mermaid fences. Mobile writes the same key.
@@ -617,7 +618,7 @@ What the modal exchanges with the backend is a flat JSON DTO from `src-tauri/src
 ```
 
 `settings.rs` maps `sync_transport` to and from `[sync] transport` and preserves `relay_url` on save; it takes effect on next launch.
-`backlinks_order` rides the DTO but is read-only here; the rule behind that, and the one about unmodeled sections, are in [`crates/outl-desktop/CLAUDE.md`](../crates/outl-desktop/CLAUDE.md) → "Settings".
+`backlinks_order` rides the DTO but is read-only here: it is the `config.toml` default, and the live order is workspace state set by the header button; the rule behind that, and the one about unmodeled sections, are in [`crates/outl-desktop/CLAUDE.md`](../crates/outl-desktop/CLAUDE.md) → "Settings".
 `theme`, `theme_dark` and `theme_mode` carry the complete RFC 0022 pair and are owned by the modal.
 Live preview goes through the shared `installTheme`, Save installs the persisted reply, and Cancel or a backdrop click reinstalls the configuration captured on open.
 

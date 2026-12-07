@@ -719,13 +719,12 @@ pub(crate) struct App {
     /// Toggled with `B`. Default `true` so users discover the feature.
     pub(crate) show_backlinks: bool,
 
-    /// Direction of the inline backlinks list (issue #142): `true` puts
-    /// the most recently referenced page on top (the product default),
-    /// `false` flips to oldest-first. Loaded from `[display]
-    /// backlinks_order` at boot and toggled with `Ctrl+O`, which
-    /// persists the new value back to `config.toml`. A pure display
-    /// preference — it never goes through the op log.
+    /// Direction of the inline backlinks list (issue #142): `true` is newest
+    /// first. The workspace's value (RFC 0683, `Ctrl+O` writes it), else
+    /// `backlinks_order_default`.
     pub(crate) backlinks_newest_first: bool,
+    /// `[display] backlinks_order` captured at boot, for a workspace with none.
+    pub(crate) backlinks_order_default: outl_config::BacklinksOrder,
 
     /// Which day the sidebar calendar grid starts on (issue #94).
     /// Loaded from `[calendar] week_start` at boot; a pure display

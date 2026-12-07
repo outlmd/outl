@@ -13,6 +13,17 @@ import type {
   BacklinkFilterFacet,
 } from "../api/backlinks";
 
+export { askVerdict, type AskVerdict, type BacklinksAsk, type BacklinksNow } from "./ask";
+export {
+  FILTER_REMOVED,
+  NO_BACKLINKS_MATCH,
+  backlinksCountOf,
+  clauseLabel,
+  filterChipClass,
+  type FilterChipState,
+} from "./chips";
+export { FilterChips, type FilterChipsProps } from "./FilterChips";
+
 export const EMPTY_BACKLINK_FILTER: BacklinkFilter = { clauses: [] };
 
 /** A page clause from a popover candidate; carries the `page_id` so a rename keeps it. */
@@ -48,11 +59,14 @@ export function toggleClause(f: BacklinkFilter, c: BacklinkFilterClause): Backli
   return withClause(f, c);
 }
 
-export function withoutClause(f: BacklinkFilter, index: number): BacklinkFilter {
-  return { clauses: f.clauses.filter((_, i) => i !== index) };
+/** Same clauses in the same order, by target and polarity (a peer's relabel is not a change). */
+export function sameClauses(a: BacklinkFilter, b: BacklinkFilter): boolean {
+  return (
+    a.clauses.length === b.clauses.length &&
+    a.clauses.every((x, i) => sameTarget(x.facet, b.clauses[i].facet) && x.exclude === b.clauses[i].exclude)
+  );
 }
 
-/** What a chip says: the page's label (or slug), or the quoted text query. */
-export function clauseLabel(c: BacklinkFilterClause): string {
-  return c.facet.kind === "page" ? c.facet.label || c.facet.slug : `"${c.facet.query}"`;
+export function withoutClause(f: BacklinkFilter, index: number): BacklinkFilter {
+  return { clauses: f.clauses.filter((_, i) => i !== index) };
 }

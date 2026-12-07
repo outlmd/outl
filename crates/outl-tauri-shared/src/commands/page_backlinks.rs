@@ -11,25 +11,30 @@
 //! derived from the page list phase 1 already read — see
 //! [`finish_lookup`].
 //!
-//! ## The filter (#685)
+//! ## The filter (#685) and the synced view (RFC 0683)
 //!
-//! The reply is narrowed by the page's saved filter inside
+//! The reply is narrowed by the page's stored filter inside
 //! [`shape_reply`], **before** the sort and before the subtree budget, so
 //! a row the filter removes never spends [`SUBTREE_NODE_BUDGET`]. Only the
-//! direct backlinks are filtered; the namespace set is not. The filter is
-//! read from the host's [`BacklinkFilterSlot`] between phase 1 and phase 2,
-//! with no workspace or index lock held.
+//! direct backlinks are filtered; the namespace set is not.
+//!
+//! The filter and the order are workspace values (`outl_actions::view_prefs`),
+//! so phase 1 reads them under the lock it already takes, as two hash
+//! lookups. A request that **writes** one ([`ReplyWrite`]) does it in phase
+//! 1 too, through [`super::view_prefs`], and announces right after the op
+//! is appended, before the index is touched: after a peer reload the index
+//! is cold and the rebuild is `O(blocks)`, which is no reason for the other
+//! device to wait for its notice. Every write precedes
+//! `with_backlink_index`, so the lock order workspace -> index is untouched.
+//!
+//! **Ordering.** A filter write is a compare-and-set under the workspace
+//! lock with the reconcile outside it, so a concurrent set re-reconciles
+//! instead of overwriting. The client still drops out-of-order replies.
 //!
 //! Page facts come from the index's stored keys, gathered under the lock
 //! at refcount cost, and only when the filter has a page clause
 //! (`want_mentions`). The facets command is the other consumer of those
 //! facts and runs only while the popover is open.
-//!
-//! **Ordering.** `slot.set` runs inside the offload after phase 1, so a
-//! concurrent drain `page_backlinks` can read the slot just before a set
-//! lands. That is safe only because the client serializes sets and drops
-//! drain replies while a set is in flight; a second client of
-//! `set_backlinks_filter` must do the same.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -39,13 +44,14 @@ use outl_actions::{
     apply_backlink_filter, backlink_facets, build_backlink_index_from_disk, find_by_slug,
     list_pages, namespace_descendants, page_meta as page_meta_action, sort_backlinks,
     BacklinkFacet, BacklinkFilter, BacklinkIndex, FilterScope, HitMentions, OutlineNode, PageMeta,
+    SyncTransport,
 };
-use outl_core::id::ActorId;
+use outl_core::hlc::HlcGenerator;
 use outl_core::workspace::Workspace;
 use parking_lot::Mutex;
 use tracing::debug;
 
-use crate::backlink_filters::BacklinkFilterSlot;
+use crate::commit::announce_view_state;
 use crate::helpers::parse_node_id;
 use crate::host::AppHost;
 use crate::offload;
@@ -53,37 +59,38 @@ use crate::projection::ProjectionBarrier;
 use crate::state::{BacklinksReply, ERR_LOADING};
 
 use super::subtree_budget::{node_count, SubtreeBudget};
+use super::view_prefs::{self, Phase1, ReplyWrite};
 
 /// The one entry for `page_backlinks`, `set_backlinks_order` and
-/// `set_backlinks_filter`: gather the host's slots (and this device's
-/// actor) and compute the reply. `set` saves that filter for the page
-/// first.
+/// `set_backlinks_filter`: gather what the host holds and compute the reply.
+/// `write` is applied first.
 pub(crate) async fn backlinks_reply<S: AppHost>(
     state: &S,
     slug: String,
-    set: Option<BacklinkFilter>,
+    write: Option<ReplyWrite>,
 ) -> Result<BacklinksReply, String> {
     let root = state.storage_root()?;
     let workspace = state.workspace_arc();
     let index = state.backlink_index();
     let barrier = state.projection_writer().map(|w| w.barrier());
-    let actor = state.hlc().actor();
-    let filters = state.backlink_filters();
-    compute_backlinks_offloaded(workspace, index, barrier, root, slug, actor, filters, set).await
+    // A clone shares the generator's state, so it cannot mint a duplicate HLC.
+    let hlc = state.hlc().clone();
+    let transport = state.sync_transport();
+    compute_backlinks_offloaded(workspace, index, barrier, root, slug, hlc, transport, write).await
 }
 
 /// Resolve a page's backlinks off the Tauri IPC/main thread, from the
 /// pre-computed index (built lazily from the `.md` projection on disk).
 ///
 /// Three phases, none of which materialize the workspace: (1) a brief
-/// workspace lock to read the page list + this page's meta (`list_pages`
-/// reads page roots only, never block text); (2) an `O(blocks)` index
-/// rebuild **from disk** when the slot is stale, holding no lock and
-/// touching no `Workspace` — reading block text through
-/// `Workspace::block_text` here would force a lazy-boot vault (#179) to
-/// materialize the whole thing, the "opening the journal / pressing Esc
-/// freezes for seconds" bug (crash backtrace `page_backlinks →
-/// backlinks_for_page → block_text → materialize_text_from_log` on
+/// workspace lock to read the page list + this page's meta + its synced
+/// filter and order (`list_pages` reads page roots only, never block
+/// text); (2) an `O(blocks)` index rebuild **from disk** when the slot is
+/// stale, holding no lock and touching no `Workspace` — reading block text
+/// through `Workspace::block_text` here would force a lazy-boot vault
+/// (#179) to materialize the whole thing, the "opening the journal /
+/// pressing Esc freezes for seconds" bug (crash backtrace `page_backlinks
+/// → backlinks_for_page → block_text → materialize_text_from_log` on
 /// `com.apple.main-thread`); (3) an `O(refs)` lookup under a brief lock.
 /// Run off the IPC thread so the WebView stays responsive; the panel
 /// fills in a beat later.
@@ -94,9 +101,9 @@ pub(crate) async fn compute_backlinks_offloaded(
     barrier: Option<ProjectionBarrier>,
     root: PathBuf,
     slug: String,
-    actor: ActorId,
-    filters: Option<Arc<BacklinkFilterSlot>>,
-    set: Option<BacklinkFilter>,
+    hlc: HlcGenerator,
+    transport: Option<Arc<dyn SyncTransport>>,
+    write: Option<ReplyWrite>,
 ) -> Result<BacklinksReply, String> {
     // The command this module's shape was first proven by, now routed
     // through the shared owner of that shape (`crate::offload`) so there
@@ -106,27 +113,28 @@ pub(crate) async fn compute_backlinks_offloaded(
     // `offload::locked` cannot express, and every line of it is
     // load-bearing.
     offload::run("page_backlinks", move || {
-        // Phase 1: page list + this page's meta, under a BRIEF workspace
-        // lock. `list_pages` reads page roots only — it never materializes
-        // block text, so this doesn't trip the #179 freeze.
-        let (metas, meta) = {
-            let guard = workspace.lock();
-            let ws = guard.as_ref().ok_or_else(|| ERR_LOADING.to_string())?;
-            let id = find_by_slug(ws, &slug).ok_or_else(|| format!("page not found: {slug}"))?;
-            let meta = page_meta_action(ws, id).ok_or_else(|| format!("page not found: {slug}"))?;
-            (list_pages(ws), meta)
-        };
-        let backlinks_order = outl_config::load().display.backlinks_order;
-        // No lock held: the slot's mutex is never taken inside either.
-        let filter = match set {
-            Some(mut f) => {
-                f.resolve_page_ids(&metas);
-                f.refuse_current_page(&meta).map_err(|e| e.to_string())?;
-                let live: Vec<&str> = metas.iter().map(|m| m.id.as_str()).collect();
-                crate::backlink_filters::save(filters.as_deref(), &root, &actor, &meta.id, f, &live)
+        let phase1 = match write {
+            None => view_prefs::read(&workspace, &slug)?,
+            Some(ReplyWrite::Filter { base, next }) => {
+                view_prefs::write_filter(&workspace, &hlc, &slug, base, next)?
             }
-            None => crate::backlink_filters::load(filters.as_deref(), &root, &actor, &meta.id),
+            Some(ReplyWrite::Order(order)) => {
+                view_prefs::write_order(&workspace, &hlc, &slug, order)?
+            }
         };
+        if phase1.wrote {
+            announce_view_state(transport.as_deref(), &hlc);
+        }
+        let Phase1 {
+            meta,
+            metas,
+            filter,
+            order,
+            ..
+        } = phase1;
+        // `config.toml` is only the default for a workspace that never set
+        // an order, so it is read on that branch alone.
+        let backlinks_order = order.unwrap_or_else(|| outl_config::load().display.backlinks_order);
         let want_mentions = filter.has_page_clause();
         // Phases 2 and 3: the shared warm-index dance. `shape_reply` runs
         // after it returns, so every lock is already dropped.
@@ -250,8 +258,8 @@ pub(crate) async fn compute_backlink_facets_offloaded(
 ///   its page is on disk; an op after it moves the generation, and
 ///   the build is served to this caller (it asked before that op)
 ///   but not cached, so the next ask builds again. Asked of the op
-///   log rather than a counter on the slot, because a `PatchPage`
-///   commit never empties the slot and can land mid-build too.
+///   log, because a `PatchPage` commit can land mid-build too. Ops
+///   that are all view-state writes (a fold) change no `.md`: cached.
 pub(crate) fn with_backlink_index<R>(
     workspace: &Mutex<Option<Workspace>>,
     index: Option<&Mutex<Option<BacklinkIndex>>>,
@@ -283,7 +291,7 @@ pub(crate) fn with_backlink_index<R>(
             let fresh = build_backlink_index_from_disk(metas, root);
             let guard = workspace.lock();
             let ws = guard.as_ref().ok_or_else(|| ERR_LOADING.to_string())?;
-            if generation_of(ws) != started {
+            if !view_prefs::build_still_current(ws, started) {
                 return Ok(look(&fresh, ws));
             }
             let mut g = index.lock();
@@ -316,9 +324,9 @@ fn wait_for_queued_projections(barrier: Option<&ProjectionBarrier>) {
 /// Where the op log stands: its length and its newest op's clock. Any
 /// mutation moves at least one of the two (a rolled-back op and its
 /// replacement share a length, never an HLC).
-type LogGeneration = (usize, Option<outl_core::hlc::Hlc>);
+pub(super) type LogGeneration = (usize, Option<outl_core::hlc::Hlc>);
 
-fn generation_of(ws: &Workspace) -> LogGeneration {
+pub(super) fn generation_of(ws: &Workspace) -> LogGeneration {
     (ws.log().len(), ws.log().last().map(|op| op.ts))
 }
 
@@ -475,7 +483,7 @@ fn shape_reply(
     meta: &PageMeta,
     metas: &[PageMeta],
     backlinks_order: outl_config::BacklinksOrder,
-    mut filter: BacklinkFilter,
+    filter: BacklinkFilter,
 ) -> BacklinksReply {
     let Looked {
         split,
@@ -498,8 +506,14 @@ fn shape_reply(
     apply_backlink_filter(&filter, &scope, meta, &mut backlinks, |id| {
         subtrees.get(id).map(|kids| &**kids)
     });
+    // The stored value rides the reply as it is; the relabel and the
+    // current-page drop are display-only and never written back (D4).
+    let saved_backlinks_filter = filter.clone();
+    let mut filter = filter;
     filter.relabel(&scope);
     filter.drop_current_page(meta);
+    // A merge can make two stored clauses name one page: show one chip.
+    let filter = filter.normalized();
     if !filter.is_empty() {
         debug!(
             hits = backlinks_total,
@@ -539,6 +553,7 @@ fn shape_reply(
         backlinks,
         backlinks_order,
         backlinks_filter: filter,
+        saved_backlinks_filter,
         backlinks_total,
         namespace_backlinks,
         namespace_backlinks_total,

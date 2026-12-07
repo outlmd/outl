@@ -40,6 +40,7 @@ import type { PageView } from "@outl/shared/api/types";
 
 import { bootMark, waitWorkspaceReady } from "@outl/shared/boot";
 import { isPageNotFound } from "@outl/shared/journal-stream";
+import { configureSectionFold, foldReadTicket, type FoldTicket } from "@outl/shared/section-fold";
 
 import { withTimeout } from "../lib/async";
 import { dismissBootSplash } from "../lib/splash";
@@ -102,6 +103,13 @@ export interface JournalBootDeps {
    * changed under the same ops.
    */
   onReloaded?: (focusedSlug: string) => void;
+  /**
+   * A view the open commands just read arrived (boot, peer reload). The
+   * ticket was taken before the ask, so a fold the user flips meanwhile is
+   * not flipped back. Called even when the outline did not change: a peer's
+   * fold, filter or order moves nothing in it. Never from a stream view.
+   */
+  onViewPrefs?: (view: PageView, ticket: FoldTicket) => void | Promise<void>;
 }
 
 export interface JournalBoot {
@@ -114,6 +122,9 @@ export interface JournalBoot {
 }
 
 export function createJournalBoot(deps: JournalBootDeps): JournalBoot {
+  // A fold write that fails puts the fold back; the toast is how the user
+  // learns it did not stick.
+  configureSectionFold({ onError: (message) => deps.setError(message) });
   // Monotonic reload generation. Every async reload path captures this at
   // start; a reload whose generation is no longer the latest is a stale read
   // that must NOT clobber a newer one (the mobile "flicker" was an unguarded
@@ -143,6 +154,7 @@ export function createJournalBoot(deps: JournalBootDeps): JournalBoot {
     // cap.
     deps.setLoadFailed(false);
     for (let i = 0; i < BOOT_ATTEMPTS; i += 1) {
+      const ticket = foldReadTicket();
       // Wait for the open instead of racing it. A rejection here is a
       // backend that could not take the wait at all, not a slow open, so
       // it falls through to the attempt below and is reported by it.
@@ -164,6 +176,7 @@ export function createJournalBoot(deps: JournalBootDeps): JournalBoot {
           "Opening the workspace",
         );
         deps.applyView(v);
+        void deps.onViewPrefs?.(v, ticket);
         // The first real content is on screen, which is both the
         // measurement and the signal that releases the backend's
         // deferred boot work (sync, the orphan sweep, the snapshot).
@@ -243,6 +256,7 @@ export function createJournalBoot(deps: JournalBootDeps): JournalBoot {
           : isJournal
             ? openExistingPage
             : openPageBySlug;
+        const ticket = foldReadTicket();
         const next = await deps.withError(async () => {
           try {
             return await withTimeout(reopen(cur.page.slug), OPEN_TIMEOUT_MS, "Opening the page");
@@ -279,6 +293,13 @@ export function createJournalBoot(deps: JournalBootDeps): JournalBoot {
             deps.view()?.page.id === cur.page.id
           ) {
             deps.applyView(next);
+          }
+          if (
+            !superseded &&
+            !clobbersContentWithEmpty &&
+            deps.view()?.page.id === cur.page.id
+          ) {
+            void deps.onViewPrefs?.(next, ticket);
           }
           if (!superseded) deps.onReloaded?.(cur.page.slug);
         }

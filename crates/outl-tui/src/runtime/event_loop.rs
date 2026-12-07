@@ -33,7 +33,7 @@ pub(super) fn event_loop(
     actor: ActorId,
     theme: Theme,
     shared_workspace: bool,
-    backlinks_newest_first: bool,
+    backlinks_order_default: outl_config::BacklinksOrder,
     calendar_week_start: outl_config::WeekStart,
     icon_style: outl_config::TuiIconStyle,
     config_warning: Option<String>,
@@ -46,10 +46,11 @@ pub(super) fn event_loop(
         shared_workspace,
         icon_style,
     )?;
-    // Apply the persisted backlinks direction (issue #142); the field
-    // only feeds the render path, so setting it post-construction is
-    // enough and keeps it out of `App::new`'s already-long signature.
-    app.backlinks_newest_first = backlinks_newest_first;
+    // Backlinks direction (issue #142): the workspace's value, else the
+    // config default. Render-path only, so setting it post-construction
+    // keeps it out of `App::new`'s already-long signature.
+    app.backlinks_order_default = backlinks_order_default;
+    app.apply_workspace_backlinks_order();
     // Sidebar calendar week layout (issue #94), same rationale as the
     // backlinks direction: render-path only, so it stays out of
     // `App::new`'s signature.

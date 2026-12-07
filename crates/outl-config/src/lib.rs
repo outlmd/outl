@@ -48,7 +48,7 @@
 //! op_threshold = 10000  # write after this many applied ops
 //!
 //! [display]
-//! backlinks_order = "newest"   # "newest" (default) | "oldest"
+//! backlinks_order = "newest"   # "newest" (default) | "oldest", only the default until a device flips it
 //!
 //! [telemetry]
 //! enabled = true        # default; crash reports only, never note content

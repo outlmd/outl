@@ -42,8 +42,13 @@ export function createJournalToast() {
   // plumbing it through every async helper.
   const [errorRetry, setErrorRetry] = createSignal<(() => void) | null>(null);
 
-  /** A failure, or `null` to clear. Always the destructive pill. */
+  /** A failure, or `null` to clear an error. Always the destructive pill. */
   const setError = (text: string | null) => {
+    // `withError` clears before every attempt and the poll runs it each 3 s:
+    // that must not eat a confirmation (and its Undo) before its own timer.
+    if (text === null && tone() === "success") return;
+    // A retry belongs to the message it came with; callers arm theirs after.
+    if (text !== null) setErrorRetry(null);
     setTone("error");
     setMessage(text);
   };

@@ -12,6 +12,7 @@ import type { PageView } from "@outl/shared/api/types";
 import { bootMark } from "@outl/shared/boot";
 import { installForegroundRefresh } from "@outl/shared/capture";
 import { createDayClock } from "@outl/shared/journal";
+import { foldReadTicket } from "@outl/shared/section-fold";
 import { flattenAll } from "@outl/shared/outline";
 import { CrashReportsNotice } from "@outl/shared/polish";
 
@@ -39,7 +40,8 @@ import { backlinkCursor } from "../lib/cursor-region";
 import { followSelection, installRegionKeys } from "../lib/keyboard-reach";
 import { isEditing } from "../lib/mode";
 import { resetForNavigation } from "../lib/page-change";
-import { applyPageState } from "../lib/page-view";
+import { acceptPeerView, installBacklinksFoldLanding } from "../lib/backlinks-fold";
+import { applyPageState, armBootFoldHydration } from "../lib/page-view";
 import { installProjectionNotices } from "../lib/projection-notices";
 import { peerRefreshView, refreshStreamAfterPeer, wakeSlug } from "../lib/stream-peer";
 import { BatchToolbar } from "./BatchToolbar";
@@ -170,7 +172,15 @@ export function AppShell() {
 
   /** Shared by the macOS menu item and the Settings button. */
   async function switchWorkspaceHere(): Promise<boolean> {
-    const switched = await switchWorkspace({ setError, reload: loadToday });
+    // The folds are the workspace's: the first view of the new one
+    // hydrates them, with a ticket taken before it is asked for.
+    const switched = await switchWorkspace({
+      setError,
+      reload: () => {
+        armBootFoldHydration(foldReadTicket());
+        return loadToday();
+      },
+    });
     // The trail belongs to the workspace it was walked in.
     if (switched) nav.clear();
     return switched;
@@ -200,6 +210,9 @@ export function AppShell() {
       return;
     }
     try {
+      // Before the ask: a fold the user makes while it is out voids the
+      // hydration below, which may predate it.
+      const foldTicket = foldReadTicket();
       const view = await peerRefreshView(page, () =>
         page.kind === "journal"
           ? openJournalFor(page.slug)
@@ -208,7 +221,9 @@ export function AppShell() {
       // The reply took a round trip; in the stream, focus moves with a
       // click. A reply about a day that is no longer open must not put it
       // back (the stream would re-anchor on it).
-      if (appState.page?.id !== page.id) return;
+      // The folds are the workspace's, so they land even for a page that is
+      // no longer open; `applyView` never writes one.
+      if (!acceptPeerView(page, view.section_folds, foldTicket)) return;
       applyView(view);
       // The other days of a mounted journal stream: one batch, then a
       // debounced spine. A no-op when no stream is on screen.
@@ -328,6 +343,7 @@ export function AppShell() {
 
   // F6 cycles sidebar / outline / chrome, Esc returns to the outline.
   onMount(() => onCleanup(installRegionKeys()));
+  installBacklinksFoldLanding();
   followSelection(() => appState.selectedBlockId);
   followSelection(backlinkCursor, "data-backlink-row");
 

@@ -24,8 +24,8 @@ export interface FoldHeaderProps {
 
 /**
  * The ▸/▾ header every foldable section below the outline shares.
- * The fold state is the per-device pref in `./pref`; this component only
- * draws it and flips it.
+ * The fold state is the workspace's, synced between devices (`./pref`, RFC
+ * 0683); this component only draws it and flips it.
  */
 export function FoldHeader(props: FoldHeaderProps): JSX.Element {
   const folded = () => sectionFolded(props.section);

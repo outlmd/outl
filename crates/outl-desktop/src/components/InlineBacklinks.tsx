@@ -6,6 +6,7 @@ import {
   openRef,
   runCodeBlock,
 } from "@outl/shared/api/commands";
+import { NO_BACKLINKS_MATCH } from "@outl/shared/backlink-filter";
 import { backlinkCommitPlan } from "@outl/shared/backlink-edit";
 import { lateSectionVisible, sameCrumbTrail } from "@outl/shared/outline";
 import type { Backlink, BlockNode, PageKind } from "@outl/shared/api/types";
@@ -390,9 +391,7 @@ export function InlineBacklinks() {
           <Show
             when={!(backlinksFilterActive() && appState.backlinks.length === 0)}
             fallback={
-              <p class="px-1 text-chrome-secondary opacity-60">
-                No backlinks match these filters. Remove a filter above to see more.
-              </p>
+              <p class="px-1 text-chrome-secondary opacity-60">{NO_BACKLINKS_MATCH}</p>
             }
           >
             <div class="space-y-4">

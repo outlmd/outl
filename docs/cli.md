@@ -483,6 +483,18 @@ A block property is the same `key:: value` line indented under that block.
 `set` rejects a value that contains a newline, a carriage return, or a null byte (`INVALID_ARG`) and leaves the page untouched.
 A `::` inside the value is kept (`url:: https://a::b` reads back as `https://a::b`).
 `list` returns every property on the block, alphabetical by key.
+The five hidden keys that carry the synced backlinks view (`outl-backlinks-filter`, `outl-backlinks-order`, `outl-section-fold-backlinks`, `outl-section-fold-nested-pages`, `outl-section-fold-namespace-mentions`) are not properties you edit here.
+They are listed, with what each holds, in [Properties → The backlinks view](properties.md#the-backlinks-view).
+`get`, `set` and `delete`, under both `page prop` and `block prop`, refuse them with `INVALID_ARG` and a sentence naming the real control, for example:
+
+```text
+`outl-backlinks-order` is the backlinks sort. Flip it with the arrow in the Backlinks header in the desktop or phone app, or `Ctrl+O` in the terminal.
+```
+
+The refusal and the `list` filter apply on a page root only (and on the workspace root node).
+On an ordinary block the same name is a plain property: `block prop` reads, sets and deletes it like any other.
+`page prop list` skips them on a page root.
+MCP's `outl_page_prop_set`, `outl_page_prop_delete` and the `page_prop_set` op in `outl batch` go through the same check.
 Keep a **page** property value to one line.
 `page prop set` does not yet reject a newline the way `block prop set` does.
 A multi-line value lands as a stray line inside the page's `key::` header, and the next write to that page is then refused with `PAGE_MARKDOWN_AHEAD_OF_LOG` until `outl reconcile --ahead-of-log` runs.

@@ -126,7 +126,8 @@ It is on by default in the TUI.
 `Ctrl+B` hides and shows it.
 Each citing block is one row followed by its children (up to four levels, always expanded).
 Pages are ordered by how recently they cited this one, newest first.
-`Ctrl+O` flips the direction and saves the choice to `[display] backlinks_order` in `config.toml`.
+`Ctrl+O` flips the direction and saves it in the workspace, so it follows you to your other devices and the TUI re-reads it after a peer reload.
+`[display] backlinks_order` in `config.toml` is only the default for a workspace that never chose.
 A citing block nested inside an outline shows its ancestors as a dim breadcrumb above it (`Planejamento Q3 › Objetivos`).
 Consecutive references from one branch share a single breadcrumb.
 `g o` on a row opens the page it lives on, with the block above the citing one selected and any fold on the way opened (that writes `SetCollapsed` ops).
@@ -679,7 +680,7 @@ Two layers of TOML are read at launch.
    mouse_capture = false   # true turns on wheel, click and drag
 
    [display]
-   backlinks_order = "newest"   # or "oldest", also flipped by Ctrl+O
+   backlinks_order = "newest"   # or "oldest", the default until a device flips it
 
    [calendar]
    week_start = "monday"        # or "sunday", for the sidebar calendar

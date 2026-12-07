@@ -142,7 +142,7 @@ pub fn set_kv(ctx: &mut WsCtx, id: &str, key: &str, value: &str) -> Result<Value
 /// Get a property by key. `PROP_NOT_FOUND` when unset.
 pub fn get(ctx: &WsCtx, id: &str, key: &str) -> Result<Value, ApiError> {
     let node = require_block(ctx, id)?;
-    let key = prepare_key(key)?;
+    let key = prepare_key(ctx, node, key)?;
     match ctx.workspace.tree().property(node, &key) {
         Some(value) => Ok(json!({
             "id": id,
@@ -163,10 +163,15 @@ pub fn get(ctx: &WsCtx, id: &str, key: &str) -> Result<Value, ApiError> {
 /// is the block's real set — not a probe of well-known keys.
 pub fn list(ctx: &WsCtx, id: &str) -> Result<Value, ApiError> {
     let node = require_block(ctx, id)?;
+    // The synced backlinks view lives on a page root (RFC 0683): it is not
+    // the user's to read or edit as a property there. On an ordinary block
+    // the same spelling is just a property, and the `.md` shows it.
+    let hides_view_state = outl_actions::view_prefs::holds_view_state(&ctx.workspace, node);
     let mut props: Vec<(String, String)> = ctx
         .workspace
         .tree()
         .properties_of(node)
+        .filter(|(key, _)| !(hides_view_state && outl_md::is_view_state_key(key)))
         .map(|(key, value)| (key.to_string(), stringify(value)))
         .collect();
     outl_actions::tree::sort_in_presentation_order(&mut props);
@@ -183,7 +188,7 @@ pub fn list(ctx: &WsCtx, id: &str) -> Result<Value, ApiError> {
 /// does not emit a `key::` line.
 pub fn delete(ctx: &mut WsCtx, id: &str, key: &str) -> Result<Value, ApiError> {
     let node = require_block(ctx, id)?;
-    let key = prepare_key(key)?;
+    let key = prepare_key(ctx, node, key)?;
     if ctx.workspace.tree().property(node, &key).is_none() {
         return Err(ApiError::new(
             codes::PROP_NOT_FOUND,
@@ -207,7 +212,7 @@ fn assign(
     value: Option<&str>,
 ) -> Result<Value, ApiError> {
     let node = require_block(ctx, id)?;
-    let key = prepare_key(raw_key)?;
+    let key = prepare_key(ctx, node, raw_key)?;
     // Reject before trim. A value that is only a newline would otherwise
     // trim to empty and take the clear path, and a value with a break
     // in the middle would render as two lines.
@@ -261,9 +266,9 @@ fn value_rejection(value: &str) -> Option<&'static str> {
     }
 }
 
-fn prepare_key(raw: &str) -> Result<String, ApiError> {
+fn prepare_key(ctx: &WsCtx, node: NodeId, raw: &str) -> Result<String, ApiError> {
     let key = outl_actions::property::normalize_key(raw);
-    if let Some(why) = outl_actions::property::key_rejection(&key) {
+    if let Some(why) = outl_actions::view_prefs::key_rejection_on(&ctx.workspace, node, &key) {
         return Err(ApiError::new(codes::INVALID_ARG, why));
     }
     Ok(key)

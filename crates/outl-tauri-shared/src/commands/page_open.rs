@@ -102,7 +102,9 @@ impl OpenHost {
         // view to the user — the page still opens.
         let ahead = reproject_stale_md(ws, &self.root, id, context).ahead_of_log;
         let view = build_page_view(ws, &self.root, id).map_err(|e| e.to_string())?;
-        Ok(view.with_ahead_of_log_check(ahead))
+        // The synced folds and stored filter ride the open commands only:
+        // a client hydrates from them where they can have changed.
+        Ok(view.with_ahead_of_log_check(ahead).with_view_prefs(ws, id))
     }
 }
 

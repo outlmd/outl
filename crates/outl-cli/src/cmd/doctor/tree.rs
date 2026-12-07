@@ -190,7 +190,9 @@ pub(super) fn check_unmaterialized_ops(
     let mut missing: Vec<NodeId> = op_nodes
         .iter()
         .copied()
-        .filter(|id| !ws.tree().contains(*id))
+        // The root and the trash are never in `Tree::nodes`, and the root is a
+        // legal `SetProp` target: the synced backlinks view lives there (RFC 0683).
+        .filter(|id| *id != NodeId::root() && *id != NodeId::trash() && !ws.tree().contains(*id))
         .collect();
     if missing.is_empty() {
         b.ok(format!(

@@ -1,5 +1,6 @@
 import { Show, createSignal } from "solid-js";
 
+import { backlinksCountOf } from "@outl/shared/backlink-filter";
 import { FoldHeader } from "@outl/shared/section-fold";
 
 import { toggleBacklinksOrder } from "../lib/backlinks-fetch";
@@ -17,8 +18,9 @@ import { BacklinkFilterPopover } from "./BacklinkFilterPopover";
 /** `3 refs`, or `3 of 12 refs` while a filter narrows them. */
 function countText(): string {
   const shown = appState.backlinks.length;
-  if (!backlinksFilterActive()) return `${shown} ref${shown === 1 ? "" : "s"}`;
-  return `${shown} of ${Math.max(backlinksTotal(), shown)} refs`;
+  const filtered = backlinksFilterActive();
+  const count = backlinksCountOf(shown, backlinksTotal(), filtered);
+  return `${count} ref${shown === 1 && !filtered ? "" : "s"}`;
 }
 
 /**

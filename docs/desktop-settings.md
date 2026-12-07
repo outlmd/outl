@@ -111,7 +111,7 @@ A one-time notice about this appears in the app on first launch.
 
 | Setting | Where |
 |---|---|
-| Backlinks direction (newest or oldest first) | The direction button in the "Linked from" header on any page |
+| Backlinks direction (newest or oldest first) | The direction button in the "Linked from" header on any page. It is saved in the workspace and follows you to your other devices |
 | Sidebar | `Cmd/Ctrl+Shift+E`. Starts hidden on every launch |
 | Focus mode | `Cmd/Ctrl+Shift+F`. Remembered on this device |
 | Time zone, snapshot policy, asset size cap, backups, relay URL | `config.toml`, see [Configuration](config.md) |

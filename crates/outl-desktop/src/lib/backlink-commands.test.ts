@@ -177,6 +177,7 @@ describe("which command a backlink row's gesture reaches", () => {
       backlinks: [row("blk-a")],
       backlinks_order: "newest",
       backlinks_filter: { clauses: [] },
+      saved_backlinks_filter: { clauses: [] },
       backlinks_total: 0,
       namespace_backlinks: [],
       namespace_backlinks_total: 0,
