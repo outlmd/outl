@@ -157,9 +157,12 @@ pub(crate) trait BgTransport: Send + Sync {
     fn traffic(&self) -> TrafficSnapshot;
     /// Distinct peers that completed an exchange at or after `since`.
     fn peers_reached_since(&self, since: Instant) -> usize;
-    /// Outbound dials on the wire right now. It may only hold back a verdict
-    /// of "no peer was reached"; it never says the device is settled.
-    fn outbound_dials(&self) -> usize;
+    /// The id of the last outbound dial begun.
+    fn outbound_dial_mark(&self) -> u64;
+    /// Outbound dials begun at or before `mark` that are still on the wire.
+    /// It may only hold back a verdict of "no peer was reached"; it never
+    /// says the device is settled.
+    fn outbound_dials_begun_by(&self, mark: u64) -> usize;
 }
 
 impl BgTransport for IrohSyncTransport {
@@ -181,8 +184,11 @@ impl BgTransport for IrohSyncTransport {
     fn peers_reached_since(&self, since: Instant) -> usize {
         IrohSyncTransport::peers_reached_since(self, since)
     }
-    fn outbound_dials(&self) -> usize {
-        IrohSyncTransport::outbound_dials(self)
+    fn outbound_dial_mark(&self) -> u64 {
+        IrohSyncTransport::outbound_dial_mark(self)
+    }
+    fn outbound_dials_begun_by(&self, mark: u64) -> usize {
+        IrohSyncTransport::outbound_dials_begun_by(self, mark)
     }
 }
 

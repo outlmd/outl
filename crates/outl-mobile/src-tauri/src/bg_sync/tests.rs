@@ -48,7 +48,7 @@ struct FakeState {
     /// A pass completes without reaching any peer (every dial failed).
     reaches_nobody: AtomicBool,
     /// Outbound dials on the wire.
-    outbound: AtomicUsize,
+    dials: outcome::Dials,
 }
 
 #[derive(Clone, Default)]
@@ -102,8 +102,12 @@ impl BgTransport for Fake {
         self.0.peers.load(Ordering::SeqCst)
     }
 
-    fn outbound_dials(&self) -> usize {
-        self.0.outbound.load(Ordering::SeqCst)
+    fn outbound_dial_mark(&self) -> u64 {
+        self.0.dials.mark()
+    }
+
+    fn outbound_dials_begun_by(&self, mark: u64) -> usize {
+        self.0.dials.begun_by(mark)
     }
 }
 

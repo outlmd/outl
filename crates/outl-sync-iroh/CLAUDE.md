@@ -249,10 +249,11 @@ A version that summed both was unreachable exactly when the device was worst off
 On device that read as `window elapsed before pass #107 settled` — the whole cap burned on a condition that could not become true, which iOS repays with fewer windows.
 The in-flight map therefore stays inside `run_iroh`, unreachable from outside.
 
-**One narrow exception: `outbound_dials()` may postpone "nobody was reached", never decide "settled".**
-A pass can settle with no peer reached while a dial is still on the wire (a catch-up or gossip dial that began after the pass joined the boot dial).
-A caller deciding that verdict reads `outbound_dials()` (`SyncTraffic::begin_outbound`, one RAII guard in `delta_sync`, so every dial path counts) and keeps waiting while it is above zero, but only until `peers_reached_since` turns positive or its own deadline, whichever is first.
-It is a separate counter from the in-flight map for that reason: it is a number, it cannot be joined, and it cannot gate a dial.
+**One narrow exception: `outbound_dials_begun_by(mark)` may postpone "nobody was reached", never decide "settled".**
+A pass can settle with no peer reached while a dial is still on the wire (a catch-up or gossip dial that was already running when the pass settled).
+A caller deciding that verdict takes `outbound_dial_mark()` when it sees the pass settle, then reads `outbound_dials_begun_by(mark)` (`SyncTraffic::begin_outbound`, one RAII guard in `delta_sync`, so every dial path counts) and keeps waiting while it is above zero, but only until `peers_reached_since` turns positive or its own deadline, whichever is first.
+Dials begun after the mark are never waited for: they are redials to a peer the pass just failed, and counting them burns the cap on a condition that never becomes true.
+It is a ledger of dial ids, separate from the in-flight map for that reason: it cannot be joined and it cannot gate a dial.
 
 **Is the runtime up, and what did a window achieve?**
 `is_running()` reads the `pairing_hub` slot: true once the endpoint is bound and the router accepts, false before `start()`, after a failed bind and from the moment shutdown begins.

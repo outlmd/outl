@@ -202,7 +202,7 @@ The rules that matter, each of which a first version got wrong:
    The pass is the sequenced `sync_now_seq()` (a forced delta-sync against every peer, mobile side initiating, which is NAT-friendly).
    It dials every peer **at once**, not one after another: an unreachable peer costs up to 15s, so a laptop asleep at the head of `peers.json` used to burn the whole refresh window before the always-on peer behind it was dialed.
    Concurrent, a pass costs the slowest single dial instead of the sum.
-   A peer whose dial is already in flight (boot, catch-up or gossip holds the slot) is **joined, not skipped**: the pass completes only after that dial ends, so a pass that landed means every peer was actually dialed.
+   A peer whose dial is already in flight (boot, catch-up or gossip holds the slot) is **joined, not skipped**: the pass completes only after that dial ends, so a pass that landed means every peer's dial had ended.
    The window then polls for that pass every 250ms, returning as soon as it lands.
    The cap is a fallback, not a fixed sleep.
 
@@ -235,7 +235,8 @@ The Swift handler runs before any of that, so the rule for the Rust side is that
    A `0` once the runtime is up means no pass could be sequenced: `TransportNotReady`.
    Otherwise wait for it to land, or for the cap (`TimedOut`).
 6. After the pass settles, decide `Synced` or `Unreachable` from the traffic counters: `Synced` when at least one peer was reached (an inbound serve counts as reached), `Unreachable` when none was.
-   While an outbound dial is still in flight the window keeps waiting, up to the cap.
+   While a dial that was already in flight when the pass settled is still running, the window keeps waiting, up to the cap.
+   A dial that began after that (a catch-up redial or gossip to a peer the pass just failed) is never waited for, so with every peer offline the window ends `Unreachable` once the dials it inherited end, not at the cap.
 
 `request_start` is `FirstPaintGate::expedite()`.
 **Only the iroh start job can leave early.**
