@@ -166,3 +166,110 @@ async fn two_started_transports_count_what_they_moved() {
     })
     .await;
 }
+
+/// A pass requested the moment a **cold** transport reads as running must not
+/// complete before the boot dial it overlapped has landed.
+///
+/// This is the cold iOS background launch. `run_iroh` publishes readiness and
+/// then dials every known peer, so by the time a window's forced pass runs,
+/// each peer's in-flight slot belongs to the boot dial. The pass used to skip
+/// every peer it found taken and complete in milliseconds, the window read
+/// "synced", and the OS suspended the app mid-dial. The assertion is taken at
+/// the **first** instant the counter says the pass is done: a later read would
+/// be satisfied by the boot dial finishing on its own.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_cold_start_pass_counts_only_after_the_boot_dial_landed() {
+    const FIRST_OPS: u32 = 2;
+    const LATE_OPS: u32 = 5;
+    let host_dir = tempfile::tempdir().expect("host tempdir");
+    let join_dir = tempfile::tempdir().expect("join tempdir");
+    let (host_actor, join_actor) = (ActorId::new(), ActorId::new());
+    seed_ops(host_dir.path(), host_actor, FIRST_OPS);
+
+    let host = transport_in(host_dir.path());
+    let join = transport_in(join_dir.path());
+    let (htx, _hrx) = mpsc::channel::<()>();
+    let (jtx, _jrx) = mpsc::channel::<()>();
+    host.start(host_dir.path().to_path_buf(), host_actor, htx);
+    join.start(join_dir.path().to_path_buf(), join_actor, jtx);
+    eventually("both transports to come up", || {
+        host.is_running() && join.is_running()
+    })
+    .await;
+
+    let (ticket_tx, ticket_rx) = tokio::sync::oneshot::channel::<String>();
+    let host_for_task = host.clone();
+    let host_task = tokio::spawn(async move {
+        let mut ticket_tx = Some(ticket_tx);
+        host_for_task
+            .pair_host(Some("host".into()), move |ticket: &str| {
+                if let Some(tx) = ticket_tx.take() {
+                    let _ = tx.send(ticket.to_string());
+                }
+            })
+            .await
+    });
+    let ticket = tokio::time::timeout(STEP_TIMEOUT, ticket_rx)
+        .await
+        .expect("ticket timed out")
+        .expect("never received ticket");
+    tokio::time::timeout(STEP_TIMEOUT, join.pair_join(ticket, Some("joiner".into())))
+        .await
+        .expect("join pair timed out")
+        .expect("join pair failed");
+    host_task
+        .await
+        .expect("host task panicked")
+        .expect("host pair failed");
+    eventually("the first sync to land", || {
+        join.traffic().ops_received >= u64::from(FIRST_OPS)
+    })
+    .await;
+
+    // The device goes away (iOS suspended the app) and the host keeps writing.
+    join.shutdown();
+    eventually("the joiner to go down", || !join.is_running()).await;
+    seed_ops(host_dir.path(), ActorId::new(), LATE_OPS);
+
+    // The relaunch: the same identity and the same `peers.json`, a transport
+    // object with counters at zero, and a window that asks for its pass the
+    // instant readiness shows.
+    let cold = transport_in(join_dir.path());
+    let (ctx, _crx) = mpsc::channel::<()>();
+    let window_opened = Instant::now();
+    cold.start(join_dir.path().to_path_buf(), join_actor, ctx);
+    let ready_by = Instant::now() + STEP_TIMEOUT;
+    while !cold.is_running() {
+        assert!(
+            Instant::now() < ready_by,
+            "the cold transport never came up"
+        );
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    let seq = cold.sync_now_seq();
+    assert_ne!(seq, 0, "a running transport accepts a request");
+
+    let done_by = Instant::now() + STEP_TIMEOUT;
+    while cold.completed_sync_passes() < seq {
+        assert!(Instant::now() < done_by, "the pass never completed");
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    let moved = cold.traffic();
+    let reached = cold.peers_reached_since(window_opened);
+    assert!(
+        moved.ops_received >= u64::from(LATE_OPS),
+        "the pass reported done with {} of the host's {LATE_OPS} new ops landed",
+        moved.ops_received
+    );
+    assert!(
+        reached >= 1,
+        "the pass reported done before any peer was reached"
+    );
+
+    host.shutdown();
+    cold.shutdown();
+    eventually("both transports to go down", || {
+        !host.is_running() && !cold.is_running()
+    })
+    .await;
+}

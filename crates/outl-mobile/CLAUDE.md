@@ -80,7 +80,7 @@ outl-mobile (this crate)
    │       ├── page.rs             (list_all_pages / search_pages / search_persons / outl_emoji_search / open_* / *_day / resolve_ref / legacy compat shims)
    │       ├── block.rs            (create / edit / toggle_todo / toggle_quote / delete / indent / outdent / move_* / set_collapsed / paste_markdown_at / copy_markdown)
    │       ├── peers.rs            (outl_peer_list / outl_peer_remove — read/edit <workspace>/.outl/peers.json, no workspace lock)
-   │       ├── bg_sync.rs          (bg_sync_windows — the background-window log Settings → Background sync reads; mobile only, hand-written like outl_sync_now)
+   │       ├── bg_sync.rs          (bg_sync_windows, the background-window log Settings → Background sync reads; mobile only, hand-written like outl_sync_now)
    │       ├── plugin.rs           (plugin_list / plugin_run / plugin_sync_hooks — thin shims over PluginService)
    │       ├── property.rs         (known_property_keys — the key catalogue the Properties sheet's chips come from)
    │       ├── exec.rs (run_code_block / run_auto_run_blocks / resolve_embeds)
@@ -212,7 +212,8 @@ A platform scheduler calls into it; it never reimplements the pass.
 The contract a scheduler can rely on, and must not weaken:
 
 - **`drive_sync` returns a `BgOutcome`, never a bool.**
-  `Synced`, `NothingPending`, `TransportNotReady`, `NoTransport`, `TimedOut` (codes 0-4); code 5, `expired`, exists only in the log.
+  `Synced`, `NothingPending`, `TransportNotReady`, `NoTransport`, `TimedOut` and `Unreachable` (codes 0-4 and 6); code 5, `expired`, exists only in the log.
+  `Unreachable` is the transport up and a peer paired but none reached in the window, decided after the pass settles from the traffic counters.
   **A transport that is registered but not started is `TransportNotReady`, never done**: a cold launch registers it in `setup` and starts it later, and a bool let that read as success.
   Only `Synced` and `NothingPending` complete a task with `success: true`; Android's `backgroundSync(): Boolean` follows the same rule.
 - **Rust asks the gate to start the transport; it never starts iroh itself.**
@@ -220,6 +221,7 @@ The contract a scheduler can rely on, and must not weaken:
 - **The iOS exports are `outl_ios_bg_window_{begin,run,expired}` and `outl_ios_peer_count_or_unknown`.**
   The old `outl_ios_background_sync_capped` and `outl_ios_peer_count` names are gone on purpose, so a stale Swift binding fails at link time.
   `-1` from the peer count means *unknown*, and is never read as zero.
+  It is also what a transient transport failure (endpoint busy, build error) returns, so one bad boot cannot cancel the schedule; `0` is only the config that selects the file transport.
 - **Swift reschedules first and never depends on the Rust slot.**
   The `PairedPeersHint` decides scheduling when the count is unknown, and only a confirmed zero cancels the requests.
 - **Android has no registration wait.**
@@ -397,7 +399,7 @@ A transport that exists but has not started is an already-supported state — `s
 A background window must not read that no-op as success: it is `TransportNotReady` until `is_running()`.
 
 **One exception, and it is narrow.**
-A background window (an iOS `BGAppRefreshTask` / `BGProcessingTask` cold launch) cannot wait for the first paint, so `bg_sync` calls `FirstPaintGate::expedite()`, which releases **only** the job registered with `on_open_or_expedite` — this start signal.
+A background window (an iOS `BGAppRefreshTask` / `BGProcessingTask` cold launch) cannot wait for the first paint, so `bg_sync` calls `FirstPaintGate::expedite()`, which releases **only** the job registered with `on_open_or_expedite`, and that job is this start signal.
 That job is registered **after the opener finished**, and a request that arrives earlier is remembered until then, so "start now" can never mean "start while the open is replaying".
 `snapshot_refresh` and `orphan_reconcile` are not released.
 A foreground launch never asks and is unchanged.

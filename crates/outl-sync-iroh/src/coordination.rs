@@ -11,10 +11,11 @@
 //! `engine_catchup`, `engine_gossip` and `engine_pairing` all reach for them
 //! and none of them care how `run_iroh` works.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use outl_core::WorkspaceId;
+use tokio::sync::watch;
 
 /// Process-wide guard serializing every op-log append performed by the iroh
 /// transport.
@@ -29,14 +30,21 @@ use outl_core::WorkspaceId;
 /// infrequent, so a global lock costs nothing measurable and correctness wins.
 pub(crate) type AppendLock = Arc<tokio::sync::Mutex<()>>;
 
-/// Process-wide set of peers with a `delta_sync` currently in flight.
+/// Process-wide map of peers with a `delta_sync` currently in flight, each with
+/// the receiver that resolves when that dial ends.
 ///
 /// Defense in depth on top of [`AppendLock`]: boot + catch-up + gossip can all
 /// launch a `delta_sync` for the same peer at once. Each redundant run dials,
 /// re-exchanges the full delta, and queues another writer behind the append
 /// lock. Skipping a dial when one is already running for that peer cuts the
 /// redundant relay traffic and the pile-up of writers.
-pub(crate) type InFlightPeers = Arc<std::sync::Mutex<HashSet<iroh::EndpointId>>>;
+///
+/// The receiver is what lets the forced `sync_now` pass **join** a running dial
+/// instead of skipping it ([`acquire_or_join_in_flight`]): a skip made the pass
+/// complete in milliseconds while the boot dial it skipped was still on the
+/// wire, and a background window read that as "synced".
+pub(crate) type InFlightPeers =
+    Arc<std::sync::Mutex<HashMap<iroh::EndpointId, watch::Receiver<()>>>>;
 
 /// Process-wide count of inbound responder-side `serve` exchanges running.
 ///
@@ -91,41 +99,95 @@ pub(crate) fn begin_inbound_serve(serves: &InboundServes) -> InboundServeGuard {
 /// crate `CLAUDE.md`.)
 pub(crate) type SharedWorkspaceId = Arc<std::sync::RwLock<WorkspaceId>>;
 
-/// RAII guard that removes a peer from the in-flight set on drop, so an early
+/// RAII guard that removes a peer from the in-flight map on drop, so an early
 /// return or an error inside `delta_sync` never leaves a peer stuck "in flight".
 pub(crate) struct InFlightGuard {
     peers: InFlightPeers,
     nid: iroh::EndpointId,
+    /// Never sent on. Dropping it is the signal: it closes the channel, which
+    /// wakes every [`DialDone`] cloned from this dial's receiver. A field, so
+    /// it drops after [`Drop::drop`] has taken the entry out of the map, and a
+    /// waiter woken by it finds the slot already free.
+    _ended: watch::Sender<()>,
 }
 
 impl Drop for InFlightGuard {
     fn drop(&mut self) {
-        if let Ok(mut set) = self.peers.lock() {
-            set.remove(&self.nid);
+        if let Ok(mut map) = self.peers.lock() {
+            map.remove(&self.nid);
         }
     }
+}
+
+/// Resolves when the dial it was taken from ends, however it ends.
+///
+/// Tied to **one** dial: a dial that starts afterwards owns a new channel, so a
+/// waiter never follows a peer that is dialed again and again (an offline one,
+/// every few seconds).
+pub(crate) struct DialDone(watch::Receiver<()>);
+
+impl DialDone {
+    /// Wait for the dial to end. The channel carries no value, so the only
+    /// event is the sender dropping, which `changed` reports as an `Err`:
+    /// there is nothing to read from it.
+    pub(crate) async fn finished(mut self) {
+        let _ = self.0.changed().await;
+    }
+}
+
+/// What a caller found when it asked for a peer's in-flight slot.
+pub(crate) enum InFlight {
+    /// The slot was free and is now held until the guard drops.
+    Acquired(InFlightGuard),
+    /// Another dial holds it; wait on it instead of dialing a second time.
+    Running(DialDone),
 }
 
 /// Try to mark `nid` in flight. Returns `Some(guard)` if it was free (caller
 /// proceeds and the guard clears it on drop), `None` if a sync is already
 /// running for that peer (caller skips).
+///
+/// For the callers whose own dial is optional: boot, catch-up, gossip and
+/// pairing all skip, because the dial that holds the slot lands the same
+/// result. The forced pass is the exception and uses
+/// [`acquire_or_join_in_flight`].
 pub(crate) fn try_acquire_in_flight(
     peers: &InFlightPeers,
     nid: iroh::EndpointId,
 ) -> Option<InFlightGuard> {
-    let mut set = peers.lock().ok()?;
-    if set.insert(nid) {
-        Some(InFlightGuard {
-            peers: peers.clone(),
-            nid,
-        })
-    } else {
-        None
+    match acquire_or_join_in_flight(peers, nid)? {
+        InFlight::Acquired(guard) => Some(guard),
+        InFlight::Running(_) => None,
     }
+}
+
+/// Take `nid`'s slot if it is free, otherwise hand back a handle on the dial
+/// that holds it. `None` only when the map's lock is poisoned.
+///
+/// The forced pass needs the second half because its caller is waiting for a
+/// result, not for a dial to have been attempted: skipping a peer whose slot
+/// was taken reported the pass done without the peer having been reached.
+pub(crate) fn acquire_or_join_in_flight(
+    peers: &InFlightPeers,
+    nid: iroh::EndpointId,
+) -> Option<InFlight> {
+    let mut map = peers.lock().ok()?;
+    if let Some(running) = map.get(&nid) {
+        return Some(InFlight::Running(DialDone(running.clone())));
+    }
+    let (ended, done) = watch::channel(());
+    map.insert(nid, done);
+    Some(InFlight::Acquired(InFlightGuard {
+        peers: peers.clone(),
+        nid,
+        _ended: ended,
+    }))
 }
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
 
     fn peer() -> iroh::EndpointId {
@@ -137,11 +199,11 @@ mod tests {
     ///
     /// The drop half is the load-bearing one. `delta_sync` has a dozen `?`
     /// early returns between acquiring and finishing, and a peer left marked
-    /// in flight is never dialed again for the life of the process — the
+    /// in flight is never dialed again for the life of the process, so the
     /// device goes quiet with nothing logged.
     #[test]
     fn one_peer_at_a_time_and_the_slot_frees_itself() {
-        let peers: InFlightPeers = Arc::new(std::sync::Mutex::new(HashSet::new()));
+        let peers = InFlightPeers::default();
         let (a, b) = (peer(), peer());
 
         let guard_a = try_acquire_in_flight(&peers, a).expect("a is free");
@@ -159,6 +221,93 @@ mod tests {
             try_acquire_in_flight(&peers, a).is_some(),
             "dropping the guard must release the peer, including on an early return"
         );
+    }
+
+    /// The forced pass used to skip a peer whose slot was taken and report
+    /// itself done, so a cold launch read "synced" while the boot dial was
+    /// still on the wire. It now joins that dial, and the join resolves only
+    /// when the holder lets go.
+    #[tokio::test]
+    async fn joining_a_running_dial_waits_until_it_ends() {
+        let peers = InFlightPeers::default();
+        let a = peer();
+        let guard = try_acquire_in_flight(&peers, a).expect("a is free");
+
+        let Some(InFlight::Running(done)) = acquire_or_join_in_flight(&peers, a) else {
+            panic!("a taken slot must be joined, not acquired or skipped");
+        };
+        let waiter = tokio::spawn(done.finished());
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(!waiter.is_finished(), "the dial is still running");
+
+        drop(guard);
+        tokio::time::timeout(Duration::from_secs(2), waiter)
+            .await
+            .expect("dropping the guard must wake the waiter")
+            .expect("waiter task");
+    }
+
+    /// A free slot is taken, not joined: the pass dials that peer itself.
+    #[tokio::test]
+    async fn a_free_slot_is_acquired() {
+        let peers = InFlightPeers::default();
+        let a = peer();
+
+        let Some(InFlight::Acquired(guard)) = acquire_or_join_in_flight(&peers, a) else {
+            panic!("a free slot must be acquired");
+        };
+        assert!(
+            try_acquire_in_flight(&peers, a).is_none(),
+            "an acquired slot is held like any other"
+        );
+        drop(guard);
+        assert!(try_acquire_in_flight(&peers, a).is_some());
+    }
+
+    /// Only the dial running when the join happened is awaited. A peer that is
+    /// offline is dialed again every few seconds, so a waiter that followed the
+    /// slot instead of one dial would wait forever, which is the "outbound set
+    /// never empties" burn this module's `CLAUDE.md` warns about.
+    #[tokio::test]
+    async fn a_dial_started_after_the_join_does_not_hold_the_waiter() {
+        let peers = InFlightPeers::default();
+        let a = peer();
+        let first = try_acquire_in_flight(&peers, a).expect("a is free");
+        let Some(InFlight::Running(done)) = acquire_or_join_in_flight(&peers, a) else {
+            panic!("a taken slot must be joined");
+        };
+
+        drop(first);
+        let _second =
+            try_acquire_in_flight(&peers, a).expect("the slot freed, a new dial takes it");
+
+        tokio::time::timeout(Duration::from_secs(2), done.finished())
+            .await
+            .expect("the dial that was running has ended, whatever started after it");
+    }
+
+    /// Several passes can wait on one dial, and all of them wake.
+    #[tokio::test]
+    async fn every_waiter_wakes_when_the_dial_ends() {
+        let peers = InFlightPeers::default();
+        let a = peer();
+        let guard = try_acquire_in_flight(&peers, a).expect("a is free");
+        let waiters: Vec<_> = (0..3)
+            .map(|_| {
+                let Some(InFlight::Running(done)) = acquire_or_join_in_flight(&peers, a) else {
+                    panic!("a taken slot must be joined");
+                };
+                tokio::spawn(done.finished())
+            })
+            .collect();
+
+        drop(guard);
+        for waiter in waiters {
+            tokio::time::timeout(Duration::from_secs(2), waiter)
+                .await
+                .expect("every waiter wakes")
+                .expect("waiter task");
+        }
     }
 
     /// Inbound accounting mirrors the outbound guard's contract: concurrent

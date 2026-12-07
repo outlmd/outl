@@ -31,6 +31,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use crate::bg_sync::DisableReason;
 use outl_core::id::ActorId;
 use outl_sync_iroh::{IrohSyncTransport, TransportOutcome};
 use outl_tauri_shared::iroh_sync::start_with_reload_bridge;
@@ -69,10 +70,14 @@ pub(crate) fn identity_path(dir: &std::path::Path) -> PathBuf {
 /// - the app local data dir / identity / peer store can't be resolved
 ///   (logged, never fatal).
 ///
-/// Every `None` is final for the process, so it is also recorded in
-/// `bg_sync` here, in one place: a background window that finds the slot
-/// `Disabled` answers "no transport" at once, where one that found it empty
-/// would wait out its whole budget for a registration that never comes.
+/// Every `None` is also recorded in `bg_sync` here, in one place, **with its
+/// reason** (nothing is retried until the next launch): a background window that
+/// finds the slot `Disabled` answers "no transport" at once, where one that
+/// found it empty would wait out its whole budget for a registration that
+/// never comes. The reason matters to the peer count. Only the config choice
+/// is a durable "no iroh"; a busy endpoint or a failed build is a transient
+/// fault, and reading it as zero peers made Swift cancel its task requests, so
+/// one bad boot ended background sync until the user paired again.
 pub(crate) fn wire_iroh_transport(
     app: &tauri::AppHandle,
     workspace_root: PathBuf,
@@ -80,11 +85,13 @@ pub(crate) fn wire_iroh_transport(
     open_done: std::sync::mpsc::Receiver<()>,
     first_paint: Arc<FirstPaintGate>,
 ) -> Option<IrohSyncTransport> {
-    let wired = build_and_register(app, workspace_root, actor, open_done, first_paint);
-    if wired.is_none() {
-        crate::bg_sync::mark_disabled();
+    match build_and_register(app, workspace_root, actor, open_done, first_paint) {
+        Ok(transport) => Some(transport),
+        Err(reason) => {
+            crate::bg_sync::mark_disabled(reason);
+            None
+        }
     }
-    wired
 }
 
 fn build_and_register(
@@ -93,17 +100,17 @@ fn build_and_register(
     actor: ActorId,
     open_done: std::sync::mpsc::Receiver<()>,
     first_paint: Arc<FirstPaintGate>,
-) -> Option<IrohSyncTransport> {
+) -> Result<IrohSyncTransport, DisableReason> {
     let dir = match iroh_dir(app) {
         Ok(d) => d,
         Err(e) => {
             warn!("iroh disabled: {e}");
-            return None;
+            return Err(DisableReason::Failed);
         }
     };
     if let Err(e) = std::fs::create_dir_all(&dir) {
         warn!("iroh disabled: create {}: {e}", dir.display());
-        return None;
+        return Err(DisableReason::Failed);
     }
     // Before the transport is built, so a window that ends "no transport"
     // (config says file, endpoint busy) is still recorded. The file sits
@@ -114,15 +121,15 @@ fn build_and_register(
         Ok(TransportOutcome::Ready(t)) => t,
         Ok(TransportOutcome::EndpointBusy(why)) => {
             info!("no iroh endpoint here ({why}); iroh disabled");
-            return None;
+            return Err(DisableReason::EndpointBusy);
         }
         Ok(TransportOutcome::Disabled) => {
             info!("sync transport = file; iroh disabled by config");
-            return None;
+            return Err(DisableReason::Config);
         }
         Err(e) => {
             warn!("iroh disabled: {e}");
-            return None;
+            return Err(DisableReason::Failed);
         }
     };
 
@@ -174,5 +181,5 @@ fn build_and_register(
         workspace_root,
         Arc::new(move || first_paint.expedite() != Expedite::AlreadyRan),
     );
-    Some(transport)
+    Ok(transport)
 }

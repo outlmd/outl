@@ -33,6 +33,9 @@ import androidx.work.WorkerParameters
  * periodic schedule stays in place) and makes the breakage visible in
  * WorkManager's bookkeeping instead of only in logcat.
  *
+ * `unreachable` (the transport is up and a peer is paired, but none was
+ * reached in this window) also maps to `false`, and the job still completes.
+ *
  * Public, not `internal`, because WorkManager instantiates it reflectively
  * from the class name it persisted — and because work-runtime's consumer
  * ProGuard rule that keeps it (`-keep public class * extends
@@ -69,10 +72,10 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
       Log.i(TAG, "bg-sync: $reason pass settled")
     } else {
       // `false` is no transport in this process (the cold WorkManager case),
-      // a transport that was not ready, or a pass the cap cut short. The Rust
-      // `bg-sync:` log line says which; a retry would land in the same
-      // process, so the job still completes.
-      Log.i(TAG, "bg-sync: $reason pass did not settle (no transport here, not ready, or timed out)")
+      // a transport that was not ready, a pass the cap cut short, or no peer
+      // reachable in the window. The Rust `bg-sync:` log line says which; a
+      // retry would land in the same process, so the job still completes.
+      Log.i(TAG, "bg-sync: $reason pass did not settle (no transport here, not ready, timed out, or no peer reachable)")
     }
     return Result.success()
   }

@@ -95,3 +95,72 @@ async fn a_dead_peer_does_not_hold_back_a_live_one() {
         .expect("forced pass task");
     drop(silent);
 }
+
+/// A forced pass that finds a peer's slot taken must wait for **that** dial,
+/// not skip the peer and report itself done.
+///
+/// The skip is what let a cold iOS launch read "synced" in milliseconds: the
+/// boot dial held every peer's slot, the pass found them all taken, completed,
+/// and the OS suspended the app in the middle of the dial. Here the "boot dial"
+/// is a held slot the test releases on its own schedule.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_forced_pass_waits_for_the_dial_already_in_flight() {
+    let dir_a = tempfile::tempdir().expect("A tempdir");
+    let dir_b = tempfile::tempdir().expect("B tempdir");
+    let (actor_a, actor_b) = (ActorId::new(), ActorId::new());
+    seed_ops(dir_a.path(), actor_a, 3);
+
+    let id_a = fresh_identity(dir_a.path(), "a");
+    let id_b = fresh_identity(dir_b.path(), "b");
+    let (a_ready_tx, _a_ready_rx) = mpsc::channel::<()>();
+    let ep_a = test_support::bind_sync_endpoint(&id_a)
+        .await
+        .expect("bind A endpoint");
+    let a_addr = ep_a.addr();
+    let _router_a = test_support::spawn_responder(
+        ep_a,
+        dir_a.path().to_path_buf(),
+        shared_wid(),
+        actor_a,
+        a_ready_tx,
+        &[id_b.node_id()],
+    );
+    let ep_b = test_support::bind_sync_endpoint(&id_b)
+        .await
+        .expect("bind B endpoint");
+    let (b_ready_tx, _b_ready_rx) = mpsc::channel::<()>();
+
+    let in_flight = test_support::InFlightSet::default();
+    let running_dial = in_flight
+        .hold(a_addr.id)
+        .expect("nothing else holds A's slot");
+
+    let pass_set = in_flight.clone();
+    let pass_root = dir_b.path().to_path_buf();
+    let mut pass = tokio::spawn(async move {
+        test_support::run_force_sync_with(
+            ep_b,
+            vec![a_addr],
+            pass_root,
+            shared_wid(),
+            actor_b,
+            b_ready_tx,
+            &pass_set,
+        )
+        .await
+    });
+
+    // Long enough that a pass which skips would long since have returned (it
+    // does no I/O at all in that case), short enough to stay a quick test.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(
+        !pass.is_finished(),
+        "the pass completed while a dial to its only peer was still running"
+    );
+
+    drop(running_dial);
+    tokio::time::timeout(STEP_TIMEOUT, &mut pass)
+        .await
+        .expect("the pass must finish once the dial it joined ends")
+        .expect("forced pass task");
+}

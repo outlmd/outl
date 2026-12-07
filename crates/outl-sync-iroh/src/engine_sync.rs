@@ -263,6 +263,9 @@ pub(crate) async fn delta_sync(
     let peer: SyncPeer = peer.into();
     let node_id = peer.addr.id;
     let started = std::time::Instant::now();
+    // Every outbound dial goes through here, so this is the one place that can
+    // count them. It only ever defers a verdict of "nobody was reached".
+    let _outbound = conns.traffic().begin_outbound();
     let result = delta_sync_inner(
         conns,
         peer,

@@ -17,13 +17,15 @@
 //! `engine_serve::SyncProtocolHandler` what an inbound one did, each only for
 //! an exchange that completed. Nothing else writes, so an op is counted once
 //! per direction of one exchange.
+//! The one exception is [`SyncTraffic::begin_outbound`], which `delta_sync`
+//! also calls, and which counts dials *running* rather than exchanges done.
 //! **Who reads it.** `IrohSyncTransport::traffic` and
 //! `IrohSyncTransport::peers_reached_since`, from any thread.
 //! **How a test gets its own copy.** Every `SyncTraffic` is built per
 //! transport (or per `test_support` window), never a process global.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::Instant;
 
@@ -51,6 +53,20 @@ pub(crate) struct SyncTraffic {
     ops_sent: AtomicU64,
     /// Last completed exchange per peer, either role.
     last_exchange: Mutex<HashMap<EndpointId, Instant>>,
+    /// Outbound `delta_sync` dials running right now.
+    outbound: AtomicUsize,
+}
+
+/// RAII mark for one outbound dial, so an early return, an error or a
+/// cancelled task never leaves [`SyncTraffic::outbound_in_flight`] above zero.
+pub(crate) struct OutboundDialGuard<'a> {
+    traffic: &'a SyncTraffic,
+}
+
+impl Drop for OutboundDialGuard<'_> {
+    fn drop(&mut self) {
+        self.traffic.outbound.fetch_sub(1, Ordering::AcqRel);
+    }
 }
 
 impl SyncTraffic {
@@ -91,6 +107,23 @@ impl SyncTraffic {
             Ok(map) => map.values().filter(|&&at| at >= since).count(),
             Err(_) => 0,
         }
+    }
+
+    /// Mark one outbound dial as running until the guard drops.
+    pub(crate) fn begin_outbound(&self) -> OutboundDialGuard<'_> {
+        self.outbound.fetch_add(1, Ordering::AcqRel);
+        OutboundDialGuard { traffic: self }
+    }
+
+    /// Outbound dials running right now, from any path (boot, catch-up,
+    /// gossip, pairing, forced pass).
+    ///
+    /// Only a reader deciding "nobody was reached" may use this, to hold that
+    /// verdict back while a dial is still on the wire. It never says a device
+    /// is settled: an unreachable peer is re-dialed every few seconds, so this
+    /// is rarely zero on a device that is worse off.
+    pub(crate) fn outbound_in_flight(&self) -> usize {
+        self.outbound.load(Ordering::Acquire)
     }
 
     /// The counters as of now.
@@ -207,5 +240,39 @@ mod tests {
         traffic.record_exchange(peer());
         traffic.record_sent(1);
         assert_eq!(traffic.snapshot().ops_sent, 1);
+    }
+
+    #[test]
+    fn an_outbound_dial_counts_while_it_runs_and_stacks() {
+        let traffic = SyncTraffic::default();
+        assert_eq!(traffic.outbound_in_flight(), 0);
+
+        let first = traffic.begin_outbound();
+        let second = traffic.begin_outbound();
+        assert_eq!(traffic.outbound_in_flight(), 2);
+        drop(first);
+        assert_eq!(traffic.outbound_in_flight(), 1);
+        drop(second);
+        assert_eq!(traffic.outbound_in_flight(), 0);
+    }
+
+    /// `delta_sync` has many `?` returns after the guard is taken, and a dial
+    /// whose task is cancelled never reaches any of them. A count stuck above
+    /// zero would hold every "nobody was reached" verdict to its full budget.
+    #[test]
+    fn a_failed_dial_gives_its_count_back() {
+        fn dial(traffic: &SyncTraffic) -> Result<(), &'static str> {
+            let _running = traffic.begin_outbound();
+            Err("connect failed")?;
+            Ok(())
+        }
+        let traffic = SyncTraffic::default();
+        assert!(dial(&traffic).is_err());
+        assert_eq!(traffic.outbound_in_flight(), 0);
+
+        let dropped_mid_await = traffic.begin_outbound();
+        assert_eq!(traffic.outbound_in_flight(), 1);
+        drop(dropped_mid_await);
+        assert_eq!(traffic.outbound_in_flight(), 0);
     }
 }

@@ -40,6 +40,9 @@ pub use health::{run_delta_sync_tracking_health, spawn_responder_with_health, He
 mod ingest;
 pub use ingest::{ingest_ops, ingest_ops_outcome, IngestOutcome};
 
+mod in_flight;
+pub use in_flight::{run_force_sync_with, HeldDial, InFlightSet};
+
 /// Authorize `peer` as an approved device for the responder rooted at
 /// `workspace_root`, by writing a minimal [`PeerEntry`] into its
 /// `<root>/.outl/peers.json` — the same file real pairing writes.
@@ -456,18 +459,14 @@ pub async fn run_force_sync(
     actor: ActorId,
     peer_ready_tx: std::sync::mpsc::Sender<()>,
 ) {
-    let peers_path = workspace_peers_path(&workspace_root);
-    crate::engine_force_sync::force_sync_addrs(
-        &crate::peer_conn::PeerConnections::new(endpoint),
+    run_force_sync_with(
+        endpoint,
         addrs,
-        &workspace_root,
-        &Arc::new(RwLock::new(workspace_id)),
+        workspace_root,
+        workspace_id,
         actor,
-        &peer_ready_tx,
-        &std::sync::Arc::new(tokio::sync::Mutex::new(())),
-        &Arc::new(std::sync::Mutex::new(std::collections::HashSet::new())),
-        &crate::progress::ProgressSink::default(),
-        &|nid| crate::peer_label::peer_log_label(&peers_path, nid),
+        peer_ready_tx,
+        &InFlightSet::default(),
     )
     .await
 }

@@ -24,6 +24,7 @@ use super::*;
 
 mod ffi;
 mod log;
+mod outcome;
 mod pins;
 
 const POLL: Duration = Duration::from_millis(5);
@@ -44,6 +45,10 @@ struct FakeState {
     unqueueable: AtomicBool,
     /// Every probe panics.
     panics: AtomicBool,
+    /// A pass completes without reaching any peer (every dial failed).
+    reaches_nobody: AtomicBool,
+    /// Outbound dials on the wire.
+    outbound: AtomicUsize,
 }
 
 #[derive(Clone, Default)]
@@ -68,8 +73,10 @@ impl BgTransport for Fake {
             let state = Arc::clone(state);
             std::thread::spawn(move || {
                 std::thread::sleep(Duration::from_millis(20));
-                state.received.fetch_add(12, Ordering::SeqCst);
-                state.peers.store(1, Ordering::SeqCst);
+                if !state.reaches_nobody.load(Ordering::SeqCst) {
+                    state.received.fetch_add(12, Ordering::SeqCst);
+                    state.peers.store(1, Ordering::SeqCst);
+                }
                 state.completed.fetch_max(seq, Ordering::SeqCst);
             });
         }
@@ -93,6 +100,10 @@ impl BgTransport for Fake {
 
     fn peers_reached_since(&self, _since: Instant) -> usize {
         self.0.peers.load(Ordering::SeqCst)
+    }
+
+    fn outbound_dials(&self) -> usize {
+        self.0.outbound.load(Ordering::SeqCst)
     }
 }
 
@@ -409,7 +420,7 @@ fn a_registered_transport_that_never_starts_is_never_success() {
 fn the_peer_count_is_zero_when_iroh_is_disabled_and_unknown_when_unreadable() {
     let bg = BgSync::new();
     assert_eq!(bg.peer_count_or_unknown(), -1);
-    bg.mark_disabled();
+    bg.mark_disabled(DisableReason::Config);
     assert_eq!(bg.peer_count_or_unknown(), 0);
 
     let corrupt = tempfile::tempdir().expect("tempdir");
@@ -476,7 +487,7 @@ fn dont_wait_returns_no_transport_immediately() {
 #[test]
 fn a_disabled_slot_is_no_transport_immediately_even_when_waiting() {
     let bg = BgSync::new();
-    bg.mark_disabled();
+    bg.mark_disabled(DisableReason::Config);
     let started = Instant::now();
     let result = drive(&bg, 5_000, RegistrationWait::Wait);
     assert!(started.elapsed() < Duration::from_millis(500));

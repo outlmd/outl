@@ -272,12 +272,13 @@ Paying all of that for a handover is a bad trade.
 
 ### The one thing that is genuinely unlike iOS
 
-When iOS grants a `BGProcessingTask` or `BGAppRefreshTask` it **launches the app**, so the Tauri setup hook runs and the transport is built (and then started, on request) while the handler waits for it — see [ios-platform.md → A window that cold-launches the app](ios-platform.md#a-window-that-cold-launches-the-app).
+When iOS grants a `BGProcessingTask` or `BGAppRefreshTask` it **launches the app**, so the Tauri setup hook runs and the transport is built (and then started, on request) while the handler waits for it.
+See [ios-platform.md → A window that cold-launches the app](ios-platform.md#a-window-that-cold-launches-the-app).
 
 WorkManager does not.
 It starts the process and `Application.onCreate` (plus the `androidx.startup` content providers), but **no Activity** — so Tauri never boots, no `IrohSyncTransport` is ever created, and `bg_sync::register` is never called.
 That is why the Android entry point is a **no-wait variant** of the pass iOS runs: iOS waits for the registration slot to leave Pending before it decides anything, and in a cold WorkManager process that would burn the whole cap on a registration that will never arrive.
-A periodic run in a process that has since been killed therefore syncs nothing, and says so: `SyncWorker` logs `bg-sync: periodic pass skipped, no transport in this process` and returns `Result.success()`.
+A periodic run in a process that has since been killed therefore syncs nothing, and says so: `SyncWorker` logs `bg-sync: periodic pass did not settle (no transport here, not ready, timed out, or no peer reachable)` and returns `Result.success()`.
 It does **not** retry — the retry would land in the same cold process, and a retry is never expedited, so it would spend quota to achieve nothing.
 
 So the periodic schedule is a catch-up for a **frozen** app, not for a **killed** one.
@@ -293,7 +294,7 @@ Closing it needs a headless transport bootstrap — open the workspace and start
 
 | Kotlin | JNI symbol | Returns |
 |---|---|---|
-| `NativeSync.backgroundSync()` | `Java_app_outl_mobile_1app_NativeSync_backgroundSync` | `true` only when the pass ended `Synced` or `NothingPending`; `false` for every other outcome, no transport in this process included. The signature is unchanged: the outcome is not exposed to Kotlin |
+| `NativeSync.backgroundSync()` | `Java_app_outl_mobile_1app_NativeSync_backgroundSync` | `true` only when the pass ended `Synced` or `NothingPending`; `false` for every other outcome, including `Unreachable` and no transport in this process. The signature is unchanged: the outcome is not exposed to Kotlin |
 | `NativeSync.peerCount()` | `Java_app_outl_mobile_1app_NativeSync_peerCount` | paired devices, read fresh from `peers.json` |
 | `OutlCapture.write(dir, text, url, source, ms)` | `Java_app_outl_mobile_1app_OutlCapture_write` | `false` = nothing saved (blank input or a failed write) |
 
@@ -316,7 +317,7 @@ Rules that keep this from crashing:
    WorkManager instantiates it reflectively from the persisted class name, and work-runtime's consumer ProGuard rule (`-keep public class * extends ListenableWorker`) only matches public classes.
    A minified release build with the class hidden fails at runtime, long after the build went green.
 
-The Rust bodies these wrap (`drive_sync` and the peer-count read) are **not** `cfg`-gated — only the exported symbols are.
+The Rust bodies these wrap (`drive_sync` and the peer-count read) are **not** `cfg`-gated; only the exported symbols are.
 That is what keeps them covered by the host test suite, where neither platform's exports are compiled.
 
 ---

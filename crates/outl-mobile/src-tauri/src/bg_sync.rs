@@ -33,10 +33,14 @@
 //! peer was dialed.
 //!
 //! **The peer count is three-valued.** `-1` is unknown (nothing registered yet,
-//! or `peers.json` unreadable), `0` is a confirmed zero (iroh is off, or the
-//! list is empty), and a positive number is the count. The schedulers gate
-//! *scheduling itself* on having someone to sync with, and reading "unknown" as
-//! zero cancelled the schedule on exactly the launches that had no answer yet.
+//! `peers.json` unreadable, or the transport failed to come up for a reason a
+//! relaunch may fix), `0` is a confirmed zero (the config selects the file
+//! transport, or the list is empty), and a positive number is the count. The
+//! schedulers gate *scheduling itself* on having someone to sync with, and
+//! reading "unknown" as zero cancelled the schedule on exactly the launches
+//! that had no answer yet. A busy endpoint or a build error is unknown, never
+//! zero: Swift answers a zero by cancelling its task requests, so one transient
+//! failure would have ended background sync until the user paired again.
 //!
 //! **iOS takes its cap from the caller; Android cannot, so it doesn't.**
 //! Every iOS window knows a different ceiling and the flush's is only knowable
@@ -153,6 +157,9 @@ pub(crate) trait BgTransport: Send + Sync {
     fn traffic(&self) -> TrafficSnapshot;
     /// Distinct peers that completed an exchange at or after `since`.
     fn peers_reached_since(&self, since: Instant) -> usize;
+    /// Outbound dials on the wire right now. It may only hold back a verdict
+    /// of "no peer was reached"; it never says the device is settled.
+    fn outbound_dials(&self) -> usize;
 }
 
 impl BgTransport for IrohSyncTransport {
@@ -174,6 +181,9 @@ impl BgTransport for IrohSyncTransport {
     fn peers_reached_since(&self, since: Instant) -> usize {
         IrohSyncTransport::peers_reached_since(self, since)
     }
+    fn outbound_dials(&self) -> usize {
+        IrohSyncTransport::outbound_dials(self)
+    }
 }
 
 /// Asks the client to start the transport; `true` when this call was what
@@ -192,14 +202,31 @@ pub(crate) struct Registration {
     pub(crate) request_start: StartRequest,
 }
 
+/// Why `setup` left the slot without a transport.
+///
+/// A window treats every reason alike (no transport, a failure), but the peer
+/// count does not: only [`Self::Config`] is a durable "there will never be
+/// iroh here", which is the only thing allowed to read as a confirmed zero.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DisableReason {
+    /// The config selects the file transport. A user's choice, not a fault.
+    Config,
+    /// Another process on this device holds the endpoint. May not hold on the
+    /// next launch.
+    EndpointBusy,
+    /// The data dir, the identity or the peer store could not be set up.
+    Failed,
+}
+
 /// Where the process is in deciding whether it has a transport.
 #[derive(Clone)]
 pub(crate) enum SlotState {
     /// `setup` has not decided yet. Every cold launch starts here.
     Pending,
-    /// `setup` decided there will be no transport (config says file, no
-    /// endpoint here, identity unreadable). Final for the process.
-    Disabled,
+    /// `setup` decided there will be no transport in this process, for the
+    /// stated reason. Final for the process, but only [`DisableReason::Config`]
+    /// is final for the install.
+    Disabled(DisableReason),
     /// The transport exists. It may not be running.
     Registered(Registration),
 }
@@ -235,8 +262,8 @@ impl BgSync {
 
     /// Record that there will be no transport, so a window does not wait for
     /// one.
-    pub(crate) fn mark_disabled(&self) {
-        *self.slot.lock() = SlotState::Disabled;
+    pub(crate) fn mark_disabled(&self, reason: DisableReason) {
+        *self.slot.lock() = SlotState::Disabled(reason);
     }
 
     /// A copy of the slot, so no lock is held across a wait.
@@ -259,7 +286,10 @@ impl BgSync {
     pub(crate) fn peer_count_or_unknown(&self) -> i32 {
         match self.state() {
             SlotState::Pending => -1,
-            SlotState::Disabled => 0,
+            SlotState::Disabled(DisableReason::Config) => 0,
+            // Not a confirmed zero: Swift cancels its requests on a `0`, and a
+            // busy endpoint or a failed build may well work on the next launch.
+            SlotState::Disabled(_) => -1,
             SlotState::Registered(reg) => peer_count_at(&reg.workspace_root)
                 .map_or(-1, |n| i32::try_from(n).unwrap_or(i32::MAX)),
         }
@@ -286,8 +316,8 @@ pub(crate) fn register(
 }
 
 /// `setup` decided there will be no transport in this process.
-pub(crate) fn mark_disabled() {
-    global().mark_disabled();
+pub(crate) fn mark_disabled(reason: DisableReason) {
+    global().mark_disabled(reason);
 }
 
 /// Where `bg-sync-windows.json` goes: the app local data dir, beside
@@ -383,8 +413,8 @@ pub extern "C" fn outl_ios_peer_count_or_unknown() -> i32 {
 // NOT wait for a registration: WorkManager's cold process never boots Tauri,
 // so a slot still `Pending` will stay so, and waiting would spend the cap on
 // nothing. It returns `true` only for an outcome that means peers are up to
-// date (`synced`, `nothing_pending`); everything else — no transport, not
-// ready, timed out — is `false`, and `SyncWorker` completes the job either
+// date (`synced`, `nothing_pending`); everything else (no transport, not
+// ready, timed out, no peer reachable) is `false`, and `SyncWorker` completes the job either
 // way, since a retry would land in the same cold process. It records a window
 // of kind `android`; in that cold process no log directory was ever set, so
 // the record is skipped and only the log line remains.

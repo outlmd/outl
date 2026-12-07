@@ -10,9 +10,8 @@ use std::path::PathBuf;
 use outl_core::id::ActorId;
 use tracing::{debug, info, warn};
 
-use crate::engine::{
-    delta_sync, try_acquire_in_flight, AppendLock, InFlightPeers, SharedWorkspaceId,
-};
+use crate::coordination::{acquire_or_join_in_flight, InFlight};
+use crate::engine::{delta_sync, AppendLock, InFlightPeers, SharedWorkspaceId};
 use crate::peers::PeersStore;
 
 /// Run a single forced delta-sync pass over the current peer set.
@@ -25,8 +24,8 @@ use crate::peers::PeersStore;
 /// healthy peer just confirms convergence.
 ///
 /// It still honors the shared safety machinery: the per-peer in-flight guard
-/// (skip a peer already being dialed by boot / catch-up / gossip), the
-/// process-wide append lock (threaded into `delta_sync`), and health recording
+/// (join the dial boot / catch-up / gossip already has running instead of
+/// starting a second one), the process-wide append lock (threaded into `delta_sync`), and health recording
 /// for the status dot. Peers are resolved once from `peers.json` at call time.
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn force_sync_all(
@@ -105,14 +104,33 @@ pub(crate) async fn force_sync_addrs<L, D>(
 {
     let dials = addrs.into_iter().map(|addr| async move {
         let nid = addr.id;
-        // Coordinate with boot / catch-up / gossip dials: skip if one is
-        // already running for this peer (its result lands anyway).
-        let Some(_in_flight) = try_acquire_in_flight(in_flight, nid) else {
-            debug!(
-                "sync-now: sync to {} already in flight, skipping",
-                label(nid)
-            );
-            return;
+        // Coordinate with boot / catch-up / gossip dials without starting a
+        // second one: when one is already running for this peer, wait for it
+        // to end and let its result stand.
+        //
+        // Skipping is what this used to do, and it made the pass complete in
+        // milliseconds having dialed nobody, while the boot dial it skipped
+        // was still on the wire. A background window waits on this pass and
+        // reported "synced" to an OS that then suspended the app mid-dial.
+        // Only the dial running right now is awaited, never one that starts
+        // after it, so an offline peer costs one dial timeout, not the window.
+        let _in_flight = match acquire_or_join_in_flight(in_flight, nid) {
+            Some(InFlight::Acquired(guard)) => guard,
+            Some(InFlight::Running(running)) => {
+                debug!(
+                    "sync-now: joining the dial already in flight to {}",
+                    label(nid)
+                );
+                running.finished().await;
+                return;
+            }
+            None => {
+                warn!(
+                    "sync-now: in-flight map poisoned, not dialing {}",
+                    label(nid)
+                );
+                return;
+            }
         };
         let wid_snapshot = workspace_id
             .read()
