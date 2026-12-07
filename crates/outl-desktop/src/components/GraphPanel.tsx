@@ -46,6 +46,7 @@ import {
 import type { PageView } from "@outl/shared/api/types";
 
 import { graphTotals, label, listRows } from "../graph/filter";
+import { filterChipClass } from "../lib/chrome-classes";
 import { focusFirstRowOnOpen, rovingKeydown } from "../lib/keyboard-reach";
 import { appState, setAppState } from "../lib/store";
 
@@ -211,8 +212,7 @@ export function GraphPanel(props: GraphPanelDeps) {
   };
 
   const localSlug = () => focus() ?? appState.page?.slug ?? null;
-  const chip = (on: boolean) =>
-    `rounded-full px-2.5 py-0.5 ${on ? "bg-selected text-selected-fg" : "opacity-70 hover:opacity-100"}`;
+  const chip = (on: boolean) => filterChipClass(on ? "on" : "off");
 
   return (
     <Show when={appState.graphOpen}>

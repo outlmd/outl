@@ -5,8 +5,10 @@
  * - Toolbars and lists use roving focus: Tab enters once, arrows move
  *   inside, Home/End jump to the ends, and it wraps.
  * - F6 / Shift+F6 cycle the regions marked `data-outl-region`
- *   (sidebar, outline, chrome), the convention native apps use.
- * - Esc from the sidebar or the chrome puts you back in the outline.
+ *   (sidebar, outline, backlinks header, chrome), the convention native
+ *   apps use.
+ * - Esc from the sidebar, the chrome or the backlinks header puts you
+ *   back in the outline.
  * - The page header is a roving group of its own
  *   ({@link pageHeaderKeydown}), so the title's rename door and the two
  *   icon buttons beside the slug need no chord to reach.
@@ -157,6 +159,40 @@ export function pageHeaderKeydown(e: KeyboardEvent): void {
 }
 
 /**
+ * The Backlinks header's arrow stops: the fold toggle, a chip's ×, the
+ * filter button and the order toggle.
+ *
+ * Chrome, not catalog actions, for the reason {@link PAGE_HEADER_STOP}
+ * gives. Nothing else in the section is a stop: the rows are the cursor
+ * region's (`j` / `k`), and the Nested pages / Mentions headers stay
+ * pointer-only like their rows.
+ */
+export const BACKLINKS_STOP = "[data-backlinks-stop]";
+
+/**
+ * Wire as `onKeyDown` on the Backlinks `<header data-outl-region>`.
+ *
+ * Only from a stop, then a horizontal roving group. Two rules that are
+ * not obvious, both from the dispatcher listening on `window`:
+ *
+ * - **Enter and Space are the button's.** A focused `<button>` resolves
+ *   to Normal mode, where Enter is `OpenRefUnderCursor` and the
+ *   dispatcher `preventDefault`s it, so the button would never
+ *   activate. Stopping propagation here, without `preventDefault`, lets
+ *   the native activation run and keeps the dispatcher out of it.
+ * - **A consumed arrow stops too**, as {@link pageHeaderKeydown} does.
+ */
+export function backlinksHeaderKeydown(e: KeyboardEvent): void {
+  if (!(e.target as HTMLElement | null)?.closest?.(BACKLINKS_STOP)) return;
+  if (e.key === "Enter" || e.key === " ") {
+    e.stopPropagation();
+    return;
+  }
+  rovingKeydown(e, "horizontal", { items: BACKLINKS_STOP });
+  if (e.defaultPrevented) e.stopPropagation();
+}
+
+/**
  * Land focus on a list's first row once per open, when the rows arrive.
  *
  * {@link rovingKeydown} only moves focus that is already inside the
@@ -277,7 +313,13 @@ function enter(region: HTMLElement): void {
 export function cycleRegion(dir: 1 | -1): void {
   const all = regions();
   if (all.length === 0) return;
-  const at = all.findIndex((r) => r.contains(document.activeElement));
+  // The **innermost** region holding focus: the backlinks header sits
+  // inside the outline's `<main>`, and the first match would be that
+  // `<main>`, so F6 out of the header would re-enter it.
+  let at = -1;
+  all.forEach((r, i) => {
+    if (r.contains(document.activeElement)) at = i;
+  });
   const to = at < 0 ? (dir === 1 ? 0 : all.length - 1) : (at + dir + all.length) % all.length;
   enter(all[to]);
 }
@@ -293,7 +335,7 @@ export function installRegionKeys(): () => void {
     if (e.key !== "Escape" || isTextField(document.activeElement)) return;
     const region = (document.activeElement as HTMLElement | null)?.closest("[data-outl-region]");
     const name = region?.getAttribute("data-outl-region");
-    if (name === "sidebar" || name === "chrome") {
+    if (name === "sidebar" || name === "chrome" || name === "backlinks") {
       const outline = document.querySelector<HTMLElement>('[data-outl-region="outline"]');
       if (outline) {
         e.preventDefault();

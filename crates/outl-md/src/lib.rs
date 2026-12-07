@@ -45,6 +45,7 @@ pub mod tag;
 mod token;
 pub mod unlogged;
 pub mod view;
+pub mod view_state;
 pub mod wikilink;
 
 pub use asset::{asset_rel_path, hash_bytes, is_asset_link, is_safe_asset_name, ASSETS_DIR};
@@ -79,6 +80,7 @@ pub use sidecar::{
     Sidecar, SidecarBlock,
 };
 pub use slug::{slugify, UNTITLED_SLUG};
+pub use view_state::is_view_state_key;
 // `is_delimiter_row` and `split_cells` are deliberately not re-exported
 // here: they are reachable as `outl_md::table::…` and nothing outside
 // the module asks for them, so a root alias would be surface with no

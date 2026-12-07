@@ -244,7 +244,8 @@ First launch is two steps: pick the folder, then optionally pair a device.
 Skip the second and you still have a complete app.
 You land on today's journal.
 Click a block or press `i` to type, `Cmd/Ctrl+P` to jump to a page, `Cmd/Ctrl+J` for today, `?` with nothing focused for help.
-The sidebar (`Cmd/Ctrl+Shift+E`) and backlinks (`Cmd/Ctrl+Shift+B`) are one chord away.
+The sidebar (`Cmd/Ctrl+Shift+E`) is one chord away, and `Cmd/Ctrl+Shift+B` folds or unfolds the backlinks under the page.
+The filter button in the backlinks header narrows them by page, tag or words.
 The full tour is [Using outl on the desktop](desktop.md); chords are in [Shortcuts](shortcuts.md).
 
 ### On a phone

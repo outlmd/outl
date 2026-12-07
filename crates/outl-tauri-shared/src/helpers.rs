@@ -120,21 +120,31 @@ pub fn build_page_view(
     // on mobile. The frontend fetches backlinks lazily via the
     // `page_backlinks` command after the outline paints — same policy the
     // TUI has always used (lazy, cached, toggle-gated).
-    let backlinks_order = outl_config::load().display.backlinks_order;
     let mut view = page_view_from_tree_parts(
         meta,
         page_outline.nodes,
         outl_actions::property::page_properties(workspace, page_id),
-        backlinks_order,
+        resolved_backlinks_order(workspace),
     );
     view.warnings = page_outline.warnings;
     Ok(view)
 }
 
+/// The backlinks order a view shows: the workspace's synced
+/// `outl-backlinks-order`, and `[display] backlinks_order` from `config.toml`
+/// only when the workspace never set one (RFC 0683). The config read is
+/// a disk read, so it sits on the unset branch alone.
+pub fn resolved_backlinks_order(ws: &Workspace) -> BacklinksOrder {
+    outl_actions::view_prefs::backlinks_order(ws)
+        .unwrap_or_else(|| outl_config::load().display.backlinks_order)
+}
+
 /// The one place a [`PageView`] is assembled from its parts.
 ///
 /// Backlinks are empty and every open-path verdict is unset: those are
-/// stamped by the commands that actually run the check. Taking
+/// stamped by the commands that actually run the check. The synced view
+/// state (`section_folds`, `saved_backlinks_filter`) is `None` too, and
+/// only the open commands fill it (`PageView::with_view_prefs`). Taking
 /// `backlinks_order` as a value, instead of reading the config here, is
 /// what lets a batch (the journal stream) load it once for N days.
 pub fn page_view_from_tree_parts(
@@ -148,6 +158,8 @@ pub fn page_view_from_tree_parts(
         outline,
         backlinks: Vec::new(),
         backlinks_order,
+        section_folds: None,
+        saved_backlinks_filter: None,
         page_properties,
         warnings: Vec::new(),
         // Set by the open commands, which are the ones that attempt the
@@ -183,12 +195,11 @@ pub fn build_page_view_from_tree(
     let meta = page_meta_action(workspace, page_id)
         .ok_or_else(|| ActionError::NotInTree(page_id.to_string()))?;
     let outline = project_outline(workspace, page_id);
-    let backlinks_order = outl_config::load().display.backlinks_order;
     Ok(page_view_from_tree_parts(
         meta,
         outline,
         outl_actions::property::page_properties(workspace, page_id),
-        backlinks_order,
+        resolved_backlinks_order(workspace),
     ))
 }
 

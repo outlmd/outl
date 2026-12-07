@@ -1,0 +1,75 @@
+//! Sidebar and backlinks toggles. Same owner as `defaults.rs`, split out
+//! only because that file sits at its size ceiling.
+
+use super::chords::{shift_ctrl_ch, shift_meta_ch};
+use crate::action::Action;
+use crate::binding::{Binding, Mode};
+
+/// `Cmd/Ctrl+Shift+E` toggles the sidebar and `Cmd/Ctrl+Shift+B` folds
+/// the Backlinks section. Spelled for both OSes because the desktop
+/// adapter never rewrites `Cmd` to `Ctrl`: with only the `META` row,
+/// the chord never fired on Linux or Windows.
+pub(super) fn bindings() -> Vec<Binding> {
+    let sidebar = "Toggle sidebar";
+    let backlinks = "Fold or unfold backlinks";
+    vec![
+        Binding::new(
+            shift_meta_ch('e'),
+            Mode::Global,
+            Action::ToggleSidebar,
+            sidebar,
+        ),
+        Binding::new(
+            shift_ctrl_ch('e'),
+            Mode::Global,
+            Action::ToggleSidebar,
+            sidebar,
+        ),
+        Binding::new(
+            shift_meta_ch('b'),
+            Mode::Global,
+            Action::ToggleBacklinks,
+            backlinks,
+        ),
+        Binding::new(
+            shift_ctrl_ch('b'),
+            Mode::Global,
+            Action::ToggleBacklinks,
+            backlinks,
+        ),
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::action::Action;
+    use crate::binding::Mode;
+    use crate::{default_bindings, lookup, Chord, ChordSequence, Key, Modifiers};
+
+    fn global(mods: Modifiers, c: char) -> Option<Action> {
+        let seq = ChordSequence::chord(Chord::new(mods, Key::char(c)));
+        lookup(Mode::Global, &seq)
+    }
+
+    #[test]
+    fn panel_toggles_have_a_chord_on_both_oses() {
+        let meta = Modifiers::SHIFT | Modifiers::META;
+        let ctrl = Modifiers::SHIFT | Modifiers::CTRL;
+        for (c, action) in [('b', Action::ToggleBacklinks), ('e', Action::ToggleSidebar)] {
+            assert_eq!(global(meta, c), Some(action), "META+Shift+{c}");
+            assert_eq!(global(ctrl, c), Some(action), "Ctrl+Shift+{c}");
+        }
+    }
+
+    #[test]
+    fn the_backlinks_chord_is_labelled_as_a_fold_or_unfold() {
+        let rows: Vec<_> = default_bindings()
+            .into_iter()
+            .filter(|b| b.action == Action::ToggleBacklinks)
+            .collect();
+        assert_eq!(rows.len(), 2);
+        for row in rows {
+            assert_eq!(row.description, "Fold or unfold backlinks");
+        }
+    }
+}

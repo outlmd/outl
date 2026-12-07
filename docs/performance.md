@@ -232,6 +232,21 @@ So the warm fold time above is also how long a commit can wait while the graph i
 There is no live refresh while the graph is open, so this is paid once per open or per Global / Local / depth change, never per edit.
 Not measured on the maintainer's real graph, nor on a device; the generated workspaces are the only numbers so far.
 
+## The backlinks filter, on the busiest page
+
+The filter (issue #685) runs in `shape_reply` on every `page_backlinks` while a page has one, so it is on the path every peer reload and cross-page commit takes.
+Cost on the maintainer's graph (3,520 pages, release build, a copy of the `.md` and `.outl` files, `crates/outl-actions/tests/bench_backlinks_filter.rs`), page `buser`, median of 7:
+
+| | time |
+| --- | --- |
+| empty filter (the branch every page without one takes) | 0 |
+| one page include clause (`hit_mentions` + one name table + apply, 854 → 450 hits) | 3.1 ms |
+| one text include clause (no name table) | 0.6 ms |
+| `backlink_facets` (1,215 candidates; only while the popover is open) | 3.7 ms |
+
+The page clause is the expensive branch because it builds the key → pages table, once per reply and never for a text-only filter (`name_tables_are_built_once_and_only_when_needed`).
+Not measured on a device.
+
 ## The checklist
 
 Before merging anything on a hot path — a sync exchange, a boot phase, a command the frontend polls, a render:

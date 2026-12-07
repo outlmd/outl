@@ -111,7 +111,6 @@ function mountWithStaleZoom(rows: number): {
 } {
   setAppState({
     page: { id: "tag-page", slug: "project", title: "project", kind: "page" },
-    backlinksOpen: true,
     backlinksLoading: false,
     backlinks: Array.from({ length: rows }, (_, i) => backlink(i)),
     backlinksOrder: "newest",

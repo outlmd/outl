@@ -314,13 +314,12 @@ impl App {
             return;
         };
         // Same edge treatment the GUI commands do: strip the `::` the
-        // user copies along with the key, then judge the result. The
-        // TUI writes straight into the AST (never through
-        // `outl_actions::set_property`), so skipping this is how the
-        // same keystrokes produced `oura-date::` here and `oura-date`
-        // on desktop, in one op log.
+        // user copies along with the key, then judge the result. The TUI
+        // writes straight into the AST, so skipping this is how the same
+        // keystrokes produced `oura-date::` here and `oura-date` on desktop.
         let key = outl_actions::property::normalize_key(&edit.key);
-        if let Some(why) = outl_actions::property::key_rejection(&key) {
+        let page_scope = p.scope == PropertyScope::Page;
+        if let Some(why) = outl_actions::view_prefs::key_rejection_in(&key, page_scope) {
             p.message = Some(why);
             return;
         }
@@ -345,11 +344,12 @@ impl App {
                 edit.value.trim().to_string(),
             )
         };
-        if let Some(why) = outl_actions::property::key_rejection(&key) {
-            if let Some(Overlay::Properties(ref mut p)) = self.overlay {
+        if let Some(Overlay::Properties(ref mut p)) = self.overlay {
+            let page_scope = p.scope == PropertyScope::Page;
+            if let Some(why) = outl_actions::view_prefs::key_rejection_in(&key, page_scope) {
                 p.message = Some(why);
+                return;
             }
-            return;
         }
         if let Err(why) = self.write_property(&key, &value) {
             return self.show_property_refusal(why);

@@ -469,6 +469,14 @@ pub fn capability_support(cap: Capability) -> ClientSupport {
             mobile: Full,
         },
 
+        // The filter is synced per page (RFC 0683). Desktop edits it in the
+        // header popover; mobile shows the chips and removes one; the TUI lists every row.
+        Capability::BacklinkFilter => ClientSupport {
+            tui: Missing(why::TUI_NO_BACKLINK_FILTER),
+            desktop: Full,
+            mobile: Partial(why::MOBILE_PARTIAL_BACKLINK_FILTER),
+        },
+
         // The `/quote` row of the inline slash menu on both GUI clients,
         // which `@outl/shared/slash`'s `createNativeSlashOps` routes to
         // the `toggle_quote` command every Tauri client registers. The

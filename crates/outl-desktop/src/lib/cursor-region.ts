@@ -20,6 +20,7 @@ import {
   type BacklinkRow,
   flattenBacklinkRows,
 } from "@outl/shared/backlink-edit";
+import { sectionFolded } from "@outl/shared/section-fold";
 
 import { appState, setAppState, zoomView } from "./store";
 
@@ -74,18 +75,19 @@ export function backlinkRowByKey(key: string): BacklinkRow | undefined {
  *
  * Two conditions, and neither is optional:
  *
- * - **`backlinksOpen`.** `ToggleBacklinks` is a **`Global`** binding
+ * - **Not folded.** `ToggleBacklinks` is a **`Global`** binding
  *   (`defaults.rs`), so `Cmd+Shift+B` fires from anywhere, including from
- *   inside a row's textarea — and `togglePanel` flips the flag and
- *   nothing else. No writer of `selectedBacklinkBlockId` or
- *   `editingBacklink` is reached, and removing a node from the DOM does
- *   not reliably fire `blur` in either engine. So the fields survive a
- *   section that has left the screen.
+ *   inside a row's textarea, and it folds the section
+ *   (`@outl/shared/section-fold`). A folded section draws no rows, and
+ *   removing a node from the DOM does not reliably fire `blur` in either
+ *   engine, so the fields can outlive it. `toggleBacklinksFold` commits an
+ *   open editor and lands the cursor, but that is the landing; **this
+ *   gate is the safety**, and it holds for a writer that is not it.
  * - **No zoom.** `<PageSections zoomed>` draws nothing belonging to the
- *   page, so the rows are gone with `backlinksOpen` still true.
+ *   page, so the rows are gone with the section still unfolded.
  *
- * **Clearing the fields in `togglePanel` was the alternative, and it is
- * the wrong shape**: it spreads the rule to a writer, which is exactly
+ * **Clearing the fields in every writer was the alternative, and it is
+ * the wrong shape**: it spreads the rule to writers, which is exactly
  * what the cursor-exclusion rule below was rewritten to stop. The
  * accessor is where a rule survives a new writer.
  *
@@ -136,7 +138,7 @@ export function backlinkRowIds(): string[] {
  * {@link backlinkRowIds}'s own doc exists to prevent.
  */
 function sectionOnScreen(): boolean {
-  return appState.backlinksOpen && zoomView() === null;
+  return !sectionFolded("backlinks") && zoomView() === null;
 }
 
 /**

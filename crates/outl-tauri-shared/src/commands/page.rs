@@ -14,8 +14,9 @@ use outl_md::index::WorkspaceIndex;
 use outl_md::search::{rank_pages, SearchQuery};
 use outl_md::{BlockEntry, BlockIndex};
 
-use crate::commands::page_backlinks::compute_backlinks_offloaded;
+use crate::commands::page_backlinks::backlinks_reply;
 pub use crate::commands::page_backlinks::SUBTREE_NODE_BUDGET;
+use crate::commands::view_prefs::ReplyWrite;
 use crate::commit::finish_in_page;
 use crate::helpers::{
     build_page_view, parse_date, parse_node_id, reproject_stale_md, with_ws, with_ws_mut,
@@ -204,40 +205,30 @@ pub fn emoji_search(query: String, limit: usize) -> Result<Vec<outl_md::emoji::E
 /// unknown slug is a soft error the frontend can ignore (the page may
 /// have just been deleted).
 pub async fn page_backlinks<S: AppHost>(state: &S, slug: String) -> Result<BacklinksReply, String> {
-    let root = state.storage_root()?;
-    let workspace = state.workspace_arc();
-    let index = state.backlink_index();
-    let barrier = state.projection_writer().map(|w| w.barrier());
-    compute_backlinks_offloaded(workspace, index, barrier, root, slug).await
+    backlinks_reply(state, slug, None).await
 }
 
-/// Persist the backlinks-list direction (`[display] backlinks_order`,
-/// issue #142) and return `slug`'s backlinks re-sorted under the new
-/// order.
+/// Set the backlinks-list direction (issue #142) and return `slug`'s
+/// backlinks re-sorted under it.
 ///
-/// A pure display preference — it lives in `config.toml`, never the op
-/// log, and does not converge between devices (same policy as the
-/// theme). Returns only the re-sorted [`BacklinksReply`] (not a whole
-/// `PageView`): the panel already has the outline, it just swaps the
-/// backlinks list. Unknown `order` values fall back to `newest` rather
-/// than erroring — a UI toggle can't produce anything else.
+/// The direction is a **workspace** value now (RFC 0683): an
+/// `Op::SetProp` under `outl-backlinks-order`, so it converges between devices
+/// and holds under `managed = true`, where saving `config.toml` was a
+/// silent no-op. `[display] backlinks_order` is only the default for a
+/// workspace that never set one. Returns only the re-sorted
+/// [`BacklinksReply`] (not a whole `PageView`): the panel already has the
+/// outline. Unknown `order` values fall back to `newest` rather than
+/// erroring: a UI toggle can't produce anything else.
 pub async fn set_backlinks_order<S: AppHost>(
     state: &S,
     order: String,
     slug: String,
 ) -> Result<BacklinksReply, String> {
-    let mut cfg = outl_config::load();
-    cfg.display.backlinks_order = match order.as_str() {
+    let order = match order.as_str() {
         "oldest" => outl_config::BacklinksOrder::Oldest,
         _ => outl_config::BacklinksOrder::Newest,
     };
-    outl_config::save(&cfg).map_err(|e| e.to_string())?;
-
-    let root = state.storage_root()?;
-    let workspace = state.workspace_arc();
-    let index = state.backlink_index();
-    let barrier = state.projection_writer().map(|w| w.barrier());
-    compute_backlinks_offloaded(workspace, index, barrier, root, slug).await
+    backlinks_reply(state, slug, Some(ReplyWrite::Order(order))).await
 }
 
 /// Resolve a batch of block ids to the distinct page/journal slugs they
@@ -324,7 +315,9 @@ pub fn open_ref<S: AppHost>(
     }
     with_ws(state, |ws| {
         let view = build_page_view(ws, &root, id).map_err(|e| e.to_string())?;
-        Ok(view.with_ahead_of_log_check(outcome.ahead_of_log))
+        Ok(view
+            .with_ahead_of_log_check(outcome.ahead_of_log)
+            .with_view_prefs(ws, id))
     })
 }
 

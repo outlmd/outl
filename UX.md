@@ -34,7 +34,7 @@ principles:
   - never block a keystroke
   - silence is the defect
   - refuse rather than delete
-  - view state is local, disagreement converges
+  - state of the screen is local, state of the page converges
   - interruption is always opt-in
   - structure on demand, prose always
   - one owner per user-visible fact
@@ -334,14 +334,20 @@ sends every block to the trash on every device.
 
 Deletion itself follows the rule: a deleted block is moved to `TRASH_ROOT`, never physically removed.
 
-### 5. View state is local; disagreement converges
+### 5. State of the screen is local; state of the page converges
 
 Before adding state, ask whether two devices can disagree about it and whether they should reconcile.
 
-- **Yes → it is an `Op`.** Fold state is `Op::SetCollapsed`; a snooze is `Op::SnoozeRemind`.
-- **No → it never leaves the device.** Zoom is pure frontend state that never reaches Rust. Theme
-  choice, backlinks order, quiet hours and the enabled flag live in device-local config. "This device
-  already fired that reminder" lives in a workspace dotfile that no transport replicates.
+- **Yes → it is an `Op`.** Fold state is `Op::SetCollapsed`, a snooze is `Op::SnoozeRemind`.
+  So is the **state that decides what content the page shows**: the backlinks filter, the backlinks order and which sections are folded ([RFC 0683](docs/rfcs/0683-synced-backlinks-view.md)).
+  Set a filter on the desktop and the phone shows the same rows.
+- **No → it never leaves the device.** This is the **state of this screen**: zoom, scroll, the focused day, focus mode,
+  the journal-stream key, theme choice, tips and toolbar order. Zoom is pure frontend state that never reaches Rust.
+  Quiet hours and the enabled flag live in device-local config. "This device already fired that reminder"
+  lives in a workspace dotfile that no transport replicates.
+
+The cut line: if two devices showing different answers would make the *page* look wrong, it converges. If it would only make the *screen* look different, it stays.
+`[display] backlinks_order` in config is only the default for a workspace where no device has chosen yet.
 
 The reminders split is the clearest statement of the rule: snoozing on the phone must silence the laptop,
 and the phone having buzzed must not stop the laptop from buzzing.
@@ -781,7 +787,7 @@ thread is a `SIGKILL`, not a slow frame.
 
 1. **Name it in the user's vocabulary**, following the surface's convention (Glossary above). Check the
    word is not already taken by a different concept.
-2. **Decide whether it converges.** Two devices disagreeing → `Op`. Otherwise device-local, and say which
+2. **Decide whether it converges.** Does it decide what content the page shows? Then it is an `Op`. Is it the state of this screen? Then device-local, and say which
    file holds it and what cleans it up (root [`CLAUDE.md`](CLAUDE.md) invariant 9).
 3. **Put the logic in `outl-actions`** if more than one client needs it — before its first use, not after
    the second client copies it ([`docs/clients.md`](docs/clients.md#when-to-put-logic-in-outl-actions)).

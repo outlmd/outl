@@ -49,11 +49,26 @@ pub struct PageView {
     pub page: PageMeta,
     pub outline: Vec<OutlineNode>,
     pub backlinks: Vec<Backlink>,
-    /// Direction `backlinks` was sorted in (`[display] backlinks_order`,
-    /// issue #142). Carried on the view so a client's direction toggle
-    /// shows the right arrow at boot without a separate settings read.
-    /// Serialises as `"newest"` / `"oldest"`.
+    /// Direction `backlinks` was sorted in (issue #142): the workspace's
+    /// synced `outl-backlinks-order`, and `[display] backlinks_order` only when
+    /// the workspace never set one (RFC 0683). Serialises as `"newest"` /
+    /// `"oldest"`. The desktop does not read it (its direction comes with
+    /// the rows, from `BacklinksReply`); the phone compares it with the
+    /// reply on screen to notice a peer's change.
     pub backlinks_order: outl_config::BacklinksOrder,
+    /// Which sections are folded, synced across devices (RFC 0683).
+    ///
+    /// `Some` **only** on the open commands' views (`with_view_prefs`).
+    /// A stream batch, a snapshot or a mutation reply was built earlier
+    /// than the user's last click, and hydrating a client from one would
+    /// flip a fold back, so those carry `None` and no client reads them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub section_folds: Option<outl_actions::SectionFolds>,
+    /// The page's stored backlinks filter, un-relabelled (the open
+    /// commands only, like `section_folds`). The phone compares it with
+    /// `BacklinksReply.saved_backlinks_filter` to notice a peer's change.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saved_backlinks_filter: Option<outl_actions::BacklinkFilter>,
     /// The page's own `key:: value` properties, alpha-sorted, with the
     /// structural keys (`page-slug`, `page-kind`) filtered out by
     /// `outl_actions::property::page_properties`.
@@ -115,6 +130,19 @@ impl PageView {
     pub fn with_ahead_of_log_check(mut self, ahead: Option<MdAheadOfLog>) -> Self {
         self.md_ahead_of_log = ahead;
         self.md_ahead_of_log_checked = true;
+        self
+    }
+
+    /// Stamp the synced view state (folds and the stored filter) onto an
+    /// open command's view: two hash lookups, see `outl_actions::view_prefs`.
+    #[must_use]
+    pub fn with_view_prefs(
+        mut self,
+        ws: &outl_core::workspace::Workspace,
+        page: outl_core::id::NodeId,
+    ) -> Self {
+        self.section_folds = Some(outl_actions::view_prefs::section_folds(ws));
+        self.saved_backlinks_filter = Some(outl_actions::view_prefs::backlinks_filter(ws, page));
         self
     }
 
@@ -355,8 +383,20 @@ mod tests {
 #[derive(Debug, Clone, Serialize)]
 pub struct BacklinksReply {
     pub backlinks: Vec<Backlink>,
-    /// Direction the list was sorted in (`[display] backlinks_order`).
+    /// Direction the list was sorted in: the workspace's synced order, the
+    /// `[display] backlinks_order` default only when it was never set.
     pub backlinks_order: outl_config::BacklinksOrder,
+    /// The page's synced filter (#685, RFC 0683) that narrowed this reply,
+    /// relabelled to current titles with the current page's own clause
+    /// dropped. A client that edits it sends it back as `base`.
+    pub backlinks_filter: outl_actions::BacklinkFilter,
+    /// The stored filter exactly as the workspace holds it, before the
+    /// relabel. The phone compares it with `PageView.saved_backlinks_filter`
+    /// to notice a peer's change without a "last seen" map.
+    pub saved_backlinks_filter: outl_actions::BacklinkFilter,
+    /// Direct backlinks **before** the filter, so a client can say
+    /// "12 of 312".
+    pub backlinks_total: usize,
     /// Blocks that reached this page only through a descendant —
     /// `#os/linux` arriving at `os` (issue #275). **Capped** at
     /// `commands::page_backlinks::NAMESPACE_BACKLINK_CAP`;

@@ -221,7 +221,12 @@ pub fn set_block_property<S: AppHost>(
     let node = parse_node_id(&block_id)?;
     // Same order as `set_page_property`: clean first, judge after.
     let key = outl_actions::property::normalize_key(&key);
-    if let Some(why) = outl_actions::property::key_rejection(&key) {
+    // The view-state keys are refused on a page root only; on a block they
+    // are an ordinary property.
+    let refusal = with_ws(state, |ws| {
+        Ok(outl_actions::view_prefs::key_rejection_on(ws, node, &key))
+    })?;
+    if let Some(why) = refusal {
         return Err(why);
     }
     let key = key.as_str();

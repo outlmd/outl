@@ -137,6 +137,13 @@ pub fn set(ctx: &mut WsCtx, page: &str, assignment: &str) -> Result<Value, ApiEr
 /// `prop get` would return `""` while the projection omits the line,
 /// and a peer that rebuilds from the file would drop the key.
 pub fn set_kv(ctx: &mut WsCtx, page: &str, key: &str, value: &str) -> Result<Value, ApiError> {
+    // A synced view-state key written here as bare text would win LWW
+    // over a real value from another device, so refuse it like `delete`.
+    if let Some(why) =
+        outl_actions::property::key_rejection(&outl_actions::property::normalize_key(key))
+    {
+        return Err(ApiError::new(codes::INVALID_ARG, why));
+    }
     let value = value.trim();
     if value.is_empty() {
         let mut cleared = delete(ctx, page, key)?;
@@ -172,6 +179,13 @@ pub fn delete(ctx: &mut WsCtx, page: &str, key: &str) -> Result<Value, ApiError>
 
 /// Get a property by key. Returns `null` value when unset.
 pub fn get(ctx: &WsCtx, page: &str, key: &str) -> Result<Value, ApiError> {
+    // Same refusal as `block prop get`: a view-state value is not a
+    // property, and its raw `List` would read as a meaningless string.
+    if let Some(why) =
+        outl_actions::view_prefs::view_state_rejection(&outl_actions::property::normalize_key(key))
+    {
+        return Err(ApiError::new(codes::INVALID_ARG, why));
+    }
     let id = resolve_page(ctx, page)?;
     match ctx.workspace.tree().property(id, key) {
         Some(value) => Ok(json!({

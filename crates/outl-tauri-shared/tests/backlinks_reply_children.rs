@@ -288,7 +288,8 @@ fn count(src: &str, needle: &str) -> usize {
 }
 
 /// A subtree is copied once per direct hit, in `shape_reply`, and
-/// fetched (as a refcount) once per direct hit, in `look_up`. Anything
+/// fetched (as a refcount) once per direct hit, in `look_up_hits` (the
+/// one owner shared by the reply and the facets command). Anything
 /// else is a second ask: the `Backlink` clones inside `collect_by_keys`
 /// run under the workspace lock, so a deep copy there is the #179 shape.
 #[test]
@@ -306,7 +307,7 @@ fn a_subtree_is_copied_once_and_only_after_the_locks_drop() {
     assert_eq!(
         count(src, ".subtree("),
         1,
-        "the lookup fetches each hit's Arc once, in `look_up`"
+        "the lookup fetches each hit's Arc once, in `look_up_hits`"
     );
     assert_eq!(
         count(src, "SubtreeBudget::new("),

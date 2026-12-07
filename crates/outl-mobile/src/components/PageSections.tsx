@@ -23,6 +23,8 @@ export interface PageSectionsProps {
   pageKind: PageMeta["kind"] | undefined;
   /** Flip newest ⇄ oldest; the host persists it and swaps the reply in. */
   onToggleOrder: () => void;
+  /** Remove one filter clause (the ×); the host writes and swaps the reply in. */
+  onRemoveFilterClause?: (index: number) => void | Promise<void>;
   /**
    * A mutation through a backlink row landed, naming the page it landed
    * on. Everything that follows is the host's (`Journal.backlinks.ts`):
@@ -96,7 +98,9 @@ export function PageSections(props: PageSectionsProps): JSX.Element {
       <Show
         when={lateSectionVisible({
           answered: props.backlinks !== undefined,
-          count: props.backlinks?.backlinks.length ?? 0,
+          // The pre-filter total, so a journal whose rows are all filtered
+          // out keeps its section and with it the way to clear the filter.
+          count: props.backlinks?.backlinks_total ?? props.backlinks?.backlinks.length ?? 0,
           // A regular page keeps the discoverability box once the scan
           // says zero; a journal does not.
           keepWhenEmpty: props.pageKind === "page",
@@ -105,6 +109,9 @@ export function PageSections(props: PageSectionsProps): JSX.Element {
         <BacklinksSection
           backlinks={props.backlinks?.backlinks ?? []}
           order={props.backlinks?.backlinks_order ?? "newest"}
+          total={props.backlinks?.backlinks_total}
+          filter={props.backlinks?.backlinks_filter}
+          onRemoveFilterClause={props.onRemoveFilterClause}
           onToggleOrder={props.onToggleOrder}
           onEditCommitted={props.onEditCommitted}
           onError={props.onError}
@@ -121,6 +128,7 @@ export function PageSections(props: PageSectionsProps): JSX.Element {
 
       <NestedPages
         class="px-5 pt-4"
+        headerClass="min-h-11"
         children={props.backlinks?.namespace_children ?? []}
         // Always a regular page: `outl_actions::namespace::descendants`
         // filters journals out, pinned by `a_journal_is_never_nested`.
@@ -129,6 +137,7 @@ export function PageSections(props: PageSectionsProps): JSX.Element {
 
       <NamespaceMentions
         class="px-5 pt-4"
+        headerClass="min-h-11"
         backlinks={props.backlinks?.namespace_backlinks ?? []}
         total={props.backlinks?.namespace_backlinks_total ?? 0}
         onOpen={(slug) => props.onOpenPage(slug, "page")}

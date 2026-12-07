@@ -117,8 +117,9 @@ Every client renders it as a dimmed trail above the citing block.
 `outl_actions::sort_backlinks(links, newest_first)` (`crates/outl-actions/src/backlinks_sort.rs`) is **group-stable**.
 Each source page's blocks stay contiguous and in DFS order; pages sort by their most recently referenced block.
 `block_id` is a ULID, so lexicographic order already tracks creation time and no extra read is needed.
-The direction comes from `[display] backlinks_order` and is a pure display preference that never converges between devices — same class as `theme.preset`.
-Every client calls this one function, so the direction cannot drift: the TUI toggles it with `Ctrl+O`, the desktop and mobile panels expose a header button, and all three persist through `outl_config`.
+The direction is workspace state that converges between devices ([RFC 0683](0683-synced-backlinks-view.md)): the `outl-backlinks-order` key on the root node, read and written only through `outl_actions::view_prefs`.
+`[display] backlinks_order` in `config.toml` is the default for a workspace where no device has chosen yet.
+Every client calls this one function, so the direction cannot drift: the TUI toggles it with `Ctrl+O`, the desktop and mobile panels expose a header button, and all three write the workspace key.
 
 Client wiring lives with the clients: [`docs/client-backlinks.md` → "Backlinks order"](../client-backlinks.md#backlinks-order-issue-142), plus `outl-tauri-shared/CLAUDE.md` for the lazy `page_backlinks` command.
 `PageView.backlinks` always comes back empty, because computing backlinks on the first-paint path was what blocked the first journal render.
@@ -168,7 +169,7 @@ Sorting by last edit would reorder the whole panel whenever someone fixes a typo
 ULID order gives creation time for free and is stable.
 
 **Newest-first with no option.**
-[#142](https://github.com/outlmd/outl/issues/142) asked for the setting explicitly as its own fallback, and the direction is a per-device display preference — a config key is the honest home, not a converged value.
+[#142](https://github.com/outlmd/outl/issues/142) asked for the setting explicitly as its own fallback, and a config key is the default, and [RFC 0683](0683-synced-backlinks-view.md) later made the live direction a synced workspace value that overrides it.
 
 ## The opposite direction
 

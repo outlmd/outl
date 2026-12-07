@@ -111,7 +111,6 @@ beforeEach(() => {
   setAppState({
     page: { id: "pg-1", slug: "today", title: "Today", kind: "journal" },
     backlinks: [row("blk-a"), row("blk-b")],
-    backlinksOpen: true,
     backlinksLoading: false,
     // `backlinkRowIds()` reads these: a zoom or an outline cursor left
     // behind takes the cursor out of the section for every test after.

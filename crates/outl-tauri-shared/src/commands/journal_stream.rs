@@ -73,10 +73,15 @@ pub async fn journal_stream_days<S: AppHost>(
         iso_date(slug)?;
     }
     let workspace = state.workspace_arc();
-    // Once per batch, outside the lock: a config read is a disk read.
-    let order = outl_config::load().display.backlinks_order;
+    // Once per batch, outside the lock: a config read is a disk read. It is
+    // only the default; the workspace's synced order wins when it has one
+    // (one hash lookup, inside the lock the batch already takes).
+    let default_order = outl_config::load().display.backlinks_order;
     offload::run("journal_stream_days", move || {
-        offload::locked(&workspace, |ws| Ok(stream_days_in(ws, &slugs, order)))
+        offload::locked(&workspace, |ws| {
+            let order = outl_actions::view_prefs::backlinks_order(ws).unwrap_or(default_order);
+            Ok(stream_days_in(ws, &slugs, order))
+        })
     })
     .await
 }

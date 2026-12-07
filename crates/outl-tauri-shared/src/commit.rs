@@ -23,8 +23,9 @@ use std::path::Path;
 
 use outl_actions::{
     apply_page_md_with_sidecar_guarded, commit_page, page_meta as page_meta_action, ActionError,
-    CommitHooks,
+    CommitHooks, SyncTransport,
 };
+use outl_core::hlc::HlcGenerator;
 use outl_core::id::NodeId;
 use outl_core::workspace::Workspace;
 use parking_lot::Mutex;
@@ -341,6 +342,21 @@ pub fn announce_after_commit<S: AppHost>(state: &S, ws: &Workspace, page_id: Nod
         return;
     };
     transport.announce_local_ops(&meta.slug, state.hlc().next());
+}
+
+/// Tell peers this device just wrote a view-state value (the backlinks
+/// filter, the order, a section fold; RFC 0683), so the other device
+/// follows within a beat instead of on the catch-up tick.
+///
+/// These writes anchor on a page root or on `NodeId::root()`, so there is
+/// no page to name. The label is ignored by the gossip drain
+/// (`outl-sync-iroh/src/engine_gossip.rs`, "clients pass the page slug"):
+/// it only wakes a pull, and what is pulled is every new op. A host with
+/// no transport (file sync, not started) has nothing to announce.
+pub fn announce_view_state(transport: Option<&dyn SyncTransport>, hlc: &HlcGenerator) {
+    if let Some(transport) = transport {
+        transport.announce_local_ops("view-state", hlc.next());
+    }
 }
 
 #[cfg(test)]

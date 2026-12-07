@@ -2,7 +2,9 @@
 //!
 //! Pure view state: every preference here changes what the user sees or
 //! how the chrome responds, never what the workspace contains. None of
-//! it converges between devices (root `CLAUDE.md` invariant #7).
+//! it converges between devices (root `CLAUDE.md` invariant #7), with one
+//! exception that is only a default: `display.backlinks_order`, whose
+//! chosen value is workspace state (RFC 0683).
 
 use serde::{Deserialize, Deserializer, Serialize};
 
@@ -30,12 +32,15 @@ impl BacklinksOrder {
 
 /// Display section — cross-client presentation preferences that are
 /// pure view state (they never converge between devices, same policy
-/// as [`ThemeCfg`]).
+/// as [`ThemeCfg`]). The one exception is `backlinks_order`, which is
+/// only the default: see its doc.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DisplayCfg {
-    /// Direction of the backlinks list. Read by every renderer (TUI at
-    /// boot, the GUI clients when building a `PageView`). Default
+    /// The **default** direction of the backlinks list, used only while
+    /// the workspace has no `outl-backlinks-order` of its own. Once any device
+    /// flips the order it is saved in the workspace, syncs, and this key
+    /// is ignored for that workspace (RFC 0683). Default
     /// [`BacklinksOrder::Newest`] — the fix for issue #142, where long
     /// backlink lists buried the latest reference at the bottom.
     pub backlinks_order: BacklinksOrder,

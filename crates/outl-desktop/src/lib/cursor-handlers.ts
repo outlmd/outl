@@ -115,7 +115,7 @@ export function cursorHandlers(ctx: HandlerCtx): ActionHandlers {
     // any time so navigation stays a single linear motion.
     //
     // Backlinks are only reachable when the section is on screen
-    // (`backlinksOpen`, not zoomed, at least one ref); otherwise `j`
+    // (not folded, not zoomed, at least one ref); otherwise `j`
     // past the last outline block clamps at the bottom — same behaviour
     // the TUI ships when `show_backlinks == false`.
     //

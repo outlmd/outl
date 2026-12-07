@@ -367,6 +367,7 @@ src/
 ├── plain.rs        # plain_text — flatten tokens to the prose a human reads
 ├── cursor.rs       # ref_at_cursor, link_at_cursor, byte_index_for_char (re-exported via inline)
 ├── emoji.rs        # shortcode_to_unicode, search, is_valid_shortcode, EmojiHit
+├── view_state.rs   # the five hidden synced-view keys (`outl-backlinks-filter`, `outl-backlinks-order`, three `outl-section-fold-*`), `is_view_state_key`, `skipped_on_md_read`: `.md` -> tree never emits a `SetProp` for them (RFC 0683)
 ├── frontmatter.rs  # the `---` fence: split/render/count + strip_bom + PAGE_FRONTMATTER_KEY; parse_frontmatter for importers
 ├── frontmatter/
 │   └── tests.rs    # the fence's unit tests (split out like parse/tests.rs; the scan stays one piece)

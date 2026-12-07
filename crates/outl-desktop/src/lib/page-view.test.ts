@@ -7,12 +7,20 @@ import type { MdAheadOfLog, PageMeta, PageView } from "@outl/shared/api/types";
 
 import { resolveEmbeds } from "@outl/shared/api/commands";
 
-import { applyPageState, resolveBacklinkTransclusions } from "./page-view";
+import {
+  foldReadTicket,
+  resetSectionFolds,
+  sectionFolded,
+  setSectionFolded,
+} from "@outl/shared/section-fold";
+
+import { applyPageState, armBootFoldHydration, resolveBacklinkTransclusions } from "./page-view";
 import { appState, setAppState, setOutline } from "./store";
 
 vi.mock("@outl/shared/api/commands", () => ({
   resolveEmbeds: vi.fn(() => Promise.resolve({})),
   resolvePageEmbeds: vi.fn(() => Promise.resolve({})),
+  persistSectionFold: vi.fn(() => new Promise(() => {})),
 }));
 
 function page(id: string): PageMeta {
@@ -160,5 +168,49 @@ describe("embed maps", () => {
     await vi.waitFor(() => expect(appState.embeds["blk-aaaaaa"]).toBeUndefined());
 
     expect(appState.embeds["blk-keep01"]).toBeDefined();
+  });
+});
+
+const FOLDED_BACKLINKS = { backlinks: true, nested_pages: false, namespace_mentions: true };
+
+describe("applyPageState and the synced view prefs", () => {
+  afterEach(() => {
+    resetSectionFolds();
+    setAppState({ page: null, backlinksOrder: "newest" } as never);
+    setOutline([]);
+  });
+
+  it("the_first_view_after_boot_hydrates_once", () => {
+    armBootFoldHydration(foldReadTicket());
+    applyPageState(view("p1", { section_folds: FOLDED_BACKLINKS } as Partial<PageView>));
+    expect(sectionFolded("backlinks")).toBe(true);
+
+    // Spent: the one-shot does not arm a second view.
+    resetSectionFolds();
+    applyPageState(view("p1", { section_folds: FOLDED_BACKLINKS } as Partial<PageView>));
+    expect(sectionFolded("backlinks")).toBe(false);
+  });
+
+  it("a_stream_activate_never_reverts_a_fold", () => {
+    armBootFoldHydration(foldReadTicket());
+    applyPageState(view("p1", { section_folds: { ...FOLDED_BACKLINKS, backlinks: false } } as Partial<PageView>));
+    setSectionFolded("backlinks", true);
+    // A batch view or snapshot built before the click carries the old value.
+    applyPageState(view("p2", { section_folds: { ...FOLDED_BACKLINKS, backlinks: false } } as Partial<PageView>));
+    expect(sectionFolded("backlinks")).toBe(true);
+  });
+
+  it("a_view_without_folds_keeps_the_arm_for_the_open_that_has_them", () => {
+    armBootFoldHydration(foldReadTicket());
+    applyPageState(view("p1"));
+    expect(sectionFolded("backlinks")).toBe(false);
+    applyPageState(view("p1", { section_folds: FOLDED_BACKLINKS } as Partial<PageView>));
+    expect(sectionFolded("backlinks")).toBe(true);
+  });
+
+  it("apply_page_state_never_writes_the_order", () => {
+    setAppState("backlinksOrder", "newest");
+    applyPageState(view("p1", { backlinks_order: "oldest" } as Partial<PageView>));
+    expect(appState.backlinksOrder).toBe("newest");
   });
 });

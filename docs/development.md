@@ -90,7 +90,10 @@ crates/outl-desktop/
 │   │                         #     summary line, stacked form),
 │   │                         #   Onboarding, WorkspacePicker,
 │   │                         #   GraphPanel (graph view shell: header, side list,
-│   │                         #     states; lazy-loads graph/GraphCanvas)
+│   │                         #     states; lazy-loads graph/GraphCanvas),
+│   │                         #   InlineBacklinks + BacklinksHeader (fold, count,
+│   │                         #     order) + BacklinkFilterPopover (the chips are
+│   │                         #     `FilterChips` in @outl/shared/backlink-filter)
 │   ├── graph/                 # graph view, a lazy chunk: GraphCanvas (canvas + glue),
 │   │                         #   layout.worker / layout (d3-force physics off the main
 │   │                         #     thread), interaction (pointer/keys state machine),
@@ -102,6 +105,9 @@ crates/outl-desktop/
 │                             #   shortcuts.ts, mode.ts (detectMode), store.ts,
 │                             #   backlinks-fetch.ts (the one owner of the backlinks
 │                             #     fetch: when it is asked, how often, which answer),
+│                             #   backlinks-filter.ts (optimistic, serialized filter
+│                             #     changes), backlinks-fold.ts (Cmd/Ctrl+Shift+B),
+│                             #   chrome-classes.ts (filter chip + popup shell classes),
 │                             #   keyboard-reach.ts (roving focus, F6 regions,
 │                             #     focusFirstRowOnOpen, followSelection),
 │                             #   action-handlers.ts (assembly) → handler-context

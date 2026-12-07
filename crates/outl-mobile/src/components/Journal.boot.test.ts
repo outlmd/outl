@@ -291,6 +291,53 @@ describe("pull and reload", () => {
     expect(onReloaded).toHaveBeenCalledWith("2026-10-14");
   });
 
+  it("hands the reopened view its fold ticket even when the outline did not change", async () => {
+    const same = view("2026-10-14", [{ id: "b1" }]);
+    commands.openJournalFor.mockResolvedValue(same);
+    const onViewPrefs = vi.fn();
+    const { boot } = harness({
+      view: () => view(),
+      todaySlug: () => "2026-10-14",
+      onViewPrefs,
+    });
+    await boot.pullAndReload({ background: true });
+    expect(onViewPrefs).toHaveBeenCalledTimes(1);
+    expect(onViewPrefs.mock.calls[0][0]).toBe(same);
+    expect(onViewPrefs.mock.calls[0][1]).toEqual({ counter: expect.any(Number), pending: false });
+  });
+
+  it("does not hand over a view the reader tapped away from, or a superseded read", async () => {
+    const onViewPrefs = vi.fn();
+    let open = view();
+    commands.openJournalFor.mockImplementation(async () => {
+      open = { ...view("2026-10-12"), page: { ...view().page, id: "page-2" } } as PageView;
+      return view("2026-10-14");
+    });
+    const { boot } = harness({
+      view: () => open,
+      todaySlug: () => "2026-10-14",
+      onViewPrefs,
+    });
+    await boot.pullAndReload();
+    expect(onViewPrefs).not.toHaveBeenCalled();
+  });
+
+  it("stays off the editing early return, which the deferred reload covers", async () => {
+    const onViewPrefs = vi.fn();
+    const { boot } = harness({ view: () => view(), editingId: () => "b1", onViewPrefs });
+    await boot.pullAndReload({ background: true });
+    expect(onViewPrefs).not.toHaveBeenCalled();
+  });
+
+  it("the boot open hydrates folds with a ticket taken before it", async () => {
+    const v = view();
+    commands.openTodayJournal.mockResolvedValue(v);
+    const onViewPrefs = vi.fn();
+    const { boot } = harness({ onViewPrefs });
+    await boot.loadTodayWithRetry();
+    expect(onViewPrefs).toHaveBeenCalledWith(v, { counter: expect.any(Number), pending: false });
+  });
+
   /**
    * `syncing` is what `handleRefresh` and `PullToRefresh` both refuse to
    * start a second pass under, so a pass that leaves it set takes the

@@ -424,6 +424,12 @@ Three rules:
 
 Contract and per-client behaviour: [`docs/client-backlinks.md`](../../docs/client-backlinks.md#creating-a-block-from-a-row).
 
+## The backlinks filter
+
+`backlinks_filter.rs` (issue #685): `facet_present` is the only matcher and an exclude is its `!` (root invariant 14).
+A hit's pages are the keys the index already stored (`hit_mentions`), never a new tokenize; the module doc owns the rest.
+Contract and per-client reach: [`docs/client-backlinks.md`](../../docs/client-backlinks.md).
+
 ## Merging and renaming pages
 
 Single owners, [RFC 0557](../../docs/rfcs/0557-page-merge-and-rename.md):

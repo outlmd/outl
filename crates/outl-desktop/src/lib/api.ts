@@ -142,9 +142,11 @@ export interface Settings {
    */
   sync_transport: string;
   /**
-   * Backlinks list direction: `"newest"` (default) or `"oldest"`
-   * (issue #142). Read-only in the Settings modal — the backlinks
-   * toggle writes it via `set_backlinks_order`.
+   * The `config.toml` **default** backlinks direction (`"newest"` or
+   * `"oldest"`, issue #142), for a workspace that never set one. Not what
+   * is on screen: the order is the workspace's synced value (RFC 0683),
+   * which arrives with every backlinks reply, and the toggle writes it via
+   * `set_backlinks_order`. Read-only in the Settings modal.
    */
   backlinks_order: string;
   /**

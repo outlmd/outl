@@ -435,6 +435,9 @@ pub fn run() {
             restore_trash_entry,
             // Page graph (read-only): `GraphPanel.tsx`
             graph_snapshot,
+            set_backlinks_filter,
+            set_section_folded,
+            backlink_facets,
             // Continuous journal (read-only): the spine and day previews
             journal_spine,
             journal_stream_days,

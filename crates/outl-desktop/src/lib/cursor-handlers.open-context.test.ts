@@ -45,7 +45,6 @@ describe("OpenBacklinkContext", () => {
   it("opens the context of the row under the cursor", async () => {
     setAppState({
       page: { id: "open", slug: "open", title: "open", kind: "page" },
-      backlinksOpen: true,
       backlinks: [link],
       selectedBlockId: null,
       selectedBacklinkBlockId: "cite",

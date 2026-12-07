@@ -1153,8 +1153,21 @@ box there.
 Three-pane chrome, mouse + keyboard. `AppShell` (the grid), `Sidebar` (page list + month calendar),
 `OutlineView` (the outline itself) under `PageHeader` (eyebrow, zoom path, the `<h1>` title via `PageTitle`, the attach, history and graph buttons, and the page property band), `BlockRow` / `BlockBody` / `BlockEditor`
 (gutter, fold chevron, indent guides, autocomplete via `SuggestPopups`, property editor, code fences via
-`CodeFenceView`), `PageSections` (namespace rows), `InlineBacklinks`, `PropertyEditor`, `BatchToolbar`,
+`CodeFenceView`), `PageSections` (namespace rows), `InlineBacklinks` under `BacklinksHeader` (the section's fold header, count, `BacklinkFilterChips`, the filter button with its `BacklinkFilterPopover`, and the order toggle), `PropertyEditor`, `BatchToolbar`,
 `FindBar` (find in page: the `BatchToolbar` shell at the same spot, the two never on screen together; both are `FloatingBar`, so the shell is written once).
+
+**Section fold header.**
+Backlinks, Nested pages and Mentions each start with `FoldHeader` (`@outl/shared/section-fold`): a `<button>` carrying `▸` / `▾` and `{title} · {count}` in `font-semibold uppercase tracking-wide opacity-60`, `hover:opacity-100`, with `aria-expanded`.
+A folded header keeps its count.
+Trailing controls sit outside the button, so the toggle is one target.
+The mobile Nested pages and Mentions toggles pass `min-h-11` ([Touch Targets](#touch-targets)).
+
+**Backlinks filter.**
+The filter button sits in the Backlinks header beside the order toggle and opens `BacklinkFilterPopover` under it, in the same shell as the autocomplete popups (`POPUP_SHELL_CLASS`, `lib/chrome-classes.ts`).
+The popover's candidate rows show the label with its count at the right, and the journal glyph where one applies.
+Active clauses show as chips in the header.
+When the list is filtered the count reads `N of M refs`, and a filter that matches nothing keeps the header and chips and shows one muted line under them.
+The phone shows the same chips and count (`FilterChips`, `@outl/shared/backlink-filter`) with a × on each chip, but no popover: it removes a clause and cannot add one.
 
 Floating and full-pane surfaces: `Picker` (the quick switcher), `QuickCapture`, `HelpOverlay`,
 `SettingsModal`, `TimelinePanel` (page history), `RemindersPanel`, `TasksPanel` (the open-task
@@ -1223,7 +1236,11 @@ Terminal: the sidebar column, 24 columns wide and toggled with `\` (`view/sideba
 **Chips and badges.**
 - Reference and tag chips are the `pill` variant of `MarkdownInline` (`rounded-md`, accent at 12%, 15px, weight 500), used for compact read-only contexts and not for block text.
 - Property chips: `rounded bg-(--color-outl-fg)/8 px-1.5 py-0.5 text-xs opacity-70 hover:opacity-100` on a block (`BlockBody.tsx:179`), with `text-chrome-secondary` in the page header (`PageHeader.tsx:234`).
-- Graph filter chips: `rounded-full px-2.5 py-0.5`, solid `bg-selected` when on (`GraphPanel.tsx:214-215`).
+- Filter chips: `rounded-full px-2.5 py-0.5`, owned by `filterChipClass` in `@outl/shared/backlink-filter` (the desktop re-exports it from `lib/chrome-classes.ts`) and used by the graph panel and the backlinks filter, on both clients.
+  `on` is solid `--color-outl-accent` with `--color-outl-accent-fg` (the desktop-only `bg-selected` alias resolves to the same tokens, but the phone does not declare it), and `off` is `opacity-70` rising to full on hover.
+  The backlinks filter's include chip is `on`.
+  Its exclude chip is `exclude`: neutral, with a `border` in `--color-outl-border` and a leading "not " in the text, so polarity does not ride on colour alone.
+  **`destructive` is not used for an exclude.** That role means "cannot be undone", and an exclude is undone with one ×, and on the phone the removal comes with an Undo toast.
 - Sync state pills and dots are CSS in `@outl/shared/peers/styles.css`, with raw `rgb()` values listed in [the live exceptions](#the-live-exceptions-named).
 - The terminal's mode badges (`status_normal`, `status_insert`, `status_visual`) are the only true badges, and the desktop does not mount them (see Accessibility).
 
@@ -1245,6 +1262,9 @@ Alpha washes are here because the front matter cannot write them.
 | | DONE body | `line-through opacity-60` | `BlockRow.tsx:94` |
 | Fold chevron | rest, revealed | `.outl-row-chrome`: opacity 0, then 1 on hover, `:focus-within`, selected, visual and editing | `styles.css:182-193` |
 | Desktop button, link, `[role=button]`, `[tabindex]` | focus-visible | `outline: 2px solid var(--color-outl-accent)`, offset 2px; inputs and textareas are not in the selector | `styles.css:214-217` |
+| Section fold header (`FoldHeader`) | rest, hover | `opacity-60`, then `opacity-100`; `aria-expanded` follows the fold | `@outl/shared/section-fold/FoldHeader.tsx` |
+| Backlinks filter chip | include, exclude | `on` = `bg-(--color-outl-accent) text-(--color-outl-accent-fg)`; exclude = `border` in `--color-outl-border` plus "not ", never `destructive` | `@outl/shared/backlink-filter` (`filterChipClass`) |
+| Backlinks filter button | closed, open | `aria-expanded` follows the popover, `aria-haspopup="dialog"` | `BacklinksHeader.tsx` |
 | Sidebar row | rest, hover | text `fg_dim`, then `fg` | `Sidebar.tsx:275` |
 | | open page | `bg-selected/20`, `aria-current="page"`, text `fg` | `Sidebar.tsx:276` |
 | | row actions | `opacity-0`, revealed on `group-hover` and `focus-within`; delete turns `destructive` on hover | `Sidebar.tsx:292,330` |
@@ -1405,6 +1425,9 @@ There is no global rule, no spacing token consumed by a lint, and no test that s
 - Declared at 44px: the property rows (`PropertyFieldList.tsx:73,120`, `min-h-[44px]`), the checkbox in `BlockMarkers.tsx:106` (the comment above it cites the Apple HIG), the bottom bar's primary action (`BottomBar.tsx:69`, `h-11 w-11`) and its tabs (`min-h-12`, 48px), the image viewer's close button (`ImageViewer.tsx:174`, `h-11 w-11`) and the `min-h-11` rows in the page switcher, trash, capture, reminder and Devices sheets.
 - A reference link keeps a 44px hit area without drawing a chip: `.outl-ref::after` is an invisible 44px-tall box centred on the text (`crates/outl-mobile/src/styles.css:365-379`).
 - The journal title grows its hit area with `py-1 -my-1` so the header does not get taller (`JournalChrome.tsx:209`).
+- The mobile backlinks filter chip × keeps its compact chip size and gets its hit area from an invisible `after:` box (`relative after:absolute after:-inset-y-3 after:-inset-x-2 after:content-['']`, passed as `removeClass` by `BacklinksSection.header.tsx`), the same trick as `.outl-ref::after`.
+  The chips sit on their own row under the header, so the extended box overlaps no neighbour, and `BacklinksSection.header.test.tsx` pins the classes.
+- The mobile Nested pages and Mentions fold toggles pass `min-h-11` through `FoldHeader`'s `buttonClass` (`PageSections.tsx`), pinned by `PageSections.test.tsx`.
 - Not at 44px: the bullet (`h-[30px] w-[26px]`) and the fold chevron (`h-[30px] w-[18px]`) in `BlockMarkers.tsx:40,83`, and the comment at `:58` still says the area is about 36 by 30.
 - Pinned by tests: `PropertiesSheet.test.tsx:442-445` (`min-h-[44px]`), `JournalChrome.title-tap.test.tsx:139-149` (`py-1`, `-my-1`), `PageSwitcher.test.tsx:388` and `BacklinksSection.crumb.test.tsx:88-93` (`min-h-11`).
 - Global touch CSS: `touch-action: manipulation` on `html` removes double-tap zoom (`crates/outl-mobile/src/styles.css:313`), and the viewport meta locks page zoom (`maximum-scale=1, user-scalable=no`, `crates/outl-mobile/index.html:14-15`) because text follows the system text size instead.

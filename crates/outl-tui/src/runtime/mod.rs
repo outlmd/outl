@@ -136,9 +136,9 @@ pub fn run_with_theme_override(path: &Path, theme_override: Option<&str>) -> Res
         global_cfg.backup.enabled,
         global_cfg.backup.interval_minutes,
     );
-    // Backlinks list direction (issue #142). Read once at boot; the
-    // `Ctrl+O` toggle persists changes back to `config.toml`.
-    let backlinks_newest_first = global_cfg.display.backlinks_order.newest_first();
+    // Backlinks list direction default (issue #142). The workspace value
+    // wins (RFC 0683); this is what applies until it has one.
+    let backlinks_order_default = global_cfg.display.backlinks_order;
     // Sidebar calendar week layout (issue #94). Read once at boot, like
     // the timezone and the backlinks direction beside it. `None` (no
     // `[calendar] week_start`) keeps this surface's historical Monday.
@@ -289,7 +289,7 @@ pub fn run_with_theme_override(path: &Path, theme_override: Option<&str>) -> Res
         actor,
         theme,
         shared_workspace,
-        backlinks_newest_first,
+        backlinks_order_default,
         calendar_week_start,
         global_cfg.tui.icons,
         config_warning,

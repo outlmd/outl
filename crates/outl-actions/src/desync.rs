@@ -234,7 +234,7 @@ pub fn recover_desynced_projection(
         .as_ref()
         .map(|yaml| (outl_md::PAGE_FRONTMATTER_KEY.to_string(), yaml.clone()));
     for (key, value) in ast.properties.iter().chain(frontmatter_prop.iter()) {
-        if key == SLUG_KEY || key == KIND_KEY {
+        if key == SLUG_KEY || key == KIND_KEY || outl_md::is_view_state_key(key) {
             continue;
         }
         if ws.tree().property(page_id, key).is_some() {

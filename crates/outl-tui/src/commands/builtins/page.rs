@@ -35,7 +35,7 @@ impl SlashCommand for PropBlockCommand {
         // `/prop oura-date:: x` is how the key is spelled everywhere
         // else, so accept it and store the clean form.
         let key = outl_actions::property::normalize_key(key);
-        if let Some(why) = outl_actions::property::key_rejection(&key) {
+        if let Some(why) = outl_actions::view_prefs::key_rejection_in(&key, false) {
             app.status = why;
             return Ok(false);
         }

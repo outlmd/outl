@@ -85,7 +85,7 @@ function link(source: Backlink["source_page"] = SRC): Backlink {
 
 let dispose: (() => void) | undefined;
 function mount(l: Backlink): HTMLElement {
-  setAppState({ page: OPEN, backlinksOpen: true, backlinks: [l], backlinksOrder: "newest" } as never);
+  setAppState({ page: OPEN, backlinks: [l], backlinksOrder: "newest" } as never);
   const host = document.createElement("div");
   document.body.appendChild(host);
   dispose = render(() => <InlineBacklinks />, host);

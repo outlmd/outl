@@ -70,14 +70,35 @@ describe("createJournalToast", () => {
     expect(t.errorRetry()).toBeNull();
   });
 
-  /** `withError` clears the toast before each attempt; that must not be
-   *  mistaken for a confirmation. */
-  it("clearing through setError keeps the error tone", () => {
+  /** `withError` clears the toast before every attempt, and the 3 s poll
+   *  runs it: a confirmation must live out its own timer. */
+  it("clearing through setError leaves a confirmation standing", () => {
     const t = createJournalToast();
-    t.notify("Renamed.");
+    t.notify("Filter removed.");
+    t.setError(null);
+
+    expect(t.error()).toBe("Filter removed.");
+    expect(t.toastTone()).toBe("success");
+  });
+
+  it("clearing through setError still clears an error", () => {
+    const t = createJournalToast();
+    t.setError("sync failed");
     t.setError(null);
 
     expect(t.error()).toBeNull();
+    expect(t.toastTone()).toBe("error");
+  });
+
+  /** An armed Undo must not ride along on the next, unrelated failure. */
+  it("a new failure drops a retry armed for something else", () => {
+    const t = createJournalToast();
+    const undo = vi.fn();
+    t.notify("Filter removed.");
+    t.setErrorRetry(() => undo);
+    t.setError("Sync timed out");
+
+    expect(t.errorRetry()).toBeNull();
     expect(t.toastTone()).toBe("error");
   });
 });

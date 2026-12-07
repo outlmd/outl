@@ -79,7 +79,7 @@ The title, the page's own `key:: value` properties, and two icons: attach a file
 
 **Backlinks.**
 Under the outline, "Linked from" lists every block that cites this page.
-It is on by default and you can edit a cited block in place: see [Backlinks](#backlinks).
+It is on by default, folds from its header, and you can edit a cited block in place: see [Backlinks](#backlinks).
 
 **Status bar.**
 A mode badge (NORMAL, INSERT, VISUAL, OVERLAY) and the keys that matter in that mode.
@@ -280,6 +280,12 @@ If another device changes a page, that page's undo history resets, so undo never
 
 "Linked from" under the outline lists blocks that cite this page, grouped by source page, with their children.
 A direction button in its header flips newest first and oldest first, and the choice is remembered.
+The header folds: click it, or press `Cmd/Ctrl+Shift+B`.
+A folded header keeps its count, and the fold is remembered for every page, and it follows you to your other devices.
+The Filter button lists the pages and tags that appear in the references, with counts.
+Click one to include it, `Shift+click` to exclude it, and press `Enter` or `Shift+Enter` to add typed words as an include or an exclude.
+Chips in the header show what is active, the count reads `12 of 312 refs`, and the filter is remembered per page on this device.
+Details: [Backlinks fold and filter](desktop-ux.md#backlinks-fold-and-filter).
 
 You do not have to leave to act on a citing block:
 

@@ -124,6 +124,48 @@ fn page_graph_matches_its_interfaces() {
     assert_wire_shape(&dto, "PageGraph", &[]);
 }
 
+// --- @outl/shared/api/backlinks.ts (the filter) -----------------------------
+//
+// `BacklinkFilterFacet` is a tagged union and is pinned in `wire_enums.rs`;
+// what is left here is the structs around it.
+
+fn page_clause() -> outl_actions::BacklinkFilterClause {
+    outl_actions::BacklinkFilterClause {
+        facet: outl_actions::BacklinkFilterFacet::page(
+            "ops",
+            "Ops",
+            Some("01JQ0000000000000000000005".into()),
+        )
+        .expect("a page facet"),
+        exclude: true,
+    }
+}
+
+#[test]
+fn backlink_filter_matches_its_interface() {
+    let dto = outl_actions::BacklinkFilter {
+        clauses: vec![page_clause()],
+    };
+    assert_wire_shape(&dto, "BacklinkFilter", &[]);
+}
+
+#[test]
+fn backlink_filter_clause_matches_its_interface() {
+    assert_wire_shape(&page_clause(), "BacklinkFilterClause", &[]);
+}
+
+#[test]
+fn backlink_facet_matches_its_interface() {
+    let dto = outl_actions::BacklinkFacet {
+        slug: "2026-11-20".into(),
+        page_id: Some("01JQ0000000000000000000005".into()),
+        label: "November 20th, 2026".into(),
+        is_journal: true,
+        count: 41,
+    };
+    assert_wire_shape(&dto, "BacklinkFacet", &[]);
+}
+
 // --- @outl/shared/api/page-merge.ts ----------------------------------------
 //
 // `RenamePageReply` is a tagged union and is pinned in `wire_enums.rs`;
@@ -336,4 +378,32 @@ fn no_foreign_crate_gap_is_actually_reachable() {
         FOREIGN_CRATE_GAPS.len(),
         "a TypeScript name is listed twice"
     );
+}
+
+// --- @outl/shared/section-fold/pref.ts ---------------------------------------
+
+/// The client shows `SECTION_FOLD_DEFAULTS` until the first open reply
+/// hydrates it, so a drift from the owner flashes the wrong fold. Read the
+/// literal out of the TypeScript source rather than retyping the table here:
+/// a table retyped in a test is a second owner of the fact.
+#[test]
+fn section_fold_defaults_match_the_owner() {
+    let src = ts_parser::mirror_source("../outl-frontend-shared/src/section-fold/pref.ts");
+    let body = src
+        .split("SECTION_FOLD_DEFAULTS")
+        .nth(1)
+        .and_then(|rest| rest.split('{').nth(1))
+        .and_then(|rest| rest.split('}').next())
+        .expect("SECTION_FOLD_DEFAULTS is an object literal");
+    let read = |key: &str| -> bool {
+        let line = body
+            .lines()
+            .find(|l| l.contains(key))
+            .unwrap_or_else(|| panic!("no `{key}` in SECTION_FOLD_DEFAULTS"));
+        line.contains("true")
+    };
+    let owner = outl_actions::SectionFolds::default();
+    assert_eq!(read("backlinks:"), owner.backlinks);
+    assert_eq!(read("\"nested-pages\""), owner.nested_pages);
+    assert_eq!(read("\"namespace-mentions\""), owner.namespace_mentions);
 }

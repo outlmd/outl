@@ -18,11 +18,81 @@
 import { invoke } from "@tauri-apps/api/core";
 
 import type {
+  Backlink,
   BacklinksOrder,
   CreateBlockReply,
-  PageBacklinks,
+  FoldableSection,
+  NamespaceChild,
   PageView,
+  SectionFolds,
 } from "./types";
+
+/** Mirrors `outl_actions::BacklinkFilterFacet` (tagged on `kind`). */
+export type BacklinkFilterFacet =
+  | { kind: "page"; slug: string; label: string; page_id: string | null }
+  | { kind: "text"; query: string };
+
+/** Mirrors `outl_actions::BacklinkFilterClause`. */
+export interface BacklinkFilterClause {
+  facet: BacklinkFilterFacet;
+  exclude: boolean;
+}
+
+/** Mirrors `outl_actions::BacklinkFilter`. Clauses AND. */
+export interface BacklinkFilter {
+  clauses: BacklinkFilterClause[];
+}
+
+/** Mirrors `outl_actions::BacklinkFacet`: one popover candidate. */
+export interface BacklinkFacet {
+  slug: string;
+  page_id: string | null;
+  label: string;
+  is_journal: boolean;
+  count: number;
+}
+
+/**
+ * Reply from `pageBacklinks(slug)`, `setBacklinksOrder(...)` and
+ * `setBacklinksFilter(...)`.
+ *
+ * Backlinks are fetched lazily, decoupled from {@link PageView}, so the
+ * O(blocks-in-workspace) `backlinks_for_page` scan never blocks the
+ * journal appearing. Mirrors the Rust `BacklinksReply`.
+ */
+export interface PageBacklinks {
+  backlinks: Backlink[];
+  backlinks_order: BacklinksOrder;
+  /** The filter this reply was narrowed by; `{ clauses: [] }` when none. */
+  backlinks_filter: BacklinkFilter;
+  /**
+   * The page's synced filter as stored: not relabelled, and the page's own
+   * clause is kept. The phone compares it with the reopened view to notice
+   * a peer's change; the desktop sends `backlinks_filter` back as `base`.
+   */
+  saved_backlinks_filter: BacklinkFilter;
+  /** Direct backlinks before the filter ("12 of 312"). */
+  backlinks_total: number;
+  /**
+   * Blocks that reached this page only through a descendant —
+   * `#os/linux` arriving at `os` (issue #275). **Capped** server-side;
+   * `namespace_backlinks_total` is the real count, so a client can say
+   * "showing 50 of 3,221" instead of implying the list is complete.
+   *
+   * Its own field rather than mixed into `backlinks` because the set
+   * has no natural size: on a real workspace `buser` names 448 sources
+   * and collects 3,221 more this way. Render it as a collapsed section.
+   */
+  namespace_backlinks: Backlink[];
+  /** Blocks reaching this page through a descendant, before the cap. */
+  namespace_backlinks_total: number;
+  /**
+   * Pages nested under this one's namespace — `os` gets `os/linux` and
+   * `os/linux/debian` (issue #275). Title-sorted, every level, each row
+   * carrying its `depth` so no client splits a title on `/` itself.
+   */
+  namespace_children: NamespaceChild[];
+}
 
 /**
  * Compute a page's backlinks lazily, off the page-open path.
@@ -38,10 +108,10 @@ export function pageBacklinks(slug: string): Promise<PageBacklinks> {
 }
 
 /**
- * Persist the backlinks-list direction (issue #142) and get `slug`'s
- * backlinks back re-sorted under it. A pure display preference — it lives
- * in `config.toml`, never the op log, so it does not converge between
- * devices (same policy as the theme). Returns only the re-sorted
+ * Write the backlinks-list direction (issue #142) and get `slug`'s
+ * backlinks back re-sorted under it. The value is workspace state: it
+ * converges between devices (RFC 0683), and `config.toml` is only the
+ * default for a workspace that never set one. Returns only the re-sorted
  * backlinks (not a whole `PageView`): the panel already has the outline.
  */
 export function setBacklinksOrder(
@@ -49,6 +119,43 @@ export function setBacklinksOrder(
   slug: string,
 ): Promise<PageBacklinks> {
   return invoke<PageBacklinks>("set_backlinks_order", { order, slug });
+}
+
+/**
+ * Save the backlinks filter for `slug` (synced, RFC 0683) and get its
+ * backlinks back narrowed by it. `base` is the filter the user was looking
+ * at (the last reply's `backlinks_filter`), `filter` the edited one: the
+ * backend applies only the difference to the stored value, so a clause a
+ * peer wrote in the meantime survives. Rejects with the backend's sentence
+ * for a blank text, an invalid slug or the page's own clause.
+ */
+export function setBacklinksFilter(
+  slug: string,
+  base: BacklinkFilter,
+  filter: BacklinkFilter,
+): Promise<PageBacklinks> {
+  return invoke<PageBacklinks>("set_backlinks_filter", { slug, base, filter });
+}
+
+/**
+ * Write one section's fold (RFC 0683): a root-level `SetProp`, so it syncs
+ * and the other device's section follows. Resolves to all three folds as
+ * stored after the write. Not `setSectionFolded` (`@outl/shared/section-fold`),
+ * which is the UI-facing, optimistic name.
+ */
+export function persistSectionFold(
+  section: FoldableSection,
+  folded: boolean,
+): Promise<SectionFolds> {
+  return invoke<SectionFolds>("set_section_folded", { section, folded });
+}
+
+/**
+ * The popover's candidates with counts, over the unfiltered direct hits.
+ * Ask only while the filter popover is open (root `CLAUDE.md` invariant 15).
+ */
+export function backlinkFacets(slug: string): Promise<BacklinkFacet[]> {
+  return invoke<BacklinkFacet[]>("backlink_facets", { slug });
 }
 
 /**

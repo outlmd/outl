@@ -60,6 +60,10 @@ Chord tables are [`docs/shortcuts.md`](shortcuts.md); which client performs whic
 
 The chrome buttons mirror chords, and quick capture is its own surface: [`docs/desktop-ux.md`](desktop-ux.md#chrome-capsules-status-bar-help-and-quick-capture).
 An affordance carries no business logic — clicking flips the same store signal the dispatcher flips, so button and keyboard cannot drift.
+`Cmd/Ctrl+Shift+B` (`ToggleBacklinks`, "Fold or unfold backlinks") and `Cmd/Ctrl+Shift+E` (`ToggleSidebar`) each have a META row and a CTRL row in `defaults/panels.rs`.
+The backlinks chord had only the META spelling, and `shortcuts.ts` keeps `ctrlKey` and `metaKey` as distinct bits, so it never fired on Linux or Windows.
+The backlinks chord folds the section through `toggleBacklinksFold` rather than removing it ([`client-backlinks.md` → Section fold](client-backlinks.md#section-fold-issue-683)).
+
 
 ### Keys in the journal stream — `lib/stream-nav.ts`
 
@@ -108,6 +112,10 @@ It is keyed on the selected id rather than wired into the two movement handlers,
 `<AppShell />` calls it twice, once per cursor region: the outline's `selectedBlockId` against `data-block-id`, and `backlinkCursor()` against `data-backlink-row`.
 Following only the first left the page still while `j` walked the backlinks below the fold.
 The id goes through a memo before the effect, so a backlinks refetch (which re-evaluates `backlinkCursor()`) does not re-scroll to a row the user scrolled away from.
+
+The Backlinks header is a region of its own (`data-outl-region="backlinks"`), and the fold toggle, the chip × buttons, the filter button and the order toggle are its stops (`BACKLINKS_STOP`, `backlinksHeaderKeydown`).
+`Enter` / `Space` on a stop stop propagating without `preventDefault`, so the native button press runs and the window dispatcher never reads `Enter` as `OpenRefUnderCursor`.
+`cycleRegion` picks the **innermost** region that holds focus, so `F6` out of the header moves on instead of re-entering it, and `Esc` from the header returns to the outline.
 
 ### OS-standard chrome and undo / redo
 

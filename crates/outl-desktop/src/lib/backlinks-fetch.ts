@@ -16,16 +16,18 @@
  * dependency stays one-way.
  */
 
-import { pageBacklinks } from "@outl/shared/api/commands";
+import { pageBacklinks, setBacklinksOrder } from "@outl/shared/api/commands";
 import { backlinksKeyOf, sameBacklinksKey } from "@outl/shared/namespace";
 
 import type { BacklinksKey } from "@outl/shared/namespace";
+import type { BacklinkFilter } from "@outl/shared/api/backlinks";
 import type {
   Backlink,
   NamespaceChild,
   PageBacklinks,
 } from "@outl/shared/api/types";
 
+import { openAsk, reaskAfterRefusedReply, replyWanted, setFilterFromReply } from "./backlinks-filter";
 import { appState, setAppState } from "./store";
 
 /**
@@ -34,8 +36,8 @@ import { appState, setAppState } from "./store";
  * Navigation must clear all of them: the fetch's failure is swallowed,
  * and leaving page A's rows under page B is worse than an empty
  * section — the nested-page rows are navigation buttons.
- * `backlinksOrder` is a display preference, not page data, so it is
- * carried over rather than reset.
+ * `backlinksOrder` is a workspace preference (synced, RFC 0683), not page
+ * data, so it is carried over rather than reset.
  *
  * **Only a navigation may call this.** It is what unmounts the section
  * (`lateSectionVisible` hides a section with no rows), so a *refetch*
@@ -52,16 +54,37 @@ export function emptyBacklinks() {
   };
 }
 
-/** The same slices, filled from a reply. One owner, so a new field
- *  cannot be wired into one call site and forgotten in the other. */
-export function backlinksState(r: PageBacklinks) {
+/** The slices a reply fills in `appState`. */
+export type BacklinkSlices = ReturnType<typeof emptyBacklinks>;
+
+/**
+ * Every field of a reply, read once. The one owner, so a new field
+ * cannot be wired into one call site and forgotten in another: the
+ * store slices, and the filter and total the filter module holds.
+ */
+export function readBacklinksReply(r: PageBacklinks): {
+  state: BacklinkSlices;
+  filter: BacklinkFilter;
+  total: number;
+} {
   return {
-    backlinks: r.backlinks,
-    backlinksOrder: r.backlinks_order,
-    namespaceChildren: r.namespace_children,
-    namespaceMentions: r.namespace_backlinks,
-    namespaceMentionsTotal: r.namespace_backlinks_total,
+    state: {
+      backlinks: r.backlinks,
+      backlinksOrder: r.backlinks_order,
+      namespaceChildren: r.namespace_children,
+      namespaceMentions: r.namespace_backlinks,
+      namespaceMentionsTotal: r.namespace_backlinks_total,
+    },
+    filter: r.backlinks_filter,
+    total: r.backlinks_total,
   };
+}
+
+/** Rows, filter and total land together, so a header never reads "N of M" over rows from another filter. */
+export function applyBacklinksReply(r: PageBacklinks): void {
+  const p = readBacklinksReply(r);
+  setAppState(p.state);
+  setFilterFromReply(p.filter, p.total);
 }
 
 /**
@@ -133,9 +156,9 @@ let draining: Promise<void> | null = null;
  *   comparison; a second opinion here is how the two drift.
  * - **It must be the direction the user currently wants.** The page key
  *   compares page identity, so it does not cover the sort. The backend
- *   reads `[display] backlinks_order` from `config.toml` *before* its
+ *   reads the workspace's order (`outl_actions::view_prefs`) *before* its
  *   whole-workspace index build (`commands/page_backlinks.rs`), and
- *   `set_backlinks_order` writes that key and then computes its own
+ *   `set_backlinks_order` writes that value and then computes its own
  *   reply — so a scan that read the old direction and answers after the
  *   toggle's answer is a same-page reply sorted the other way round.
  *   Dropping only its `backlinks_order` would be the same lie one field
@@ -149,8 +172,18 @@ let draining: Promise<void> | null = null;
  *   every reply disagree, and the store never catches up, so the rows
  *   would freeze for the rest of the session. The first cannot leave
  *   the rows older than the drop's cause, because the only thing that
- *   moves the direction is the toggle, whose own reply has already
- *   landed — and it scanned *after* the ask being dropped.
+ *   moves the direction under an ask is the toggle, whose own reply has
+ *   already landed — and it scanned *after* the ask being dropped. A
+ *   peer's toggle arrives as a reply's `backlinks_order` and is applied
+ *   as one: this module is the only place the desktop takes the order
+ *   from the backend.
+ * - **It must be the filter the user currently has.** The same shape
+ *   as the direction, one field along: the reply's rows are narrowed by
+ *   the filter it reports. Dropped when the filter moved under the ask
+ *   or while a set for this page is in flight (at the ask or now), because
+ *   the reply may have been computed before the set wrote, and the set's
+ *   own reply carries fresher rows. `replyWanted` in `backlinks-filter.ts`
+ *   owns the whole rule and re-asks after any reply it refuses.
  * - **The section does not blink.** `backlinksLoading` stays true for
  *   the whole chain and nothing here empties the rows, so
  *   `lateSectionVisible` keeps them up with the `loading…` mark. Only
@@ -171,6 +204,33 @@ export function trackBacklinks(): Promise<void> {
 }
 
 /**
+ * Flip newest ⇄ oldest, persist it, and swap in the re-sorted view the
+ * backend returns (issue #142). No-op with no page open.
+ *
+ * The reply carries rows and the stored filter, so it is judged like any
+ * other ({@link replyWanted}); one that is refused still tells us the
+ * direction, which is the one fact it cannot have wrong.
+ */
+export async function toggleBacklinksOrder(): Promise<void> {
+  const key = backlinksKeyOf(appState.page);
+  if (!key) return;
+  const next = appState.backlinksOrder === "newest" ? "oldest" : "newest";
+  const ticket = openAsk(key);
+  try {
+    const r = await setBacklinksOrder(next, key.slug);
+    if (replyWanted(ticket)) applyBacklinksReply(r);
+    else if (sameBacklinksKey(key, backlinksKeyOf(appState.page))) {
+      setAppState("backlinksOrder", r.backlinks_order);
+      // Its rows were refused, so the rows on screen are still in the old
+      // direction: ask for the right ones (after the running set, if any).
+      reaskAfterRefusedReply(key);
+    }
+  } catch (e) {
+    setAppState("lastError", e instanceof Error ? e.message : String(e));
+  }
+}
+
+/**
  * Run the queue until it is empty, one scan at a time.
  *
  * The pending flag is raised once for the whole chain and lowered once,
@@ -183,18 +243,15 @@ async function drainBacklinks(): Promise<void> {
   try {
     while (queued !== undefined) {
       const asked = queued;
-      // Read here rather than at `trackBacklinks`: an ask queued behind
+      // Opened here rather than at `trackBacklinks`: an ask queued behind
       // a running scan goes on the wire at *this* line, which is the
-      // moment the backend reads `config.toml`.
-      const askedOrder = appState.backlinksOrder;
+      // moment the backend reads `config.toml` and the filter slot.
+      const ticket = openAsk(asked);
       queued = undefined;
       try {
         const reply = await pageBacklinks(asked.slug);
-        const stillWanted =
-          sameBacklinksKey(asked, backlinksKeyOf(appState.page)) &&
-          askedOrder === appState.backlinksOrder;
-        if (stillWanted) {
-          setAppState(backlinksState(reply));
+        if (replyWanted(ticket)) {
+          applyBacklinksReply(reply);
         }
       } catch {
         // Swallowed, as it always was — see the note above.

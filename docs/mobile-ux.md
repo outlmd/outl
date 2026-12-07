@@ -253,6 +253,16 @@ The backend command is the shared `outl_tauri_shared::commands::page::delete_pag
 
 `BacklinksSection.tsx`'s `order`/`onToggleOrder` flips order via `setBacklinksOrder` (returns `PageBacklinks`); backlinks are lazy in `Journal.tsx` via `createResource(slug, pageBacklinks)` since `PageView.backlinks` is empty.
 
+The card also shows the page's synced backlinks filter ([RFC 0683](rfcs/0683-synced-backlinks-view.md)).
+A chips row sits under the header (`FilterChips`, a × per chip with a 44 px target), and the count reads "3 of 12" while a filter hides rows.
+A filter that hides every row keeps the header and chips and shows `NO_BACKLINKS_MATCH`, so the way to clear it stays on screen.
+Tapping × removes the clause and raises a toast with Undo, which re-sends the previous filter through the same three-way merge, so a clause a peer added meanwhile survives.
+There is no popover: adding a clause is desktop-only.
+The Nested pages and Mentions headers fold with the workspace-wide value the desktop shares, and the Backlinks fold is not drawn here, so a synced fold of that section is ignored ([`client-backlinks.md`](client-backlinks.md)).
+On the 3 s poll, `pullAndReload` reopens the page and the card compares the reopened view's filter and order with the reply on screen.
+Only a difference triggers one quiet refetch (no `onError(null)`, no haptic, rows stay on failure), so ten unchanged polls refetch nothing.
+The order toggle writes the workspace key, so it follows the user to the desktop.
+
 **Every section below the outline stays blank until the scan answers for the page on screen.**
 The backlinks card used to mount immediately on a regular page and say "Linked from 0" / "No backlinks yet" while the scan ran, then contradict itself — `0` is a wrong answer, not a pending one.
 A navigation showed the page the user just left answering for the one they opened, because Solid's `createResource` keeps its last value through a source change; `Journal.tsx` blanks it while `loading` for that reason.

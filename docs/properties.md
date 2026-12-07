@@ -51,7 +51,7 @@ They are internal bookkeeping, listed so you know why they do not appear:
 | `page-source` | For a page made by opening a file outside the workspace, where the file lives. A local path, so it stays out of the `.md` and out of an `outl export hugo` |
 | `page-frontmatter` | A YAML fence another tool wrote. Kept byte for byte. See [YAML frontmatter](markdown-frontmatter.md) |
 
-Fold state is not a property either.
+A block's fold is not a property either.
 Older versions wrote `collapsed:: true` into the file.
 Today whether a block is folded syncs through the op log and is not in the `.md`, so folding on your phone folds it on your laptop.
 There is no `id::` in a file, ever: block ids live in the [sidecar](concepts.md#sidecar).
@@ -60,6 +60,31 @@ An import can write three keys of its own: `roam-uid::` (with `--keep-source-ids
 They stay in the `.md`.
 Clients hide them from the property chips when the value is a machine timestamp, so a `created:: by Roberta` you wrote yourself still shows.
 See [Importing a graph](import.md).
+
+### The backlinks view
+
+How the backlinks under a page are shown follows you to every device: the filter, the newest/oldest order, and whether the Backlinks, Nested pages and Mentions sections are folded.
+outl keeps those choices in five properties of its own, which sync like any other edit and never reach a `.md`:
+
+| Key | Lives on | Holds | Change it with |
+|---|---|---|---|
+| `outl-backlinks-filter` | each page | That page's [backlinks filter](client-backlinks.md#backlinks-filter-issue-685): the pages, tags and words it includes or leaves out | The Filter button above the backlinks on the desktop. On the phone, `×` on a chip removes one part |
+| `outl-backlinks-order` | the whole workspace | `newest` or `oldest`, for every page's backlinks | The arrow in the Backlinks header on the desktop or the phone, `Ctrl+O` in the terminal |
+| `outl-section-fold-backlinks` | the whole workspace | Whether the Backlinks section is folded | Its header on the desktop, or `Cmd/Ctrl+Shift+B` |
+| `outl-section-fold-nested-pages` | the whole workspace | Whether the Nested pages section is folded | Its header on the desktop or the phone |
+| `outl-section-fold-namespace-mentions` | the whole workspace | Whether the Mentions section is folded | Its header on the desktop or the phone |
+
+The filter is per page, so filtering one page never filters another.
+The order and the folds are one setting for the whole workspace, the same on every page.
+When two devices change the same one at the same time, the later change wins on both.
+Until some device flips the order, the workspace uses `[display] backlinks_order` from your [`config.toml`](config.md).
+The phone does not fold its Backlinks section, so it ignores that one.
+
+They are not properties you edit by hand.
+The property editor, `outl page prop` and `outl block prop` on a page refuse them with a sentence naming the control above ([CLI](cli.md#tags--properties)).
+The names are reserved on a page: an `outl-backlinks-order:: oldest` line you type at the top of a `.md` is ignored and gone from the file after the next save.
+Under a bullet the same name is an ordinary block property.
+Why these choices sync, and how two devices agree on them: [RFC 0683](rfcs/0683-synced-backlinks-view.md).
 
 ## Edit a property
 
@@ -96,3 +121,5 @@ Two things to know when you query properties:
 | Your properties changed order after a save | outl writes them alphabetically by key | Nothing to fix. See [Property order](markdown-format.md#property-order) |
 | `pinned:: true` and the page is not in the sidebar | The page is a journal | Journals cannot be pinned |
 | `remind::` does not fire | The rule did not parse | `outl doctor` names the line. See [When a rule doesn't parse](reminders.md#when-a-rule-doesnt-parse) |
+| An older outl shows an `outl-backlinks-filter` chip on a page | That version predates the [synced backlinks view](#the-backlinks-view) and does not know the key is outl's | Update outl on that device. Do not delete the chip there: that clears the page's filter on every device |
+| A line `outl-backlinks-order:: …` you typed in a `.md` disappeared | The five backlinks-view names are reserved on a page | Pick another name for your own property. Change the order with the arrow in the Backlinks header |

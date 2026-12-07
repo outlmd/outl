@@ -129,7 +129,7 @@ Block results need `BLOCK_QUERY_MIN` characters and arrive after the pages, debo
 It also lists actions that have no chord at all, from `CHORDLESS_ACTIONS` in `lib/palette-results.ts` (today only "Export as Markdown"), and splits task hits (shared `taskState`) out of block hits.
 `Enter` on a name that matches no page creates it through `open_ref`.
 
-The sidebar (`components/Sidebar.tsx`) is hidden at launch (`sidebarOpen: false`, not persisted) while the backlinks section is open (`backlinksOpen: true`).
+The sidebar (`components/Sidebar.tsx`) is hidden at launch (`sidebarOpen: false`, not persisted) while the backlinks section is unfolded (workspace state that syncs between devices, `outl-section-fold-backlinks`, default open).
 Top to bottom: Search (opens the palette), Today, a month calendar (a dot per journal that exists, a ring on today, accent on the day on screen), Pinned (pages with `pinned:: true`, alphabetical) and Recent.
 Recent lives in `localStorage` because "recent on this device" is the right scope and is not state that should converge.
 
@@ -199,6 +199,39 @@ The warning about an alias that another page shadows (`alias_conflicts`) is deli
 
 `InlineBacklinks.tsx`'s header direction button calls `setBacklinksOrder` to flip newest / oldest; `appState.backlinksOrder` hydrates at boot.
 Contract: [`client-backlinks.md` → Backlinks order](client-backlinks.md#backlinks-order-issue-142).
+
+### Backlinks fold and filter
+
+Each of the three sections has a `▸` / `▾` header (`FoldHeader` from `@outl/shared/section-fold`), and a folded header keeps its count (`Backlinks · 312`).
+The fold is one flag per section for the whole workspace, shared by every page, and it follows the user to the other devices ([RFC 0683](rfcs/0683-synced-backlinks-view.md)).
+A peer folding Backlinks while the cursor sits on a backlink row moves the cursor to the last outline block.
+`Cmd/Ctrl+Shift+B` folds or unfolds Backlinks.
+Folded, `j` / `k` skip the rows; folding with the cursor on a row, or with a row editor open, saves the draft and moves the cursor to the last block of the outline.
+Contract: [`client-backlinks.md` → Section fold](client-backlinks.md#section-fold-issue-683).
+
+The Backlinks header also carries the filter, in this order: the count, a `loading…` mark, the filter chips, the filter button, and the order toggle.
+Filtered, the count reads `Backlinks · 12 of 312 refs`.
+
+- **Chips.**
+  One per clause.
+  An include chip uses the `selected` colours and an exclude chip is neutral with a leading "not ", so polarity never rests on colour alone.
+  `destructive` is not used: an exclude is undone with one ×.
+  The × removes the clause and moves focus to the next chip, else back to the filter button.
+- **Popover** (`BacklinkFilterPopover.tsx`, anchored under the filter button).
+  It fetches the candidate pages once when it opens and shows its own "Loading pages…" line while it waits.
+  Type words and press `Enter` to add a text filter, `Shift+Enter` to add the same words as an exclude; a blank input adds nothing.
+  The list below narrows with what you type, each row shows the label with its count at the right (journals included), a click includes the page and `Shift+click` excludes it, and `Enter` / `Shift+Enter` on a focused row do the same.
+  `Escape` closes it and puts focus back on the button; a click outside closes it and leaves focus where the click landed.
+  Every key typed inside it stays inside it, so no letter reaches the block dispatcher.
+- **No page-level load state.**
+  Changing a filter keeps the current rows until the reply lands, and the outline editor stays mounted.
+  Two quick clicks both count: the second builds on the first.
+- **A filter that drops the row under the cursor** moves the cursor to the first remaining row, or to the last block of the outline when none remain.
+- **Zero matches** keeps the header and the chips and says "No backlinks match these filters. Remove a filter above to see more."
+- **Keyboard reach.**
+  The header is its own `data-outl-region="backlinks"`: `F6` reaches it, the arrows move between the fold toggle, the chips' ×, the filter button and the order toggle, `Enter` or `Space` presses one, and `Escape` returns to the outline.
+  `F6` from inside it moves on to the next region instead of re-entering it.
+  Nested pages and Mentions headers stay pointer-only, like their rows.
 
 The scan lands after the first paint, so **the section is on screen only once it has rows**.
 A first load draws nothing at all, and the section then appears once, complete, below the last block.
@@ -334,7 +367,7 @@ The outline body renders the focused block's **children** (`rootBlocks()` → `f
 
 **Nothing that belongs to the page is on screen while zoomed.**
 The page's `key:: value` row, the backlinks section, the nested-pages list and the namespace mentions all disappear, because the header is a *block* then and the page's references sitting under a block title read as that block's.
-`j` off the last row of the zoom therefore stops instead of crossing into the backlinks, the way it clamps on an unzoomed page with the section toggled off.
+`j` off the last row of the zoom therefore stops instead of crossing into the backlinks, the way it clamps on an unzoomed page with the section folded.
 
 **Opening a page leaves the zoom, including the page already open.**
 `Cmd+J` zoomed into a block of today's journal returns to today's full journal; so do the sidebar's Today, a `Cmd+P` pick, a click on a `[[ref]]` or `#tag` that points back at this page, going back or forward (`[` / `]`) onto it, and an `outl://` deep link.
@@ -577,7 +610,7 @@ What the modal exchanges with the backend is a flat JSON DTO from `src-tauri/src
   "theme_mode": "auto",       // "light" | "dark" | "auto"
   "font_size": 15,
   "sync_transport": "iroh",  // "iroh" (P2P, default) | "file" (iCloud/fs)
-  "backlinks_order": "newest",  // "newest" (default) | "oldest" — read-only, see below
+  "backlinks_order": "newest",  // "newest" (default) | "oldest" — the default only, see below
   "reminders_enabled": true,   // OS notifications for remind:: on this device
   "reminders_quiet_hours": "",  // "22:00-07:00", or "" for none
   "diagrams": "pele"  // "pele" (default) | "off". Mermaid fences. Mobile writes the same key.
@@ -585,7 +618,7 @@ What the modal exchanges with the backend is a flat JSON DTO from `src-tauri/src
 ```
 
 `settings.rs` maps `sync_transport` to and from `[sync] transport` and preserves `relay_url` on save; it takes effect on next launch.
-`backlinks_order` rides the DTO but is read-only here; the rule behind that, and the one about unmodeled sections, are in [`crates/outl-desktop/CLAUDE.md`](../crates/outl-desktop/CLAUDE.md) → "Settings".
+`backlinks_order` rides the DTO but is read-only here: it is the `config.toml` default, and the live order is workspace state set by the header button; the rule behind that, and the one about unmodeled sections, are in [`crates/outl-desktop/CLAUDE.md`](../crates/outl-desktop/CLAUDE.md) → "Settings".
 `theme`, `theme_dark` and `theme_mode` carry the complete RFC 0022 pair and are owned by the modal.
 Live preview goes through the shared `installTheme`, Save installs the persisted reply, and Cancel or a backdrop click reinstalls the configuration captured on open.
 

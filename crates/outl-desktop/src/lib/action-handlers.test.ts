@@ -128,7 +128,6 @@ describe("OpenRefUnderCursor (Normal-mode Enter)", () => {
       selectedBlockId: null,
       selectedBacklinkBlockId: null,
       editingBlockId: null,
-      backlinksOpen: true,
     });
   });
 
@@ -224,7 +223,6 @@ describe("Undo / Redo (Cmd+Z / Cmd+Shift+Z)", () => {
       selectedBlockId: "blk-1",
       selectedBacklinkBlockId: null,
       editingBlockId: null,
-      backlinksOpen: false,
     });
   });
 

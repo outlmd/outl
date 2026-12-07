@@ -5,6 +5,8 @@ import type {
   PageKind,
   TodoState,
 } from "@outl/shared/api/types";
+import type { BacklinkFilter } from "@outl/shared/api/backlinks";
+import { EMPTY_BACKLINK_FILTER, NO_BACKLINKS_MATCH } from "@outl/shared/backlink-filter";
 import {
   type BacklinkRow,
   backlinkEditTargetFor,
@@ -31,6 +33,7 @@ import {
   createBacklinkRowOps,
 } from "./BacklinksSection.row-ops";
 import { buildBacklinkContextActions } from "./Journal.context-actions";
+import { BacklinksHeader } from "./BacklinksSection.header";
 
 interface BacklinksSectionProps {
   backlinks: Backlink[];
@@ -39,6 +42,12 @@ interface BacklinksSectionProps {
   order: BacklinksOrder;
   /** Flip newest ⇄ oldest — the host persists it + applies the re-sorted view. */
   onToggleOrder: () => void | Promise<void>;
+  /** Rows before the filter ("3 of 12"). Omit it and the count is the rows. */
+  total?: number;
+  /** The synced filter the rows were narrowed by. The phone shows and removes. */
+  filter?: BacklinkFilter;
+  /** Remove one chip's clause. Held under the card's one-write guard. */
+  onRemoveFilterClause?: (index: number) => void | Promise<void>;
   /**
    * A mutation through one of these rows landed, on the page the citing
    * block lives on.
@@ -166,59 +175,41 @@ export function BacklinksSection(props: BacklinksSectionProps): JSX.Element {
 
   return (
     <section class="mx-3 mt-6">
-      <header class="mb-2 flex items-center gap-2 px-2 text-(--color-outl-fg-dim)">
-        <svg
-          width="14"
-          height="14"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2.5"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-          <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-        </svg>
-        <p class="text-caption1 font-medium uppercase tracking-wider">
-          Linked from {props.backlinks.length}
-        </p>
-        {/* Direction toggle (issue #142): ↓ newest-on-top, ↑ oldest. */}
-        <Show when={props.backlinks.length > 0}>
-          <button
-            type="button"
-            // The card takes one write at a time, and this is a write:
-            // a reorder lands a second `PageBacklinks` into the same
-            // rows a commit's re-ask is about to replace. Guarded here
-            // rather than in the host because the host does not hold
-            // `pending` and this component holds both it and the
-            // handler — recording an exception to a rule this card
-            // states is worse than honouring it.
-            onClick={() => void ops.runReorder(props.onToggleOrder)}
-            class="ml-auto flex items-center gap-1 rounded-full px-2 py-0.5 text-caption1 font-medium active:opacity-60"
-          >
-            <span aria-hidden="true">
-              {props.order === "newest" ? "↓" : "↑"}
-            </span>
-            <span>{props.order === "newest" ? "Newest" : "Oldest"}</span>
-          </button>
-        </Show>
-      </header>
+      <BacklinksHeader
+        shown={props.backlinks.length}
+        total={props.total ?? props.backlinks.length}
+        filter={props.filter ?? EMPTY_BACKLINK_FILTER}
+        order={props.order}
+        run={ops.runReorder}
+        busy={ops.busy}
+        onToggleOrder={props.onToggleOrder}
+        onRemoveClause={(i) => props.onRemoveFilterClause?.(i)}
+      />
       <Show
         when={props.backlinks.length > 0}
         fallback={
           <div class="overflow-hidden rounded-2xl bg-(--color-outl-bg-elev) px-4 py-5 text-center">
-            <p class="text-footnote text-(--color-outl-fg-dim)">
-              No backlinks yet.
-            </p>
-            <p class="mt-1 text-caption1 text-(--color-outl-fg-dimmer)">
-              Pages that link here with{" "}
-              <code class="font-mono text-(--color-outl-accent)">
-                [[this page]]
-              </code>{" "}
-              will appear in this section.
-            </p>
+            <Show
+              when={(props.filter?.clauses.length ?? 0) > 0}
+              fallback={
+                <>
+                  <p class="text-footnote text-(--color-outl-fg-dim)">
+                    No backlinks yet.
+                  </p>
+                  <p class="mt-1 text-caption1 text-(--color-outl-fg-dimmer)">
+                    Pages that link here with{" "}
+                    <code class="font-mono text-(--color-outl-accent)">
+                      [[this page]]
+                    </code>{" "}
+                    will appear in this section.
+                  </p>
+                </>
+              }
+            >
+              <p class="text-footnote text-(--color-outl-fg-dim)">
+                {NO_BACKLINKS_MATCH}
+              </p>
+            </Show>
           </div>
         }
       >

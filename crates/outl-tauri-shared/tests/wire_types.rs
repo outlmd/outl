@@ -509,11 +509,44 @@ fn backlinks_reply_matches_page_backlinks() {
     let dto = BacklinksReply {
         backlinks: vec![backlink()],
         backlinks_order: outl_config::BacklinksOrder::Oldest,
+        backlinks_filter: outl_actions::BacklinkFilter {
+            clauses: vec![
+                outl_actions::BacklinkFilterClause {
+                    facet: outl_actions::BacklinkFilterFacet::page(
+                        "ops",
+                        "Ops",
+                        Some("01JQ0000000000000000000005".into()),
+                    )
+                    .expect("a page facet"),
+                    exclude: false,
+                },
+                outl_actions::BacklinkFilterClause {
+                    facet: outl_actions::BacklinkFilterFacet::text("deploy prod")
+                        .expect("a text facet"),
+                    exclude: true,
+                },
+            ],
+        },
+        saved_backlinks_filter: outl_actions::BacklinkFilter {
+            clauses: vec![outl_actions::BacklinkFilterClause {
+                facet: outl_actions::BacklinkFilterFacet::text("deploy").expect("a text facet"),
+                exclude: false,
+            }],
+        },
+        backlinks_total: 312,
         namespace_backlinks: vec![backlink()],
         namespace_backlinks_total: 3221,
         namespace_children: vec![namespace_child()],
     };
     assert_wire_shape(&dto, "PageBacklinks", &[]);
+}
+
+/// The synced section folds (RFC 0683). Three bools, so a renamed field is
+/// the only thing that can drift; the defaults are pinned in
+/// `wire_mirrors.rs`.
+#[test]
+fn section_folds_matches_its_interface() {
+    assert_wire_shape(&outl_actions::SectionFolds::default(), "SectionFolds", &[]);
 }
 
 /// One nested-page row inside a backlinks reply (issue #275).

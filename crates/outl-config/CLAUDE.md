@@ -23,7 +23,7 @@ If a new client needs a different shape on the wire, do the same — adapt, don'
 
 `Config` has one field that is **not** a user preference: the top-level `managed` bool.
 When it is set (or `OUTL_CONFIG_MANAGED` is in the environment), [`save`] returns `Ok(())` **without writing the file**.
-That is what lets Nix/home-manager own `config.toml` end to end: the file stays a symlink into the Nix store, and no client detaches it by persisting `workspace.last`, the theme toggle, or the backlinks direction.
+That is what lets Nix/home-manager own `config.toml` end to end: the file stays a symlink into the Nix store, and no client detaches it by persisting `workspace.last`, or the theme toggle.
 
 Three rules to keep it working:
 
@@ -97,7 +97,7 @@ icons = "emoji"                  # "emoji" (default) | "nerd-font"
 mouse_capture = false             # opt-in: enables mouse wheel + click + drag-to-copy in the TUI
 
 [display]
-backlinks_order = "newest"        # "newest" (default) | "oldest" — direction of the backlinks list
+backlinks_order = "newest"        # "newest" (default) | "oldest" — the default direction, until a device flips it
 
 [assets]
 max_bytes = 104857600             # 100 MiB default; 0 = unbounded. Cap on a single uploaded file
@@ -124,7 +124,7 @@ It exists for environments where the OS clock lies about the zone — containers
 `SyncConfig::relay_url()` treats an empty string as `None`, which the iroh transport resolves to outl's default relay (`relay.outl.app`; see [`docs/relay.md`](../../docs/relay.md)).
 `TuiCfg::mouse_capture` (default `false`) is read by the TUI at boot in `runtime/mod.rs` to decide whether to call `EnableMouseCapture` and listen for `Event::Mouse`; the desktop ignores this section entirely.
 `TuiCfg::icons` (default `emoji`) is read by the TUI at boot in `runtime/mod.rs`; `nerd-font` is an explicit opt-in for terminals with a Nerd Font installed.
-`DisplayCfg::backlinks_order` is a [`BacklinksOrder`] enum (`Newest` | `Oldest`, serde `lowercase`, default `Newest`) — a pure display preference, same "never converges between devices" policy as `theme.preset` (root `CLAUDE.md` invariant #7).
+`DisplayCfg::backlinks_order` is a [`BacklinksOrder`] enum (`Newest` | `Oldest`, serde `lowercase`, default `Newest`) — only the **default** for a workspace where no device has chosen a direction. The chosen order is workspace state, an `Op::SetProp` read through `outl_actions::view_prefs` ([RFC 0683](../../docs/rfcs/0683-synced-backlinks-view.md)), so once any device flips it this key is ignored for that workspace and there is no reset.
 `ThemeCfg` (RFC 0022) models a light/dark preset *pair*, not a single preset.
 `preset` is the light side, `preset_dark: Option<String>` is the dark side, and `mode` is a [`ThemeMode`] enum (`Light` | `Dark` | `Auto`, serde `lowercase`, default `Auto`).
 A wholly missing section defaults to the brand pair `outl-light` / `outl`.
@@ -245,7 +245,7 @@ If the field **must converge between devices**, it doesn't belong in TOML at all
 | `sync.transport` / `sync.relay_url` | TUI peer-sync wiring | `crates/outl-tui/src/actions/lifecycle/peer_sync.rs::wire_sync_transport` (config-driven; replaces the `OUTL_IROH=1` env gate) |
 | `tui.icons` | TUI chrome icon set | `crates/outl-tui/src/runtime/mod.rs` |
 | `tui.mouse_capture` | TUI only | `crates/outl-tui/src/runtime/mod.rs` (conditionally emits `EnableMouseCapture` and arms the `Event::Mouse` branch) |
-| `display.backlinks_order` | TUI at boot (`runtime/mod.rs`, applied post-construction); GUI clients on every `build_page_view` call | `crates/outl-tui/src/runtime/mod.rs`, `crates/outl-tauri-shared/src/helpers.rs::build_page_view` (desktop + mobile share this reader) |
+| `display.backlinks_order` | only when the workspace has no `outl-backlinks-order`: the TUI at boot (`runtime/mod.rs`, kept as `backlinks_order_default`); GUI clients through `resolved_backlinks_order` in `build_page_view` | `crates/outl-tui/src/runtime/mod.rs`, `crates/outl-tauri-shared/src/helpers.rs::build_page_view` (desktop + mobile share this reader) |
 | `assets.max_bytes` | Every file-import path: CLI `outl asset add`, MCP `outl_asset_add`, desktop/mobile "Attach file" + drag-drop, TUI `/upload` + paste-a-path | `crates/outl-cli/src/cmd/asset.rs`, `crates/outl-tauri-shared/src/commands/asset.rs`, `crates/outl-tui/src/commands/builtins/asset.rs` + `crates/outl-tui/src/actions/paste.rs` (all route through `outl_actions::asset::import_asset(root, source, max_bytes)`) |
 
 Update this table whenever a new reader appears.

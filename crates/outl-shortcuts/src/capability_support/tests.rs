@@ -158,7 +158,7 @@ fn every_client_declares_support_for_every_capability() {
             let _ = s.get(client);
         }
     }
-    assert_eq!(Capability::ALL.len(), 34, "Capability::ALL changed size");
+    assert_eq!(Capability::ALL.len(), 35, "Capability::ALL changed size");
 }
 
 #[test]
@@ -251,4 +251,47 @@ fn the_journal_stream_is_full_on_the_guis_and_partial_on_the_tui_with_the_why() 
         why.contains("one day at a time") && why.contains("previous day"),
         "the nudge has to say what the TUI does instead: {why:?}",
     );
+}
+
+#[test]
+fn backlink_filter_is_edited_on_the_desktop_and_shown_on_the_phone() {
+    let s = capability_support(Capability::BacklinkFilter);
+    assert!(matches!(s.desktop, Full));
+    // The phone shows the synced filter and removes a clause, it cannot add one.
+    assert!(matches!(s.mobile, Partial(_)));
+    assert!(matches!(s.tui, Missing(_)));
+    for client in [Client::Tui, Client::Mobile] {
+        let why = s
+            .get(client)
+            .nudge()
+            .expect("a client short of Full explains itself");
+        assert!(why.contains("desktop app"), "{client:?}: {why}");
+        // The filter travels with the page now: no sentence may say it stays put.
+        assert!(
+            !why.contains("on that computer") && !why.contains("this device"),
+            "{client:?}: {why}",
+        );
+    }
+    let phone = s.mobile.nudge().expect("Partial carries a sentence");
+    assert!(
+        phone.contains('×'),
+        "the phone sentence names the control: {phone}"
+    );
+}
+
+#[test]
+fn toggle_backlinks_states_each_client_honestly() {
+    let s = crate::support::support(crate::Action::ToggleBacklinks);
+    // The terminal hides the whole panel: not the same thing as a fold.
+    assert!(matches!(s.tui, Support::Partial(_)));
+    assert!(matches!(s.desktop, Support::Full));
+    assert!(matches!(s.mobile, Support::Missing(_)));
+    assert!(s.tui.nudge().is_some_and(|why| why.contains("hides")));
+    assert!(s.mobile.nudge().is_some_and(|why| why.contains("fold")));
+    // A fold made elsewhere is synced, so both sentences say what they ignore.
+    assert!(s.tui.nudge().is_some_and(|why| why.contains("fold")));
+    assert!(s
+        .mobile
+        .nudge()
+        .is_some_and(|why| why.contains("desktop app")));
 }

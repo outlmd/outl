@@ -44,6 +44,7 @@ use disk::walk_parsed;
 use crate::alias_conflicts::PageClaims;
 use crate::backlinks::Backlink;
 use crate::backlinks_crumbs::{crumbs, CrumbFrame};
+use crate::backlinks_filter::HitMentions;
 use crate::backlinks_keys::{keys_for_page, mentions_of, TargetKey};
 use crate::journal::page_md_path;
 use crate::outline::{project_outline_node_shallow, read_page_outline, ChildrenIndex, OutlineNode};
@@ -72,7 +73,7 @@ pub struct SplitBacklinks {
 #[derive(Debug, Clone)]
 struct IndexedEntry {
     backlink: Backlink,
-    keys: Vec<TargetKey>,
+    keys: Arc<[TargetKey]>,
     /// The citing block's children, capped at [`crate::SUBTREE_MAX_DEPTH`].
     ///
     /// **Beside the `Backlink`, never inside it**, so a lookup that clones
@@ -106,7 +107,7 @@ pub struct BacklinkIndex {
     by_block: HashMap<String, IndexedEntry>,
     by_key: HashMap<TargetKey, HashSet<String>>,
     by_page: HashMap<String, HashSet<String>>,
-    claims: PageClaims,
+    claims: Arc<PageClaims>,
 }
 
 impl BacklinkIndex {
@@ -168,6 +169,43 @@ impl BacklinkIndex {
         self.by_block.get(block_id)?.subtree.clone()
     }
 
+    /// What a page filter needs about `hits`, at refcount cost: the stored
+    /// keys of each hit and of every node of its stored subtree (each an
+    /// `Arc<[TargetKey]>` clone), plus the claims the keys are judged
+    /// against. Hash lookups only, `O(hit nodes)`, so it is safe under the
+    /// index lock; nothing is tokenized (invariant 15).
+    ///
+    /// The tree-built index has no subtree, so there a hit yields its own
+    /// keys only.
+    pub fn hit_mentions(&self, hits: &[Backlink]) -> HitMentions {
+        let mut by_hit: HashMap<String, Vec<Arc<[TargetKey]>>> = HashMap::with_capacity(hits.len());
+        for hit in hits {
+            let Some(entry) = self.by_block.get(&hit.block_id) else {
+                continue;
+            };
+            let mut keys = vec![entry.keys.clone()];
+            if let Some(subtree) = &entry.subtree {
+                self.collect_subtree_keys(subtree, &mut keys);
+            }
+            by_hit.insert(hit.block_id.clone(), keys);
+        }
+        HitMentions {
+            claims: self.claims.clone(),
+            by_hit,
+        }
+    }
+
+    /// Stored keys of every indexed node under `nodes` (a node that
+    /// mentions nothing was never indexed and has none).
+    fn collect_subtree_keys(&self, nodes: &[OutlineNode], out: &mut Vec<Arc<[TargetKey]>>) {
+        for node in nodes {
+            if let Some(entry) = self.by_block.get(&node.id) {
+                out.push(entry.keys.clone());
+            }
+            self.collect_subtree_keys(&node.children, out);
+        }
+    }
+
     /// Number of backlinks for `meta`'s page **without cloning** the
     /// list — for count-only callers like a footer chip.
     pub fn count_for_page(&self, workspace: &Workspace, meta: &PageMeta) -> usize {
@@ -198,7 +236,7 @@ impl BacklinkIndex {
         // The page's own names may have changed too (a new title, a page
         // that did not exist when the index was built), and an alias
         // elsewhere is shadowed or freed by that.
-        self.claims.add_page(meta);
+        Arc::make_mut(&mut self.claims).add_page(meta);
         self.remove_page(&meta.slug);
         let outline = match read_page_outline(root, meta) {
             Ok(o) => o,
@@ -261,6 +299,7 @@ impl BacklinkIndex {
         for k in &keys {
             self.by_key.entry(k.clone()).or_default().insert(id.clone());
         }
+        let keys: Arc<[TargetKey]> = keys.into();
         self.by_page
             .entry(page_slug)
             .or_default()
@@ -284,7 +323,7 @@ impl BacklinkIndex {
             let Some(entry) = self.by_block.remove(&id) else {
                 continue;
             };
-            for k in &entry.keys {
+            for k in entry.keys.iter() {
                 if let Some(set) = self.by_key.get_mut(k) {
                     set.remove(&id);
                     if set.is_empty() {
@@ -309,7 +348,7 @@ pub fn build_backlink_index(workspace: &Workspace, root: &Path) -> BacklinkIndex
         .iter()
         .filter_map(|&id| page_meta(workspace, id).map(|meta| (id, meta)))
         .collect();
-    index.claims = PageClaims::from_metas(metas.iter().map(|(_, m)| m));
+    index.claims = Arc::new(PageClaims::from_metas(metas.iter().map(|(_, m)| m)));
     // One pass over the property map for the whole walk. `walk_page`
     // projects every referencing block, and reading the map per block
     // made this `O(refs × properties)` — see

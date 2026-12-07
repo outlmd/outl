@@ -311,6 +311,8 @@ impl App {
         let found = outl_actions::merges::detect(&self.workspace, &fresh, self.hlc.actor());
         outl_actions::merges::record(&self.workspace_root, self.hlc.actor(), found);
         self.workspace = fresh;
+        // A flip made on another device arrives as an op like any other.
+        self.apply_workspace_backlinks_order();
         // Peer ops landed; the backlink index is stale. Rebuild it
         // off-thread so the reload stays snappy.
         self.spawn_backlink_index_rebuild();

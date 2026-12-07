@@ -9,10 +9,12 @@ import {
 } from "@outl/shared/boot";
 import type { PageView } from "@outl/shared/api/types";
 import { setDiagramsMode } from "@outl/shared/diagram";
+import { configureSectionFold, foldReadTicket } from "@outl/shared/section-fold";
 import { installTheme } from "@outl/shared/theme";
 
 import { currentWorkspace, getSettings, workspaceStats } from "./lib/api";
 import { onWorkspaceReady } from "./lib/events";
+import { armBootFoldHydration } from "./lib/page-view";
 import { setAppState } from "./lib/store";
 import { AppShell } from "./components/AppShell";
 import { Onboarding } from "./components/Onboarding";
@@ -120,12 +122,10 @@ function App() {
       // it here, in the earliest boot step. `null` (or unreadable settings on a
       // true first run) leaves it false → the picker, correctly.
       setHasConfig(s.last_workspace != null);
-      // Backlinks direction is a display preference read from the same
-      // settings file (issue #142); hydrate it here so the first render
-      // already orders correctly.
-      if (s.backlinks_order === "oldest" || s.backlinks_order === "newest") {
-        setAppState("backlinksOrder", s.backlinks_order);
-      }
+      // The backlinks direction is not read here: it is the workspace's
+      // synced value (RFC 0683) and arrives with the first backlinks reply.
+      // `s.backlinks_order` is only the config default for a workspace
+      // that never set one, which the backend resolves itself.
       setDiagramsMode(s.diagrams);
       const cfg = await getThemeConfig();
       const unsubscribe = await installTheme({
@@ -157,6 +157,13 @@ function App() {
   }
 
   onMount(async () => {
+    // The synced section folds: a failed write puts the fold back and says
+    // so on the shell's error surface, and the first view of the workspace
+    // hydrates them (a ticket taken before it is asked for). A peer reload
+    // and a workspace switch hydrate from `AppShell`.
+    configureSectionFold({ onError: (m) => setAppState("lastError", m) });
+    armBootFoldHydration(foldReadTicket());
+
     // Subscribed FIRST, before any await. The backend emits this
     // before it opens the op log, so a listener armed after the theme
     // round-trip would miss the event on a fast workspace — which is

@@ -269,5 +269,7 @@ fn the_fold_asks_the_workspace_nothing() {
         );
     }
     // Guards the guard: the scan sees the fold's real calls.
-    assert!(found.contains("name_keys_for_page"), "the scan saw nothing");
+    // The fold reaches `name_keys_for_page` through `name_key_table`, the one
+    // owner of "which pages answer to a mention key" (shared with the filter).
+    assert!(found.contains("name_key_table"), "the scan saw nothing");
 }

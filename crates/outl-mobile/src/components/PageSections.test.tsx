@@ -22,6 +22,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { PageBacklinks } from "@outl/shared/api/types";
 
+import { NO_BACKLINKS_MATCH } from "@outl/shared/backlink-filter";
+
 import { PageSections } from "./PageSections";
 
 let dispose: (() => void) | undefined;
@@ -55,6 +57,9 @@ function reply(count: number): PageBacklinks {
       source_block_path: [],
     })),
     backlinks_order: "newest",
+    backlinks_filter: { clauses: [] },
+    saved_backlinks_filter: { clauses: [] },
+    backlinks_total: count,
     namespace_children: [],
     namespace_backlinks: [],
     namespace_backlinks_total: 0,
@@ -108,9 +113,46 @@ describe("the backlinks card never answers before the scan does", () => {
     expect(host.textContent).toContain("No backlinks yet");
   });
 
+  it("a_filter_that_hides_every_row_keeps_the_section_the_chips_and_the_sentence", () => {
+    const filter = {
+      clauses: [
+        { facet: { kind: "page" as const, slug: "ops", label: "Ops", page_id: null }, exclude: false },
+      ],
+    };
+    const host = mount(
+      { ...reply(0), backlinks_total: 12, backlinks_filter: filter, saved_backlinks_filter: filter },
+      "journal",
+    );
+    expect(host.querySelector("section")).not.toBeNull();
+    expect(host.textContent).toContain("Linked from 0 of 12");
+    expect(host.querySelectorAll("[data-backlink-chip]").length).toBe(1);
+    expect(host.textContent).toContain(NO_BACKLINKS_MATCH);
+    expect(host.textContent).not.toContain("No backlinks yet");
+  });
+
   it("stays absent on a journal that the scan says has none", () => {
     const host = mount(reply(0), "journal");
     expect(host.querySelector("section")).toBeNull();
+  });
+
+  it("the_mobile_fold_headers_meet_the_touch_floor", () => {
+    const host = mount(
+      {
+        ...reply(1),
+        namespace_children: [
+          {
+            page: { id: "c", slug: "os-linux", title: "os/linux", kind: "page", icon: null },
+            label: "linux",
+            depth: 1,
+          },
+        ],
+        namespace_backlinks_total: 1,
+      } as unknown as PageBacklinks,
+      "page",
+    );
+    const toggles = host.querySelectorAll("[data-section-fold]");
+    expect(toggles.length).toBe(2);
+    for (const t of toggles) expect(t.className).toContain("min-h-11");
   });
 
   it("shows the rows once the scan finds them", () => {

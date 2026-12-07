@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createRoot, createSignal } from "solid-js";
 
 import {
+  backlinksHeaderKeydown,
   cycleRegion,
   followSelection,
   installRegionKeys,
@@ -374,5 +375,99 @@ describe("followSelection", () => {
     setRows(2);
     await flush();
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe("the backlinks header", () => {
+  const layout = `
+    <main data-outl-region="outline" tabindex="-1">
+      <p>text</p>
+      <section>
+        <header id="h" data-outl-region="backlinks">
+          <button id="fold" data-backlinks-stop>fold</button>
+          <span id="chip"><button id="x" data-backlinks-stop>x</button></span>
+          <button id="filter" data-backlinks-stop>filter</button>
+          <button id="order" data-backlinks-stop>order</button>
+          <input id="field" />
+        </header>
+      </section>
+    </main>
+    <div data-outl-region="chrome"><button id="c">c</button></div>`;
+
+  function wire() {
+    html(layout);
+    document
+      .getElementById("h")!
+      .addEventListener("keydown", (e) => backlinksHeaderKeydown(e));
+  }
+
+  it("the_backlinks_filter_is_reachable_without_a_pointer", () => {
+    wire();
+    const seen: string[] = [];
+    // The window dispatcher: Enter here is Normal's `OpenRefUnderCursor`.
+    window.addEventListener("keydown", (e) => seen.push(e.key), { once: false });
+    const off = installRegionKeys();
+
+    // F6 from the outline enters the header (the innermost region
+    // holding focus is the outline, the next in document order is the
+    // header).
+    document.querySelector<HTMLElement>('[data-outl-region="outline"]')!.focus();
+    document.activeElement!.dispatchEvent(key("F6"));
+    expect(document.activeElement?.id).toBe("fold");
+
+    document.activeElement!.dispatchEvent(key("ArrowRight"));
+    document.activeElement!.dispatchEvent(key("ArrowRight"));
+    expect(document.activeElement?.id).toBe("filter");
+
+    // Enter on a stop is the button's own activation: not consumed, and
+    // never seen by the window dispatcher.
+    seen.length = 0;
+    const enter = key("Enter");
+    document.activeElement!.dispatchEvent(enter);
+    expect(enter.defaultPrevented).toBe(false);
+    expect(seen).not.toContain("Enter");
+    off();
+  });
+
+  it("f6_leaves_a_nested_region_instead_of_reentering_it", () => {
+    wire();
+    document.getElementById("order")!.focus();
+    cycleRegion(1);
+    // Not the outline that contains the header, and not the header again.
+    expect(document.activeElement?.id).toBe("c");
+    document.getElementById("order")!.focus();
+    cycleRegion(-1);
+    expect(document.activeElement?.getAttribute("data-outl-region")).toBe("outline");
+  });
+
+  it("esc_from_the_backlinks_header_returns_to_the_outline", () => {
+    wire();
+    const off = installRegionKeys();
+    document.getElementById("filter")!.focus();
+    document.activeElement!.dispatchEvent(key("Escape"));
+    expect(document.activeElement?.getAttribute("data-outl-region")).toBe("outline");
+    off();
+  });
+
+  it("a_consumed_arrow_stops_and_a_text_field_keeps_its_arrows", () => {
+    wire();
+    const seen: string[] = [];
+    window.addEventListener("keydown", (e) => seen.push(e.key));
+    document.getElementById("fold")!.focus();
+    document.activeElement!.dispatchEvent(key("ArrowRight"));
+    expect(seen).not.toContain("ArrowRight");
+
+    document.getElementById("field")!.focus();
+    const ev = key("ArrowRight");
+    document.activeElement!.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(false);
+  });
+
+  it("space_on_a_stop_is_left_to_the_button", () => {
+    wire();
+    document.getElementById("order")!.focus();
+    const ev = key(" ");
+    document.activeElement!.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(false);
   });
 });

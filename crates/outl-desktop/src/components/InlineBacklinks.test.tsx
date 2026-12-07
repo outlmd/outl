@@ -86,7 +86,6 @@ function backlink(
 function mount(backlinks: Backlink[]): HTMLElement {
   setAppState({
     page: { id: "tag-page", slug: "project", title: "project", kind: "page" },
-    backlinksOpen: true,
     backlinks,
     backlinksOrder: "newest",
     // A row left in edit mode by an earlier test re-opens its editor
@@ -138,6 +137,9 @@ function backlinksReply(backlinks: Backlink[]): PageBacklinks {
   return {
     backlinks,
     backlinks_order: "newest",
+    backlinks_filter: { clauses: [] },
+    saved_backlinks_filter: { clauses: [] },
+    backlinks_total: 0,
     namespace_children: [],
     namespace_backlinks: [],
     namespace_backlinks_total: 0,
@@ -165,7 +167,6 @@ afterEach(() => {
   setAppState({
     page: null,
     backlinks: [],
-    backlinksOpen: true,
     backlinksOrder: "newest",
     backlinksLoading: false,
     editingBacklink: null,

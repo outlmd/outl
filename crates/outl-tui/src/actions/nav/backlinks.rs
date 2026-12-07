@@ -162,17 +162,17 @@ impl App {
         self.backlinks_count_for_slug(&self.current_slug())
     }
 
-    /// Flip the backlinks list direction (newest ⇄ oldest, issue #142)
-    /// and persist it to `~/.config/outl/config.toml` so it survives a
-    /// restart. Persistence is best-effort — a write failure only shows
-    /// in the status line, the in-session flip still takes effect. No
-    /// index rebuild: `for_page` applies `sort_backlinks` on every read,
-    /// so the next render already re-sorts with the flipped flag.
+    /// Flip the backlinks list direction (newest ⇄ oldest, issue #142) and
+    /// write it to the workspace (RFC 0683), so the other devices follow and
+    /// `config.toml` stays only the default. No index rebuild: `for_page`
+    /// applies `sort_backlinks` on every read, so the next render already
+    /// re-sorts with the flipped flag.
+    ///
+    /// A failed write still flips the in-session order and says so on the
+    /// status line, the only place a TUI user would learn the op did not land.
     pub(crate) fn toggle_backlinks_order(&mut self) {
         self.backlinks_newest_first = !self.backlinks_newest_first;
-
-        let mut cfg = outl_config::load();
-        cfg.display.backlinks_order = if self.backlinks_newest_first {
+        let order = if self.backlinks_newest_first {
             outl_config::BacklinksOrder::Newest
         } else {
             outl_config::BacklinksOrder::Oldest
@@ -182,14 +182,34 @@ impl App {
         } else {
             "oldest first"
         };
-        // The error already reads "settings not saved: <path> could not be
-        // read (line N: …). Fix that file, then try again" — don't wrap it
-        // in a second "not saved", and don't swallow it: this status line
-        // is the only place a TUI user finds out that `config.toml` stopped
-        // being writable (issue #284).
-        self.status = match outl_config::save(&cfg) {
-            Ok(()) => format!("backlinks: {label}"),
+        self.status = match outl_actions::view_prefs::set_backlinks_order(
+            &mut self.workspace,
+            &self.hlc,
+            order,
+        ) {
+            Ok(wrote) => {
+                if wrote {
+                    if let Some(transport) = &self.sync_transport {
+                        transport.announce_local_ops("view-state", self.hlc.next());
+                    }
+                }
+                format!("backlinks: {label}")
+            }
             Err(e) => format!("backlinks: {label} — {e}"),
         };
     }
+
+    /// Take the backlinks direction from the workspace, falling back to the
+    /// `[display] backlinks_order` default captured at boot while the
+    /// workspace has none. Called at boot and after a peer reload swapped
+    /// the workspace, so a flip made on another device shows here too.
+    pub(crate) fn apply_workspace_backlinks_order(&mut self) {
+        self.backlinks_newest_first = outl_actions::view_prefs::backlinks_order(&self.workspace)
+            .unwrap_or(self.backlinks_order_default)
+            .newest_first();
+    }
 }
+
+#[cfg(test)]
+#[path = "backlinks_order_tests.rs"]
+mod backlinks_order_tests;

@@ -401,7 +401,6 @@ describe("closing", () => {
 
   it("Esc re-enters a backlink row's editor at its caret", async () => {
     setAppState({
-      backlinksOpen: true,
       backlinks: [{ block_id: "x", source_block: b("x", "see topic") }],
     } as never);
     const ta = document.createElement("textarea");

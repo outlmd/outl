@@ -160,17 +160,10 @@ pub fn diff_to_ops_with_page_props(
     // divergence the desktop's `@` autocomplete hit on
     // fixture-populated person pages.
     //
-    // Book-keeping keys are skipped. `outl-actions::page` owns `page-slug` /
-    // `page-kind` via its own ops (inlined: no dep on `outl-actions`; keep in
-    // sync with `outl_actions::page::{SLUG_KEY, KIND_KEY}`). `page-frontmatter`
-    // is written only by `reconcile::page_root::sync_page_frontmatter` from the
-    // real `---` fence; a typed `page-frontmatter::` line would land after it,
-    // replace the fence body, and the next projection would clobber the YAML.
-    const PAGE_SLUG_KEY: &str = "page-slug";
-    const PAGE_KIND_KEY: &str = "page-kind";
-    const PAGE_FRONTMATTER_KEY: &str = crate::frontmatter::PAGE_FRONTMATTER_KEY;
+    // Book-keeping and synced view-state keys are skipped; the list and the
+    // reasons live in `view_state::skipped_on_md_read`.
     for (key, value) in page_properties {
-        if [PAGE_SLUG_KEY, PAGE_KIND_KEY, PAGE_FRONTMATTER_KEY].contains(&key.as_str()) {
+        if crate::view_state::skipped_on_md_read(key) {
             continue;
         }
         ops.push(Op::SetProp {

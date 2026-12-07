@@ -95,6 +95,19 @@ fn column_align_matches_its_union() {
     assert_string_enum(&variants, "ColumnAlign");
 }
 
+/// The command argument of `set_section_folded` (RFC 0683). Kebab-case on
+/// the wire, the TS `FoldableSection` the section-fold module already used.
+#[test]
+fn fold_section_matches_its_union() {
+    use outl_actions::FoldSection as F;
+    let variants = wire_variants!(F;
+        F::Backlinks => F::Backlinks,
+        F::NestedPages => F::NestedPages,
+        F::NamespaceMentions => F::NamespaceMentions,
+    );
+    assert_string_enum(&variants, "FoldableSection");
+}
+
 #[test]
 fn page_kind_matches_its_union() {
     use outl_actions::PageKind as K;
@@ -328,6 +341,19 @@ fn chord_key_matches_its_union() {
 #[test]
 fn action_matches_its_union() {
     assert_tagged_enum(outl_shortcuts::Action::ALL, "Action", "kind");
+}
+
+/// The filter facet is tagged on `kind`, and `outl_actions` owns the enum;
+/// the TypeScript union lives in `@outl/shared/api/backlinks.ts`.
+#[test]
+fn backlink_filter_facet_matches_its_union() {
+    use outl_actions::BacklinkFilterFacet as F;
+    let variants = wire_variants!(F;
+        F::Page { .. } => F::page("ops", "Ops", Some("01JQ0000000000000000000005".into()))
+            .expect("a page facet"),
+        F::Text { .. } => F::text("deploy prod").expect("a text facet"),
+    );
+    assert_tagged_enum(&variants, "BacklinkFilterFacet", "kind");
 }
 
 // --- hand-written tags ----------------------------------------------------

@@ -17,6 +17,7 @@
 //! the file split.
 
 pub(crate) mod asset;
+pub(crate) mod backlink_filter;
 pub(crate) mod block;
 pub(crate) mod boot;
 pub(crate) mod capture;
@@ -38,9 +39,11 @@ pub(crate) mod template;
 pub(crate) mod theme;
 pub(crate) mod timeline;
 pub(crate) mod trash;
+pub(crate) mod view_prefs;
 pub(crate) mod workspace;
 
 pub(crate) use asset::*;
+pub(crate) use backlink_filter::*;
 pub(crate) use block::*;
 pub(crate) use boot::*;
 pub(crate) use capture::*;
@@ -62,4 +65,5 @@ pub(crate) use template::*;
 pub(crate) use theme::*;
 pub(crate) use timeline::*;
 pub(crate) use trash::*;
+pub(crate) use view_prefs::*;
 pub(crate) use workspace::*;

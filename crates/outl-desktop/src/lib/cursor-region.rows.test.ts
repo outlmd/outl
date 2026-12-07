@@ -4,12 +4,17 @@
  * `isEditing()` all resolve through it, so a list of citing blocks only
  * would let a refetch re-seed an open draft on a child.
  */
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Backlink, BlockNode } from "@outl/shared/api/types";
 
 import { backlinkRowByKey, backlinkRowIds, backlinkRows } from "./cursor-region";
 import { setAppState } from "./store";
+import { resetSectionFolds, setSectionFolded } from "@outl/shared/section-fold";
+
+vi.mock("@outl/shared/api/commands", () => ({
+  persistSectionFold: vi.fn(() => new Promise(() => {})),
+}));
 
 function block(id: string, children: BlockNode[] = []): BlockNode {
   return {
@@ -36,9 +41,9 @@ function link(node: BlockNode): Backlink {
 
 describe("backlinkRowIds", () => {
   beforeEach(() => {
+    resetSectionFolds();
     setAppState({
       backlinks: [link(block("a", [block("k1"), block("k2")])), link(block("b"))],
-      backlinksOpen: true,
       focusBlockId: null,
     });
   });
@@ -59,7 +64,7 @@ describe("backlinkRowIds", () => {
   });
 
   it("is empty while the section is not on screen", () => {
-    setAppState("backlinksOpen", false);
+    setSectionFolded("backlinks", true);
     expect(backlinkRowIds()).toEqual([]);
   });
 });

@@ -62,7 +62,6 @@ function child(slug: string): NamespaceChild {
 function mount(zoomed: boolean): HTMLElement {
   setAppState({
     page: { id: "pg-1", slug: "os", title: "os", kind: "page" },
-    backlinksOpen: true,
     backlinksLoading: false,
     backlinks: [backlink("blk-ref")],
     backlinksOrder: "newest",

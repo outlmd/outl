@@ -143,6 +143,7 @@ macro_rules! __tauri_command_entry {
     };
 }
 
+pub mod backlink_filter;
 pub mod boot;
 pub mod capture;
 pub mod catalog;
@@ -154,3 +155,4 @@ pub mod page_merge;
 pub mod reminders;
 pub mod telemetry;
 pub mod trash;
+pub mod view_prefs;

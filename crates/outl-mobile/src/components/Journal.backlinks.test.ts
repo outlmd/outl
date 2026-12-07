@@ -13,15 +13,26 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PageBacklinks, PageMeta, PageView } from "@outl/shared/api/types";
 
+import { hydrateSectionFolds } from "@outl/shared/section-fold";
+
+import { haptic } from "../lib/haptics";
 import { createBacklinkCard } from "./Journal.backlinks";
+
+vi.mock("@outl/shared/section-fold", () => ({
+  hydrateSectionFolds: vi.fn(),
+}));
 
 vi.mock("../lib/haptics", () => ({ haptic: vi.fn() }));
 
 const commands = vi.hoisted(() => ({
   pageBacklinks: vi.fn(),
   setBacklinksOrder: vi.fn(),
+  setBacklinksFilter: vi.fn(),
 }));
 vi.mock("@outl/shared/api/commands", () => commands);
+vi.mock("@outl/shared/api/backlinks", () => ({
+  setBacklinksFilter: commands.setBacklinksFilter,
+}));
 
 const reply = { backlinks: [], backlinks_order: "newest" } as unknown as PageBacklinks;
 
@@ -30,26 +41,41 @@ function card(
     order?: "newest" | "oldest";
     view?: PageView | null;
     openPageId?: string;
+    shown?: PageBacklinks | null;
   } = {},
 ) {
   const mutate = vi.fn();
   const onError = vi.fn();
   const onNotice = vi.fn();
+  const onUndoable = vi.fn();
   const applyView = vi.fn();
+  let viewNow: PageView | null | undefined = over.view;
+  let shownNow = over.shown;
   const api = createBacklinkCard({
     view: () =>
-      over.view === undefined
+      viewNow === undefined
         ? ({
             page: { id: over.openPageId ?? "open-page", slug: "journal" },
           } as unknown as PageView)
-        : over.view,
-    order: () => over.order ?? "newest",
+        : viewNow,
+    backlinks: () =>
+      shownNow === null
+        ? undefined
+        : (shownNow ??
+          ({ backlinks_order: over.order ?? "newest" } as unknown as PageBacklinks)),
     mutate,
     applyView,
     onError,
     onNotice,
+    onUndoable,
   });
-  return { api, mutate, applyView, onError, onNotice };
+  const navigateTo = (slug: string) => {
+    viewNow = { page: { id: "other", slug } } as unknown as PageView;
+  };
+  const setShown = (next: PageBacklinks) => {
+    shownNow = next;
+  };
+  return { api, mutate, applyView, onError, onNotice, onUndoable, navigateTo, setShown };
 }
 
 /** What a mutation through a backlink row reports back. */
@@ -253,11 +279,12 @@ describe("the notice survives the channel it shares with refusals", () => {
     const api = createBacklinkCard({
       view: () =>
         ({ page: { id: openPageId, slug: "journal" } }) as unknown as PageView,
-      order: () => "newest",
+      backlinks: () => reply,
       mutate: vi.fn(),
       applyView: vi.fn(),
       onError: (m) => (toast = m),
       onNotice: (m) => (toast = m),
+      onUndoable: (m) => (toast = m),
     });
     return { api, toast: () => toast };
   }
@@ -344,5 +371,185 @@ describe("the direction toggle", () => {
     land(reply);
     await done;
     expect(c.mutate).toHaveBeenCalledWith(reply);
+  });
+});
+
+
+const clause = (slug: string, exclude = false) => ({
+  facet: { kind: "page" as const, slug, label: slug, page_id: null },
+  exclude,
+});
+const withFilter = (clauses: ReturnType<typeof clause>[], order = "newest") =>
+  ({
+    backlinks: [],
+    backlinks_order: order,
+    backlinks_filter: { clauses },
+    saved_backlinks_filter: { clauses },
+  }) as unknown as PageBacklinks;
+const viewOf = (
+  clauses: ReturnType<typeof clause>[] | null,
+  order = "newest",
+  slug = "journal",
+) =>
+  ({
+    page: { id: "open-page", slug },
+    backlinks_order: order,
+    saved_backlinks_filter: clauses === null ? null : { clauses },
+    section_folds: { backlinks: false, nested_pages: true, namespace_mentions: true },
+  }) as unknown as PageView;
+const ticket = { counter: 0, pending: false };
+
+describe("removing a filter clause on the phone", () => {
+  it("sends_the_screen_as_base_and_the_edit_as_filter_then_offers_undo", async () => {
+    const shown = withFilter([clause("a"), clause("b")]);
+    const answer = withFilter([clause("b")]);
+    commands.setBacklinksFilter.mockResolvedValue(answer);
+    const c = card({ shown });
+
+    await c.api.removeFilterClause(0);
+
+    expect(commands.setBacklinksFilter).toHaveBeenCalledWith(
+      "journal",
+      shown.backlinks_filter,
+      { clauses: [clause("b")] },
+    );
+    expect(c.mutate).toHaveBeenCalledWith(answer);
+    expect(c.onUndoable).toHaveBeenCalledWith("Filter removed.", expect.any(Function));
+  });
+
+  it("undo_sends_the_previous_filter_against_the_reply_now_on_screen", async () => {
+    const shown = withFilter([clause("a"), clause("b")]);
+    commands.setBacklinksFilter.mockResolvedValue(withFilter([clause("b")]));
+    const c = card({ shown });
+    await c.api.removeFilterClause(0);
+    const undo = c.onUndoable.mock.calls[0][1] as () => void;
+    // The × landed: the screen now shows the answer.
+    const afterRemove = withFilter([clause("b")]);
+    c.setShown(afterRemove);
+
+    commands.setBacklinksFilter.mockClear();
+    undo();
+    await tick();
+
+    expect(commands.setBacklinksFilter).toHaveBeenCalledWith(
+      "journal",
+      afterRemove.backlinks_filter,
+      shown.backlinks_filter,
+    );
+    expect(c.api.actionLabel(undo)).toBe("Undo");
+    // Not "Retry": undefined keeps the Toast's own default, which pins.
+    expect(c.api.actionLabel(() => {})).toBeUndefined();
+    expect(c.api.actionLabel(null)).toBeUndefined();
+  });
+
+  it("undo_re_adds_only_the_removed_clause_to_what_is_on_screen_now", async () => {
+    const shown = withFilter([clause("a"), clause("b")]);
+    commands.setBacklinksFilter.mockResolvedValue(withFilter([clause("b")]));
+    const c = card({ shown });
+    await c.api.removeFilterClause(0);
+    const undo = c.onUndoable.mock.calls[0][1] as () => void;
+
+    // A peer removed "b" and the quiet refetch put that on screen.
+    const now = withFilter([]);
+    c.setShown(now);
+    commands.setBacklinksFilter.mockClear();
+    undo();
+    await tick();
+
+    expect(commands.setBacklinksFilter).toHaveBeenCalledWith(
+      "journal",
+      now.backlinks_filter,
+      { clauses: [clause("a")] },
+    );
+  });
+
+  it("a_refused_write_says_so_and_offers_no_undo", async () => {
+    commands.setBacklinksFilter.mockRejectedValue(new Error("changed while saving"));
+    const c = card({ shown: withFilter([clause("a")]) });
+    await c.api.removeFilterClause(0);
+    expect(c.onError).toHaveBeenCalledWith("changed while saving");
+    expect(c.onUndoable).not.toHaveBeenCalled();
+  });
+});
+
+describe("a reopened view against the reply on screen", () => {
+  it("a_changed_saved_filter_refetches_once", async () => {
+    commands.pageBacklinks.mockResolvedValue(withFilter([clause("a")]));
+    const c = card({ shown: withFilter([]) });
+    await c.api.viewPrefsArrived(viewOf([clause("a")]), ticket);
+    expect(commands.pageBacklinks).toHaveBeenCalledTimes(1);
+    expect(c.mutate).toHaveBeenCalledTimes(1);
+  });
+
+  it("ten_unchanged_polls_refetch_nothing", async () => {
+    const c = card({ shown: withFilter([clause("a")]) });
+    for (let i = 0; i < 10; i++) await c.api.viewPrefsArrived(viewOf([clause("a")]), ticket);
+    expect(commands.pageBacklinks).not.toHaveBeenCalled();
+  });
+
+  it("a_view_that_did_not_read_the_filter_refetches_nothing", async () => {
+    const c = card({ shown: withFilter([clause("a")]) });
+    await c.api.viewPrefsArrived(viewOf(null), ticket);
+    expect(commands.pageBacklinks).not.toHaveBeenCalled();
+  });
+
+  it("a_changed_order_refetches", async () => {
+    commands.pageBacklinks.mockResolvedValue(withFilter([], "oldest"));
+    const c = card({ shown: withFilter([], "newest") });
+    await c.api.viewPrefsArrived(viewOf([], "oldest"), ticket);
+    expect(commands.pageBacklinks).toHaveBeenCalledTimes(1);
+  });
+
+  it("no_reply_on_screen_yet_asks_nothing", async () => {
+    const c = card({ shown: null });
+    await c.api.viewPrefsArrived(viewOf([clause("a")]), ticket);
+    expect(commands.pageBacklinks).not.toHaveBeenCalled();
+  });
+
+  it("the_folds_hydrate_even_when_nothing_else_moved", async () => {
+    const c = card({ shown: withFilter([]) });
+    const v = viewOf([]);
+    await c.api.viewPrefsArrived(v, ticket);
+    expect(hydrateSectionFolds).toHaveBeenCalledWith(v.section_folds, ticket);
+  });
+
+  it("a_refetch_that_lands_after_navigation_is_dropped", async () => {
+    let land: (r: PageBacklinks) => void = () => {};
+    commands.pageBacklinks.mockReturnValue(new Promise<PageBacklinks>((r) => (land = r)));
+    const c = card({ shown: withFilter([]) });
+    const pending = c.api.viewPrefsArrived(viewOf([clause("a")]), ticket);
+    await tick();
+    c.navigateTo("another-page");
+    land(withFilter([clause("a")]));
+    await pending;
+    expect(c.mutate).not.toHaveBeenCalled();
+  });
+
+  it("a_poll_refetch_waits_for_an_in_flight_removal", async () => {
+    let finish: (r: PageBacklinks) => void = () => {};
+    commands.setBacklinksFilter.mockReturnValue(new Promise<PageBacklinks>((r) => (finish = r)));
+    const c = card({ shown: withFilter([clause("a"), clause("b")]) });
+    const removal = c.api.removeFilterClause(0);
+    await tick();
+
+    await c.api.viewPrefsArrived(viewOf([clause("a"), clause("b"), clause("c")]), ticket);
+    expect(commands.pageBacklinks).not.toHaveBeenCalled();
+
+    finish(withFilter([clause("b")]));
+    await removal;
+    await tick();
+    // The write's reply is what is on screen in a real host; the fixture's
+    // screen did not move, so the owed look finds the view still differs
+    // and asks exactly once.
+    expect(commands.pageBacklinks).toHaveBeenCalledTimes(1);
+  });
+
+  it("the_quiet_refetch_keeps_the_toast_and_does_not_buzz", async () => {
+    commands.pageBacklinks.mockRejectedValue(new Error("busy"));
+    const c = card({ shown: withFilter([]) });
+    await c.api.viewPrefsArrived(viewOf([clause("a")]), ticket);
+    expect(c.onError).not.toHaveBeenCalled();
+    expect(haptic).not.toHaveBeenCalled();
+    expect(c.mutate).not.toHaveBeenCalled();
   });
 });

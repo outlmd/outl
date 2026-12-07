@@ -55,6 +55,7 @@ pub mod asset;
 pub mod backlinks;
 pub mod backlinks_create;
 pub mod backlinks_crumbs;
+pub mod backlinks_filter;
 pub mod backlinks_index;
 mod backlinks_keys;
 pub mod backlinks_sort;
@@ -114,6 +115,7 @@ pub mod timeline;
 pub mod todo;
 pub mod trash;
 pub mod tree;
+pub mod view_prefs;
 
 pub use activity::{device_activity, ActorActivity, DeviceActivity};
 pub use alias_conflicts::{alias_conflicts, AliasConflict, ConflictingPage};
@@ -121,6 +123,10 @@ pub use asset::{assets_dir, import_asset, import_asset_bytes, resolve_asset_path
 pub use backlinks::{backlinks_for_page, backlinks_for_target, extract_refs, Backlink};
 pub use backlinks_create::{create_from_backlink_row, RowLanding, RowSide};
 pub use backlinks_crumbs::BacklinkCrumb;
+pub use backlinks_filter::{
+    apply_backlink_filter, backlink_facets, reconcile_for_write, BacklinkFacet, BacklinkFilter,
+    BacklinkFilterClause, BacklinkFilterError, BacklinkFilterFacet, FilterScope, HitMentions,
+};
 pub use backlinks_index::{
     build_backlink_index, build_backlink_index_from_disk, BacklinkIndex, SplitBacklinks,
 };
@@ -206,3 +212,4 @@ pub use tree::{
     ancestors_below_page, children_of, enclosing_page_id, is_live, is_trashed, page_slug_of,
     position_after, position_for_new_last_child, walk_subtree,
 };
+pub use view_prefs::{FilterWrite, FoldSection, SectionFolds};

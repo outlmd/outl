@@ -187,6 +187,22 @@
         }
       ],
       "backlinks_order": "newest",
+      "section_folds": {
+        "backlinks": false,
+        "nested_pages": false,
+        "namespace_mentions": true
+      },
+      "saved_backlinks_filter": {
+        "clauses": [
+          {
+            "facet": {
+              "kind": "text",
+              "query": "deploy"
+            },
+            "exclude": false
+          }
+        ]
+      },
       "page_properties": [
         [
           "icon",
