@@ -217,7 +217,16 @@ pub(crate) fn spawn_workspace_opener(
         // `Sender` and not an event because a channel cannot be missed:
         // buffered if the transport is not waiting yet, and dropped by a
         // panicking opener, which wakes the waiter just the same.
-        first_paint.on_open("iroh_start_signal", move || {
+        //
+        // This is the one job a background window may release early
+        // (`on_open_or_expedite`, reached through `bg_sync`'s `request_start`),
+        // and only from this point: the open has already returned, so the
+        // replay the memory gate exists to keep a first sync away from is
+        // over. A request that arrives earlier is remembered and the job runs
+        // the moment it registers here. `snapshot_refresh` and
+        // `orphan_reconcile` below stay on `on_open`: a sync needs neither of
+        // them, and both read the disk the first paint is waiting on.
+        first_paint.on_open_or_expedite("iroh_start_signal", move || {
             let _ = open_done.send(());
         });
 

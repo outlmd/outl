@@ -282,6 +282,7 @@ pub(crate) async fn delta_sync(
     // 500k-op resend was still running.
     if result.is_ok() {
         conns.health().record_success(node_id, started);
+        conns.traffic().record_exchange(node_id);
     }
     if result.is_err() {
         conns.invalidate(node_id);
@@ -390,6 +391,8 @@ async fn delta_sync_inner(
     let received_count = outcome.applied;
     if received_count > 0 {
         info!("delta sync: received {received_count} ops from {label}");
+        // On disk already, so they count even if the push below breaks.
+        conns.traffic().record_received(received_count);
         progress.emit(SyncProgress::ReceivedOps {
             peer: peer_short.clone(),
             count: received_count as u64,
@@ -448,6 +451,10 @@ async fn delta_sync_inner(
     match ack {
         Ok(()) => {
             crate::pending::pushed(workspace_root, peer_node_id, &peer_clock, &request);
+            // Only on the peer's durable-ingest confirmation: a push that was
+            // written and never confirmed is re-sent next tick, and counting it
+            // here would count it twice.
+            conns.traffic().record_sent(to_push.len());
             progress.emit(SyncProgress::Synced { peer: peer_short });
             Ok(())
         }

@@ -34,7 +34,32 @@
 //! network stack. Running it inline would put all of that in front of
 //! the next keystroke the webview sends — the stall this gate exists to
 //! move, relocated one layer up rather than removed (invariant 9).
+//!
+//! # The one job that may leave early
+//!
+//! A background window (an iOS `BGAppRefreshTask` cold launch) has no
+//! painted frame to wait for and about thirty seconds to spend, so the
+//! sync start cannot sit behind the paint or the 6 s deadline.
+//! [`FirstPaintGate::on_open_or_expedite`] registers a job that
+//! [`FirstPaintGate::expedite`] can release early, and **only** that job:
+//! the snapshot refresh and the orphan sweep stay on the paint, because a
+//! sync needs neither.
+//!
+//! Two properties keep that from being a way around the memory gate:
+//!
+//! - **A request made before the job is registered is remembered**, and
+//!   the job runs the moment it registers. The client registers it after
+//!   the workspace open returned, so "start now" can never mean "start
+//!   while the open is replaying" (both peak in the hundreds of MB).
+//! - **The job runs exactly once** whichever of the paint, the deadline
+//!   and a request gets there first. The queue and the request share one
+//!   slot, and taking the job out of it is the guarantee.
+//!
+//! An expedited job runs **inline, on the thread that asked**. That is
+//! only acceptable because the one job registered this way is a channel
+//! `send`; a job that blocks does not belong here.
 
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
@@ -43,6 +68,43 @@ use tracing::{info, warn};
 
 /// One deferred job: a label for the log, and the work.
 type Job = (&'static str, Box<dyn FnOnce() + Send + 'static>);
+
+/// The work of a job that [`FirstPaintGate::expedite`] may release early.
+type Work = Box<dyn FnOnce() + Send + 'static>;
+
+/// Where an expeditable job waits. The gate's queue and the expedite
+/// request both hold a clone, and whoever `take`s the work out runs it:
+/// that is the exactly-once guarantee, so it needs no flag of its own.
+type Slot = Arc<Mutex<Option<Work>>>;
+
+/// What [`FirstPaintGate::expedite`] found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Expedite {
+    /// A waiting job was released and has run, on the calling thread.
+    Released,
+    /// No expeditable job has registered yet. The request is remembered:
+    /// the job runs the moment it registers.
+    Pending,
+    /// Nothing is left to release: the job already ran (the paint, the
+    /// deadline or an earlier request), or another caller is running it
+    /// right now.
+    AlreadyRan,
+}
+
+/// Bookkeeping for the jobs registered through
+/// [`FirstPaintGate::on_open_or_expedite`].
+#[derive(Default)]
+struct Expeditable {
+    /// Registered and not yet released by a request. A job the paint
+    /// already ran stays here with an empty slot until the next request
+    /// drains it.
+    waiting: Vec<(&'static str, Slot)>,
+    /// `expedite()` was called. Sticky: a job registering later runs at once.
+    requested: bool,
+    /// An expeditable job was registered at some point, which is what
+    /// tells "not yet" ([`Expedite::Pending`]) from "already done".
+    registered: bool,
+}
 
 /// What the gate is holding: jobs not yet released, or the channel that
 /// feeds the one worker running them.
@@ -69,6 +131,8 @@ pub struct FirstPaintGate {
     /// Reported in the log, because "we waited" and "we gave up waiting"
     /// are different launches and the difference is a bug report.
     by_client: AtomicBool,
+    /// Jobs a background window may release before the paint.
+    expedite: Mutex<Expeditable>,
 }
 
 impl FirstPaintGate {
@@ -77,6 +141,7 @@ impl FirstPaintGate {
         Arc::new(FirstPaintGate {
             state: Mutex::new(Gate::Closed(Vec::new())),
             by_client: AtomicBool::new(false),
+            expedite: Mutex::new(Expeditable::default()),
         })
     }
 
@@ -105,6 +170,85 @@ impl FirstPaintGate {
                     job();
                 }
             }
+        }
+    }
+
+    /// Like [`Self::on_open`], and the job also runs when
+    /// [`Self::expedite`] asks for it before the gate opens.
+    ///
+    /// The job runs **exactly once**: on the paint, on the deadline, or on
+    /// a request, whichever comes first. Without a request this behaves
+    /// as `on_open` does, in registration order on the one worker, so the
+    /// foreground launch is unchanged.
+    ///
+    /// A request that arrived before this call is remembered, and the job
+    /// runs **now, on the calling thread**. Register only after the
+    /// workspace open has returned, and only a job that is a single
+    /// `send`: it can run inline here and in [`Self::expedite`].
+    pub fn on_open_or_expedite<F>(self: &Arc<Self>, label: &'static str, job: F)
+    where
+        F: FnOnce() + Send + 'static,
+    {
+        let slot: Slot = Arc::new(Mutex::new(Some(Box::new(job))));
+        let requested = {
+            let mut ex = self.lock_expedite();
+            ex.registered = true;
+            if !ex.requested {
+                ex.waiting.push((label, Arc::clone(&slot)));
+            }
+            ex.requested
+        };
+        if requested {
+            if let Some(work) = take_work(&slot) {
+                info!("boot: {label} was requested before it registered; running it now");
+                run_inline(label, work);
+            }
+            return;
+        }
+        self.on_open(label, move || {
+            // `None` means a request got there first and already ran it.
+            if let Some(work) = take_work(&slot) {
+                work();
+            }
+        });
+    }
+
+    /// Release the jobs registered through [`Self::on_open_or_expedite`]
+    /// without waiting for the paint or the deadline.
+    ///
+    /// Everything registered with plain [`Self::on_open`] keeps waiting.
+    /// A released job runs inline on this thread; see the module docs for
+    /// why that is only acceptable for a channel `send`. Never panics:
+    /// a panicking job is logged and swallowed, because the caller may be
+    /// an FFI entry point that must not unwind.
+    pub fn expedite(&self) -> Expedite {
+        let (waiting, registered) = {
+            let mut ex = self.lock_expedite();
+            ex.requested = true;
+            (std::mem::take(&mut ex.waiting), ex.registered)
+        };
+        if !registered {
+            return Expedite::Pending;
+        }
+        let mut released = false;
+        for (label, slot) in waiting {
+            if let Some(work) = take_work(&slot) {
+                info!("boot: {label} released before first paint by a background request");
+                run_inline(label, work);
+                released = true;
+            }
+        }
+        if released {
+            Expedite::Released
+        } else {
+            Expedite::AlreadyRan
+        }
+    }
+
+    fn lock_expedite(&self) -> std::sync::MutexGuard<'_, Expeditable> {
+        match self.expedite.lock() {
+            Ok(g) => g,
+            Err(e) => e.into_inner(),
         }
     }
 
@@ -190,6 +334,22 @@ impl FirstPaintGate {
     }
 }
 
+/// Take the work out of a slot, resuming through a poisoned lock. `None`
+/// means somebody already took it.
+fn take_work(slot: &Slot) -> Option<Work> {
+    match slot.lock() {
+        Ok(mut g) => g.take(),
+        Err(e) => e.into_inner().take(),
+    }
+}
+
+/// Run `work` on this thread without letting a panic out of it.
+fn run_inline(label: &str, work: Work) {
+    if catch_unwind(AssertUnwindSafe(work)).is_err() {
+        warn!("boot: expedited job {label} panicked");
+    }
+}
+
 /// Start the one worker that drains every deferred job, seeded with
 /// whatever was already queued. Returns its sender and that seed count.
 fn start_worker(queued: Vec<Job>) -> Option<(mpsc::Sender<Job>, usize)> {
@@ -217,155 +377,4 @@ fn start_worker(queued: Vec<Job>) -> Option<(mpsc::Sender<Job>, usize)> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::sync::mpsc;
-
-    /// How long a test waits for the gate's worker thread. Generous: it
-    /// bounds a hang, it is not a measurement.
-    const WAIT: Duration = Duration::from_secs(5);
-
-    #[test]
-    fn a_queued_job_waits_for_the_painted_signal() {
-        let gate = FirstPaintGate::new();
-        let (tx, rx) = mpsc::channel();
-        gate.on_open("test", move || {
-            let _ = tx.send(());
-        });
-        assert!(
-            rx.try_recv().is_err(),
-            "the job ran before anything opened the gate"
-        );
-        gate.painted();
-        assert!(rx.recv_timeout(WAIT).is_ok(), "the job never ran");
-    }
-
-    /// The property the whole module exists for: an unreported frame
-    /// must not be able to cancel sync, only delay it.
-    #[test]
-    fn the_deadline_opens_a_gate_the_client_never_signals() {
-        let gate = FirstPaintGate::new();
-        let (tx, rx) = mpsc::channel();
-        gate.on_open("test", move || {
-            let _ = tx.send(());
-        });
-        gate.arm_deadline(Duration::from_millis(10));
-        assert!(
-            rx.recv_timeout(WAIT).is_ok(),
-            "the deadline did not open the gate"
-        );
-    }
-
-    #[test]
-    fn a_job_queued_after_the_gate_opened_runs_immediately() {
-        let gate = FirstPaintGate::new();
-        gate.painted();
-        let (tx, rx) = mpsc::channel();
-        gate.on_open("late", move || {
-            let _ = tx.send(());
-        });
-        assert!(
-            rx.recv_timeout(WAIT).is_ok(),
-            "a late job was queued onto an open gate and never ran"
-        );
-    }
-
-    /// **The ordering the clients actually use.** Both register their
-    /// jobs after the workspace open returns, and on a workspace slow
-    /// enough to need the gate the deadline has already fired by then —
-    /// so every job lands on an open gate. They still have to run one
-    /// at a time, in order, or they contend for the workspace mutex,
-    /// which is the stall the gate exists to remove.
-    #[test]
-    fn jobs_registered_after_the_gate_opened_still_run_one_at_a_time() {
-        let gate = FirstPaintGate::new();
-        gate.painted();
-
-        let live = Arc::new(AtomicBool::new(false));
-        let overlapped = Arc::new(AtomicBool::new(false));
-        let (tx, rx) = mpsc::channel();
-
-        for label in ["a", "b", "c", "d"] {
-            let live = Arc::clone(&live);
-            let overlapped = Arc::clone(&overlapped);
-            let done = tx.clone();
-            gate.on_open(label, move || {
-                if live.swap(true, Ordering::SeqCst) {
-                    overlapped.store(true, Ordering::SeqCst);
-                }
-                std::thread::sleep(Duration::from_millis(20));
-                live.store(false, Ordering::SeqCst);
-                let _ = done.send(label);
-            });
-        }
-        drop(tx);
-
-        let order: Vec<&str> = (0..4)
-            .map(|_| rx.recv_timeout(WAIT).expect("every job runs"))
-            .collect();
-        assert_eq!(order, ["a", "b", "c", "d"], "registration order lost");
-        assert!(
-            !overlapped.load(Ordering::SeqCst),
-            "two deferred jobs ran at once; they contend for the workspace lock"
-        );
-    }
-
-    /// The mixed case: some queued before the open, some after. All of
-    /// them share the one worker, seeded-first.
-    #[test]
-    fn jobs_queued_before_and_after_the_open_share_one_order() {
-        let gate = FirstPaintGate::new();
-        let (tx, rx) = mpsc::channel();
-        for label in ["early-1", "early-2"] {
-            let done = tx.clone();
-            gate.on_open(label, move || {
-                let _ = done.send(label);
-            });
-        }
-        gate.painted();
-        for label in ["late-1", "late-2"] {
-            let done = tx.clone();
-            gate.on_open(label, move || {
-                let _ = done.send(label);
-            });
-        }
-        drop(tx);
-
-        let order: Vec<&str> = (0..4)
-            .map(|_| rx.recv_timeout(WAIT).expect("every job runs"))
-            .collect();
-        assert_eq!(order, ["early-1", "early-2", "late-1", "late-2"]);
-    }
-
-    #[test]
-    fn opening_twice_does_not_run_the_queue_twice() {
-        let gate = FirstPaintGate::new();
-        let (tx, rx) = mpsc::channel();
-        gate.on_open("test", move || {
-            let _ = tx.send(());
-        });
-        gate.painted();
-        gate.painted();
-        assert!(rx.recv_timeout(WAIT).is_ok());
-        assert!(
-            rx.recv_timeout(Duration::from_millis(200)).is_err(),
-            "the queue ran a second time"
-        );
-    }
-
-    #[test]
-    fn the_deadline_does_not_re_open_after_a_painted_frame() {
-        let gate = FirstPaintGate::new();
-        let (tx, rx) = mpsc::channel();
-        gate.on_open("test", move || {
-            let _ = tx.send(());
-        });
-        gate.arm_deadline(Duration::from_millis(10));
-        gate.painted();
-        assert!(rx.recv_timeout(WAIT).is_ok());
-        assert!(
-            rx.recv_timeout(Duration::from_millis(300)).is_err(),
-            "the deadline re-ran the queue after the client opened it"
-        );
-    }
-}
+mod tests;

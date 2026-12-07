@@ -300,7 +300,8 @@ pub fn run() {
             let first_paint = outl_tauri_shared::FirstPaintGate::new();
             let workspace_ready = Arc::new(outl_tauri_shared::WorkspaceReady::new());
 
-            // Gate on the opener finishing: see `iroh_sync::wire_iroh_transport`.
+            // Gate on the opener finishing (a background window may release it
+            // early, but only after the open): see `iroh_sync::wire_iroh_transport`.
             let (open_done_tx, open_done_rx) = std::sync::mpsc::channel();
             spawn_workspace_opener(
                 workspace.clone(),
@@ -328,6 +329,7 @@ pub fn run() {
                 storage_root.clone(),
                 actor,
                 open_done_rx,
+                first_paint.clone(),
             );
 
             // Plugin host runs on its own thread (Boa `Context` is
@@ -530,6 +532,7 @@ pub fn run() {
             outl_peer_remove,
             outl_peer_status,
             outl_sync_now,
+            bg_sync_windows,
             outl_peer_pair_host,
             outl_peer_pair_join,
             // Plugins (JS host on a dedicated thread — Boa is !Send)

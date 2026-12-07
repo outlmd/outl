@@ -58,6 +58,10 @@ pub(crate) struct SyncProtocolHandler {
     /// phone behind carrier NAT) never answers one of ours — `crate::health`
     /// carries the reasoning.
     pub(crate) health: crate::health::PeerHealthMap,
+    /// What this transport has moved, shared with its outbound dials. Written
+    /// once per exchange this side finished: ops landed on ingest, ops sent and
+    /// the peer reached once the ack is out.
+    pub(crate) traffic: std::sync::Arc<crate::traffic::SyncTraffic>,
     /// The endpoint this handler is mounted on, read for the home relay the
     /// response announces (`SyncResponse::home_relay`).
     pub(crate) endpoint: iroh::Endpoint,
@@ -248,6 +252,10 @@ impl SyncProtocolHandler {
         let received_count = outcome.applied;
         if received_count > 0 {
             info!("delta sync: received {} ops (serve side)", received_count);
+            // They are on disk already, so they count even if the exchange
+            // breaks before the ack. One atomic add: nothing here may delay
+            // the confirmation below.
+            self.traffic.record_received(received_count);
         }
 
         // Snapshot the peer's current direct socket, but do NOT write it yet —
@@ -275,6 +283,12 @@ impl SyncProtocolHandler {
             .context("send durable-ingest ack")?;
         send.finish().context("finish ack")?;
         crate::pending::served(&self.workspace_root, conn.remote_id(), &request);
+        // The exchange is complete: the initiator's push is durable and the ack
+        // is on the stream, so what we sent counts and this peer was reached.
+        // The initiator never confirms OUR push (the ack runs one way), so a
+        // finished exchange is the strongest signal this side has.
+        self.traffic.record_sent(to_push.len());
+        self.traffic.record_exchange(conn.remote_id());
 
         // Compared in memory against the entry `authz` handed back, so the
         // steady state (relay and LAN addr already stored) spawns nothing. An

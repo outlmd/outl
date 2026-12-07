@@ -242,6 +242,13 @@ A version that summed both was unreachable exactly when the device was worst off
 On device that read as `window elapsed before pass #107 settled` — the whole cap burned on a condition that could not become true, which iOS repays with fewer windows.
 The outbound set therefore stays inside `run_iroh`, unreachable from outside, so the mistake cannot be made again.
 
+**Is the runtime up, and what did a window achieve?**
+`is_running()` reads the `pairing_hub` slot: true once the endpoint is bound and the router accepts, false before `start()`, after a failed bind and from the moment shutdown begins.
+While it reads true `sync_now_seq()` never returns `0` (`start()` installs the channel before the thread exists, and teardown clears the slot before it aborts the drain), so a caller may wait for readiness and then treat `0` as failure.
+`traffic()` and `peers_reached_since(since)` (accessors in `engine_observe.rs`, counters in `traffic.rs`) are cumulative since the transport was built.
+They count ops landed on ingest, ops sent only after the peer's durable-ingest ack (a finished ack on the serve side), and distinct peers that completed an exchange in either role.
+`delta_sync` and `SyncProtocolHandler` are the only writers, so a new exchange path records there or is not counted; `tests/traffic.rs` pins the counts per direction and that an unconfirmed push counts nothing.
+
 ## Module layout (delta-sync wire vs. orchestration)
 
 Which file owns what, and why each split happened: [`docs/iroh-internals.md` → Module layout](../../docs/iroh-internals.md#module-layout).

@@ -60,31 +60,50 @@ pub struct PeerConnections {
     /// how an exchange that broke after connecting came to be recorded as
     /// "offline" (see `crate::health`).
     health: crate::health::PeerHealthMap,
+    /// What the transport has moved, written by `delta_sync` once an exchange
+    /// completes. Carried by the pool for the reason `health` is: `delta_sync`
+    /// has six callers, and a handle threaded through each of them is a handle
+    /// one of them can forget (see `crate::traffic`).
+    traffic: Arc<crate::traffic::SyncTraffic>,
 }
 
 impl PeerConnections {
     pub(crate) fn new(endpoint: iroh::Endpoint) -> Self {
-        Self::with_health(endpoint, crate::health::PeerHealthMap::default())
+        Self::with_recorders(
+            endpoint,
+            crate::health::PeerHealthMap::default(),
+            Arc::default(),
+        )
     }
 
-    /// A pool that records contact into `health` — the transport's own map.
+    /// A pool that records into the transport's own `health` map and `traffic`
+    /// counters.
     ///
+    /// Both are required, not defaulted, so a new construction site cannot
+    /// leave one unwired and have the omission read as "nothing happened".
     /// `new` gives a pool whose records go nowhere, which is what the tests
     /// that only care about the exchange want.
-    pub(crate) fn with_health(
+    pub(crate) fn with_recorders(
         endpoint: iroh::Endpoint,
         health: crate::health::PeerHealthMap,
+        traffic: Arc<crate::traffic::SyncTraffic>,
     ) -> Self {
         Self {
             endpoint,
             live: Arc::new(Mutex::new(HashMap::new())),
             health,
+            traffic,
         }
     }
 
     /// The reachability map this pool writes into.
     pub(crate) fn health(&self) -> &crate::health::PeerHealthMap {
         &self.health
+    }
+
+    /// The op and peer counters this pool's exchanges write into.
+    pub(crate) fn traffic(&self) -> &crate::traffic::SyncTraffic {
+        &self.traffic
     }
 
     /// The endpoint these connections are made from.

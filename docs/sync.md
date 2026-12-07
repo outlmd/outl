@@ -829,6 +829,8 @@ The moment the app backgrounds, iOS suspends its network sockets, so **there is 
 
 What outl does instead is use iOS's two sanctioned background mechanisms: a short `BGAppRefreshTask` (a handful of ~30s windows a day, scheduled around your usage pattern) and a longer `BGProcessingTask` (minutes, typically on Wi-Fi while idle).
 When the system grants either window (it decides when), outl wakes, runs **one forced sync pass** against every paired device, and suspends again — returning the window early as soon as the pass lands.
+That holds when iOS has to launch outl from closed: the window itself starts the sync, it does not wait for a screen to draw.
+A window that could not finish says so instead of counting as done, and the next one is requested first thing, so one miss does not end the chain.
 A device with no paired peers schedules neither task, so an unpaired install never wakes in the background at all.
 The phone initiates the connection, which is what makes it work even when a peer (a Mac behind NAT) can't reach the phone directly.
 So edits made on another device while your phone was closed are usually already there when you reopen it, without you hitting refresh.
@@ -837,7 +839,12 @@ This needs **Background App Refresh** enabled for outl (Settings → outl → Ba
 The toggle only appears because the app declares `UIBackgroundModes` + `BGTaskSchedulerPermittedIdentifiers`; with it off, sync only happens while the app is open.
 There's no battery cost to speak of — the OS schedules the windows, and each pass is a short op-log diff, not a live connection.
 
-> Wiring (Info.plist → `OutlBackgroundRefresh.swift` → the `bg_sync.rs` FFI that drives `sync_now`) is documented in [ios-platform.md](ios-platform.md#background-sync-ios).
+To see what the windows did, open **Settings → Background sync** on the phone.
+It lists the last 20, newest first: when each started, how long it ran, how it ended, whether it had to start sync itself, and how many devices it reached and how many ops it received and sent.
+Those last three read as unavailable when sync never came up.
+"No background window has run yet." means iOS has not granted one, so check Background App Refresh above.
+
+> Wiring (Info.plist → `OutlBackgroundRefresh.swift` → the `bg_sync.rs` FFI that drives `sync_now`), the outcomes and how to check a window on a device are documented in [ios-platform.md](ios-platform.md#background-sync-ios).
 
 ### Background sync on Android
 
@@ -856,6 +863,7 @@ Two honest limits, because Android is not iOS here:
   Android does not start the app for it the way iOS starts the app for a background task, so once the system has reclaimed the process, sync resumes when you next open outl.
 
 No notification, no foreground service, and no battery setting to turn on — Android schedules these windows the same way it schedules any app's background work.
+Each run that reaches the sync code is listed in **Settings → Background sync** too, as an `android` window.
 
 > Wiring, the freezer details, and what was rejected (a foreground service) are in [android-platform.md](android-platform.md#background-sync-android).
 

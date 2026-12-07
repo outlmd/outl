@@ -7,59 +7,73 @@
 //! in that window somebody has to **actively** drive a sync pass instead of
 //! waiting for a catch-up tick that will not arrive.
 //!
-//! That "somebody" is this module. The live transport (plus the workspace
-//! root) registers itself here at boot via [`register`], and each platform
-//! gets a thin exported wrapper over the same two operations:
+//! That "somebody" is this module, in three parts:
+//!
+//! - [`drive`] runs one window and answers how it ended ([`BgOutcome`]);
+//! - [`window_log`] records every window in `bg-sync-windows.json`;
+//! - this file owns the registration slot the two meet in, and the exported
+//!   symbols the platforms call.
 //!
 //! | Operation | iOS symbol (C ABI) | Android symbol (JNI) |
 //! |---|---|---|
-//! | forced pass, ≤ caller's budget | `outl_ios_background_sync_capped` | `NativeSync.backgroundSync` (≤ [`SYNC_WINDOW`], see below) |
-//! | paired-peer count | `outl_ios_peer_count` | `NativeSync.peerCount` |
+//! | open a window record | `outl_ios_bg_window_begin` | (internal) |
+//! | run the window, close the record | `outl_ios_bg_window_run` | `NativeSync.backgroundSync` |
+//! | the OS pulled the window | `outl_ios_bg_window_expired` | — |
+//! | paired-peer count | `outl_ios_peer_count_or_unknown` | `NativeSync.peerCount` |
 //!
-//! The peer count exists so each scheduler can gate *scheduling itself* on
-//! having someone to sync with — a device with zero paired peers must never
-//! burn a background window (iOS) or expedited-job quota (Android) on a wake
-//! that has nothing to do.
+//! **A cold background launch is the case this is built for.** iOS usually
+//! launches the app *for* the task, and calls in before `setup` has wired
+//! anything. The transport is then registered (in `setup`) but **not started**:
+//! it starts only after the workspace opener finished and the first-paint gate
+//! opened, which is the memory gate that keeps a first sync from running
+//! beside a replay. A window therefore waits for the registration, asks the
+//! client to start the transport (never starting iroh itself), waits for it to
+//! be up, and only then runs a pass. The first version returned "done" for a
+//! registered-but-not-started transport, and iOS suspended the app before a
+//! peer was dialed.
+//!
+//! **The peer count is three-valued.** `-1` is unknown (nothing registered yet,
+//! or `peers.json` unreadable), `0` is a confirmed zero (iroh is off, or the
+//! list is empty), and a positive number is the count. The schedulers gate
+//! *scheduling itself* on having someone to sync with, and reading "unknown" as
+//! zero cancelled the schedule on exactly the launches that had no answer yet.
 //!
 //! **iOS takes its cap from the caller; Android cannot, so it doesn't.**
 //! Every iOS window knows a different ceiling and the flush's is only knowable
 //! at runtime (`UIApplication.backgroundTimeRemaining` is a report, not a
-//! promise), so Swift passes the number and Rust clamps it. Android exposes no
-//! equivalent: a `Worker` learns it is out of time through `isStopped`, never
-//! as a countdown it could hand down. A capped JNI symbol would have no honest
-//! argument to receive, so the Android side keeps [`SYNC_WINDOW`].
+//! promise), so Swift passes the number and Rust clamps it. The cap bounds the
+//! whole window: registration wait, transport start and pass together. Android
+//! exposes no equivalent — a `Worker` learns it is out of time through
+//! `isStopped`, never as a countdown — so it keeps [`SYNC_WINDOW`]. Android
+//! also does not wait for a registration: a cold WorkManager process never
+//! boots Tauri, so a slot that is empty stays empty.
 //!
-//! Instead of sleeping a fixed worst-case window, [`drive_sync`] enqueues a
-//! **sequenced** forced pass ([`IrohSyncTransport::sync_now_seq`]) and polls
-//! every [`POLL_INTERVAL`] until that pass — not merely *some* pass — has
-//! completed and no dial is left on the wire, then hands the unused window
-//! back to the OS (both schedulers reward short tasks with more frequent
-//! grants). The cap is only the fallback for a pass that outlives the window.
+//! The pass is **sequenced** ([`BgTransport::sync_now_seq`]) and polled every
+//! [`POLL_INTERVAL`] until that pass — not merely *some* pass — has completed
+//! and no inbound push is mid-flight, then the unused window goes back to the
+//! OS (both schedulers reward short tasks with more frequent grants). The
+//! counter is global and the foreground fires `syncNow()` on a 3s timer, so
+//! "wait for it to move" ends a flush on somebody else's pass with its own
+//! still queued. The reasoning is in [`drive`].
 //!
-//! **Why the sequence number matters.** The obvious version of this ("snap
-//! the completed counter, fire, wait for it to move") is wrong, and was
-//! shipped: the counter is global and the mobile frontend fires `syncNow()`
-//! on a 3s foreground timer, so a background flush would watch the in-flight
-//! *foreground* pass complete ~250ms later, declare victory, and release the
-//! OS window with its own request still queued. The mechanism built to
-//! finish the sync was the thing ending it. Waiting on
-//! [`IrohSyncTransport::inbound_serves`] too closes the companion hole: a
-//! forced pass skips a peer that already has a dial running, so its
-//! completion says nothing about that peer.
-//!
-//! Everything here is deliberately panic-free (no `unwrap`/`expect`,
-//! `parking_lot` locks don't poison), because a panic must never unwind
-//! across the C ABI into Swift, nor across the JNI boundary into Kotlin —
-//! both abort the process. The Android wrappers additionally route through
-//! `catch_unwind` (see below), belt and braces.
+//! Everything here is deliberately panic-free, because a panic must never
+//! unwind across the C ABI into Swift, nor across the JNI boundary into
+//! Kotlin — both abort the process. No `unwrap`/`expect`, `parking_lot` locks
+//! don't poison, and every exported function is a one-line wrapper over a
+//! helper that runs inside [`guarded`].
 //!
 //! **Why the exported symbols are `cfg`-gated but the bodies are not.**
 //! Neither platform should compile the other's surface: the C symbols are
 //! dead weight in an Android `.so`, and the JNI symbols cannot even be
 //! *declared* without the `jni` crate, which is an Android-only dependency.
 //! The logic, however, is identical on both, so it stays unconditional —
-//! which is also what keeps it covered by the host test suite below, where
-//! neither platform's exports exist.
+//! which is also what keeps it covered by the host test suite, where neither
+//! platform's exports exist. An export is a call and nothing else: a body that
+//! only an iOS build can compile is a body no host test can reach.
+//!
+//! **State lives in a [`BgSync`], and the process has one.** Tests build their
+//! own, so none of them touches a process global (root `CLAUDE.md`
+//! invariant 9: how does a test get its own copy).
 
 // …and because neither platform's exports exist on a host build, the shared
 // bodies they wrap have no non-test caller there. That is the design, not an
@@ -67,37 +81,43 @@
 // both real targets still report it.
 #![cfg_attr(not(any(target_os = "ios", target_os = "android")), allow(dead_code))]
 
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
-// No `SyncTransport` import: this module deliberately drives the *concrete*
-// `IrohSyncTransport` rather than the trait. `sync_now_seq` / `inbound_serves`
-// are inherent methods, and the trait's fire-and-forget `sync_now` is exactly
-// the thing that cannot be waited on correctly.
-use outl_sync_iroh::{workspace_peers_path, IrohSyncTransport, PeersStore};
+use outl_sync_iroh::{workspace_peers_path, IrohSyncTransport, PeersStore, TrafficSnapshot};
 use parking_lot::Mutex;
-use tracing::{info, warn};
+use tracing::warn;
 
-/// Upper bound for an Android forced pass (the expedited job, guaranteed at
-/// least a minute of runtime).
+mod console;
+mod drive;
+#[cfg(test)]
+mod tests;
+pub(crate) mod window_log;
+
+use drive::{drive_sync, BgOutcome, RegistrationWait, WindowResult};
+use window_log::{WindowKind, WindowLog};
+
+/// Upper bound for an Android window (the expedited job, guaranteed at least a
+/// minute of runtime).
 ///
 /// Cross-network iroh connects can take ~20s (multipath) and this stays under
 /// that budget. With early-exit it is a *cap*, not the typical duration — a
 /// same-LAN pass returns in a couple of seconds.
 ///
 /// iOS has no equivalent constant: each of its windows passes its own ceiling
-/// through the capped symbol.
+/// through `outl_ios_bg_window_run`.
 #[cfg_attr(target_os = "ios", allow(dead_code))]
 const SYNC_WINDOW: Duration = Duration::from_secs(20);
 
-/// How often a forced pass re-checks the completed-pass counter while waiting.
+/// How often a window re-checks what it is waiting for.
 const POLL_INTERVAL: Duration = Duration::from_millis(250);
 
 /// Bounds a caller-supplied cap ([`clamp_cap`]).
 ///
 /// The floor keeps a `0` (or a Swift arithmetic slip on an already-expired
-/// budget) from degrading the wait into a bare poll that reports every pass
+/// budget) from degrading the wait into a bare poll that reports every window
 /// as unfinished. The ceiling is the real safety property: this runs on a
 /// thread the OS is about to reclaim, and no background budget on either
 /// platform is worth blocking for a minute, so a wrong argument can waste at
@@ -112,91 +132,222 @@ const POLL_INTERVAL: Duration = Duration::from_millis(250);
 #[cfg_attr(target_os = "android", allow(dead_code))]
 const CAP_BOUNDS: std::ops::RangeInclusive<u64> = 1..=60;
 
-/// What the background-window entry points need from the live app: the
-/// transport handle (to fire + observe a forced sync) and the workspace root
-/// (to read the paired peer list off `peers.json` — the on-disk file is the
-/// source of truth; the transport's in-memory store is a boot-time snapshot
-/// that pairing after boot does not refresh).
-#[derive(Clone)]
-struct Registration {
-    transport: IrohSyncTransport,
-    workspace_root: PathBuf,
-}
-
-/// The live registration, refreshed every boot. A re-settable slot (not a
-/// bare `OnceLock<Registration>`) so a relaunch / workspace reopen replaces a
-/// stale handle instead of keeping the first one forever.
-fn slot() -> &'static Mutex<Option<Registration>> {
-    static SLOT: OnceLock<Mutex<Option<Registration>>> = OnceLock::new();
-    SLOT.get_or_init(|| Mutex::new(None))
-}
-
-/// Stash a clone of the live transport + the workspace root so the
-/// background-window entry points can reach them. Called from
-/// `iroh_sync::wire_iroh_transport` after the transport starts.
-/// `IrohSyncTransport` is `Clone` (its handles are `Arc`-backed), so the
-/// clone drives the same endpoint as `AppState.iroh`.
-pub(crate) fn register(transport: &IrohSyncTransport, workspace_root: PathBuf) {
-    *slot().lock() = Some(Registration {
-        transport: transport.clone(),
-        workspace_root,
-    });
-}
-
-/// Number of paired peers for the registered workspace, or `0` when nothing
-/// is registered (transport off / boot not finished) or the peer list can't
-/// be read.
+/// What a window needs from the transport, and nothing more.
 ///
-/// Read fresh from `<workspace>/.outl/peers.json` on every call — pairing
-/// and peer removal both write that file, so the count is current even for
-/// peers added after the transport booted. Both schedulers gate on `> 0`:
-/// with zero peers a background wake costs a process launch (Android) or a
-/// whole app boot (iOS) just to discover there is nobody to talk to.
-fn registered_peer_count() -> u32 {
-    let root = match slot().lock().as_ref() {
-        Some(reg) => reg.workspace_root.clone(),
-        None => return 0,
-    };
-    peer_count_at(&root)
+/// A trait so a test can drive the whole window against a fake whose every
+/// answer it controls. [`IrohSyncTransport`] is the only implementation that
+/// touches the concrete type; the methods are the inherent ones, not the
+/// `SyncTransport` trait's fire-and-forget `sync_now`, which is exactly the
+/// thing that cannot be waited on correctly.
+pub(crate) trait BgTransport: Send + Sync {
+    /// The iroh runtime is up and serving.
+    fn is_running(&self) -> bool;
+    /// Enqueue a forced pass and return its sequence number; `0` = nothing was
+    /// enqueued.
+    fn sync_now_seq(&self) -> u64;
+    /// Forced passes that have completed so far.
+    fn completed_sync_passes(&self) -> u64;
+    /// Inbound exchanges being served right now.
+    fn inbound_serves(&self) -> usize;
+    /// Cumulative ops moved.
+    fn traffic(&self) -> TrafficSnapshot;
+    /// Distinct peers that completed an exchange at or after `since`.
+    fn peers_reached_since(&self, since: Instant) -> usize;
+}
+
+impl BgTransport for IrohSyncTransport {
+    fn is_running(&self) -> bool {
+        IrohSyncTransport::is_running(self)
+    }
+    fn sync_now_seq(&self) -> u64 {
+        IrohSyncTransport::sync_now_seq(self)
+    }
+    fn completed_sync_passes(&self) -> u64 {
+        IrohSyncTransport::completed_sync_passes(self)
+    }
+    fn inbound_serves(&self) -> usize {
+        IrohSyncTransport::inbound_serves(self)
+    }
+    fn traffic(&self) -> TrafficSnapshot {
+        IrohSyncTransport::traffic(self)
+    }
+    fn peers_reached_since(&self, since: Instant) -> usize {
+        IrohSyncTransport::peers_reached_since(self, since)
+    }
+}
+
+/// Asks the client to start the transport; `true` when this call was what
+/// released it (or will, once it can), `false` when its start had already run.
+pub(crate) type StartRequest = Arc<dyn Fn() -> bool + Send + Sync>;
+
+/// What a window needs from the live app: the transport (to observe and
+/// force a sync), the workspace root (to read the paired peer list off
+/// `peers.json` — the on-disk file is the source of truth; the transport's
+/// in-memory store is a boot-time snapshot that pairing after boot does not
+/// refresh) and the way to ask for the transport to be started.
+#[derive(Clone)]
+pub(crate) struct Registration {
+    pub(crate) transport: Arc<dyn BgTransport>,
+    pub(crate) workspace_root: PathBuf,
+    pub(crate) request_start: StartRequest,
+}
+
+/// Where the process is in deciding whether it has a transport.
+#[derive(Clone)]
+pub(crate) enum SlotState {
+    /// `setup` has not decided yet. Every cold launch starts here.
+    Pending,
+    /// `setup` decided there will be no transport (config says file, no
+    /// endpoint here, identity unreadable). Final for the process.
+    Disabled,
+    /// The transport exists. It may not be running.
+    Registered(Registration),
+}
+
+/// The registration slot and the window log, as one unit a test can own.
+pub(crate) struct BgSync {
+    slot: Mutex<SlotState>,
+    log: WindowLog,
+}
+
+impl BgSync {
+    pub(crate) fn new() -> Self {
+        BgSync {
+            slot: Mutex::new(SlotState::Pending),
+            log: WindowLog::new(),
+        }
+    }
+
+    /// Fill the slot. The last call wins, so a relaunch that re-wires replaces
+    /// a stale handle instead of keeping the first one forever.
+    pub(crate) fn register(
+        &self,
+        transport: Arc<dyn BgTransport>,
+        workspace_root: PathBuf,
+        request_start: StartRequest,
+    ) {
+        *self.slot.lock() = SlotState::Registered(Registration {
+            transport,
+            workspace_root,
+            request_start,
+        });
+    }
+
+    /// Record that there will be no transport, so a window does not wait for
+    /// one.
+    pub(crate) fn mark_disabled(&self) {
+        *self.slot.lock() = SlotState::Disabled;
+    }
+
+    /// A copy of the slot, so no lock is held across a wait.
+    pub(crate) fn state(&self) -> SlotState {
+        self.slot.lock().clone()
+    }
+
+    pub(crate) fn is_pending(&self) -> bool {
+        matches!(*self.slot.lock(), SlotState::Pending)
+    }
+
+    pub(crate) fn log(&self) -> &WindowLog {
+        &self.log
+    }
+
+    /// Paired peers for the schedulers: `-1` unknown, `0` confirmed zero,
+    /// otherwise the count. Read fresh from `<workspace>/.outl/peers.json` on
+    /// every call — pairing and peer removal both write that file, so the
+    /// count is current even for peers added after the transport booted.
+    pub(crate) fn peer_count_or_unknown(&self) -> i32 {
+        match self.state() {
+            SlotState::Pending => -1,
+            SlotState::Disabled => 0,
+            SlotState::Registered(reg) => peer_count_at(&reg.workspace_root)
+                .map_or(-1, |n| i32::try_from(n).unwrap_or(i32::MAX)),
+        }
+    }
+}
+
+/// The process's one [`BgSync`].
+fn global() -> &'static BgSync {
+    static GLOBAL: OnceLock<BgSync> = OnceLock::new();
+    GLOBAL.get_or_init(BgSync::new)
+}
+
+/// Hand the live transport to the background entry points. Called from
+/// `iroh_sync::wire_iroh_transport`; the transport is **built but not
+/// started** at this point, which is why `request_start` exists.
+/// `IrohSyncTransport` is `Clone` (its handles are `Arc`-backed), so the clone
+/// drives the same endpoint as `AppState.iroh`.
+pub(crate) fn register(
+    transport: &IrohSyncTransport,
+    workspace_root: PathBuf,
+    request_start: StartRequest,
+) {
+    global().register(Arc::new(transport.clone()), workspace_root, request_start);
+}
+
+/// `setup` decided there will be no transport in this process.
+pub(crate) fn mark_disabled() {
+    global().mark_disabled();
+}
+
+/// Where `bg-sync-windows.json` goes: the app local data dir, beside
+/// `identity.key`. Set before the transport is built, so a window that ends
+/// `NoTransport` is still recorded.
+pub(crate) fn set_log_dir(dir: PathBuf) {
+    global().log().set_dir(dir);
 }
 
 // ── iOS exports (C ABI, bound with `@_silgen_name` in Swift) ─────────────
+//
+// Each is one call into a helper below, which is compiled and tested on every
+// target. Nothing else belongs in these bodies: this is the part no host build
+// can type-check.
 
-/// Drive one forced sync pass from an iOS background window, waiting at most
-/// `seconds` (clamped to [`CAP_BOUNDS`]).
+/// Open the record for one window and return its id (never `0`).
+/// `kind` is a `BackgroundWindowKind` raw value.
 ///
-/// Returns `true` when a transport was wired and a sync was fired, `false`
-/// when iroh is off (no transport) so the Swift side can mark its task
-/// accordingly.
+/// Cheap, waits for nothing, and safe to call before Rust has registered the
+/// transport. Swift binding: `@_silgen_name("outl_ios_bg_window_begin")`.
+#[cfg(target_os = "ios")]
+#[no_mangle]
+pub extern "C" fn outl_ios_bg_window_begin(kind: u8) -> u64 {
+    ffi_window_begin(global(), kind)
+}
+
+/// Run the window — wait for the registration, start the transport, force one
+/// pass — for at most `seconds` (clamped to [`CAP_BOUNDS`]), close the record
+/// and return a [`BgOutcome`] code.
 ///
 /// **One symbol, not one per budget.** Each of the three windows knows its own
 /// ceiling — the `BGProcessingTask`'s minutes, the `BGAppRefreshTask`'s ~30s,
 /// and the flush's whatever-`backgroundTimeRemaining`-reports — and only the
-/// last of those is even knowable at compile time. Fixed-cap symbols were the
-/// original shape, on the reasoning that no argument marshalling is trivially
-/// safer than some; that argument stopped applying the moment a parameterised
-/// symbol had to exist anyway for the flush, leaving two constants duplicated
-/// on both sides of the FFI.
+/// last of those is even knowable at compile time.
 ///
-/// The clamp is what makes an untrusted `u32` safe: a `0` (an expired budget,
-/// or a Swift arithmetic slip) or an absurd value cannot hang this thread past
-/// a minute.
-///
-/// Swift binding: `@_silgen_name("outl_ios_background_sync_capped")`.
+/// Swift binding: `@_silgen_name("outl_ios_bg_window_run")`.
 #[cfg(target_os = "ios")]
 #[no_mangle]
-pub extern "C" fn outl_ios_background_sync_capped(seconds: u32) -> bool {
-    drive_sync(clamp_cap(seconds))
+pub extern "C" fn outl_ios_bg_window_run(window: u64, seconds: u32) -> i32 {
+    ffi_window_run(global(), window, seconds)
 }
 
-/// Paired-peer count for the Swift scheduler ([`registered_peer_count`]).
+/// iOS pulled the window: close its record as `expired`. Swift calls it only
+/// from whichever of the expiry handler and the run's return reports first.
 ///
-/// Plain C ABI, no arguments, no pointers — safe to call from Swift via
-/// `@_silgen_name("outl_ios_peer_count")`.
+/// Swift binding: `@_silgen_name("outl_ios_bg_window_expired")`.
 #[cfg(target_os = "ios")]
 #[no_mangle]
-pub extern "C" fn outl_ios_peer_count() -> u32 {
-    registered_peer_count()
+pub extern "C" fn outl_ios_bg_window_expired(window: u64) {
+    ffi_window_expired(global(), window)
+}
+
+/// Paired-peer count for the Swift scheduler: `-1` unknown, `0` confirmed zero.
+///
+/// Plain C ABI, no arguments, no pointers. Swift binding:
+/// `@_silgen_name("outl_ios_peer_count_or_unknown")`.
+#[cfg(target_os = "ios")]
+#[no_mangle]
+pub extern "C" fn outl_ios_peer_count_or_unknown() -> i32 {
+    ffi_peer_count_or_unknown(global())
 }
 
 // ── Android exports (JNI, bound by `NativeSync` in Kotlin) ───────────────
@@ -224,27 +375,34 @@ pub extern "C" fn outl_ios_peer_count() -> u32 {
 // `UnsatisfiedLinkError` on first use, after a build that is green in
 // every language and a test suite that cannot reach it.
 // `proguard-rules.pro` keeps R8 from doing the same thing to the Kotlin
-// half in release builds. The iOS pair above is spelled out literally
+// half in release builds. The iOS set above is spelled out literally
 // in Swift, so only this pair is unsearchable.
 //
-// Same three operations, same bodies. The style follows `android_jni.rs`
-// exactly: `EnvUnowned` + `with_env` (which wraps the body in
-// `catch_unwind`) + [`jni::errors::LogErrorAndDefault`] (which logs, never
-// throws). A thrown exception would surface inside `Worker.doWork()` and
-// fail the job; a panic unwinding into the JVM would abort the process.
-// Neither is an acceptable outcome for "we could not sync right now", so
-// both degrade to the `Default` — `JNI_FALSE` / `0` — which every caller
-// already reads as "no transport, nothing done".
+// Same core as iOS, entered differently. `backgroundSync` takes no budget
+// (a `Worker` is never told one), so it runs for [`SYNC_WINDOW`], and it does
+// NOT wait for a registration: WorkManager's cold process never boots Tauri,
+// so a slot still `Pending` will stay so, and waiting would spend the cap on
+// nothing. It returns `true` only for an outcome that means peers are up to
+// date (`synced`, `nothing_pending`); everything else — no transport, not
+// ready, timed out — is `false`, and `SyncWorker` completes the job either
+// way, since a retry would land in the same cold process. It records a window
+// of kind `android`; in that cold process no log directory was ever set, so
+// the record is skipped and only the log line remains.
+//
+// `peerCount` is `max(0, peer_count_or_unknown)`: Kotlin has no third state,
+// and it asks while the app is in the foreground, when the slot is filled.
+//
+// The style follows `android_jni.rs` exactly: `EnvUnowned` + `with_env`
+// (which wraps the body in `catch_unwind`) + [`jni::errors::LogErrorAndDefault`]
+// (which logs, never throws). A thrown exception would surface inside
+// `Worker.doWork()` and fail the job; a panic unwinding into the JVM would
+// abort the process. Neither is an acceptable outcome for "we could not sync
+// right now", so both degrade to the `Default` — `JNI_FALSE` / `0` — which
+// every caller already reads as "nothing done".
 
-/// Drive one forced sync pass, capped at [`SYNC_WINDOW`]. Called from
+/// Run one Android window, capped at [`SYNC_WINDOW`]. Called from
 /// `SyncFlushWorker` (the went-to-background handover) and
 /// `PeriodicSyncWorker`.
-///
-/// `JNI_FALSE` means no transport is registered **in this process**. That is
-/// the normal answer when WorkManager started a *cold* process for the job:
-/// it launches no Activity, so Tauri never booted and iroh was never wired.
-/// The Kotlin side reads it as "nothing to do", never as a failure worth
-/// retrying — a retry would land in the same cold process.
 ///
 /// # Safety
 ///
@@ -256,16 +414,16 @@ pub extern "system" fn Java_app_outl_mobile_1app_NativeSync_backgroundSync<'loca
     _class: jni::objects::JClass<'local>,
 ) -> jni::sys::jboolean {
     unowned_env
-        .with_env(|_env: &mut jni::Env| Ok::<_, jni::errors::Error>(jbool(drive_sync(SYNC_WINDOW))))
+        .with_env(|_env: &mut jni::Env| {
+            Ok::<_, jni::errors::Error>(jbool(android_background_sync(global())))
+        })
         .resolve::<jni::errors::LogErrorAndDefault>()
 }
 
-/// Paired-peer count for the Kotlin scheduler ([`registered_peer_count`]).
+/// Paired-peer count for the Kotlin scheduler.
 ///
-/// Returned as `jint` because Kotlin has no unsigned `Int`; the count
-/// saturates rather than wrapping, so an implausibly large peer list still
-/// reads as "many" and never as a negative number that would fail a `> 0`
-/// gate and silently stop scheduling.
+/// Returned as `jint` because Kotlin has no unsigned `Int`; an unknown count
+/// reads `0`, which keeps the schedule off until the app is up.
 ///
 /// # Safety
 ///
@@ -277,11 +435,7 @@ pub extern "system" fn Java_app_outl_mobile_1app_NativeSync_peerCount<'local>(
     _class: jni::objects::JClass<'local>,
 ) -> jni::sys::jint {
     unowned_env
-        .with_env(|_env: &mut jni::Env| {
-            Ok::<_, jni::errors::Error>(
-                jni::sys::jint::try_from(registered_peer_count()).unwrap_or(jni::sys::jint::MAX),
-            )
-        })
+        .with_env(|_env: &mut jni::Env| Ok::<_, jni::errors::Error>(android_peer_count(global())))
         .resolve::<jni::errors::LogErrorAndDefault>()
 }
 
@@ -297,6 +451,78 @@ fn jbool(value: bool) -> jni::sys::jboolean {
     }
 }
 
+// ── The bodies the exports call (every target, host-tested) ──────────────
+
+/// Run `body`, and answer `failure` if it panics. The one place a panic is
+/// turned into a value before it can reach an FFI boundary.
+fn guarded<T>(failure: T, body: impl FnOnce() -> T) -> T {
+    catch_unwind(AssertUnwindSafe(body)).unwrap_or_else(|_| {
+        warn!("bg-sync: a background-window helper panicked; answering its failure value");
+        failure
+    })
+}
+
+/// `outl_ios_bg_window_begin`. `0` only if opening the record panicked, which
+/// every other helper treats as "no record".
+#[cfg_attr(target_os = "android", allow(dead_code))]
+fn ffi_window_begin(bg: &BgSync, kind: u8) -> u64 {
+    guarded(0, || bg.log().begin(WindowKind::from_code(kind)))
+}
+
+/// `outl_ios_bg_window_run`. A panic answers `transport_not_ready` (code 2):
+/// a window that failed must never read as a success, and the record is closed
+/// as that same failure. An unknown `window` still runs the pass and records
+/// nothing.
+#[cfg_attr(target_os = "android", allow(dead_code))]
+fn ffi_window_run(bg: &BgSync, window: u64, seconds: u32) -> i32 {
+    run_guarded(bg, window, clamp_cap(seconds), RegistrationWait::Wait).code()
+}
+
+/// `outl_ios_bg_window_expired`.
+#[cfg_attr(target_os = "android", allow(dead_code))]
+fn ffi_window_expired(bg: &BgSync, window: u64) {
+    guarded((), || bg.log().expired(window));
+}
+
+/// `outl_ios_peer_count_or_unknown`. A panic is `-1` (unknown), never `0`: a
+/// zero cancels the schedule.
+fn ffi_peer_count_or_unknown(bg: &BgSync) -> i32 {
+    guarded(-1, || bg.peer_count_or_unknown())
+}
+
+/// `NativeSync.backgroundSync`: one window of kind `android`, no registration
+/// wait. `true` only when peers are known to be up to date.
+#[cfg_attr(target_os = "ios", allow(dead_code))]
+fn android_background_sync(bg: &BgSync) -> bool {
+    let window = guarded(0, || bg.log().begin(WindowKind::Android));
+    run_guarded(bg, window, SYNC_WINDOW, RegistrationWait::DontWait).succeeded()
+}
+
+/// `NativeSync.peerCount`: Kotlin has no "unknown", so it reads as zero.
+#[cfg_attr(target_os = "ios", allow(dead_code))]
+fn android_peer_count(bg: &BgSync) -> i32 {
+    ffi_peer_count_or_unknown(bg).max(0)
+}
+
+/// Drive the window and close its record, converting a panic into the failure
+/// outcome (and closing the record as one) instead of unwinding.
+fn run_guarded(bg: &BgSync, window: u64, cap: Duration, wait: RegistrationWait) -> BgOutcome {
+    match catch_unwind(AssertUnwindSafe(|| run_window(bg, window, cap, wait))) {
+        Ok(outcome) => outcome,
+        Err(_) => {
+            warn!("bg-sync: the window run panicked; reporting the transport as not ready");
+            guarded((), || bg.log().finish(window, WindowResult::failed()));
+            BgOutcome::TransportNotReady
+        }
+    }
+}
+
+fn run_window(bg: &BgSync, window: u64, cap: Duration, wait: RegistrationWait) -> BgOutcome {
+    let result = drive_sync(bg, cap, wait, window);
+    bg.log().finish(window, result);
+    result.outcome
+}
+
 /// Turn a caller-supplied budget in seconds into a wait cap, bounded by
 /// [`CAP_BOUNDS`]. Saturating, never panicking — the argument crosses an FFI
 /// from Swift, so it is untrusted input, not a compile-time constant.
@@ -308,238 +534,15 @@ fn clamp_cap(seconds: u32) -> Duration {
     Duration::from_secs(u64::from(seconds).clamp(*CAP_BOUNDS.start(), *CAP_BOUNDS.end()))
 }
 
-/// Fire a forced sync pass and wait for **that pass** to finish (early-exit)
-/// or the `cap` to elapse (fallback), whichever comes first. `false` iff no
-/// transport is registered.
-///
-/// `true` with no waiting when the transport is registered but its runtime is
-/// down: `sync_now_seq` returned `0`, meaning nothing was enqueued and so
-/// nothing will ever complete. Holding the OS window open for a request that
-/// does not exist would burn the whole cap to learn nothing.
-fn drive_sync(cap: Duration) -> bool {
-    // Clone the handle out so we don't hold the lock across the wait below.
-    let Some(reg) = slot().lock().clone() else {
-        return false;
-    };
-    let transport = reg.transport;
-    // Sequenced, NOT "snapshot the counter and wait for it to move": the
-    // counter is global, and a concurrent foreground `syncNow()` would
-    // satisfy that weaker predicate while our own request was still queued.
-    let seq = transport.sync_now_seq();
-    if seq == 0 {
-        info!("bg-sync: nothing queued (transport runtime down), returning now");
-        return true;
-    }
-    let settled = wait_until(cap, POLL_INTERVAL, || {
-        // Our own request drained, AND nobody is mid-push through us.
-        //
-        // `inbound_serves()` counts ONLY responder-side exchanges. Waiting on
-        // our outbound dials as well made the predicate unreachable exactly
-        // when the device was worst off: a dial to an
-        // unreachable peer costs 15s (5s direct + 10s relay) while the
-        // catch-up loop starts another every 8s, so with one peer offline the
-        // outbound set is never empty. On device that read as
-        // `window elapsed before pass #107 settled` — the full cap burned on
-        // a condition that could not become true, which iOS repays by
-        // granting fewer windows.
-        //
-        // Our dials do not need the wait: `completed_sync_passes() >= seq`
-        // already covers the pass we asked for, and one hung on a dead peer
-        // will not land inside any window. An inbound serve is the half worth
-        // holding the OS open for — someone else's ops, seconds from the
-        // durable-ingest confirmation that stops them being re-sent.
-        transport.completed_sync_passes() >= seq && transport.inbound_serves() == 0
-    });
-    if settled {
-        info!("bg-sync: forced pass #{seq} completed, returning window early");
-    } else {
-        info!("bg-sync: window elapsed before pass #{seq} settled");
-    }
-    true
-}
-
-/// Poll `probe` every `poll` until it returns `true` or `cap` elapses.
-/// Returns whether the probe fired (`false` = timed out).
-///
-/// Kept separate from [`drive_sync`] so the early-exit/timeout contract is
-/// testable without a live transport.
-fn wait_until(cap: Duration, poll: Duration, probe: impl Fn() -> bool) -> bool {
-    let deadline = Instant::now() + cap;
-    loop {
-        if probe() {
-            return true;
-        }
-        let now = Instant::now();
-        if now >= deadline {
-            return false;
-        }
-        // Never oversleep the deadline on the last iteration.
-        std::thread::sleep(poll.min(deadline - now));
-    }
-}
-
-/// Count the paired peers recorded in `<root>/.outl/peers.json`. `0` on a
-/// missing or unreadable file — the conservative answer for the scheduling
-/// gate (better to skip a window than to wake for a corrupt list).
-fn peer_count_at(root: &Path) -> u32 {
+/// Count the paired peers recorded in `<root>/.outl/peers.json`. `None` when
+/// the file cannot be read: that is *unknown*, and the old "0 on error" is
+/// exactly the confusion that cancelled schedules on a launch with no answer.
+fn peer_count_at(root: &Path) -> Option<u32> {
     match PeersStore::load_or_default(&workspace_peers_path(root)) {
-        Ok(store) => u32::try_from(store.list().len()).unwrap_or(u32::MAX),
+        Ok(store) => Some(u32::try_from(store.list().len()).unwrap_or(u32::MAX)),
         Err(e) => {
             warn!("bg-sync: peer count read failed: {e}");
-            0
+            None
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::sync::atomic::{AtomicU32, Ordering};
-
-    /// Early-exit contract: the wait returns `true` as soon as the probe
-    /// fires, well before the cap.
-    #[test]
-    fn wait_until_returns_early_when_probe_fires() {
-        let calls = AtomicU32::new(0);
-        let started = Instant::now();
-        let fired = wait_until(Duration::from_secs(10), Duration::from_millis(5), || {
-            calls.fetch_add(1, Ordering::Relaxed) >= 3
-        });
-        assert!(fired);
-        assert!(
-            started.elapsed() < Duration::from_secs(2),
-            "early-exit should not wait anywhere near the cap"
-        );
-    }
-
-    /// Timeout contract: a probe that never fires bounds the wait at the cap.
-    #[test]
-    fn wait_until_times_out_at_the_cap() {
-        let started = Instant::now();
-        let fired = wait_until(Duration::from_millis(60), Duration::from_millis(10), || {
-            false
-        });
-        assert!(!fired);
-        assert!(started.elapsed() >= Duration::from_millis(60));
-        assert!(started.elapsed() < Duration::from_secs(2));
-    }
-
-    /// The wait predicate keys on the caller's **own** sequence number, so a
-    /// counter advance caused by somebody else's pass does not release it.
-    ///
-    /// This is the regression net for the defect that shipped: with a
-    /// "did the counter move" predicate, a foreground `syncNow()` completing
-    /// mid-wait ended a background flush whose request was still queued.
-    /// Modelled on `wait_until` directly (no transport needed) — that is
-    /// exactly the property `wait_until` is factored out to preserve.
-    #[test]
-    fn the_wait_ignores_a_pass_completed_below_the_callers_sequence() {
-        let my_seq = 7u64;
-        // Somebody else's pass lands: the global counter moves, but not to
-        // our request's number.
-        let completed = AtomicU32::new(6);
-        let fired = wait_until(Duration::from_millis(60), Duration::from_millis(10), || {
-            u64::from(completed.load(Ordering::Relaxed)) >= my_seq
-        });
-        assert!(!fired, "another actor's completed pass must not release us");
-
-        // Now ours drains.
-        completed.store(7, Ordering::Relaxed);
-        let fired = wait_until(Duration::from_secs(10), Duration::from_millis(5), || {
-            u64::from(completed.load(Ordering::Relaxed)) >= my_seq
-        });
-        assert!(fired);
-    }
-
-    /// A caller-supplied cap is untrusted input from Swift: `0` and absurd
-    /// values are pulled into [`CAP_BOUNDS`] rather than degrading the wait
-    /// into a bare poll or blocking a doomed thread for hours.
-    #[test]
-    fn clamp_cap_bounds_an_untrusted_budget() {
-        assert_eq!(clamp_cap(0), Duration::from_secs(1));
-        assert_eq!(clamp_cap(12), Duration::from_secs(12));
-        assert_eq!(clamp_cap(u32::MAX), Duration::from_secs(60));
-    }
-
-    /// `peer_count_at` reads the on-disk peers.json fresh: absent file → 0,
-    /// entries present → their count.
-    #[test]
-    fn peer_count_reads_peers_json() {
-        let tmp = tempfile::tempdir().expect("tempdir");
-        assert_eq!(peer_count_at(tmp.path()), 0, "no peers.json yet");
-
-        let path = workspace_peers_path(tmp.path());
-        let mut store = PeersStore::load_or_default(&path).expect("empty store");
-        for i in 0..2u8 {
-            store
-                .add(outl_sync_iroh::PeerEntry {
-                    node_id: format!("test-node-{i}"),
-                    alias: None,
-                    relay_url: None,
-                    endpoint_addr: None,
-                    added_at: "2026-01-01T00:00:00Z".to_string(),
-                })
-                .expect("add peer");
-        }
-        assert_eq!(peer_count_at(tmp.path()), 2);
-    }
-
-    /// The exported surface follows the registration slot: everything reports
-    /// "off" before `register`, and the peer count reflects the registered
-    /// workspace afterwards. One sequential test because the slot is a
-    /// process-wide global.
-    ///
-    /// It calls [`drive_sync`] / [`registered_peer_count`] rather than
-    /// `outl_ios_*` / `Java_..._NativeSync_*` because neither set of exports
-    /// exists on a host build — each is `cfg`-gated to its own target, and
-    /// the JNI ones cannot be invoked from Rust at all (there is no
-    /// `EnvUnowned` without a JVM). Every export is a one-line wrapper over
-    /// exactly these two calls, so this is the same coverage reached one
-    /// layer down, not a weaker assertion.
-    #[test]
-    fn ffi_surface_follows_registration() {
-        // Before any registration: sync reports "no transport", count is 0.
-        assert!(!drive_sync(SYNC_WINDOW));
-        assert!(!drive_sync(clamp_cap(12)));
-        assert_eq!(registered_peer_count(), 0);
-
-        let tmp = tempfile::tempdir().expect("tempdir");
-        let identity =
-            outl_sync_iroh::IrohIdentity::load_or_generate(&tmp.path().join("identity.key"))
-                .expect("identity");
-        let peers_path = workspace_peers_path(tmp.path());
-        let mut peers = PeersStore::load_or_default(&peers_path).expect("empty store");
-        peers
-            .add(outl_sync_iroh::PeerEntry {
-                node_id: "test-node".to_string(),
-                alias: Some("test".to_string()),
-                relay_url: None,
-                endpoint_addr: None,
-                added_at: "2026-01-01T00:00:00Z".to_string(),
-            })
-            .expect("add peer");
-        // Unstarted transport is fine: peer count never touches the runtime.
-        let transport = IrohSyncTransport::new(identity, peers, None);
-
-        register(&transport, tmp.path().to_path_buf());
-        assert_eq!(registered_peer_count(), 1);
-
-        // A registered-but-unstarted transport has no runtime, so
-        // `sync_now_seq` enqueues nothing and returns 0. That must come back
-        // as "done" IMMEDIATELY, not as a 20s wait for a request that will
-        // never be drained — the OS window is the scarce resource here.
-        let started = Instant::now();
-        assert!(
-            drive_sync(SYNC_WINDOW),
-            "a registered transport reports true"
-        );
-        assert!(
-            started.elapsed() < Duration::from_secs(2),
-            "a zero sequence must not wait on the cap"
-        );
-
-        // Leave the slot empty for any test run after this one.
-        *slot().lock() = None;
-        assert_eq!(registered_peer_count(), 0);
     }
 }

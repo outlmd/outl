@@ -393,6 +393,7 @@ The gear in the header opens one sheet.
 |---|---|
 | Devices and sync | Pair, see devices, sync now, export. |
 | Trash | Deleted blocks from any device, and restore. |
+| Background sync | The last twenty windows the system gave outl while the app was closed: when, how long, how it ended, and how many peers and ops it moved. |
 | What's what | The first-run walkthrough again. |
 | Diagrams | **Pele** draws Mermaid fences as diagrams, **Off** leaves them as highlighted source. Shared with the desktop on the same machine. |
 | Lock button order, Reset button order | The keyboard toolbar, see [Edit a block](#edit-a-block). |

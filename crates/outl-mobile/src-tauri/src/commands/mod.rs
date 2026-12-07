@@ -12,6 +12,7 @@
 //!   wrappers over `outl_tauri_shared::commands::history` (RFC 0254
 //!   phase 1 — previously desktop-only).
 //! - [`theme`] — thin wrappers over `outl_tauri_shared::commands::theme`.
+//! - [`bg_windows`] — the background-window log Settings reads (mobile only).
 //!
 //! Every command is re-exported at this level so
 //! `tauri::generate_handler!` in `lib.rs` doesn't have to know about
@@ -19,6 +20,7 @@
 
 pub(crate) mod asset;
 pub(crate) mod backlink_filter;
+pub(crate) mod bg_windows;
 pub(crate) mod block;
 pub(crate) mod boot;
 pub(crate) mod capture;
@@ -46,6 +48,7 @@ pub(crate) mod workspace;
 
 pub(crate) use asset::*;
 pub(crate) use backlink_filter::*;
+pub(crate) use bg_windows::*;
 pub(crate) use block::*;
 pub(crate) use boot::*;
 pub(crate) use capture::*;

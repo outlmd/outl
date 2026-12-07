@@ -17,6 +17,8 @@ import { diagramsMode, setDiagramsMode, type DiagramsMode } from "@outl/shared/d
 
 import { createSheetDrag } from "../lib/sheet-drag";
 import { haptic } from "../lib/haptics";
+import { listBgSyncWindows, type BgSyncWindow } from "../lib/bg-sync-windows";
+import { BackgroundSyncSection } from "./settings/BackgroundSyncSection";
 import { getEditorDiagrams, setEditorDiagrams } from "../lib/api";
 import { setStreamEnabled, streamEnabled } from "@outl/shared/journal-stream";
 
@@ -76,6 +78,9 @@ export function SettingsSheet(props: {
   const [savingReports, setSavingReports] = createSignal(false);
   const [reportsError, setReportsError] = createSignal(false);
   const [diagrams, setDiagrams] = createSignal<DiagramsMode>(diagramsMode());
+  /** `null` until the first read lands, so "no window has run yet" is never
+   *  said about a list nobody has read. `nowMs` is fixed at the read. */
+  const [bg, setBg] = createSignal<{ windows: BgSyncWindow[]; nowMs: number } | null>(null);
 
   // Re-read on every open. `<Show>` gates the markup, not the
   // component: `Journal` mounts this once and toggles `open`, so a
@@ -92,6 +97,8 @@ export function SettingsSheet(props: {
     // so a cached answer here can be wrong without anything in this
     // client having changed it.
     void loadReports();
+    // Never rejects: no host, or an older backend, is an empty list.
+    void listBgSyncWindows().then((windows) => setBg({ windows, nowMs: Date.now() }));
     setDiagrams(diagramsMode());
     try {
       void getEditorDiagrams()
@@ -289,6 +296,10 @@ export function SettingsSheet(props: {
               knowing.
             </span>
           </button>
+
+          <Show when={bg()}>
+            {(b) => <BackgroundSyncSection windows={b().windows} nowMs={b().nowMs} />}
+          </Show>
 
           <div class="px-4 pb-1 pt-3">
             <span class="text-footnote font-semibold uppercase tracking-wide text-(--color-outl-fg-dim)">

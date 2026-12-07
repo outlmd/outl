@@ -65,11 +65,14 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
     }
 
     if (synced) {
-      // `true` means the pass was driven — it settled OR the Rust-side cap
-      // elapsed first. The Rust `bg-sync:` log line says which.
-      Log.i(TAG, "bg-sync: $reason pass returned (settled or cap elapsed)")
+      // `true` means the pass settled, or there was nobody to sync with.
+      Log.i(TAG, "bg-sync: $reason pass settled")
     } else {
-      Log.i(TAG, "bg-sync: $reason pass skipped, no transport in this process")
+      // `false` is no transport in this process (the cold WorkManager case),
+      // a transport that was not ready, or a pass the cap cut short. The Rust
+      // `bg-sync:` log line says which; a retry would land in the same
+      // process, so the job still completes.
+      Log.i(TAG, "bg-sync: $reason pass did not settle (no transport here, not ready, or timed out)")
     }
     return Result.success()
   }

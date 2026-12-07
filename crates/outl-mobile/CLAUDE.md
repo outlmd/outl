@@ -70,6 +70,7 @@ outl-mobile (this crate)
    │   ├── workspace_picker.rs     (set_workspace — folder choice + persistence; native picker deferred)
    │   ├── iroh_sync.rs            (wire_iroh_transport — boot the P2P transport, register the bg-sync handle)
    │   ├── bg_sync.rs              (one forced-sync core + per-platform exports: iOS C ABI, Android JNI)
+   │   ├── bg_sync/                (drive.rs: drive_sync → BgOutcome; window_log.rs: the last-20 window log; tests.rs)
    │   ├── android_jni.rs          (Android-only: primes rustls-platform-verifier before iroh's first QUIC connect; NOT ndk_context — that one is tao's, see below)
    │   ├── ios_bonjour.rs          (iOS-only: LAN peer discovery bridge to OutlBonjour.swift, over the outl_sync_iroh::lan seam)
    │   ├── plugin_service.rs       (PluginService + dedicated plugin thread — Boa Context is !Send, so it can't live in AppState)
@@ -79,6 +80,7 @@ outl-mobile (this crate)
    │       ├── page.rs             (list_all_pages / search_pages / search_persons / outl_emoji_search / open_* / *_day / resolve_ref / legacy compat shims)
    │       ├── block.rs            (create / edit / toggle_todo / toggle_quote / delete / indent / outdent / move_* / set_collapsed / paste_markdown_at / copy_markdown)
    │       ├── peers.rs            (outl_peer_list / outl_peer_remove — read/edit <workspace>/.outl/peers.json, no workspace lock)
+   │       ├── bg_sync.rs          (bg_sync_windows — the background-window log Settings → Background sync reads; mobile only, hand-written like outl_sync_now)
    │       ├── plugin.rs           (plugin_list / plugin_run / plugin_sync_hooks — thin shims over PluginService)
    │       ├── property.rs         (known_property_keys — the key catalogue the Properties sheet's chips come from)
    │       ├── exec.rs (run_code_block / run_auto_run_blocks / resolve_embeds)
@@ -87,6 +89,7 @@ outl-mobile (this crate)
    │       └── theme.rs (list_themes / get_theme / get_theme_config)
    ├── gen/apple/.../main.mm       (NSMetadataQuery + NSFileCoordinator iCloud watcher)
    ├── gen/apple/.../OutlBackgroundRefresh.swift  (BGTaskScheduler windows + the beginBackgroundTask flush)
+   ├── swift/OutlKit/.../BackgroundSync/          (Foundation-only: the PairedPeersHint that decides scheduling when Rust has not registered yet)
    ├── gen/apple/.../OutlBonjour.swift            (NetService advertise + NetServiceBrowser resolve, the iOS mDNS path)
    ├── gen/android/.../MainActivity.kt            (load check, then NativeSetup.install + OutlBackgroundSync.install, before Tauri boots)
    ├── gen/apple/.../OutlSafeArea.swift           (measures UIKit safeAreaInsets, pushes them to the page; see "Safe areas")
@@ -126,6 +129,7 @@ A rejection there means an older backend, and the open below it still answers `w
 
 The orphan sweep, the snapshot refresh and **the signal that lets iroh bind** are registered on `outl_tauri_shared::FirstPaintGate` and released by the frontend's `first_content` mark.
 `run()` arms the gate's 6 s deadline, which is what keeps "deferred" from becoming "never" on a webview that fails to report.
+The iroh signal is the **only** one registered with `on_open_or_expedite`, so a background window can release it before the paint (see "Background sync" and the last section below); the other two stay on `on_open` and wait for it.
 
 **The `open_done` channel is not replaced by the gate.**
 It is a memory gate rather than a readiness one (see "The workspace open and the first sync must not run at the same time" below) and it stays a channel because a channel cannot be missed.
@@ -205,7 +209,25 @@ So each platform drives a **forced** pass inside whatever window the OS grants.
 **`bg_sync.rs` is the one owner of that pass, for both.**
 A platform scheduler calls into it; it never reimplements the pass.
 
-The schedulers, their windows, and what can only be verified on a device: [`docs/ios-platform.md`](../../docs/ios-platform.md#background-sync-ios) and [`docs/android-platform.md`](../../docs/android-platform.md#background-sync-android).
+The contract a scheduler can rely on, and must not weaken:
+
+- **`drive_sync` returns a `BgOutcome`, never a bool.**
+  `Synced`, `NothingPending`, `TransportNotReady`, `NoTransport`, `TimedOut` (codes 0-4); code 5, `expired`, exists only in the log.
+  **A transport that is registered but not started is `TransportNotReady`, never done**: a cold launch registers it in `setup` and starts it later, and a bool let that read as success.
+  Only `Synced` and `NothingPending` complete a task with `success: true`; Android's `backgroundSync(): Boolean` follows the same rule.
+- **Rust asks the gate to start the transport; it never starts iroh itself.**
+  `request_start` is `FirstPaintGate::expedite()`, which keeps the start behind the workspace open (see the last section).
+- **The iOS exports are `outl_ios_bg_window_{begin,run,expired}` and `outl_ios_peer_count_or_unknown`.**
+  The old `outl_ios_background_sync_capped` and `outl_ios_peer_count` names are gone on purpose, so a stale Swift binding fails at link time.
+  `-1` from the peer count means *unknown*, and is never read as zero.
+- **Swift reschedules first and never depends on the Rust slot.**
+  The `PairedPeersHint` decides scheduling when the count is unknown, and only a confirmed zero cancels the requests.
+- **Android has no registration wait.**
+  A cold WorkManager process never boots Tauri, so waiting would spend the cap on a registration that never arrives.
+- **Every window is recorded, and the log is never inside the workspace.**
+  `bg-sync-windows.json` lives in the app local data dir beside `identity.key`, so no sync transport carries it (invariant 7: it is per-device state, not something two devices reconcile).
+
+The schedulers, their windows, the outcome table, the log format and how to check a window on a device: [`docs/ios-platform.md`](../../docs/ios-platform.md#background-sync-ios) and [`docs/android-platform.md`](../../docs/android-platform.md#background-sync-android).
 
 ## Hard rule
 
@@ -372,3 +394,10 @@ It is a channel and not the `workspace-ready` event on purpose: a channel cannot
 The signal is buffered if the transport is not waiting on it yet (a small workspace opens faster than `setup` reaches the wiring), and a panicking opener drops the `Sender`, which wakes the waiter just the same rather than leaving the device with no sync at all.
 
 A transport that exists but has not started is an already-supported state — `sync_now()` is a no-op and `peer_health()` is empty until `start()` runs — so the only cost is inbound dials during the open, which peers retry.
+A background window must not read that no-op as success: it is `TransportNotReady` until `is_running()`.
+
+**One exception, and it is narrow.**
+A background window (an iOS `BGAppRefreshTask` / `BGProcessingTask` cold launch) cannot wait for the first paint, so `bg_sync` calls `FirstPaintGate::expedite()`, which releases **only** the job registered with `on_open_or_expedite` — this start signal.
+That job is registered **after the opener finished**, and a request that arrives earlier is remembered until then, so "start now" can never mean "start while the open is replaying".
+`snapshot_refresh` and `orphan_reconcile` are not released.
+A foreground launch never asks and is unchanged.

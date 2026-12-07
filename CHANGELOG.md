@@ -238,6 +238,11 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 - **The backlinks order toggle did nothing with `managed = true`.**
   The setting went to `config.toml`, which a managed config never writes. It is saved in the workspace now.
 
+- **Background sync works when iOS launches outl from closed, and every window is listed in Settings.**
+  A background window used to end before any device was dialed: sync had not started yet, and the window was counted as done, so iOS suspended outl and the next window was never requested.
+  The window now starts sync itself, says so when it could not finish, and requests the next window first.
+  **Settings → Background sync** lists the last 20 windows, newest first, with how each ended and how many devices it reached and ops it moved ([Background sync on iOS](docs/sync.md#background-sync-on-ios)).
+
 - **Search finds a page or block when you skip or reorder words, and ignores case everywhere** ([#639](https://github.com/outlmd/outl/issues/639)).
   `terma termc` now finds "TermA TermB TermC": every word has to appear in the title, slug or an alias (or in the block), in any order, and typing the whole title still puts it first.
   The same rule covers the `Cmd+P` palette, `[[`, `@` and `((` suggestions on desktop and mobile, `outl search` and the MCP `outl_search` (pages now match the slug and words inside the title, not only a title prefix), the ```query `text:` filter, a plugin's `ctx.blocks.query({ textContains })`, and the plugin marketplace.
