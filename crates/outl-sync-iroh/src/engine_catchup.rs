@@ -371,7 +371,6 @@ pub(crate) async fn run_catch_up<F>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::HashSet;
 
     /// Fix-3 guard (iOS background early-exit): every drained `sync_now`
     /// request bumps the completed-pass counter exactly once when its dial
@@ -405,7 +404,7 @@ mod tests {
             ActorId::new(),
             ready_tx,
             Arc::new(tokio::sync::Mutex::new(())),
-            Arc::new(std::sync::Mutex::new(HashSet::new())),
+            InFlightPeers::default(),
             passes.clone(),
             crate::progress::ProgressSink::default(),
         ));
@@ -464,7 +463,7 @@ mod tests {
             ActorId::new(),
             ready_tx,
             Arc::new(tokio::sync::Mutex::new(())),
-            Arc::new(std::sync::Mutex::new(HashSet::new())),
+            InFlightPeers::default(),
             passes.clone(),
             crate::progress::ProgressSink::default(),
         ));

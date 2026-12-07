@@ -198,8 +198,10 @@ Rules:
   The lockfile is ephemeral and recreated on demand, so a file transport dropping the dotfile is harmless (flock state is kernel-local and never syncs).
 - Write the whole per-actor batch in one `write_all`, then `flush()` + `sync_data()` **before releasing the lock**, so a concurrent reader (or `outl-core`'s `reload`) can never observe a partial line.
 - **In-flight guard (defense in depth).**
-  A shared `InFlightPeers` set (`try_acquire_in_flight` → RAII `InFlightGuard`) stops boot + catch-up + gossip from launching a second `delta_sync` for a peer that already has one running.
+  A shared `InFlightPeers` map (`try_acquire_in_flight` → RAII `InFlightGuard`) stops boot + catch-up + gossip + pairing from launching a second `delta_sync` for a peer that already has one running.
   This cuts redundant relay traffic and the pile-up of writers behind the lock.
+  Each entry carries a `tokio::sync::watch` receiver whose sender lives in the guard, so a caller that must not skip can *join* the running dial: `acquire_or_join_in_flight` returns `InFlight::Running(DialDone)`, and `DialDone::finished()` resolves when that one guard drops.
+  Only the forced pass joins; every other caller still skips, because the dial holding the slot lands the same result for them.
   The catch-up loop's per-session `synced` `HashSet` is a separate, complementary dedup (it skips peers already fully reconciled this session).
 - Coverage: `tests/oplog_guards.rs` owns all three (the flock had **none** before — deleting its `acquire` failed nothing).
 - Read-side safety net: `outl-core`'s `JsonlStorage::reload` recovers glued lines that already exist on disk (see `docs/storage.md`).
@@ -219,7 +221,7 @@ Wiring mirrors the `announce_tx` / pairing-hub pattern exactly:
 
 **`force_sync_all` deliberately does NOT respect the catch-up loop's per-session `synced` `HashSet`** — the whole point of a manual sync is to re-dial even healthy peers the catch-up loop leaves to gossip.
 `delta_sync` is a cheap no-op on matching vector clocks, so a forced re-dial of an already-synced peer just confirms convergence.
-It still honors `try_acquire_in_flight` (skip a peer already being dialed) and the `AppendLock`.
+It still honors the in-flight guard, but by **joining** the dial already running to a peer, not by skipping it (see below), and the `AppendLock`.
 
 The GUI commands are `outl_sync_now` in each client's `commands/peers.rs` (mobile reads `state.iroh`, desktop reads `state.iroh_transport` `Arc<dyn SyncTransport>`).
 The shared wrapper is `syncNow()` in `@outl/shared/api/commands`.
@@ -232,15 +234,25 @@ Polling "did the counter move" instead is a defect, not a style nit.
 Mobile fires `sync_now()` on a 3s foreground timer, so the iOS background flush read that *foreground* pass as its own ~250ms in, dropped its `beginBackgroundTask` assertion, and let iOS suspend with its own request still queued.
 Pinned by `every_queued_request_advances_the_counter_by_exactly_one` (`engine_catchup.rs`).
 
-**A completed pass is not a settled device, and the two counters answer different questions.**
-`force_sync_all` *skips* a peer that already has a dial running, so a pass can complete having dialed nobody.
+**A completed pass means every peer was dialed or its running dial ended, and the two counters answer different questions.**
+`force_sync_all` used to *skip* a peer that already had a dial running, so a pass completed in milliseconds having dialed nobody.
+On a cold iOS launch that was every peer: `run_iroh` publishes `is_running()` and then spawns one boot dial per peer, so the first pass found every slot taken, a window read "synced" and the OS suspended the app mid-dial.
+The pass now **joins** the dial that holds the slot (`acquire_or_join_in_flight`) and returns when it ends, so the result is in `traffic()` / `peers_reached_since` by the time `completed_sync_passes() >= seq`.
+It waits for the one dial running at that moment, never for a dial that starts after it (each dial owns its own channel), so an offline peer costs one dial timeout and the outbound set not emptying cannot hold the pass.
+Pinned by `a_forced_pass_waits_for_the_dial_already_in_flight` (`tests/force_sync.rs`) and `a_cold_start_pass_counts_only_after_the_boot_dial_landed` (`tests/transport_observe.rs`), which asserts at the first instant the counter says the pass is done.
+Invariant 10, who stood on the old skip: boot, catch-up, gossip and pairing never relied on it (they skip for themselves and still do); the 3s foreground timer is unchanged because the drain coalesces queued requests and a join never queues another; a pass hung behind a slow first sync ends as `timed_out` in a background window, which is the honest answer.
 
 `inbound_serves()` is the only in-flight count a background window may wait on: responder-side exchanges (`coordination::begin_inbound_serve`, RAII across the whole `serve`), which is someone else's ops seconds from the durable-ingest confirmation that stops them being re-sent.
 
-**Never wait on the outbound dials.**
+**Never wait on the outbound dials to call the device settled.**
 A version that summed both was unreachable exactly when the device was worst off: an unreachable peer costs 15s per dial (5s direct + 10s relay) while the catch-up loop starts another every 8s, so the outbound set never empties.
 On device that read as `window elapsed before pass #107 settled` — the whole cap burned on a condition that could not become true, which iOS repays with fewer windows.
-The outbound set therefore stays inside `run_iroh`, unreachable from outside, so the mistake cannot be made again.
+The in-flight map therefore stays inside `run_iroh`, unreachable from outside.
+
+**One narrow exception: `outbound_dials()` may postpone "nobody was reached", never decide "settled".**
+A pass can settle with no peer reached while a dial is still on the wire (a catch-up or gossip dial that began after the pass joined the boot dial).
+A caller deciding that verdict reads `outbound_dials()` (`SyncTraffic::begin_outbound`, one RAII guard in `delta_sync`, so every dial path counts) and keeps waiting while it is above zero, but only until `peers_reached_since` turns positive or its own deadline, whichever is first.
+It is a separate counter from the in-flight map for that reason: it is a number, it cannot be joined, and it cannot gate a dial.
 
 **Is the runtime up, and what did a window achieve?**
 `is_running()` reads the `pairing_hub` slot: true once the endpoint is bound and the router accepts, false before `start()`, after a failed bind and from the moment shutdown begins.

@@ -57,7 +57,7 @@ impl IrohSyncTransport {
     ///
     /// A pass is one drained `sync_now` request: `force_sync_all` dialed every
     /// peer currently in `peers.json` and every dial either succeeded or
-    /// failed (the dial *cycle* finished — it does not promise each peer was
+    /// failed (the dial *cycle* finished, which does not promise each peer was
     /// reachable). Callers that need "my forced sync landed" snapshot this
     /// before calling [`outl_actions::SyncTransport::sync_now`] and poll until
     /// the value advances; any pass completing after the snapshot implies a
@@ -74,22 +74,22 @@ impl IrohSyncTransport {
     /// Request *n* has completed once [`Self::completed_sync_passes`] reaches
     /// `n`: the drain is a FIFO channel that bumps the completed counter
     /// exactly once per drained request. Returns `0` when the runtime is down
-    /// (nothing was enqueued, so nothing will ever complete) — a caller must
+    /// (nothing was enqueued, so nothing will ever complete), so a caller must
     /// treat `0` as "do not wait".
     ///
     /// Poll [`Self::inbound_serves`] down to zero as well before concluding
-    /// the device is settled: a forced pass skips peers that already have a
-    /// dial running, so its completion says nothing about a peer mid-push.
+    /// the device is settled: a pass waits for a dial already running to a
+    /// peer, but says nothing about a peer that is mid-push into us.
     pub fn sync_now_seq(&self) -> u64 {
         // The lock is held across BOTH the numbering and the send, and that is
-        // the point — not just to reach `tx`.
+        // the point, not just to reach `tx`.
         //
         // The drain assigns pass N to the Nth message it receives, so a
         // sequence number only means anything if numbering order and enqueue
         // order are the same. Number outside the lock and two concurrent
         // callers can take seq 1 and 2 and then send in the other order; the
         // holder of seq 2 sent first, so its request completes as pass 1,
-        // while it waits for pass 2 — which belongs to somebody else's
+        // while it waits for pass 2, which belongs to somebody else's
         // request. That caller stops waiting before its own pass runs, which
         // is precisely the defect this whole mechanism exists to close, just
         // through a narrower window. And the window is not as narrow as it
@@ -124,7 +124,7 @@ impl IrohSyncTransport {
     /// two must not be conflated in that predicate. A dial to an unreachable
     /// peer costs `DIRECT_CONNECT_TIMEOUT` + `RELAY_CONNECT_TIMEOUT` (15s)
     /// while the catch-up loop starts another every `CATCH_UP_INTERVAL` (8s),
-    /// so with one peer offline the outbound set is **never** empty — and a
+    /// so with one peer offline the outbound set is **never** empty, and a
     /// waiter on it can never finish. Observed on
     /// device as `window elapsed before pass #107 settled`: the flush burned
     /// its full 20s cap on a condition that could not become true, which iOS
@@ -150,6 +150,21 @@ impl IrohSyncTransport {
     /// side and nothing it merely tried to send.
     pub fn traffic(&self) -> TrafficSnapshot {
         self.traffic.snapshot()
+    }
+
+    /// Outbound dials running right now, whichever path started them.
+    ///
+    /// **This may only postpone a verdict of "nobody was reached"; it never
+    /// decides that the device is settled.** A background window that has
+    /// seen its pass complete and found no peer reached can hold that verdict
+    /// back while this is above zero, since a dial still on the wire may yet
+    /// land. Waiting for it to reach zero before calling the device settled is
+    /// the mistake [`Self::inbound_serves`] explains: an unreachable peer
+    /// costs 15s per dial and is re-dialed every 8s, so this is not zero when
+    /// the device is worst off. Pair it with a deadline and with
+    /// [`Self::peers_reached_since`], and stop at whichever comes first.
+    pub fn outbound_dials(&self) -> usize {
+        self.traffic.outbound_in_flight()
     }
 
     /// How many distinct peers completed an exchange at or after `since`.

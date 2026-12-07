@@ -55,7 +55,7 @@ fn a_job_queued_after_the_gate_opened_runs_immediately() {
 
 /// **The ordering the clients actually use.** Both register their
 /// jobs after the workspace open returns, and on a workspace slow
-/// enough to need the gate the deadline has already fired by then —
+/// enough to need the gate the deadline has already fired by then,
 /// so every job lands on an open gate. They still have to run one
 /// at a time, in order, or they contend for the workspace mutex,
 /// which is the stall the gate exists to remove.

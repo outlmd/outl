@@ -241,6 +241,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 - **Background sync works when iOS launches outl from closed, and every window is listed in Settings.**
   A background window used to end before any device was dialed: sync had not started yet, and the window was counted as done, so iOS suspended outl and the next window was never requested.
   The window now starts sync itself, says so when it could not finish, and requests the next window first.
+  A window that reached no paired device is now a failure (`unreachable`) instead of a success, a forced pass waits for the dial already running to a device instead of skipping it, and a transient transport failure no longer switches background sync off.
   **Settings → Background sync** lists the last 20 windows, newest first, with how each ended and how many devices it reached and ops it moved ([Background sync on iOS](docs/sync.md#background-sync-on-ios)).
 
 - **Search finds a page or block when you skip or reorder words, and ignores case everywhere** ([#639](https://github.com/outlmd/outl/issues/639)).

@@ -11,6 +11,7 @@ final class BackgroundSyncOutcomeTests: XCTestCase {
         (3, .noTransport),
         (4, .timedOut),
         (5, .expired),
+        (6, .unreachable),
     ]
 
     func testEveryCodeMapsToItsCase() {
@@ -34,7 +35,7 @@ final class BackgroundSyncOutcomeTests: XCTestCase {
     }
 
     func testUnknownCodesAreNilAndNeverReportSuccess() {
-        for code: Int32 in [-1, -2, 6, 7, 100, Int32.max, Int32.min] {
+        for code: Int32 in [-1, -2, 7, 8, 100, Int32.max, Int32.min] {
             XCTAssertNil(BackgroundSyncOutcome(code: code), "code \(code)")
             XCTAssertFalse(BackgroundSyncOutcome.reportsSuccess(code: code), "code \(code)")
         }
@@ -63,12 +64,14 @@ final class BackgroundSyncOutcomeTests: XCTestCase {
         }
     }
 
-    /// A pass the transport was not ready for, or that never started or never
-    /// finished, did not sync anything, and iOS must not be told otherwise.
-    func testNotReadyMissingAndTimedOutAreFailures() {
+    /// A pass the transport was not ready for, that never started or never
+    /// finished, or that reached no peer, did not sync anything, and iOS must
+    /// not be told otherwise.
+    func testNotReadyMissingTimedOutAndUnreachableAreFailures() {
         XCTAssertFalse(BackgroundSyncOutcome.reportsSuccess(code: 2))
         XCTAssertFalse(BackgroundSyncOutcome.reportsSuccess(code: 3))
         XCTAssertFalse(BackgroundSyncOutcome.reportsSuccess(code: 4))
+        XCTAssertFalse(BackgroundSyncOutcome.reportsSuccess(code: 6))
     }
 
     func testWindowKindRawValues() {

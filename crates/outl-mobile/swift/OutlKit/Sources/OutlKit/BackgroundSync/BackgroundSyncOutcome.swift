@@ -23,6 +23,9 @@ public enum BackgroundSyncOutcome: Int32 {
     case noTransport = 3
     case timedOut = 4
     case expired = 5
+    /// The transport was up and at least one peer is paired, but no peer was
+    /// reached in this window. A failure: nothing synced.
+    case unreachable = 6
 
     /// `nil` for a code outside the table above.
     public init?(code: Int32) {
@@ -40,7 +43,7 @@ public enum BackgroundSyncOutcome: Int32 {
         switch self {
         case .synced, .nothingPending:
             return true
-        case .transportNotReady, .noTransport, .timedOut, .expired:
+        case .transportNotReady, .noTransport, .timedOut, .expired, .unreachable:
             return false
         }
     }

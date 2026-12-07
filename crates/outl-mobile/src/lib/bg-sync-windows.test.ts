@@ -55,7 +55,7 @@ describe("describeWindow", () => {
     );
   });
 
-  it("renders unavailable counts as a dash, never as zero", () => {
+  it("renders unavailable counts as n/a, never as zero", () => {
     const none = describeWindow(
       win({
         outcome: "no_transport",
@@ -66,19 +66,19 @@ describe("describeWindow", () => {
       }),
       NOW,
     );
-    expect(none.traffic).toBe("—");
+    expect(none.traffic).toBe("n/a");
     expect(none.traffic).not.toMatch(/0/);
 
     // One missing figure does not borrow its neighbour's value, and a real
     // zero beside it stays a zero.
     expect(describeWindow(win({ ops_received: null }), NOW).traffic).toBe(
-      "1 peer · ↓— ↑0",
+      "1 peer · ↓n/a ↑0",
     );
     expect(describeWindow(win({ ops_sent: null }), NOW).traffic).toBe(
-      "1 peer · ↓12 ↑—",
+      "1 peer · ↓12 ↑n/a",
     );
     expect(describeWindow(win({ peers_reached: null }), NOW).traffic).toBe(
-      "— peers · ↓12 ↑0",
+      "n/a peers · ↓12 ↑0",
     );
   });
 
@@ -99,6 +99,7 @@ describe("describeWindow", () => {
       transport_not_ready: ["Transport not ready", "warn"],
       no_transport: ["No transport", "warn"],
       timed_out: ["Timed out", "warn"],
+      unreachable: ["No peer reachable", "warn"],
       expired: ["Expired by the system", "warn"],
     };
     for (const [outcome, [label, tone]] of Object.entries(expected)) {
@@ -174,9 +175,9 @@ describe("describeWindow", () => {
   it("does not invent a duration it was not given", () => {
     const dur = (ms: number) =>
       describeWindow(win({ duration_ms: ms }), NOW).duration;
-    expect(dur(Number.NaN)).toBe("—");
-    expect(dur(-5)).toBe("—");
-    expect(dur(undefined as unknown as number)).toBe("—");
+    expect(dur(Number.NaN)).toBe("n/a");
+    expect(dur(-5)).toBe("n/a");
+    expect(dur(undefined as unknown as number)).toBe("n/a");
   });
 
   it("says unknown time for a start it cannot parse, and for the epoch", () => {
