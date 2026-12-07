@@ -306,6 +306,12 @@ pub(crate) async fn run_catch_up<F>(
                 }
             }
             // Coordinate with boot/gossip dials: skip if one is already running.
+            // The guard lives through the asset pull on purpose: the pairing
+            // drain pulls assets for a fresh peer under the same slot, and this
+            // slot is what keeps the two from transferring the same files at
+            // once. `write_asset_atomic` would survive the overlap, but the
+            // bytes would cross twice. A forced pass joining this dial waits
+            // for that pull too.
             let _in_flight = match in_flight.as_ref().map(|s| try_acquire_in_flight(s, nid)) {
                 Some(None) => continue,
                 Some(Some(guard)) => Some(guard),

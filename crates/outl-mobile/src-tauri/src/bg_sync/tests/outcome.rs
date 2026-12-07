@@ -6,7 +6,44 @@
 //! says nothing about whether a peer was reached. The second half is what the
 //! peer count says about a transport that never came up.
 
+use std::collections::BTreeSet;
+use std::sync::Mutex;
+
 use super::*;
+
+/// The fake's outbound dials: ids on the wire, like the real ledger.
+#[derive(Default)]
+pub(super) struct Dials {
+    begun: AtomicU64,
+    running: Mutex<BTreeSet<u64>>,
+    /// `mark` begins a dial that never ends right after it reads the mark,
+    /// which models a redial starting as the pass settles.
+    on_mark: AtomicBool,
+}
+
+impl Dials {
+    fn begin(&self) -> u64 {
+        let id = self.begun.fetch_add(1, Ordering::SeqCst) + 1;
+        self.running.lock().expect("dials").insert(id);
+        id
+    }
+
+    fn end(&self, id: u64) {
+        self.running.lock().expect("dials").remove(&id);
+    }
+
+    pub(super) fn mark(&self) -> u64 {
+        let mark = self.begun.load(Ordering::SeqCst);
+        if self.on_mark.load(Ordering::SeqCst) {
+            self.begin();
+        }
+        mark
+    }
+
+    pub(super) fn begun_by(&self, mark: u64) -> usize {
+        self.running.lock().expect("dials").range(..=mark).count()
+    }
+}
 
 /// A running transport whose forced pass completes without reaching a peer,
 /// like a pass over paired devices that are all offline.
@@ -42,13 +79,14 @@ fn a_pass_that_reaches_nobody_is_unreachable_never_synced() {
     assert_eq!(traffic.ops_received, 0);
 }
 
-/// The cold-launch race: the pass settles while the transport's own boot dial
-/// is still on the wire, and the peer answers a moment later. That window
-/// reached a peer, so it is `Synced`.
+/// A dial that started during the pass is still on the wire when it settles,
+/// and the peer answers a moment later. That window reached a peer, so it is
+/// `Synced`. (The cold-launch race itself, a boot dial running when the pass
+/// starts, is closed by the pass joining that dial.)
 #[test]
-fn a_peer_reached_after_the_pass_while_a_dial_is_in_flight_is_synced() {
+fn a_dial_still_running_when_the_pass_settles_that_reaches_a_peer_is_synced() {
     let fake = reaches_nobody();
-    fake.0.outbound.store(1, Ordering::SeqCst);
+    let dial = fake.0.dials.begin();
     let root = workspace_with_peers(1);
     let bg = registered(&fake, root.path(), Arc::new(|| true));
 
@@ -57,7 +95,7 @@ fn a_peer_reached_after_the_pass_while_a_dial_is_in_flight_is_synced() {
     let lander = std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(150));
         landing.peers.store(1, Ordering::SeqCst);
-        landing.outbound.store(0, Ordering::SeqCst);
+        landing.dials.end(dial);
     });
 
     let started = Instant::now();
@@ -73,12 +111,12 @@ fn a_peer_reached_after_the_pass_while_a_dial_is_in_flight_is_synced() {
     assert_eq!(result.traffic.expect("counts").peers_reached, 1);
 }
 
-/// Waiting for a dial is bounded by the window. A dial that never lands must
-/// not turn into a hang, and the verdict is still `Unreachable`.
+/// A dial from before the settle that never lands is bounded by the window.
+/// It must not turn into a hang, and the verdict is still `Unreachable`.
 #[test]
-fn an_in_flight_dial_that_never_lands_is_unreachable_at_the_deadline() {
+fn a_dial_from_before_the_settle_that_never_lands_ends_at_the_deadline() {
     let fake = reaches_nobody();
-    fake.0.outbound.store(1, Ordering::SeqCst);
+    fake.0.dials.begin();
     let root = workspace_with_peers(1);
     let bg = registered(&fake, root.path(), Arc::new(|| true));
 
@@ -91,19 +129,40 @@ fn an_in_flight_dial_that_never_lands_is_unreachable_at_the_deadline() {
     assert!(!result.outcome.succeeded());
 }
 
+/// With every peer offline the catch-up loop keeps redialing, so a dial is
+/// always starting. One that began after the pass settled is for a peer the
+/// pass just failed, and waiting for it burns the whole cap for nothing.
+#[test]
+fn a_dial_begun_after_the_pass_settled_is_never_waited_for() {
+    let fake = reaches_nobody();
+    fake.0.dials.on_mark.store(true, Ordering::SeqCst);
+    let root = workspace_with_peers(1);
+    let bg = registered(&fake, root.path(), Arc::new(|| true));
+
+    let started = Instant::now();
+    let result = drive(&bg, 5_000, RegistrationWait::Wait);
+
+    assert_eq!(result.outcome, BgOutcome::Unreachable);
+    assert!(!result.outcome.succeeded());
+    assert!(
+        started.elapsed() < Duration::from_secs(1),
+        "decided when the pass settled, nowhere near the 5 s cap"
+    );
+}
+
 /// A dial that ends without reaching anyone releases the verdict: waiting is
 /// for a dial that may still land, not for the whole cap.
 #[test]
 fn a_dial_that_ends_without_a_peer_releases_the_verdict() {
     let fake = reaches_nobody();
-    fake.0.outbound.store(1, Ordering::SeqCst);
+    let dial = fake.0.dials.begin();
     let root = workspace_with_peers(1);
     let bg = registered(&fake, root.path(), Arc::new(|| true));
 
     let ending = Arc::clone(&fake.0);
     let ender = std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(150));
-        ending.outbound.store(0, Ordering::SeqCst);
+        ending.dials.end(dial);
     });
 
     let started = Instant::now();

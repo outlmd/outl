@@ -550,16 +550,12 @@ public final class OutlBackgroundRefresh: NSObject {
             let started = Date()
             let code = outlIosBgWindowRun(openedWindow, seconds)
             let took = String(format: "%.1f", Date().timeIntervalSince(started))
-            // Success only for a pass that synced or had nothing to send. Any
-            // other code, including one this build does not know, is a
-            // failure: iOS grants fewer windows to an app that reports an
-            // idle one as productive.
-            let reportedHere = complete(BackgroundSyncOutcome.reportsSuccess(code: code))
-            NSLog("[outl] bg \(task.identifier): \(outcomeLabel(code)) after \(took)s (reported=\(reportedHere))")
-            // Bookkeeping after the report, so a slow `peers.json` read cannot
-            // delay telling iOS the window is over. By now the Rust side is
-            // registered unless the run itself said it never was, in which
-            // case the count is unknown and the hint is left alone.
+            // Bookkeeping before the report: iOS may suspend the app as soon
+            // as `setTaskCompleted` runs, and a hint or a reschedule that has
+            // not happened by then never does. `peers.json` is read once and
+            // is small. By now the Rust side is registered unless the run
+            // itself said it never was, in which case the count is unknown
+            // and the hint is left alone.
             hint.record(liveCount: outlIosPeerCountOrUnknown())
             // Arm the next window again now that the hint is fresh. The
             // reschedule at the top of the handler ran while the count was
@@ -568,6 +564,12 @@ public final class OutlBackgroundRefresh: NSObject {
             // here. Submitting the same identifier twice just replaces the
             // request.
             reschedule()
+            // Success only for a pass that synced or had nothing to send. Any
+            // other code, including one this build does not know, is a
+            // failure: iOS grants fewer windows to an app that reports an
+            // idle one as productive.
+            let reportedHere = complete(BackgroundSyncOutcome.reportsSuccess(code: code))
+            NSLog("[outl] bg \(task.identifier): \(outcomeLabel(code)) after \(took)s (reported=\(reportedHere))")
         }
     }
 

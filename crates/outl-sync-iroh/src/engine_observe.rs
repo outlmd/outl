@@ -152,19 +152,26 @@ impl IrohSyncTransport {
         self.traffic.snapshot()
     }
 
-    /// Outbound dials running right now, whichever path started them.
+    /// The id of the last outbound dial begun, whichever path started it.
+    /// Take it when a pass settles and hand it to
+    /// [`Self::outbound_dials_begun_by`].
+    pub fn outbound_dial_mark(&self) -> u64 {
+        self.traffic.outbound_dial_mark()
+    }
+
+    /// Outbound dials begun at or before `mark` that are still running.
     ///
     /// **This may only postpone a verdict of "nobody was reached"; it never
-    /// decides that the device is settled.** A background window that has
-    /// seen its pass complete and found no peer reached can hold that verdict
-    /// back while this is above zero, since a dial still on the wire may yet
-    /// land. Waiting for it to reach zero before calling the device settled is
-    /// the mistake [`Self::inbound_serves`] explains: an unreachable peer
-    /// costs 15s per dial and is re-dialed every 8s, so this is not zero when
-    /// the device is worst off. Pair it with a deadline and with
-    /// [`Self::peers_reached_since`], and stop at whichever comes first.
-    pub fn outbound_dials(&self) -> usize {
-        self.traffic.outbound_in_flight()
+    /// decides that the device is settled, and it only counts the dials begun
+    /// by a mark the caller took when its pass settled.** A dial begun after
+    /// that is a catch-up redial or gossip to a peer the pass just failed, and
+    /// waiting for it is the mistake [`Self::inbound_serves`] explains: an
+    /// unreachable peer costs 15s per dial and is re-dialed every 8s, so the
+    /// total is not zero when the device is worst off. Pair it with a deadline
+    /// and with [`Self::peers_reached_since`], and stop at whichever comes
+    /// first.
+    pub fn outbound_dials_begun_by(&self, mark: u64) -> usize {
+        self.traffic.outbound_dials_begun_by(mark)
     }
 
     /// How many distinct peers completed an exchange at or after `since`.

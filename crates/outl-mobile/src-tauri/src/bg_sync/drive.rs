@@ -266,14 +266,18 @@ pub fn drive_sync_polling(
 
     // A pass that completed says its dial cycle ended, not that anyone
     // answered: with every peer offline each dial fails and the pass is still
-    // "done". So the verdict comes from the traffic counters. A dial still on
-    // the wire may yet land (the pass joined the one already running, but a
-    // catch-up or gossip dial can start after it), so hold the verdict while
-    // one is, up to the deadline. `outbound_dials` only ever postpones
-    // "unreachable"; it never decides "settled", for the reason above.
+    // "done". So the verdict comes from the traffic counters. The pass joined
+    // every dial that was running when it started, so what can still be on the
+    // wire was begun during it: hold the verdict for those, up to the
+    // deadline, and for those only. A dial begun after this mark is a
+    // catch-up redial or gossip to a peer the pass just failed, and waiting
+    // for it burns the cap on a condition that never becomes true.
+    // `outbound_dials_begun_by` only ever postpones "unreachable"; it never
+    // decides "settled", for the reason above.
+    let mark = transport.outbound_dial_mark();
     let reached = || transport.peers_reached_since(since) > 0;
     wait_until(remaining(deadline), poll, || {
-        reached() || transport.outbound_dials() == 0
+        reached() || transport.outbound_dials_begun_by(mark) == 0
     });
     if reached() {
         info!("bg-sync: forced pass #{seq} completed, returning window early");

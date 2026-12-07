@@ -18,15 +18,15 @@
 //! an exchange that completed. Nothing else writes, so an op is counted once
 //! per direction of one exchange.
 //! The one exception is [`SyncTraffic::begin_outbound`], which `delta_sync`
-//! also calls, and which counts dials *running* rather than exchanges done.
+//! also calls, and which tracks dials *running* rather than exchanges done.
 //! **Who reads it.** `IrohSyncTransport::traffic` and
 //! `IrohSyncTransport::peers_reached_since`, from any thread.
 //! **How a test gets its own copy.** Every `SyncTraffic` is built per
 //! transport (or per `test_support` window), never a process global.
 
-use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
-use std::sync::Mutex;
+use std::collections::{BTreeSet, HashMap};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::time::Instant;
 
 use iroh::EndpointId;
@@ -53,19 +53,36 @@ pub(crate) struct SyncTraffic {
     ops_sent: AtomicU64,
     /// Last completed exchange per peer, either role.
     last_exchange: Mutex<HashMap<EndpointId, Instant>>,
-    /// Outbound `delta_sync` dials running right now.
-    outbound: AtomicUsize,
+    /// Outbound `delta_sync` dials, by id.
+    outbound: Mutex<OutboundDials>,
+}
+
+/// The ledger behind [`SyncTraffic::begin_outbound`]. One lock covers both
+/// fields, so a mark can never name an id that is not in `running` yet.
+#[derive(Debug, Default)]
+struct OutboundDials {
+    /// Ids handed out so far; the next dial gets `begun + 1`.
+    begun: u64,
+    /// Ids of the dials on the wire right now.
+    running: BTreeSet<u64>,
 }
 
 /// RAII mark for one outbound dial, so an early return, an error or a
-/// cancelled task never leaves [`SyncTraffic::outbound_in_flight`] above zero.
+/// cancelled task never leaves its id in the ledger.
 pub(crate) struct OutboundDialGuard<'a> {
     traffic: &'a SyncTraffic,
+    id: u64,
 }
 
 impl Drop for OutboundDialGuard<'_> {
     fn drop(&mut self) {
-        self.traffic.outbound.fetch_sub(1, Ordering::AcqRel);
+        // `Drop` must not panic, so a poisoned ledger is used as it is.
+        self.traffic
+            .outbound
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .running
+            .remove(&self.id);
     }
 }
 
@@ -111,19 +128,36 @@ impl SyncTraffic {
 
     /// Mark one outbound dial as running until the guard drops.
     pub(crate) fn begin_outbound(&self) -> OutboundDialGuard<'_> {
-        self.outbound.fetch_add(1, Ordering::AcqRel);
-        OutboundDialGuard { traffic: self }
+        let mut dials = self.outbound.lock().unwrap_or_else(PoisonError::into_inner);
+        dials.begun += 1;
+        let id = dials.begun;
+        dials.running.insert(id);
+        OutboundDialGuard { traffic: self, id }
     }
 
-    /// Outbound dials running right now, from any path (boot, catch-up,
-    /// gossip, pairing, forced pass).
+    /// The id of the last dial begun, from any path (boot, catch-up, gossip,
+    /// pairing, forced pass). A reader takes it at the moment it needs and
+    /// later asks [`Self::outbound_dials_begun_by`] about that moment only.
+    pub(crate) fn outbound_dial_mark(&self) -> u64 {
+        self.outbound
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .begun
+    }
+
+    /// Dials begun at or before `mark` that are still running.
     ///
-    /// Only a reader deciding "nobody was reached" may use this, to hold that
-    /// verdict back while a dial is still on the wire. It never says a device
-    /// is settled: an unreachable peer is re-dialed every few seconds, so this
-    /// is rarely zero on a device that is worse off.
-    pub(crate) fn outbound_in_flight(&self) -> usize {
-        self.outbound.load(Ordering::Acquire)
+    /// A dial begun after the mark is never counted, so a peer re-dialed every
+    /// few seconds cannot keep this above zero. Only a reader deciding "nobody
+    /// was reached" may use it, to hold that verdict back while a dial it
+    /// inherited is still on the wire.
+    pub(crate) fn outbound_dials_begun_by(&self, mark: u64) -> usize {
+        self.outbound
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .running
+            .range(..=mark)
+            .count()
     }
 
     /// The counters as of now.
@@ -245,20 +279,43 @@ mod tests {
     #[test]
     fn an_outbound_dial_counts_while_it_runs_and_stacks() {
         let traffic = SyncTraffic::default();
-        assert_eq!(traffic.outbound_in_flight(), 0);
+        assert_eq!(
+            traffic.outbound_dials_begun_by(traffic.outbound_dial_mark()),
+            0
+        );
 
         let first = traffic.begin_outbound();
         let second = traffic.begin_outbound();
-        assert_eq!(traffic.outbound_in_flight(), 2);
+        let mark = traffic.outbound_dial_mark();
+        assert_eq!(traffic.outbound_dials_begun_by(mark), 2);
         drop(first);
-        assert_eq!(traffic.outbound_in_flight(), 1);
+        assert_eq!(traffic.outbound_dials_begun_by(mark), 1);
         drop(second);
-        assert_eq!(traffic.outbound_in_flight(), 0);
+        assert_eq!(traffic.outbound_dials_begun_by(mark), 0);
+    }
+
+    /// The point of the mark: a redial that starts after the reader looked is
+    /// not something the reader waits for.
+    #[test]
+    fn a_dial_begun_after_the_mark_is_not_counted() {
+        let traffic = SyncTraffic::default();
+        let before = traffic.begin_outbound();
+        let mark = traffic.outbound_dial_mark();
+        let after = traffic.begin_outbound();
+
+        assert_eq!(traffic.outbound_dials_begun_by(mark), 1);
+        drop(before);
+        assert_eq!(
+            traffic.outbound_dials_begun_by(mark),
+            0,
+            "only `after` runs"
+        );
+        drop(after);
     }
 
     /// `delta_sync` has many `?` returns after the guard is taken, and a dial
-    /// whose task is cancelled never reaches any of them. A count stuck above
-    /// zero would hold every "nobody was reached" verdict to its full budget.
+    /// whose task is cancelled never reaches any of them. An id stuck in the
+    /// ledger would hold every "nobody was reached" verdict to its full budget.
     #[test]
     fn a_failed_dial_gives_its_count_back() {
         fn dial(traffic: &SyncTraffic) -> Result<(), &'static str> {
@@ -268,11 +325,15 @@ mod tests {
         }
         let traffic = SyncTraffic::default();
         assert!(dial(&traffic).is_err());
-        assert_eq!(traffic.outbound_in_flight(), 0);
+        assert_eq!(
+            traffic.outbound_dials_begun_by(traffic.outbound_dial_mark()),
+            0
+        );
 
         let dropped_mid_await = traffic.begin_outbound();
-        assert_eq!(traffic.outbound_in_flight(), 1);
+        let mark = traffic.outbound_dial_mark();
+        assert_eq!(traffic.outbound_dials_begun_by(mark), 1);
         drop(dropped_mid_await);
-        assert_eq!(traffic.outbound_in_flight(), 0);
+        assert_eq!(traffic.outbound_dials_begun_by(mark), 0);
     }
 }
