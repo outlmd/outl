@@ -55,6 +55,7 @@ mod engine_catchup;
 mod engine_force_sync;
 mod engine_gossip;
 mod engine_membership;
+mod engine_observe;
 mod engine_pairing;
 mod engine_serve;
 mod engine_snapshot;
@@ -79,6 +80,7 @@ mod progress;
 mod protocol;
 mod revoke;
 mod status;
+mod traffic;
 
 #[doc(hidden)]
 pub mod test_support;
@@ -106,3 +108,4 @@ pub use pending::pending_by_peer;
 pub use protocol::{ASSET_ALPN, PAIRING_ALPN, SNAPSHOT_ALPN, SYNC_ALPN};
 pub use revoke::rotate_workspace_identity;
 pub use status::{probe_peers, probe_peers_blocking, PeerProbe, PeerStatus};
+pub use traffic::TrafficSnapshot;

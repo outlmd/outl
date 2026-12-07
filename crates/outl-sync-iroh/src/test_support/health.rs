@@ -6,16 +6,11 @@
 //! needs the initiator's. See `crate::health`.
 
 use std::path::PathBuf;
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
 
 use iroh::protocol::Router;
 use outl_core::id::ActorId;
 use outl_core::WorkspaceId;
-
-use crate::engine::SyncProtocolHandler;
-use crate::protocol::SYNC_ALPN;
-
-use super::authorize_peer;
 
 /// What a transport recorded about who it is in contact with.
 ///
@@ -51,27 +46,17 @@ pub fn spawn_responder_with_health(
     peer_ready_tx: std::sync::mpsc::Sender<()>,
     authorized_peers: &[iroh::EndpointId],
 ) -> (Router, HealthWindow) {
-    for peer in authorized_peers {
-        authorize_peer(&workspace_root, *peer);
-    }
     let health = crate::health::PeerHealthMap::default();
-    let router = Router::builder(endpoint.clone())
-        .accept(
-            SYNC_ALPN,
-            SyncProtocolHandler {
-                workspace_root,
-                workspace_id: Arc::new(RwLock::new(workspace_id)),
-                actor,
-                peer_ready_tx,
-                // A fresh per-responder append guard: the test responder is the
-                // only writer to its workspace, so a standalone lock is enough.
-                append_lock: std::sync::Arc::new(tokio::sync::Mutex::new(())),
-                inbound_serves: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
-                health: health.clone(),
-                endpoint,
-            },
-        )
-        .spawn();
+    let router = super::traffic::responder_router(
+        endpoint,
+        workspace_root,
+        workspace_id,
+        actor,
+        peer_ready_tx,
+        authorized_peers,
+        health.clone(),
+        Arc::default(),
+    );
     (router, HealthWindow(health))
 }
 
@@ -92,7 +77,11 @@ pub async fn run_delta_sync_tracking_health(
     peer_ready_tx: std::sync::mpsc::Sender<()>,
 ) -> anyhow::Result<()> {
     super::drive_delta_sync(
-        &crate::peer_conn::PeerConnections::with_health(endpoint.clone(), health.0.clone()),
+        &crate::peer_conn::PeerConnections::with_recorders(
+            endpoint.clone(),
+            health.0.clone(),
+            Arc::default(),
+        ),
         peer,
         workspace_root,
         workspace_id,

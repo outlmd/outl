@@ -184,21 +184,122 @@ The rules that matter, each of which a first version got wrong:
 
 1. **Info.plist** declares `UIBackgroundModes` (`fetch` + `processing`) and `BGTaskSchedulerPermittedIdentifiers` (`app.outl.mobile-app.refresh`, `app.outl.mobile-app.sync`).
    Without these the toggle never shows in Settings and `BGTaskScheduler.register`/`submit` fail silently.
-2. **`OutlBackgroundRefresh.swift`** registers both tasks (`+load` → `install`) through one shared `handleTask` helper (reschedule first, FFI on a background queue, complete exactly once — the work and the OS expiration handler race).
-   The `refresh` (`BGAppRefreshTask`, ~30s windows) drives the short FFI; the `sync` (`BGProcessingTask`, `requiresNetworkConnectivity = true`) drives the long one.
-   **Scheduling is gated on having paired peers** (`outl_ios_peer_count() > 0`) so an unpaired device never boots the stack for nothing.
-   A `didEnterBackgroundNotification` observer re-submits on every backgrounding, which also arms the gate right after the first pairing.
-3. **`bg_sync.rs`** owns the two FFIs (C ABI, `@_silgen_name` on the Swift side).
-   They are `outl_ios_background_sync_capped(seconds)` and `outl_ios_peer_count()` (reads `<root>/.outl/peers.json` fresh from disk, so post-boot pairings count).
-   One capped symbol serves all three windows — each caller passes its own ceiling (12s refresh, 20s processing, `backgroundTimeRemaining` for the flush) and Rust clamps it, so an expired budget can't hang the thread.
+2. **`OutlBackgroundRefresh.swift`** registers both tasks (`+load` → `install`) through one shared `handleTask` helper.
+   It reschedules **first**, before anything that can fail or time out, runs the Rust window on a background queue, and completes the task exactly once — the work and the OS expiration handler race.
+   The `refresh` (`BGAppRefreshTask`, ~30s windows) gets a **25s** cap for the whole Rust call (registration wait, workspace open, transport start and the pass together), so it returns before the OS expires it.
+   The `sync` (`BGProcessingTask`, `requiresNetworkConnectivity = true`) gets **50s**.
+   The flush keeps its own `backgroundTimeRemaining`-sized cap.
+   **Scheduling never depends on Rust having booted.**
+   `outl_ios_peer_count_or_unknown()` answers `-1` until the Rust side has registered, and a cold launch calls the handler before that has happened, so a bare count cannot be the gate.
+   A `PairedPeersHint` persisted in `UserDefaults` is updated whenever Rust reports an authoritative count (`>= 0`) and decides scheduling when the count is unknown; only a confirmed zero cancels the requests.
+   A `didEnterBackgroundNotification` observer re-submits on every backgrounding, which also arms the schedule right after the first pairing.
+   The Foundation-only pieces are in `OutlKit/BackgroundSync/`.
+3. **`bg_sync.rs`** owns the FFIs (C ABI, `@_silgen_name` on the Swift side), with the pass in `bg_sync/drive.rs` and the window log in `bg_sync/window_log.rs`.
+   The four exports are listed under [The C exports](#the-c-exports).
    `wire_iroh_transport` registers a `Clone` of the live `IrohSyncTransport` **plus the workspace root** into a re-settable global.
-   The sync FFIs fire `sync_now()` (a forced delta-sync against every peer, mobile side initiating, which is NAT-friendly).
-   The pass dials every peer **at once**, not one after another: an unreachable peer costs up to 15s, so a laptop asleep at the head of `peers.json` used to burn the whole 12s refresh window before the always-on peer behind it was dialed.
+   The pass is the sequenced `sync_now_seq()` (a forced delta-sync against every peer, mobile side initiating, which is NAT-friendly).
+   It dials every peer **at once**, not one after another: an unreachable peer costs up to 15s, so a laptop asleep at the head of `peers.json` used to burn the whole refresh window before the always-on peer behind it was dialed.
    Concurrent, a pass costs the slowest single dial instead of the sum.
-   They then poll `completed_sync_passes()` every 250ms, returning as soon as the pass lands — the cap is a fallback, not a fixed sleep.
+   The window then polls for that pass every 250ms, returning as soon as it lands — the cap is a fallback, not a fixed sleep.
+
+### The C exports
+
+The names changed on purpose, so a Swift binding left over from the old ones fails at **link** time instead of passing the wrong thing at run time.
+
+| Export | Returns |
+|---|---|
+| `outl_ios_bg_window_begin(kind: u8) -> u64` | A window id. `kind` is `0` refresh, `1` processing, `2` flush |
+| `outl_ios_bg_window_run(window: u64, seconds: u32) -> i32` | The outcome code, see [What a window reports](#what-a-window-reports). `seconds` is clamped to 1..=60, so an expired budget can't hang the thread |
+| `outl_ios_bg_window_expired(window: u64)` | Nothing. Marks the window `expired` in the [log](#the-window-log) |
+| `outl_ios_peer_count_or_unknown() -> i32` | `-1` Rust has not registered yet, or `<root>/.outl/peers.json` is unreadable; `0` confirmed none, or iroh is disabled; `> 0` the count. Read fresh from disk, so post-boot pairings count |
+
+### A window that cold-launches the app
+
+When iOS grants either task to an app that is not running, it launches the app and the Tauri `setup` hook runs.
+`setup` **builds** the iroh transport but does not **start** it: the start is a job on `FirstPaintGate` that runs after the workspace opener finished and the gate opened, which is the first paint or the 6s deadline ([why](boot-performance.md#5-the-interactive-phase)).
+The Swift handler runs before any of that, so the rule for the Rust side is that **a transport that is registered but not started never counts as done**.
+
+`drive_sync` takes the caller's cap and spends it in this order:
+
+1. Wait for the registration slot to leave Pending.
+   On timeout the window ends `TransportNotReady`.
+2. Slot Disabled (iroh off, or the file transport): `NoTransport`, at once.
+3. If the runtime is not running, request the start through the gate (`request_start`) and wait for `is_running()`.
+   On timeout, `TransportNotReady`.
+4. Zero paired peers: `NothingPending`.
+5. Fire the sequenced pass (`sync_now_seq`).
+   A `0` once the runtime is up means no pass could be sequenced: `TransportNotReady`.
+   Otherwise wait for it to land (`Synced`) or for the cap (`TimedOut`).
+
+`request_start` is `FirstPaintGate::expedite()`.
+**Only the iroh start job can leave early.**
+It is the one job registered with `on_open_or_expedite`; the snapshot refresh and the orphan sweep stay on `on_open` and wait for the paint, because a sync needs neither.
+A request that arrives before the job registers is remembered, and the job runs when it registers.
+That happens after the workspace opener finished, so the open's replay and the first sync still never peak together.
+The job runs exactly once, whichever of the paint, the deadline and a background request comes first.
+A **foreground** cold start is unchanged: iroh still waits for the first paint or the 6s deadline.
+
+Android uses a no-wait variant of this, see [android-platform.md](android-platform.md#the-one-thing-that-is-genuinely-unlike-ios).
+
+### What a window reports
+
+`drive_sync` returns a `BgOutcome`, never a bool, and Swift reports `setTaskCompleted(success: true)` **only** for `Synced` and `NothingPending`.
+Every other outcome reports `false`.
+
+| Code | Outcome | Meaning | `success` |
+|---|---|---|---|
+| 0 | `Synced` | The pass landed inside the cap | `true` |
+| 1 | `NothingPending` | No paired peers, nothing to dial | `true` |
+| 2 | `TransportNotReady` | Registration, runtime start or the pass itself did not come up inside the cap | `false` |
+| 3 | `NoTransport` | iroh is off or the file transport is selected | `false` |
+| 4 | `TimedOut` | The pass was fired and had not landed when the cap ran out | `false` |
+| 5 | `expired` | iOS called the expiration handler first | `false`, reported once |
+
+Code `5` exists only in the log: Swift marks it through `outl_ios_bg_window_expired`, and `outl_ios_bg_window_run` never returns it.
+
+### The window log
+
+Every window is recorded, whatever it ended as: refresh, processing and flush (Android records kind `android`).
+An entry holds:
+
+- the start time (UTC), the duration and the kind;
+- the outcome, `expired` included;
+- whether the window had to start the transport itself;
+- peers reached, ops received and ops sent (`IrohSyncTransport::peers_reached_since` and `traffic`), which are `null` — unavailable — when the transport never came up.
+
+The last 20 are kept, newest first, in `bg-sync-windows.json` under the app's local data dir, the same directory as `identity.key`.
+That directory is **not** the workspace, so the file is per device and never syncs.
+It is written atomically (temp file, then rename), size-bounded, and a corrupt file is tolerated instead of failing the window.
+
+Each window also writes one log line, so a device Console filter on `outl` shows it:
+
+```text
+[outl] bg-sync window kind=refresh outcome=synced dur=3.2s started_transport=true peers=1 rx=12 tx=0
+```
+
+`tracing` does not reach the unified log on iOS: `backend_log.rs` writes stderr and a file that the next launch truncates, and a cold background launch is the launch that gets overwritten first.
+So the line also goes through `outl_ios_log_line`, a Swift `@_cdecl` in `OutlBackgroundRefresh.swift` that calls `NSLog`, declared on the Rust side in `bg_sync/console.rs`.
+
+The mobile-only Tauri command `bg_sync_windows` returns the list.
+It is hand-written in `commands/bg_windows.rs`, like `outl_sync_now`, and **Settings → Background sync** shows it ([mobile-internals.md](mobile-internals.md#settings-settingssheettsx--the-first-preferences-surface)).
+With no entry the section reads "No background window has run yet.".
+
+### Checking a window on a device
 
 The FFI + Swift handler can only be validated with a **device build**.
 The simulator has no `BGTaskScheduler` daemon, so `submit` always fails there and is swallowed; the Rust side is `cargo check`-clean on its own.
+
+1. Connect the iPhone to the Mac, open Console.app, select the phone and filter on `outl`.
+2. Run the app from Xcode, then put it in the background on the phone.
+3. Pause the process in the Xcode debugger and run this in the lldb console (the identifier is `<bundle id>.refresh`):
+
+   ```text
+   e -l objc -- (void)[[BGTaskScheduler sharedScheduler] _simulateLaunchForTaskWithIdentifier:@"app.outl.mobile-app.refresh"]
+   ```
+
+4. Resume the process.
+   Console shows a `bg-sync window kind=refresh outcome=...` line.
+5. Open the app, then **Settings → Background sync**: the same window is the first row.
 
 ---
 

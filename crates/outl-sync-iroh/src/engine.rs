@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, Result};
@@ -15,6 +15,7 @@ use outl_core::WorkspaceId;
 use tracing::{debug, info, warn};
 
 use crate::health::PeerHealthMap;
+use crate::traffic::SyncTraffic;
 
 /// A local-op announcement queued from the sync side for the gossip task.
 ///
@@ -63,7 +64,7 @@ pub struct IrohSyncTransport {
     /// the `drain_sync_now` task in `run_iroh`. `None` before the transport
     /// starts (or after the runtime tears down), so `sync_now()` is a no-op when
     /// nothing is running — same guard shape as `announce_tx`.
-    sync_now_tx: Arc<Mutex<Option<tokio::sync::mpsc::UnboundedSender<()>>>>,
+    pub(crate) sync_now_tx: Arc<Mutex<Option<tokio::sync::mpsc::UnboundedSender<()>>>>,
     /// Per-peer reachability, written by the transport's own dials (boot
     /// connect, catch-up loop, gossip-triggered sync, inbound serve) and read
     /// by `peer_health()` for the GUI status indicator.
@@ -77,7 +78,7 @@ pub struct IrohSyncTransport {
     /// through it, so GUI pairing reuses the one sync endpoint instead of
     /// binding a second one with the same identity. See `crate::engine_pairing`.
     /// `None` until the transport has started (and again after shutdown).
-    pairing_hub: Arc<Mutex<Option<Arc<PairingHub>>>>,
+    pub(crate) pairing_hub: Arc<Mutex<Option<Arc<PairingHub>>>>,
     /// Count of **completed forced sync passes** (each `sync_now` request that
     /// finished its full dial cycle over every peer in `peers.json`).
     ///
@@ -87,7 +88,7 @@ pub struct IrohSyncTransport {
     /// observe completion (snapshot before, poll until it advances) instead of
     /// sleeping a fixed worst-case window. This is what lets the iOS background
     /// FFI return early and hand the unused window back to the OS.
-    sync_passes: Arc<AtomicU64>,
+    pub(crate) sync_passes: Arc<AtomicU64>,
     /// Count of forced sync passes **requested** — bumped by
     /// [`Self::sync_now_seq`] as it hands a request to the drain task.
     ///
@@ -113,7 +114,7 @@ pub struct IrohSyncTransport {
     /// (`build_default_transport`), so this is a contract to keep rather than
     /// a bug to fix — but it is a contract, so it is written down. Restarting
     /// one means resetting both together, and only while no waiter is live.
-    sync_requests: Arc<AtomicU64>,
+    pub(crate) sync_requests: Arc<AtomicU64>,
     /// Count of inbound responder-side `serve` exchanges currently running,
     /// bumped for the duration of every accepted sync (RAII, see
     /// [`crate::coordination::begin_inbound_serve`]).
@@ -123,7 +124,11 @@ pub struct IrohSyncTransport {
     /// outbound in-flight set stays inside `run_iroh`: nothing outside needs
     /// it, and a background caller waiting on our own dials can never finish
     /// while a peer is unreachable.
-    inbound_serves: InboundServes,
+    pub(crate) inbound_serves: InboundServes,
+    /// What this transport has moved and who it reached, read by
+    /// [`Self::traffic`] and [`Self::peers_reached_since`]. Written only by the
+    /// two exchange paths (`engine_sync` / `engine_serve`); see `crate::traffic`.
+    pub(crate) traffic: Arc<SyncTraffic>,
     /// Sink for [`outl_actions::SyncProgress`] updates, registered by the GUI
     /// bridge via `set_progress_sink` **before** `start()`. Read once in
     /// `start()` to build the [`crate::progress::ProgressSink`] threaded through
@@ -199,6 +204,7 @@ impl IrohSyncTransport {
             sync_passes: Arc::new(AtomicU64::new(0)),
             sync_requests: Arc::new(AtomicU64::new(0)),
             inbound_serves: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+            traffic: Arc::new(SyncTraffic::default()),
             progress_tx: Arc::new(Mutex::new(None)),
             endpoint_lease: Arc::new(Mutex::new(None)),
         }
@@ -218,92 +224,6 @@ impl IrohSyncTransport {
             .lock()
             .expect("endpoint lease mutex poisoned") = Some(lease);
         self
-    }
-
-    /// How many forced sync passes have **completed** since the transport was
-    /// created.
-    ///
-    /// A pass is one drained `sync_now` request: `force_sync_all` dialed every
-    /// peer currently in `peers.json` and every dial either succeeded or
-    /// failed (the dial *cycle* finished — it does not promise each peer was
-    /// reachable). Callers that need "my forced sync landed" snapshot this
-    /// before calling [`SyncTransport::sync_now`] and poll until the value
-    /// advances; any pass completing after the snapshot implies a full dial
-    /// cycle ran after the request. Monotonic; `0` before the first pass.
-    pub fn completed_sync_passes(&self) -> u64 {
-        self.sync_passes.load(Ordering::Acquire)
-    }
-
-    /// Like [`SyncTransport::sync_now`], but returns the **sequence number** of
-    /// the request it enqueued, so the caller can wait for *its own* pass.
-    ///
-    /// Request *n* has completed once [`Self::completed_sync_passes`] reaches
-    /// `n`: the drain is a FIFO channel that bumps the completed counter
-    /// exactly once per drained request. Returns `0` when the runtime is down
-    /// (nothing was enqueued, so nothing will ever complete) — a caller must
-    /// treat `0` as "do not wait".
-    ///
-    /// Poll [`Self::inbound_serves`] down to zero as well before concluding
-    /// the device is settled: a forced pass skips peers that already have a
-    /// dial running, so its completion says nothing about a peer mid-push.
-    pub fn sync_now_seq(&self) -> u64 {
-        // The lock is held across BOTH the numbering and the send, and that is
-        // the point — not just to reach `tx`.
-        //
-        // The drain assigns pass N to the Nth message it receives, so a
-        // sequence number only means anything if numbering order and enqueue
-        // order are the same. Number outside the lock and two concurrent
-        // callers can take seq 1 and 2 and then send in the other order; the
-        // holder of seq 2 sent first, so its request completes as pass 1,
-        // while it waits for pass 2 — which belongs to somebody else's
-        // request. That caller stops waiting before its own pass runs, which
-        // is precisely the defect this whole mechanism exists to close, just
-        // through a narrower window. And the window is not as narrow as it
-        // looks: the caller that most needs this is a phone being suspended,
-        // and the OS can freeze it between the two statements.
-        //
-        // A poisoned mutex is treated as "runtime down" (return 0), never a
-        // panic: this method is transitively reachable from the mobile
-        // background FFI (`bg_sync::drive_sync`), where an unwind across the
-        // C ABI / JNI boundary aborts the app. Poison means a thread already
-        // panicked mid-send, so the honest answer is the same one a torn-down
-        // runtime gives.
-        let Ok(guard) = self.sync_now_tx.lock() else {
-            warn!("sync_now mutex poisoned; reporting runtime down (seq 0)");
-            return 0;
-        };
-        let Some(tx) = guard.as_ref() else {
-            return 0;
-        };
-        let seq = self.sync_requests.fetch_add(1, Ordering::AcqRel) + 1;
-        if tx.send(()).is_err() {
-            // Receiver gone: the runtime is tearing down and this request will
-            // never be drained, so there is no pass to wait for.
-            return 0;
-        }
-        seq
-    }
-
-    /// Inbound exchanges being served right now.
-    ///
-    /// This is the half a background window must actually wait on, and the
-    /// two must not be conflated in that predicate. A dial to an unreachable
-    /// peer costs `DIRECT_CONNECT_TIMEOUT` + `RELAY_CONNECT_TIMEOUT` (15s)
-    /// while the catch-up loop starts another every `CATCH_UP_INTERVAL` (8s),
-    /// so with one peer offline the outbound set is **never** empty — and a
-    /// waiter on it can never finish. Observed on
-    /// device as `window elapsed before pass #107 settled`: the flush burned
-    /// its full 20s cap on a condition that could not become true, which iOS
-    /// answers by granting fewer windows later.
-    ///
-    /// Waiting on our own dials was never the point anyway. They are covered
-    /// by `completed_sync_passes() >= seq`, and one hung on a dead peer will
-    /// not land inside any window. An inbound push is different: it is
-    /// somebody else's ops arriving, seconds from a durable-ingest
-    /// confirmation, and suspending there is the exchange this mechanism
-    /// exists to protect.
-    pub fn inbound_serves(&self) -> usize {
-        self.inbound_serves.load(Ordering::Acquire)
     }
 
     /// Host one pairing session over the **live sync endpoint** and return the
@@ -378,6 +298,7 @@ impl SyncTransport for IrohSyncTransport {
         let relay_url = self.relay_url.clone();
         let sync_passes = self.sync_passes.clone();
         let inbound_serves = self.inbound_serves.clone();
+        let traffic = self.traffic.clone();
 
         // The one field that is MOVED, not cloned: the device endpoint lease
         // belongs to the endpoint, and the endpoint lives on the thread below.
@@ -452,6 +373,7 @@ impl SyncTransport for IrohSyncTransport {
                         relay_url,
                         sync_passes,
                         inbound_serves,
+                        traffic,
                         runtime_handle,
                         workspace_root,
                         workspace_id,
@@ -555,6 +477,7 @@ async fn run_iroh(
     relay_url: Option<String>,
     sync_passes: Arc<AtomicU64>,
     inbound_serves: InboundServes,
+    traffic: Arc<SyncTraffic>,
     runtime: tokio::runtime::Handle,
     workspace_root: PathBuf,
     workspace_id: WorkspaceId,
@@ -618,7 +541,11 @@ async fn run_iroh(
     // the same one the catch-up loop, gossip-triggered sync and forced passes
     // reuse — which is the whole point: the connect is paid once per peer, not
     // once per sync.
-    let conns = crate::peer_conn::PeerConnections::with_health(endpoint.clone(), health.clone());
+    let conns = crate::peer_conn::PeerConnections::with_recorders(
+        endpoint.clone(),
+        health.clone(),
+        traffic.clone(),
+    );
 
     let gossip = Gossip::builder().spawn(endpoint.clone());
 
@@ -643,7 +570,6 @@ async fn run_iroh(
         workspace_root.clone(),
         workspace_id.clone(),
     );
-    *pairing_hub_slot.lock().expect("pairing hub mutex poisoned") = Some(pairing_hub.clone());
 
     // Build router — registers gossip + our sync protocol + pairing.
     let router = Router::builder(endpoint.clone())
@@ -658,6 +584,7 @@ async fn run_iroh(
                 append_lock: append_lock.clone(),
                 inbound_serves,
                 health: health.clone(),
+                traffic,
                 endpoint: endpoint.clone(),
             },
         )
@@ -681,6 +608,12 @@ async fn run_iroh(
             },
         )
         .spawn();
+
+    // Published only now, with the router accepting: this slot is what
+    // `IrohSyncTransport::is_running` reads. The sync-now channel was installed
+    // by `start()` long before, so a caller that waits for readiness never sees
+    // `sync_now_seq() == 0` while this is `Some`.
+    *pairing_hub_slot.lock().expect("pairing hub mutex poisoned") = Some(pairing_hub.clone());
 
     // Drain pair-completions: dial each freshly paired peer once for an
     // immediate delta_sync (reuses the append lock + in-flight guard + health
@@ -824,14 +757,17 @@ async fn run_iroh(
     // Incoming sync connections are handled by the Router above.
     // Wait for the shutdown signal.
     let _ = shutdown_rx.await;
+    // Drop the published hub FIRST: the endpoint is about to close, so any later
+    // `pair_host` / `pair_join` must error ("not started") rather than touch a
+    // dead endpoint, and `is_running` must stop reading `true` before the drain
+    // below goes away. Aborting `sync_now` drops the channel's receiver, after
+    // which `sync_now_seq` returns 0; doing it in the other order left a window
+    // where the transport claimed to be running and refused every request.
+    *pairing_hub_slot.lock().expect("pairing hub mutex poisoned") = None;
     catchup.abort();
     sync_now.abort();
     pair_sync.abort();
     gossip_task.abort();
-    // Drop the published hub: the endpoint is about to close, so any later
-    // `pair_host` / `pair_join` must error ("not started") rather than touch a
-    // dead endpoint.
-    *pairing_hub_slot.lock().expect("pairing hub mutex poisoned") = None;
     // Close pooled connections before the endpoint goes: peers then see a
     // clean close instead of waiting out an idle timeout, which is what makes
     // a restarted device look offline to its peers for a minute.

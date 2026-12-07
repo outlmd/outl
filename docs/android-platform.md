@@ -272,10 +272,11 @@ Paying all of that for a handover is a bad trade.
 
 ### The one thing that is genuinely unlike iOS
 
-When iOS grants a `BGProcessingTask` it **launches the app**, so the Tauri setup hook runs and iroh is up before the handler fires.
+When iOS grants a `BGProcessingTask` or `BGAppRefreshTask` it **launches the app**, so the Tauri setup hook runs and the transport is built (and then started, on request) while the handler waits for it — see [ios-platform.md → A window that cold-launches the app](ios-platform.md#a-window-that-cold-launches-the-app).
 
 WorkManager does not.
 It starts the process and `Application.onCreate` (plus the `androidx.startup` content providers), but **no Activity** — so Tauri never boots, no `IrohSyncTransport` is ever created, and `bg_sync::register` is never called.
+That is why the Android entry point is a **no-wait variant** of the pass iOS runs: iOS waits for the registration slot to leave Pending before it decides anything, and in a cold WorkManager process that would burn the whole cap on a registration that will never arrive.
 A periodic run in a process that has since been killed therefore syncs nothing, and says so: `SyncWorker` logs `bg-sync: periodic pass skipped, no transport in this process` and returns `Result.success()`.
 It does **not** retry — the retry would land in the same cold process, and a retry is never expedited, so it would spend quota to achieve nothing.
 
@@ -292,9 +293,11 @@ Closing it needs a headless transport bootstrap — open the workspace and start
 
 | Kotlin | JNI symbol | Returns |
 |---|---|---|
-| `NativeSync.backgroundSync()` | `Java_app_outl_mobile_1app_NativeSync_backgroundSync` | `false` = no transport in this process |
+| `NativeSync.backgroundSync()` | `Java_app_outl_mobile_1app_NativeSync_backgroundSync` | `true` only when the pass ended `Synced` or `NothingPending`; `false` for every other outcome, no transport in this process included. The signature is unchanged: the outcome is not exposed to Kotlin |
 | `NativeSync.peerCount()` | `Java_app_outl_mobile_1app_NativeSync_peerCount` | paired devices, read fresh from `peers.json` |
 | `OutlCapture.write(dir, text, url, source, ms)` | `Java_app_outl_mobile_1app_OutlCapture_write` | `false` = nothing saved (blank input or a failed write) |
+
+Every pass `backgroundSync()` drives is recorded with kind `android` in the same window log iOS writes, and Settings → Background sync lists it: [ios-platform.md → The window log](ios-platform.md#the-window-log).
 
 Rules that keep this from crashing:
 
@@ -307,13 +310,13 @@ Rules that keep this from crashing:
    `SyncWorker` catches them, logs, and returns `Result.failure()`; a missed sync must not become a crash report, but a defect that recurs on every run for this install must not read as success either.
    Failure never retries one-time work, the periodic schedule stays in place, and the breakage is visible in WorkManager's bookkeeping instead of only in logcat.
 3. **There is no capped variant on Android, on purpose.**
-   iOS has `outl_ios_background_sync_capped(seconds)` because Swift must clamp its wait against `UIApplication.backgroundTimeRemaining`, whose budget is not contractual.
+   iOS has `outl_ios_bg_window_run(window, seconds)` because Swift must clamp its wait against `UIApplication.backgroundTimeRemaining`, whose budget is not contractual.
    Android exposes no equivalent number — a `Worker` learns it is out of time through `isStopped`, never as a countdown it could pass down — so a capped JNI symbol would have no honest argument to receive.
 4. **`SyncWorker` is `public`, not `internal`.**
    WorkManager instantiates it reflectively from the persisted class name, and work-runtime's consumer ProGuard rule (`-keep public class * extends ListenableWorker`) only matches public classes.
    A minified release build with the class hidden fails at runtime, long after the build went green.
 
-The Rust bodies these wrap (`drive_sync`, `registered_peer_count`, `wait_until`) are **not** `cfg`-gated — only the exported symbols are.
+The Rust bodies these wrap (`drive_sync` and the peer-count read) are **not** `cfg`-gated — only the exported symbols are.
 That is what keeps them covered by the host test suite, where neither platform's exports are compiled.
 
 ---

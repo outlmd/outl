@@ -107,7 +107,7 @@ What is gone is the interval.
 |---|---|
 | Filesystem watcher (desktop) | Cheap, but it closes its own window: see below |
 | Snapshot refresh | A multi-MB encode plus an fsync, read only by the *next* launch |
-| iroh transport | Binds an endpoint and dials every peer; on a phone the dial and the open both peak in the hundreds of MB |
+| iroh transport | Binds an endpoint and dials every peer; on a phone the dial and the open both peak in the hundreds of MB. The one job a **background launch** may release before the paint, see below |
 | Orphan `.md` reconcile | Two phases cannot be chunked and hold the workspace lock for 407 ms on desktop, **2,557 ms** on mobile |
 
 Three properties of the gate that are easy to undo:
@@ -121,10 +121,24 @@ Three properties of the gate that are easy to undo:
   `ops_watermark::read_needed` is that question, and the boot already recorded the answer once, so a `Some` means a peer appended in between and the desktop emits one `peer-ops-changed`.
 - **Callbacks run on their own thread.**
   `painted()` arrives on the IPC thread; the jobs take the workspace lock and touch the network stack.
+  The one exception is an early release (below), which runs inline on the thread that asked, because that job is a channel `send`.
 
 Mobile's existing `open_done` channel is **not** replaced by the gate.
 It is a memory gate rather than a readiness one, and it is a channel precisely because a channel cannot be missed.
 What changed is that the signal now goes out from inside the gate, so the first dial does not compete with the first paint either.
+
+**A background launch releases exactly one job early: the iroh start.**
+When iOS cold-launches the app for a `BGAppRefreshTask` or `BGProcessingTask`, the window is short (a refresh task gets about 30 s) and the sync is the whole point of it, so it cannot sit behind a paint or the 6 s deadline.
+`FirstPaintGate::on_open_or_expedite` registers a job that `expedite()` can release before the gate opens, and on mobile only the iroh start signal is registered that way.
+The snapshot refresh and the orphan reconcile stay on `on_open` and wait for the paint.
+Two properties keep this from being a way around the memory gate:
+
+- **A request made before the job registers is remembered**, and the job runs when it registers.
+  Registration happens after the workspace opener finished, so the open's replay and the first sync still never peak together.
+- **The job runs exactly once**, whichever of the paint, the deadline and the background request arrives first.
+
+A foreground cold start never asks, so it is unchanged: iroh still waits for the paint or the deadline.
+What the background handler does with the answer: [ios-platform.md → A window that cold-launches the app](ios-platform.md#a-window-that-cold-launches-the-app).
 
 ### 6. The TUI
 

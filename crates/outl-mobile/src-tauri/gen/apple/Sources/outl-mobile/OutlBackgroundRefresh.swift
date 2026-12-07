@@ -4,25 +4,47 @@ import OutlKit
 import UIKit
 
 /// Rust FFI, defined in `src/bg_sync.rs` and linked into the app's static
-/// library.
+/// library. The four symbols below are the whole surface; their outcome and
+/// kind codes are `BackgroundSyncOutcome` and `BackgroundWindowKind` in
+/// OutlKit.
 ///
-/// Fires a forced iroh sync pass (`sync_now`) against every paired peer and
-/// blocks until **that** pass completes or `seconds` elapses, early-exiting
-/// the moment it lands; returns `false` when iroh isn't wired.
+/// Opens the record for one window and returns an opaque id for it. `kind` is
+/// a `BackgroundWindowKind` raw value. Cheap and does not wait for anything,
+/// so it is safe to call before the Rust side has registered the transport.
+@_silgen_name("outl_ios_bg_window_begin")
+private func outlIosBgWindowBegin(_ kind: UInt8) -> UInt64
+
+/// Runs the whole window and blocks until it ends or `seconds` elapses: wait
+/// for the Rust registration, ask the transport to start, wait for it to be
+/// up, then run one forced sync pass against every paired peer, early-exiting
+/// the moment that pass lands. Returns a `BackgroundSyncOutcome` code and
+/// closes the record.
 ///
-/// One symbol for all three windows. Each caller knows its own ceiling — the
-/// `BGProcessingTask`'s minutes, the `BGAppRefreshTask`'s ~30s, and the
-/// flush's whatever `backgroundTimeRemaining` reports — and only the first two
-/// are constants. Rust clamps the argument, so an expired budget or an
-/// arithmetic slip here cannot hang the thread.
-@_silgen_name("outl_ios_background_sync_capped")
-private func outlIosBackgroundSync(_ seconds: UInt32) -> Bool
+/// `seconds` therefore bounds the registration wait and the transport start
+/// as well as the pass, which is what a cold background launch needs: the
+/// handler runs before any of that exists. One symbol for all three windows;
+/// each caller knows its own ceiling and Rust clamps the argument, so an
+/// expired budget or an arithmetic slip here cannot hang the thread.
+///
+/// Any code `BackgroundSyncOutcome` does not know is a failure.
+@_silgen_name("outl_ios_bg_window_run")
+private func outlIosBgWindowRun(_ window: UInt64, _ seconds: UInt32) -> Int32
+
+/// Marks the record expired because iOS pulled the window. Call it only from
+/// the caller that reported the expiry first; the later return of
+/// `outlIosBgWindowRun` for the same window then leaves the record alone.
+@_silgen_name("outl_ios_bg_window_expired")
+private func outlIosBgWindowExpired(_ window: UInt64)
 
 /// Number of paired peers, read fresh from `<workspace>/.outl/peers.json`.
-/// `0` when the Rust side hasn't registered the transport yet (early in
-/// launch, or iroh disabled). Gates BG-task submission below.
-@_silgen_name("outl_ios_peer_count")
-private func outlIosPeerCount() -> UInt32
+///
+/// Three-valued, and the difference matters: `-1` is unknown (the Rust side
+/// has not registered yet, which is every cold background launch, or the file
+/// could not be read), `0` is a CONFIRMED zero, and anything above is the
+/// count. Only `0` may be read as "no peers"; scheduling goes through
+/// `PairedPeersHint` so that `-1` never looks like it.
+@_silgen_name("outl_ios_peer_count_or_unknown")
+private func outlIosPeerCountOrUnknown() -> Int32
 
 /// Background work for P2P sync.
 ///
@@ -53,20 +75,36 @@ private func outlIosPeerCount() -> UInt32
 /// three jobs: flush what is running, refresh cheaply and often, sync deeply
 /// when the device is idle on Wi-Fi.
 ///
-/// How the sync actually happens: when iOS launches/resumes the app for one
-/// of these tasks, the Tauri `setup` hook brings `IrohSyncTransport` up (the
-/// same path as a normal launch), and its catch-up loop runs a delta sync
-/// against every paired peer. The handlers below keep the task alive only
-/// until the forced pass reports completion (or a bounded ceiling), then
-/// report completion so iOS keeps granting future windows — returning unused
-/// window early is what keeps the grants coming.
+/// How the sync actually happens: iOS usually launches the app COLD for one
+/// of these tasks, so the handler runs before the Tauri `setup` hook has
+/// registered the transport with the Rust side. The handlers therefore never
+/// assume Rust is ready:
 ///
-/// Scheduling is gated on having at least one paired peer
-/// (`outl_ios_peer_count() > 0`): with zero peers a background wake boots
-/// the whole app for nothing. The handlers are ALWAYS registered (mandatory
-/// before the end of launch); only the `submit` is conditional. Because the
-/// launch-time submit usually runs before the Rust side has registered the
-/// transport (peer count reads 0), the schedule is re-armed on every
+/// 1. **Reschedule first.** Arming the next window depends only on Swift
+///    state (see `PairedPeersHint`), so the chain of windows survives a
+///    window in which Rust was not ready yet.
+/// 2. **Open a window record, then block in one FFI call.**
+///    `outlIosBgWindowRun` waits for the registration, starts the transport,
+///    waits for it to be up and runs the forced pass, then returns an outcome
+///    code. It runs on a background queue, bounded by the window's cap.
+/// 3. **Report what actually happened.** The code goes through
+///    `BackgroundSyncOutcome`, and iOS is told `success: true` ONLY for a
+///    pass that synced or found nothing to send. A transport that was not
+///    ready, a missing one, a timeout and any code this build does not know
+///    are failures: reporting them as success is how a window that did
+///    nothing used to look productive.
+///
+/// The OS expiration handler and the FFI return race for the one completion
+/// report; whichever comes first wins. If the expiry wins it also marks the
+/// window record expired, and the FFI's later return changes nothing.
+///
+/// Scheduling is gated on having at least one paired peer: with zero peers a
+/// background wake boots the whole app for nothing. The handlers are ALWAYS
+/// registered (mandatory before the end of launch); only the `submit` is
+/// conditional. The live peer count reads "unknown" until the Rust side has
+/// registered, and a cold launch reads it before that happens, so the gate is
+/// `PairedPeersHint` (the last known count, persisted) fed by the live count
+/// whenever there is one. The schedule is re-armed on every
 /// `didEnterBackground` — which also arms it right after the user pairs
 /// their first peer with the app open, no Rust→Swift bridge needed.
 @objc(OutlBackgroundRefresh)
@@ -92,15 +130,27 @@ public final class OutlBackgroundRefresh: NSObject {
     /// floor is a self-imposed ceiling on how soon a background sync can run.
     private static let interval: TimeInterval = 15 * 60
 
-    /// Cap for the `BGAppRefreshTask` pass. Its whole window is ~30s, so this
-    /// leaves headroom for the handler to report completion before iOS expires
-    /// the task — an expired task is one iOS grants less often afterwards.
-    private static let refreshWindowSeconds: UInt32 = 12
+    /// Cap for the WHOLE Rust call in a `BGAppRefreshTask`: the registration
+    /// wait, the transport start and the pass together, not the pass alone.
+    /// A cold launch spends the first part of the window before there is
+    /// anything to sync, so the cap that fitted the pass by itself (12s) left
+    /// nothing for it. The window is ~30s, and this leaves a reserve for the
+    /// handler to report completion before iOS expires the task — an expired
+    /// task is one iOS grants less often afterwards. The expiration handler
+    /// stays the backstop if the device grants less than that.
+    private static let refreshWindowSeconds: UInt32 = 25
 
-    /// Cap for the `BGProcessingTask` pass, which iOS grants minutes for.
-    /// Cross-network iroh connects can take ~20s (multipath); with early-exit
-    /// this is a ceiling, not the typical duration.
-    private static let processingWindowSeconds: UInt32 = 20
+    /// Cap for the whole Rust call in a `BGProcessingTask`, which iOS grants
+    /// minutes for. Cross-network iroh connects can take ~20s (multipath) and
+    /// a cold launch adds the registration wait in front of that; with
+    /// early-exit this is a ceiling, not the typical duration.
+    private static let processingWindowSeconds: UInt32 = 50
+
+    /// The last known "is any peer paired", fed by every live count read here
+    /// and consulted when the live count is unknown. Backed by the app's
+    /// `UserDefaults`, which is readable on a cold background launch before
+    /// the Rust side exists.
+    private static let hint = PairedPeersHint()
 
     /// Single entry point called by `OutlBootstrap.+load` in `main.mm`.
     @objc public static func install() {
@@ -116,9 +166,10 @@ public final class OutlBackgroundRefresh: NSObject {
         // runloop turn too late. Keep only the observer registration inline too.
         registerTasks()
         // Re-arm on every backgrounding: at launch `registerTasks` runs BEFORE
-        // the Rust side registers the transport (peer count reads 0, so nothing
-        // is submitted), and pairing the first peer happens with the app open.
-        // Both cases arm here, the moment the app actually goes to background.
+        // the Rust side registers the transport (the live count is unknown, so
+        // only the persisted hint decides), and pairing the first peer happens
+        // with the app open. Here the Rust side is normally registered, so the
+        // live count is read, written back to the hint, and decides on its own.
         // Re-submitting an already-pending identifier just replaces the request,
         // so this is idempotent.
         //
@@ -208,9 +259,18 @@ public final class OutlBackgroundRefresh: NSObject {
     ///   budget: the whole point is to *finish*, a relay pass costs ~20s, and
     ///   the expiration handler is the safety net if this device's budget is
     ///   smaller than usual. The FFI thread unwinds on its own afterwards and
-    ///   its late `endFlush()` is a no-op.
-    /// - Skipped with zero paired peers (nothing to flush) and when the
-    ///   assertion is denied (`.invalid`, i.e. iOS is already suspending us).
+    ///   its late `endFlush()` is a no-op. The flush is the third window kind
+    ///   (`BackgroundWindowKind.flush`), so it gets the same per-window record
+    ///   as the two BGTask windows. Unlike those, its expiration handler does
+    ///   not mark that record expired: the handler is created before the
+    ///   window exists, and handing the id across would put a second piece of
+    ///   state under `flushLock` for a log line. A flush the OS cut short
+    ///   therefore ends in the record as whatever the FFI later returned.
+    /// - Skipped with a CONFIRMED zero paired peers (nothing to flush) and
+    ///   when the assertion is denied (`.invalid`, i.e. iOS is already
+    ///   suspending us). An unknown count is not a zero: the Rust side may
+    ///   simply not have registered yet, and the FFI waits for that inside
+    ///   its own cap.
     /// - A second backgrounding while one is still in flight keeps the first;
     ///   re-entering would leak the earlier identifier.
     private static func flushOnBackground() {
@@ -267,12 +327,16 @@ public final class OutlBackgroundRefresh: NSObject {
             // Read the peer list HERE, not before taking the assertion: it
             // hits the disk (and an iCloud-hosted workspace can make that
             // slow), and the main thread is being asked to hand control back
-            // to iOS. With no peers there is nothing to flush, so the
+            // to iOS. With a confirmed zero there is nothing to flush, so the
             // assertion is released immediately — cheaper than blocking the
-            // background transition to find that out.
-            if outlIosPeerCount() > 0 {
-                let ok = outlIosBackgroundSync(cap)
-                NSLog("[outl] bg flush: final pass finished in \(cap)s cap (transport=\(ok))")
+            // background transition to find that out. Only `0` is that
+            // answer; `-1` (not registered yet) goes on and lets the FFI wait.
+            let live = outlIosPeerCountOrUnknown()
+            hint.record(liveCount: live)
+            if live != 0 {
+                let window = outlIosBgWindowBegin(BackgroundWindowKind.flush.rawValue)
+                let code = outlIosBgWindowRun(window, cap)
+                NSLog("[outl] bg flush: final pass ended (\(outcomeLabel(code))) within \(cap)s cap")
             }
             endFlush(matching: id)
         }
@@ -319,20 +383,26 @@ public final class OutlBackgroundRefresh: NSObject {
             forTaskWithIdentifier: refreshIdentifier,
             using: nil
         ) { task in
-            // The refresh window is ~30s: run the short-capped pass so the
+            // The refresh window is ~30s: run the short-capped call so the
             // sync finishes (or bails) with headroom to report completion.
-            handleTask(task, reschedule: scheduleRefresh) {
-                outlIosBackgroundSync(refreshWindowSeconds)
-            }
+            handleTask(
+                task,
+                kind: .refresh,
+                seconds: refreshWindowSeconds,
+                reschedule: scheduleRefresh
+            )
         }
 
         let syncOk = BGTaskScheduler.shared.register(
             forTaskWithIdentifier: syncIdentifier,
             using: nil
         ) { task in
-            handleTask(task, reschedule: scheduleSync) {
-                outlIosBackgroundSync(processingWindowSeconds)
-            }
+            handleTask(
+                task,
+                kind: .processing,
+                seconds: processingWindowSeconds,
+                reschedule: scheduleSync
+            )
         }
 
         if refreshOk { scheduleRefresh() }
@@ -340,66 +410,113 @@ public final class OutlBackgroundRefresh: NSObject {
         NSLog("[outl] background tasks registered (refresh=\(refreshOk) sync=\(syncOk))")
     }
 
-    /// Shared BG-task driver: reschedule, run the sync FFI off-thread,
-    /// report completion exactly once.
+    /// Shared BG-task driver: reschedule, open the window record, run the
+    /// window off-thread, report completion exactly once.
     @available(iOS 13.0, *)
     private static func handleTask(
         _ task: BGTask,
-        reschedule: () -> Void,
-        sync: @escaping () -> Bool
+        kind: BackgroundWindowKind,
+        seconds: UInt32,
+        reschedule: () -> Void
     ) {
-        // Reschedule first so a crash still leaves a future window armed.
-        // (The submit inside is peer-gated, so an unpaired device stops
-        // rescheduling itself here and re-arms on the next backgrounding
-        // after a pair.)
+        // Reschedule FIRST, ahead of anything that touches the Rust side. On
+        // a cold launch this handler runs before the transport is registered;
+        // gating the next window on that registration (or waiting on it before
+        // arming) is what let the chain of windows die on the first cold
+        // launch. The decision inside needs no Rust state: it uses the live
+        // peer count when there is one and the persisted hint when there
+        // is not, and it also leaves a future window armed if the rest of
+        // this handler never gets to finish.
         reschedule()
+
+        let window = outlIosBgWindowBegin(kind.rawValue)
 
         // Report completion exactly once — the sync work and the OS
         // expiration handler race, and BGTaskScheduler rejects a double
-        // `setTaskCompleted`.
+        // `setTaskCompleted`. The result says whether THIS call was the one
+        // that reported: only that caller may touch the window record, so a
+        // late return from the FFI can never overwrite the expiry.
         let lock = NSLock()
         var reported = false
-        func complete(_ success: Bool) {
+        func complete(_ success: Bool) -> Bool {
             lock.lock()
             defer { lock.unlock() }
-            guard !reported else { return }
+            guard !reported else { return false }
             reported = true
             task.setTaskCompleted(success: success)
+            return true
+        }
+
+        // Set before the work starts, so an early expiry cannot be missed.
+        task.expirationHandler = {
+            // iOS pulled the window — report failure now, then mark the
+            // record expired if that report was ours. The FFI thread unwinds
+            // on its own and its later `complete(_:)` is a no-op.
+            if complete(false) {
+                outlIosBgWindowExpired(window)
+            }
         }
 
         // Drive the actual pull/push on a background queue: the FFI blocks
-        // while iroh dials every peer and exchanges ops, returning as soon
-        // as the forced pass completes (bounded by its cap). The mobile side
-        // initiating is NAT-friendly, so this works even when the Mac can't
-        // reach the phone directly.
+        // through the registration wait, the transport start and the forced
+        // pass, bounded by `seconds`, and returns what happened. The mobile
+        // side initiating is NAT-friendly, so this works even when the Mac
+        // can't reach the phone directly.
         DispatchQueue.global(qos: .background).async {
-            let ok = sync()
-            complete(ok)
-        }
-        task.expirationHandler = {
-            // iOS pulled the window — report now; the FFI thread unwinds on
-            // its own and its later `complete(_:)` is a no-op.
-            complete(false)
+            let started = Date()
+            let code = outlIosBgWindowRun(window, seconds)
+            let took = String(format: "%.1f", Date().timeIntervalSince(started))
+            // Success only for a pass that synced or had nothing to send. Any
+            // other code, including one this build does not know, is a
+            // failure: iOS grants fewer windows to an app that reports an
+            // idle one as productive.
+            let reportedHere = complete(BackgroundSyncOutcome.reportsSuccess(code: code))
+            NSLog("[outl] bg \(task.identifier): \(outcomeLabel(code)) after \(took)s (reported=\(reportedHere))")
+            // Bookkeeping after the report, so a slow `peers.json` read cannot
+            // delay telling iOS the window is over. By now the Rust side is
+            // registered unless the run itself said it never was, in which
+            // case the count is unknown and the hint is left alone.
+            hint.record(liveCount: outlIosPeerCountOrUnknown())
         }
     }
 
-    /// Gate: with zero paired peers a background wake boots the whole app
-    /// for nothing, so submission is skipped. `outlIosPeerCount()` reads
-    /// `<workspace>/.outl/peers.json` through the transport registered by
-    /// the Rust side — it returns 0 until that registration happens (early
-    /// in launch); the `didEnterBackground` re-arm in `install()` covers
-    /// that window and the "first peer paired with the app open" case.
-    private static func peersArePaired() -> Bool {
-        let count = outlIosPeerCount()
-        if count == 0 {
-            NSLog("[outl] bg schedule skipped: no paired peers")
+    /// Log label for an outcome code; a code this build does not know keeps
+    /// its number.
+    private static func outcomeLabel(_ code: Int32) -> String {
+        guard let outcome = BackgroundSyncOutcome(code: code) else { return "unknown(\(code))" }
+        return "\(outcome)"
+    }
+
+    /// Gate for submitting the request `identifier`: with zero paired peers a
+    /// background wake boots the whole app for nothing. The answer comes from
+    /// `PairedPeersHint`, fed by the live count read here.
+    ///
+    /// The live count is `-1` until the Rust side registers the transport,
+    /// which is every cold background launch and also the early part of a
+    /// normal one. That is unknown, not zero, so the persisted hint decides
+    /// and nothing is cancelled on a count nobody confirmed. Only a confirmed
+    /// zero withdraws the pending request. The `didEnterBackground` re-arm in
+    /// `install()` covers the "first peer paired with the app open" case.
+    @available(iOS 13.0, *)
+    private static func shouldSubmit(_ identifier: String) -> Bool {
+        let live = outlIosPeerCountOrUnknown()
+        hint.record(liveCount: live)
+        switch hint.decision(liveCount: live) {
+        case .schedule:
+            return true
+        case .skip:
+            NSLog("[outl] bg schedule skipped for \(identifier): no paired peers on record")
+            return false
+        case .cancelConfirmedZero:
+            BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier)
+            NSLog("[outl] bg schedule cancelled for \(identifier): zero paired peers confirmed")
+            return false
         }
-        return count > 0
     }
 
     @available(iOS 13.0, *)
     private static func scheduleRefresh() {
-        guard peersArePaired() else { return }
+        guard shouldSubmit(refreshIdentifier) else { return }
         let req = BGAppRefreshTaskRequest(identifier: refreshIdentifier)
         req.earliestBeginDate = Date(timeIntervalSinceNow: interval)
         submit(req)
@@ -407,7 +524,7 @@ public final class OutlBackgroundRefresh: NSObject {
 
     @available(iOS 13.0, *)
     private static func scheduleSync() {
-        guard peersArePaired() else { return }
+        guard shouldSubmit(syncIdentifier) else { return }
         let req = BGProcessingTaskRequest(identifier: syncIdentifier)
         req.requiresNetworkConnectivity = true
         req.requiresExternalPower = false
@@ -428,4 +545,20 @@ public final class OutlBackgroundRefresh: NSObject {
             #endif
         }
     }
+}
+
+// MARK: - C ABI consumed by `bg_sync/console.rs`
+
+/// One line per finished background window, written through `NSLog` so a
+/// Console filter on `outl` shows it.
+///
+/// The Rust side cannot do this itself: `tracing` reaches stderr and a file the
+/// next launch truncates, never the unified log, and a cold background launch
+/// is exactly the launch that gets overwritten first. The same Rust-calls-Swift
+/// shape as `outl_ios_bonjour_publish`; Rust passes a NUL-terminated buffer
+/// that is valid for the call, and `String(cString:)` copies out of it.
+@_cdecl("outl_ios_log_line")
+public func outl_ios_log_line(_ line: UnsafePointer<CChar>?) {
+    guard let line else { return }
+    NSLog("[outl] %@", String(cString: line))
 }

@@ -18,19 +18,23 @@
 //!   current view (iroh has no native watcher, so it reuses the Tauri
 //!   event).
 //!
-//! - **The iOS BGProcessingTask hook.** The live transport is registered
-//!   into the `bg_sync` global so a background window can drive a forced
-//!   sync pass.
+//! - **The background-window hook.** The live transport is registered into
+//!   `bg_sync` so a background window can drive a forced sync pass, together
+//!   with the way to ask for the transport to start (see below). A `None`
+//!   from here is recorded there too, so a window never waits for a
+//!   registration that will not come.
 //!
 //! - **Resilience.** Any failure binding the identity / peer store logs
 //!   and returns `None`. The app keeps running without sync rather than
 //!   crashing startup; a later relaunch retries.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use outl_core::id::ActorId;
 use outl_sync_iroh::{IrohSyncTransport, TransportOutcome};
 use outl_tauri_shared::iroh_sync::start_with_reload_bridge;
+use outl_tauri_shared::{Expedite, FirstPaintGate};
 use tauri::Manager;
 use tracing::{info, warn};
 
@@ -40,6 +44,7 @@ use tracing::{info, warn};
 /// ULID is persisted) — never the iCloud container. The device identity
 /// is per-install and must not sync between devices: two devices sharing
 /// one `identity.key` would advertise the same node id and collide.
+/// `bg-sync-windows.json` lives here too, for the same reason.
 pub(crate) fn iroh_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     let dir = app
         .path()
@@ -63,11 +68,31 @@ pub(crate) fn identity_path(dir: &std::path::Path) -> PathBuf {
 ///   today — one app, one sandbox — but the decision has one owner), or
 /// - the app local data dir / identity / peer store can't be resolved
 ///   (logged, never fatal).
+///
+/// Every `None` is final for the process, so it is also recorded in
+/// `bg_sync` here, in one place: a background window that finds the slot
+/// `Disabled` answers "no transport" at once, where one that found it empty
+/// would wait out its whole budget for a registration that never comes.
 pub(crate) fn wire_iroh_transport(
     app: &tauri::AppHandle,
     workspace_root: PathBuf,
     actor: ActorId,
     open_done: std::sync::mpsc::Receiver<()>,
+    first_paint: Arc<FirstPaintGate>,
+) -> Option<IrohSyncTransport> {
+    let wired = build_and_register(app, workspace_root, actor, open_done, first_paint);
+    if wired.is_none() {
+        crate::bg_sync::mark_disabled();
+    }
+    wired
+}
+
+fn build_and_register(
+    app: &tauri::AppHandle,
+    workspace_root: PathBuf,
+    actor: ActorId,
+    open_done: std::sync::mpsc::Receiver<()>,
+    first_paint: Arc<FirstPaintGate>,
 ) -> Option<IrohSyncTransport> {
     let dir = match iroh_dir(app) {
         Ok(d) => d,
@@ -80,6 +105,10 @@ pub(crate) fn wire_iroh_transport(
         warn!("iroh disabled: create {}: {e}", dir.display());
         return None;
     }
+    // Before the transport is built, so a window that ends "no transport"
+    // (config says file, endpoint busy) is still recorded. The file sits
+    // beside `identity.key`: per-device, never in the workspace.
+    crate::bg_sync::set_log_dir(dir.clone());
 
     let transport = match outl_sync_iroh::build_transport(&identity_path(&dir), &workspace_root) {
         Ok(TransportOutcome::Ready(t)) => t,
@@ -114,6 +143,15 @@ pub(crate) fn wire_iroh_transport(
     // state: `sync_now()` is a no-op and `peer_health()` is empty until
     // `start()` runs, so `AppState` can hold it from here. What the wait
     // costs is inbound dials during the open, which peers retry.
+    //
+    // The wait is for the open and the first paint, and a background window
+    // can end the second half early: it has no painted frame to wait for, and
+    // a cold launch for a ~30s task cannot spend the first part of it idle.
+    // `register` below hands it `expedite`, which releases the one job that
+    // sends `open_done` (see `spawn_workspace_opener`) and nothing else. That
+    // job registers only **after** the open returned and a request made
+    // earlier is remembered until then, so "start now" never means "start
+    // while the open is replaying" — the memory gate above keeps its meaning.
     let starting = transport.clone();
     let root = workspace_root.clone();
     let handle = app.clone();
@@ -125,10 +163,16 @@ pub(crate) fn wire_iroh_transport(
         info!("iroh sync transport started");
     });
 
-    // Expose the live transport + workspace root to the iOS background-task
-    // FFIs: a background window drives a forced sync pass, and the peer-count
-    // gate reads `<root>/.outl/peers.json` to decide whether scheduling a
-    // window is worth it at all (see `bg_sync`).
-    crate::bg_sync::register(&transport, workspace_root);
+    // Expose the live transport + workspace root to the background windows:
+    // each drives a forced sync pass, the peer-count gate reads
+    // `<root>/.outl/peers.json` to decide whether scheduling a window is worth
+    // it at all, and `request_start` is how a window that finds the transport
+    // registered but not started gets it started (see `bg_sync`). `true` means
+    // a start was released or is on its way, `false` that it had already run.
+    crate::bg_sync::register(
+        &transport,
+        workspace_root,
+        Arc::new(move || first_paint.expedite() != Expedite::AlreadyRan),
+    );
     Some(transport)
 }

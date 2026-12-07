@@ -31,6 +31,9 @@ use crate::protocol::SYNC_ALPN;
 mod assets;
 pub use assets::{run_asset_pull, run_staged_asset_pull, spawn_asset_responder, write_test_asset};
 
+mod traffic;
+pub use traffic::{run_delta_sync_tracking_traffic, spawn_responder_with_traffic, TrafficWindow};
+
 mod health;
 pub use health::{run_delta_sync_tracking_health, spawn_responder_with_health, HealthWindow};
 
@@ -260,6 +263,7 @@ pub fn spawn_sync_and_snapshot_responder(
                 append_lock: std::sync::Arc::new(tokio::sync::Mutex::new(())),
                 inbound_serves: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
                 health: crate::health::PeerHealthMap::default(),
+                traffic: Arc::default(),
                 endpoint,
             },
         )

@@ -166,6 +166,13 @@ The writer is `outl_tauri_shared::commands::telemetry::set_telemetry_enabled`, t
 The switch moves only on the command's reply, like `RemindersSheet`'s; a read or write that fails says so in the row instead of falling back to the default, since the default is *on* and a guess would tell someone who opted out that they had not.
 This row is the opt-out, not the disclosure: the strip that tells an unasking user at all is `<CrashReportsNotice />` from `@outl/shared/polish`, mounted by `App.tsx` **inside the onboarded branch** so it never stacks on the first-run flow, and lifted clear of `BottomBar` by `--outl-notice-offset` in this client's `styles.css` (RFC 0377 section 6).
 
+**Background sync is the one section that only reports.**
+It lists the last 20 background windows the app ran, newest first: start time, duration, kind, outcome, whether the window had to start the transport itself, and peers reached, ops received and ops sent, which read as unavailable when the transport never came up.
+Before any window has run it says "No background window has run yet.".
+It reads them through `bg_sync_windows`, a mobile-only command hand-written in `commands/bg_windows.rs`, like `outl_sync_now`.
+The log is per-device state and nothing else: `bg-sync-windows.json` sits next to `identity.key` in the app's local data dir, **outside** the workspace, so it never syncs and never touches the op log (invariant 7, the first rule above).
+Who writes an entry, what each outcome means and how to check one on a device: [`ios-platform.md` → The window log](ios-platform.md#the-window-log).
+
 **The sheet is mounted for the app's lifetime, not per open** — `<Show>` gates its markup, and `Journal` renders it unconditionally. So state it reads out of a store goes in a `createEffect` guarded on `props.open`, the way `TemplateSheet` and `RemindersSheet` already do. A plain `createSignal(readSomething())` in the body reads once, at app start, and then quietly shows a stale value forever.
 
 **A preference this sheet writes has to be readable by whoever acts on it.** The toolbar lock's first version stored the counts it derives from in `UserDefaults` on the iOS side, where this sheet — which is web on both platforms — could not see them: Lock froze a cold-start row instead of the user's, and Reset was a no-op. Before adding a setting, check that the surface which consumes it reads the same store this sheet writes.
