@@ -2387,8 +2387,11 @@ jobs:
     # main opt in with a `"0.8.0-beta"`-style requirement.
     #
     # Only the embedder closure publishes (`outl-ws` -> `outl-actions` ->
-    # {`outl-core`, `outl-md`, `outl-exec`}); every other crate carries
-    # `publish = false` in its manifest.
+    # {`outl-core`, `outl-md`, `outl-config`, `outl-exec`}); every other
+    # crate carries `publish = false` in its manifest. The loop below is the
+    # list, and `scripts/check-publish-closure.py` (hygiene) fails a PR that
+    # gives a listed crate a dependency the loop does not upload: v0.14.0
+    # died here on `outl-config` with three crates already on crates.io.
     if: needs.prepare.result == 'success' && needs.prepare.outputs.dry_run != 'true'
     runs-on: blacksmith-2vcpu-ubuntu-2404
     # `CARGO_REGISTRY_TOKEN` lives in the `release` environment.
@@ -2441,7 +2444,7 @@ jobs:
         # on the crate that already made it.
         run: |
           set -euo pipefail
-          for crate in outl-core outl-md outl-exec outl-actions outl-ws; do
+          for crate in outl-core outl-md outl-config outl-exec outl-actions outl-ws; do
             if curl -fsSL "https://crates.io/api/v1/crates/${crate}/${VERSION}" >/dev/null 2>&1; then
               echo "::notice::${crate}@${VERSION} already on crates.io; skipping."
               continue

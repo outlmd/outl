@@ -361,9 +361,15 @@ To validate immediately instead, use Actions → Release → "Run workflow" with
 
 ### crates.io (lib crates for embedders)
 
-The `publish_crates` job in `release.yml` publishes `outl-core`, `outl-md`, `outl-actions`, `outl-ws` and `outl-exec` to crates.io on every release, beta and GA, at the same version the binaries report.
-The first four are the [embedding contract](embedding.md); `outl-exec` ships only because `outl-actions` references it and cargo refuses to publish a crate whose dependencies aren't in the registry.
+The `publish_crates` job in `release.yml` publishes `outl-core`, `outl-md`, `outl-actions`, `outl-ws`, `outl-exec` and `outl-config` to crates.io on every release, beta and GA, at the same version the binaries report.
+The first four are the [embedding contract](embedding.md).
+`outl-exec` and `outl-config` ship only because `outl-actions` references them, and cargo refuses to publish a crate whose dependencies aren't in the registry.
 Every other crate in the workspace carries `publish = false`; flipping one later is a one-line change (plus adding it to the job's publish loop).
+
+**A published crate cannot depend on one the loop does not upload.**
+`outl-actions` started using `outl_config::BacklinksOrder` in #692, and nothing noticed until the v0.14.0 tag: `outl-core`, `outl-md` and `outl-exec` went up, then `outl-actions` failed with `no matching package named outl-config found`.
+[`scripts/check-publish-closure.py`](../scripts/check-publish-closure.py) runs in `hygiene.yml` and reads the loop from `release.yml`, so a PR that adds such a dependency fails before it reaches a tag.
+A failed `publish_crates` on a GA tag cannot be re-run into success, because the tag is immutable and the re-run checks out the same broken manifest.
 
 SemVer keeps consumers safe: a plain `outl-core = "0.11"` requirement never resolves a `-beta.N` prerelease, so crates.io consumers only see GA versions unless they opt in with a `"0.11.0-beta"`-style requirement.
 

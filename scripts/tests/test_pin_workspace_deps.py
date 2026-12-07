@@ -109,8 +109,10 @@ class PinWorkspaceDeps(unittest.TestCase):
         ) as fh:
             workflow = fh.read()
         pin_at = workflow.index("scripts/pin_workspace_deps.py")
+        # The crate list itself is `check-publish-closure.py`'s to pin; this
+        # only cares that the loop, whatever it lists, runs after the pin.
         loop_at = workflow.index(
-            "for crate in outl-core outl-md outl-exec outl-actions outl-ws; do"
+            "for crate in ", workflow.index("\n  publish_crates:\n")
         )
         self.assertLess(pin_at, loop_at)
         # The version rewrite still happens first. The pin only matches

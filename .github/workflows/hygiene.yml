@@ -98,6 +98,16 @@ jobs:
       - name: publish dep pin
         run: python3 scripts/tests/test_pin_workspace_deps.py
 
+      # `publish_crates` uploads a hand-written list of crates, in order. A
+      # listed crate that gains a dependency the list does not carry is
+      # found only on a GA tag, after the crates before it are already up
+      # (v0.14.0: `outl-actions` -> `outl-config`). The list is read from
+      # `release.yml`, so this cannot drift from it.
+      - name: publish closure
+        run: |
+          python3 scripts/check-publish-closure.py
+          python3 scripts/tests/test_check_publish_closure.py
+
       # `docs-reminder.yml` nudges every PR that changes something a user can
       # see. Its path map runs without review, so a wrong rule either nags on
       # internals (people stop reading it) or misses a surface. The suite also
