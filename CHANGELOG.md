@@ -5,6 +5,8 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ## [Unreleased]
 
+## [0.14.0] — 2026-12-07
+
 ### Added
 
 - **The backlinks filter, order and section folds follow you between devices.**
