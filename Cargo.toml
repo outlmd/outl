@@ -153,8 +153,10 @@ percent-encoding = "2"
 # `SYSPROTO_CONTROL`, `UTUN_OPT_IFNAME` and `in6_ifreq` behind
 # `cfg(target_os = "macos")`, and nix / netdev / netwatch all still
 # reach for them on every Apple target — so the iOS device build dies
-# in three crates we do not own. 0.12 is what lets libc stay at 0.2.189.
-# Lift both the moment those three ship the narrowed gates.
+# in crates we do not own. rustpython-host_env 0.6.0 breaks the same way
+# (`SYSPROTO_CONTROL`, and `libc::system` gated off iOS in 0.2.191).
+# 0.12 is what lets libc stay at 0.2.189.
+# Lift both the moment those crates ship the narrowed gates.
 parking_lot = "0.12"
 lru = "0.19"
 
@@ -210,7 +212,7 @@ tauri-plugin-os = "2"
 # Dev
 proptest = "1"
 tempfile = "3"
-libc = "=0.2.191"
+libc = "=0.2.189"
 
 [profile.release]
 lto = "thin"

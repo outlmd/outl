@@ -32,6 +32,11 @@ updates:
       - dependency-name: "rustpython-ruff_python_trivia"
       - dependency-name: "rustpython-ruff_source_file"
       - dependency-name: "rustpython-ruff_text_size"
+      # libc is pinned with `=0.2.189` in the root Cargo.toml (see the comment
+      # above parking_lot): 0.2.190+ moves Apple symbols behind
+      # cfg(target_os = "macos") and breaks the iOS device build.
+      - dependency-name: "libc"
+        versions: [">0.2.189"]
     groups:
       cargo-minor-patch:
         update-types: ["minor", "patch"]
