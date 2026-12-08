@@ -1,5 +1,5 @@
-//! `outl import` — bring an existing graph in from Roam, Logseq, or
-//! Obsidian.
+//! `outl import`: bring an existing graph in from Roam, Logseq,
+//! Obsidian, or a folder of plain Markdown files.
 //!
 //! Every source routes through the adapter-based [`outl_import`]
 //! crate: source → typed IR → outl markdown with placeholder refs →
@@ -9,7 +9,9 @@
 //!
 //! `outl import auto <src> <dst>` picks the adapter from the source's
 //! shape (Roam = JSON file, Logseq DB = EDN graph export, Logseq =
-//! graph dir, Obsidian = vault with `.obsidian/`).
+//! graph dir, Obsidian = vault with `.obsidian/`). A plain Markdown
+//! folder is never auto-detected, because any folder can hold `.md`
+//! files: it is `outl import markdown <dir> <dst>` or nothing.
 //!
 //! Re-import safety (is this destination safe to write into, and is a
 //! half-finished import resumable) lives in [`guard`].
@@ -22,7 +24,9 @@ use guard::{
     write_marker,
 };
 use outl_import::adapters::logseq_db::{db_graph_dir_message, is_db_graph_dir};
-use outl_import::adapters::{LogseqAdapter, LogseqDbAdapter, ObsidianAdapter, RoamAdapter};
+use outl_import::adapters::{
+    LogseqAdapter, LogseqDbAdapter, MarkdownAdapter, ObsidianAdapter, RoamAdapter,
+};
 use outl_import::SourceAdapter;
 use std::path::Path;
 
@@ -53,10 +57,12 @@ pub fn run(source: &str, src: &Path, dst: &Path, flags: ImportFlags) -> Result<(
         "logseq" => &LogseqAdapter,
         "logseq-db" => &LogseqDbAdapter,
         "obsidian" => &ObsidianAdapter,
+        "markdown" => &MarkdownAdapter,
         "auto" => auto_detect(src)?,
         other => {
             anyhow::bail!(
-                "unknown import source: {other} (expected: roam, logseq, logseq-db, obsidian, auto)"
+                "unknown import source: {other} \
+                 (expected: roam, logseq, logseq-db, obsidian, markdown, auto)"
             )
         }
     };
@@ -88,10 +94,17 @@ fn auto_detect(src: &Path) -> Result<&'static dyn SourceAdapter> {
     if LogseqAdapter::detect(src) {
         return Ok(&LogseqAdapter);
     }
-    anyhow::bail!(
-        "could not auto-detect the source format of {} — pass it explicitly \
+    anyhow::bail!("{}", undetected_message(src))
+}
+
+/// The last-resort message of `auto`. `markdown` is named here because it
+/// is the one source `auto` can never pick: a folder of plain `.md` files
+/// looks like every other folder.
+fn undetected_message(src: &Path) -> String {
+    format!(
+        "could not auto-detect the source format of {}, pass it explicitly \
          (roam = JSON backup file, logseq = graph directory, logseq-db = EDN graph export, \
-         obsidian = vault directory)",
+         obsidian = vault directory, markdown = a directory of plain .md files)",
         src.display()
     )
 }
@@ -322,5 +335,37 @@ mod tests {
         let page = dir.path().join("page.edn");
         std::fs::write(&page, "{:logseq.db.sqlite.export/export-type :page}").expect("write");
         assert!(auto_detect(&page).is_err());
+    }
+
+    /// A folder of plain `.md` files is never auto-detected (any folder
+    /// can hold them), so the dead end has to name the source to pass.
+    #[test]
+    fn auto_never_picks_markdown_and_its_error_names_it() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(dir.path().join("README.md"), "# Docs\n").expect("write");
+        let msg = match auto_detect(dir.path()) {
+            Ok(adapter) => panic!("auto picked `{}` for a plain folder", adapter.id()),
+            Err(e) => format!("{e:#}"),
+        };
+        assert!(
+            msg.contains("markdown = a directory of plain .md files"),
+            "{msg}"
+        );
+    }
+
+    #[test]
+    fn the_unknown_source_error_lists_markdown() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let err = run(
+            "nope",
+            dir.path(),
+            &dir.path().join("dst"),
+            ImportFlags::default(),
+        )
+        .expect_err("unknown source");
+        assert!(
+            format!("{err:#}").contains("obsidian, markdown, auto"),
+            "{err:#}"
+        );
     }
 }

@@ -6598,6 +6598,7 @@ name = "outl-import"
 version = "0.14.0"
 dependencies = [
  "chrono",
+ "comrak",
  "outl-actions",
  "outl-core",
  "outl-md",

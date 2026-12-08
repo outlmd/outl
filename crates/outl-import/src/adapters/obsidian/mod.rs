@@ -91,7 +91,7 @@ const OBSIDIAN_DROPPED_KEYS: &[&str] = &["aliases", "cssclass", "publish", "scro
 /// work; this wrapper supplies the Obsidian drop-list and normalizes
 /// a scalar `date` to ISO. Returns `None` when the YAML fails to
 /// parse — callers restore the fenced block verbatim into the body.
-fn parse_obsidian_frontmatter(yaml: &str) -> Option<Frontmatter> {
+pub(crate) fn parse_obsidian_frontmatter(yaml: &str) -> Option<Frontmatter> {
     let mut fm = outl_md::frontmatter::parse_frontmatter(yaml, OBSIDIAN_DROPPED_KEYS)?;
     for (key, value) in fm.props.iter_mut() {
         if key == "date" {

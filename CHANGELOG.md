@@ -7,6 +7,10 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Added
 
+- **Import a folder of plain Markdown files with `outl import markdown <dir> <dst>`.**
+  READMEs and docs trees keep their headings, lists, tables and code as blocks, and `key:: value` lines and `#123`, `issue#12` or `#include` stay text instead of becoming properties and tags.
+  Files that would share a page title (many `README.md`) get distinct titles, a file that is not UTF-8 is decoded with replacement characters and named in the report, and `auto` still never picks this source ([Plain Markdown folders](docs/import.md#plain-markdown-folders-markdown)).
+
 - In the TUI, press `F6` or `Shift+F6` to return focus to the open sidebar after `Esc`.
 
 ## [0.14.0] — 2026-12-07

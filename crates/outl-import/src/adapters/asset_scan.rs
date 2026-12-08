@@ -27,6 +27,20 @@ use std::path::{Component, Path, PathBuf};
 /// `[text](https://…)` hyperlink, already-`assets/<hash>` links) pass
 /// through verbatim.
 pub(crate) fn scan_assets(text: &str, base_dir: &Path, assets: &mut Vec<AssetRef>) -> String {
+    scan_assets_where(text, base_dir, assets, |_| true)
+}
+
+/// [`scan_assets`] for an adapter that owns links the workspace must not
+/// pull in: `wanted` sees each link target and returns `false` to leave
+/// that link verbatim. The plain Markdown adapter uses it so a link to
+/// another note (`[setup](../guides/setup.md)`) stays a link instead of
+/// copying the note into `assets/`.
+pub(crate) fn scan_assets_where(
+    text: &str,
+    base_dir: &Path,
+    assets: &mut Vec<AssetRef>,
+    wanted: impl Fn(&str) -> bool,
+) -> String {
     let mut out = String::with_capacity(text.len());
     let mut i = 0usize;
     while i < text.len() {
@@ -49,7 +63,10 @@ pub(crate) fn scan_assets(text: &str, base_dir: &Path, assets: &mut Vec<AssetRef
         if let Some((alias, target, len)) = alias_link(&rest[bracket_off..]) {
             let whole_len = bracket_off + len;
             let whole = &rest[..whole_len];
-            match classify(alias, target, whole, base_dir, is_embed) {
+            let asset = wanted(target)
+                .then(|| classify(alias, target, whole, base_dir, is_embed))
+                .flatten();
+            match asset {
                 Some(asset) => {
                     let idx = assets.len();
                     assets.push(asset);

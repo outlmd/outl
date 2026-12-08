@@ -1,6 +1,6 @@
 [package]
 name = "outl-import"
-description = "Adapter-based graph importers (Roam, Logseq, Obsidian) targeting an outl workspace"
+description = "Adapter-based graph importers (Roam, Logseq, Obsidian, plain Markdown) targeting an outl workspace"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -17,6 +17,7 @@ outl-actions = { workspace = true }
 
 serde = { workspace = true }
 walkdir = { workspace = true }
+comrak = { workspace = true }
 serde_json = { workspace = true }
 chrono = { workspace = true }
 unicode-normalization = { workspace = true }
