@@ -109,13 +109,15 @@ jobs:
     # included) starts a run of this workflow, and for `workflow_run`
     # `github.ref` is always main, so a workflow-level group let any PR
     # cancel a nightly upload in flight before its own `gate` skipped.
-    # Here only a run that is itself going to upload supersedes one: the
-    # newest IPA wins, so testers never see an older build land last.
-    # The half-upload that leaves is harmless: the build number scales
-    # with the beta tag, and ASC rejects a re-upload of the same version.
+    # Uploads queue rather than cancel. A GA tag dispatches its own IPA
+    # (`release.yml::ship_ios`), and with `cancel-in-progress` the next
+    # night's upload could kill the GA's mid-flight, silently. Queued, an
+    # in-flight upload always finishes; GitHub keeps one pending run per
+    # group and a newer one replaces it, so the newest IPA still lands last.
+    # The build number is Mobile's run number, so builds never collide.
     concurrency:
       group: testflight-upload
-      cancel-in-progress: true
+      cancel-in-progress: false
     # The event / conclusion gate and the artifact check live in `gate`.
     environment:
       name: release

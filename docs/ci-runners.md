@@ -30,9 +30,13 @@ These jobs run on GitHub-hosted runners instead, each on purpose:
   It is post-merge and nobody waits on it, yet push-only it was still ~$44 of a ~$325 30-day bill (November 2026).
   Hosted M1 is 3 vCPU and 7 GB, so expect 2-3x the wall clock.
   If it OOMs at link time or runs past ~25 min, move it to a nightly `test (macos)` in `release.yml`, not back to the paid SKU.
-- **`mobile.yml::swift-tests`** runs on `macos-15`: a ~24 s job that was billed as a full macOS minute ~270 times a month (~$16.5).
+- **`mobile.yml::swift-tests`** runs on `macos-15` for a push or a PR: a ~24 s job that was billed as a full macOS minute ~270 times a month (~$16.5).
   `swift-tools-version:5.9` needs nothing newer than the Xcode that image ships.
+  A run that signs an IPA (the nightly, or a dispatch with `release_build: true`) puts it on `blacksmith-6vcpu-macos-15` instead, because `ios-release` needs it and a hosted macOS runner is not guaranteed.
+  The v0.14.0 nightly's copy was never acquired, which skipped the IPA and kept the release out of TestFlight.
+  That costs one billed macOS minute a night.
 - **`testflight.yml::upload`** runs on `macos-15`: it compiles nothing (download, `altool`, one API call, ~3 min of network).
+  It shares the hosted-capacity risk `swift-tests` had, and stays hosted on purpose: a runner that is never acquired leaves a red `Upload IPA to TestFlight`, and the IPA waits 30 days in the Mobile run, so the recovery is dispatching `testflight.yml` with that run's `mobile_run_id`.
 
 A hosted job's caches live in GitHub's 10 GB budget, not Blacksmith's: see [Cache budget](#cache-budget).
 
@@ -161,6 +165,7 @@ From Nov 21 the nightly built nothing: `gate` has no checkout, and `gh` there ne
 `testflight.yml` also accepted only `push` and `workflow_dispatch` Mobile runs, so a nightly IPA would not have shipped either.
 Both are fixed, and `testflight.yml`'s `gate` now accepts `schedule`.
 **If you need a TestFlight build now: Actions → Mobile → "Run workflow" with `release_build: true`**, which bypasses both gates.
+A GA tag does that for itself: `release.yml::ship_ios` dispatches Mobile on the tag the moment it is pushed (see [TestFlight (iOS)](ci-and-release.md#testflight-ios)).
 
 **`bench.yml` has no `pull_request` trigger, and the reason is signal rather than cost.**
 `bench-quick` compiled, measured and uploaded criterion's HTML, comparing against nothing: no baseline from the merge base in the run, no threshold, no step that could fail.

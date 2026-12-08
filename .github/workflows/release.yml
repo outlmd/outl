@@ -2451,3 +2451,54 @@ jobs:
             fi
             cargo publish -p "${crate}" --allow-dirty
           done
+
+  ship_ios:
+    name: Hand the GA build to TestFlight
+    needs: prepare
+    # A GA tag never reached App Store Connect on its own. This workflow has
+    # no iOS leg: the signed IPA comes only from `mobile.yml::ios-release`,
+    # which runs on the nightly cron or on a dispatch with
+    # `release_build=true`, and `testflight.yml` uploads what it leaves.
+    # v0.14.0 counted on the nightly to pick the release commit up, and that
+    # night's `swift-tests` never got a hosted macOS runner, so the IPA was
+    # skipped, Mobile went red and TestFlight never ran. Nobody asked for
+    # the build, so nobody saw it missing.
+    #
+    # So a GA tag asks for its own IPA, built from the tag itself rather
+    # than from whatever `main` holds by 05:00 UTC. Betas stay nightly: a
+    # beta's IPA is the one the cron already builds from the same `main`.
+    #
+    # A `workflow_dispatch` sent with `GITHUB_TOKEN` is one of the two
+    # events that token is allowed to start a run with (the other is
+    # `repository_dispatch`), unlike the tag push `prune_betas` explains.
+    # Mobile's dispatch path takes its own concurrency group per run id, so
+    # a merge to `main` cannot cancel it, and `testflight.yml` follows the
+    # finished run through `workflow_run` as it does for the nightly.
+    #
+    # Re-running this job dispatches a second build. That is harmless: the
+    # build number is padded from Mobile's run number, so it lands as a
+    # newer build of the same version, and `testflight.yml` uploads the
+    # newest IPA last.
+    if: >-
+      needs.prepare.result == 'success' &&
+      github.event_name == 'push' &&
+      needs.prepare.outputs.prerelease == 'false' &&
+      needs.prepare.outputs.dry_run != 'true'
+    # Hosted: one API call, no checkout, no compile (see
+    # docs/ci-runners.md, "Under one billed minute and no compile").
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write # `gh workflow run`
+    steps:
+      - name: Dispatch the signed iOS build on the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # No checkout, so `gh` has no git remote to infer the repo from.
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh workflow run mobile.yml --ref "${TAG}" \
+            -f release_build=true \
+            -f ios_build=false
+          echo "::notice::Signed iOS build dispatched on ${TAG}; TestFlight follows when it finishes: ${GITHUB_SERVER_URL}/${GH_REPO}/actions/workflows/mobile.yml?query=branch%3A${TAG}"

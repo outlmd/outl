@@ -307,7 +307,18 @@ jobs:
   # job would also skip `ios-build`, which needs it.
   swift-tests:
     name: swift (OutlKit unit tests)
-    runs-on: macos-15
+    # Hosted and free on a push or a PR, Blacksmith on a run that signs an
+    # IPA. `ios-release` needs this job, and a hosted macOS runner is not
+    # guaranteed: the v0.14.0 nightly's swift-tests waited 15 min, was
+    # never acquired ("not acquired by Runner of type hosted even after
+    # multiple attempts") and took the IPA down with it. The condition is
+    # `ios-release`'s `if:` minus the gate output, which this job already
+    # checks below; keep the two in step. One billed macOS minute a night.
+    runs-on: >-
+      ${{ (github.event_name == 'schedule' ||
+           (github.event_name == 'workflow_dispatch' &&
+            github.event.inputs.release_build == 'true'))
+          && 'blacksmith-6vcpu-macos-15' || 'macos-15' }}
     needs: gate
     if: needs.gate.outputs.proceed == 'true'
     defaults:
