@@ -83,8 +83,8 @@ A binding that only the TUI cares about still lives here (with `Mode::Normal` / 
   > when the change is purely how the handler dispatches (not a new chord or `Action` variant), the per-client doc is the right place to land the contract, not this file.
 - ❌ Input adapters.
   `crossterm::KeyEvent → Chord` lives in `outl-tui`; `KeyboardEvent → Chord` lives in `outl-desktop/src/lib/shortcuts.ts`.
-  > **Only the desktop actually resolves through [`lookup`].**
-  > The TUI dispatches Normal-mode keys from its own `match` in `input/normal.rs`; `input/chord_adapter.rs` exists to match *plugin* chords and nothing else.
+  > **Only the desktop resolves every key through [`lookup`].**
+  > The TUI dispatches Normal-mode keys from its own `match` in `input/normal.rs`; `input/chord_adapter.rs` matches *plugin* chords, plus the one catalog-resolved key, `F6` / `Shift+F6` (`try_cycle_region_focus`).
   > So the catalog and the TUI's arms can disagree without failing to compile.
   > `docs/shortcuts.md` claimed both clients called `lookup` for months.
   >

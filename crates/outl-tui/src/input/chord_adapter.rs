@@ -1,11 +1,13 @@
 //! `crossterm::KeyEvent` → [`outl_shortcuts::Chord`] adapter.
 //!
-//! The TUI handles `KeyEvent`s directly in `input/normal.rs` rather
-//! than going through `outl_shortcuts::lookup`; this module is the one
-//! place that bridges a raw crossterm key into the portable [`Chord`]
-//! type so a plugin's `contributes.keybindings` (parsed by
+//! The TUI handles most `KeyEvent`s directly in `input/normal.rs`
+//! rather than going through `outl_shortcuts::lookup`; this module is
+//! the one place that bridges a raw crossterm key into the portable
+//! [`Chord`] type, so a plugin's `contributes.keybindings` (parsed by
 //! `outl-plugins` into [`outl_shortcuts::ChordSequence`]) can be
-//! compared against a live keystroke.
+//! compared against a live keystroke, and so the few Normal-mode keys
+//! the TUI does resolve through the catalog (`F6` / `Shift+F6`, see
+//! [`try_cycle_region_focus`]) are read from it rather than re-spelled.
 //!
 //! Scope is deliberately narrow: plugin keybindings are `Mode::Global`
 //! and the TUI only dispatches them from Normal mode (see
@@ -14,8 +16,9 @@
 //! [`Chord`] equivalent (e.g. modifier-only presses) return `None` and
 //! never match a plugin binding.
 
+use crate::state::App;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use outl_shortcuts::{Chord, Key, Modifiers};
+use outl_shortcuts::{lookup, Action, Chord, ChordSequence, Key, Mode, Modifiers};
 
 /// Translate a crossterm key into the portable [`Chord`] form.
 ///
@@ -47,6 +50,36 @@ pub(super) fn chord_from_key(key: KeyEvent) -> Option<Chord> {
         _ => return None,
     };
     Some(Chord::new(mods, k))
+}
+
+/// `F6` / `Shift+F6` in Normal mode: move focus between the outline and
+/// the open sidebar. Returns `true` when the key was the catalog's
+/// [`Action::CycleRegionFocus`] chord and has been handled.
+///
+/// Runs ahead of plugin bindings, so a native region key always wins
+/// and a half-typed plugin sequence is dropped. A closed sidebar stays
+/// closed: this only moves focus, `Ctrl+E` is what shows the sidebar.
+pub(super) fn try_cycle_region_focus(app: &mut App, key: KeyEvent) -> bool {
+    let idle = !app.show_help
+        && app.pending_page_action.is_none()
+        && app.pending_input_op.is_none()
+        && app.pending_chord.is_none();
+    let is_region_key = matches!(key.code, KeyCode::F(_))
+        && chord_from_key(key).is_some_and(|chord| {
+            lookup(Mode::Normal, &ChordSequence::chord(chord)) == Some(Action::CycleRegionFocus)
+        });
+    if !idle || !is_region_key {
+        return false;
+    }
+    app.pending_plugin_chord = None;
+    if app.show_sidebar && !app.focus_mode {
+        if app.sidebar_focus.is_some() {
+            app.sidebar_blur();
+        } else {
+            app.sidebar_open_focused();
+        }
+    }
+    true
 }
 
 fn mods_from_crossterm(m: KeyModifiers) -> Modifiers {

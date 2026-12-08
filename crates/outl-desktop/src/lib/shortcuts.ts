@@ -210,14 +210,14 @@ function nudgeFor(
     console.error(`[shortcuts] ${kind} is absent from the support catalog`);
     return;
   }
-  if (s.why) {
-    onNudge(s.why);
-    return;
-  }
-  // `full` or `native` with no handler is our bug, not a gap: the
-  // catalog promises the desktop does this. `shortcuts.support.test.ts`
-  // fails on it, so reaching this at runtime means the test was
-  // skipped or the two halves are out of sync.
+  if (s.why) return onNudge(s.why);
+  // `native` owes no handler by definition: the platform, or a listener
+  // outside this dispatcher (`keyboard-reach.ts` for F6), does the work.
+  if (s.kind === "native") return;
+  // `full` with no handler is our bug, not a gap: the catalog promises
+  // the desktop does this. `shortcuts.support.test.ts` fails on it, so
+  // reaching this at runtime means the test was skipped or the two
+  // halves are out of sync.
   console.error(
     `[shortcuts] catalog says the desktop supports ${kind} (${s.kind}), but no handler is wired`,
   );

@@ -144,7 +144,6 @@
 720 crates/outl-plugins/src/engine.rs
 636 crates/outl-plugins/src/host_tests.rs
 735 crates/outl-shortcuts/src/defaults.rs
-709 crates/outl-shortcuts/src/support.rs
 791 crates/outl-sync-iroh/src/engine.rs
 759 crates/outl-sync-iroh/src/engine_pairing.rs
 1245 crates/outl-sync-iroh/src/pairing.rs
@@ -156,4 +155,4 @@
 985 crates/outl-tui/src/actions/plugins.rs
 612 crates/outl-tui/src/actions/properties.rs
 974 crates/outl-tui/src/state.rs
-1110 crates/outl-tui/src/view/overlays.rs
+867 crates/outl-tui/src/view/overlays.rs

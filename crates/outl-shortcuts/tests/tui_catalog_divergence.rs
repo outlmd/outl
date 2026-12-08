@@ -5,10 +5,14 @@
 //!
 //! `outl-shortcuts` is the single owner of `(chord → action)`, and
 //! [`outl_shortcuts::lookup`] is how a client is *supposed* to reach
-//! it. **The TUI does not call it.** `outl-tui/src/input/normal.rs`
+//! it. **The TUI barely calls it.** `outl-tui/src/input/normal.rs`
 //! dispatches Normal-mode keys from a hand-written
 //! `match key.code { … }`, and `outl-tui/src/input/chord_adapter.rs`
-//! exists to match *plugin* chords and nothing else. So the two
+//! matches *plugin* chords plus `F6` / `Shift+F6`, the one key it
+//! resolves through the catalog. That branch sits outside the `match`,
+//! so the scraper below does not see it: the `F6` rows in [`AGREED`]
+//! are checked on the catalog side only, and the TUI side is pinned
+//! by `f6_refocuses_the_open_sidebar_after_escape`. So the two
 //! halves can disagree about what a key does without anything failing
 //! to compile — and they do, on 20 chords, 6 of which mutate the
 //! user's content, the op log, or end the session.

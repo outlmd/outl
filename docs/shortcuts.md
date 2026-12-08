@@ -428,7 +428,7 @@ All are Normal mode unless noted.
 |---|---|---|
 | Canonical catalog | `crates/outl-shortcuts/src/defaults.rs` | Every `(mode, chord, action, description)` row. |
 | `Action` enum | `crates/outl-shortcuts/src/action.rs` | The named operation each chord resolves to. |
-| TUI key dispatch | `crates/outl-tui/src/input/normal.rs` | Its own `match` on `crossterm::KeyEvent`. Does **not** call `lookup`. |
+| TUI key dispatch | `crates/outl-tui/src/input/normal.rs` | Its own `match` on `crossterm::KeyEvent`. Does **not** call `lookup`, except for `F6` / `Shift+F6` (`input/chord_adapter.rs::try_cycle_region_focus`). |
 | TUI chord adapter | `crates/outl-tui/src/input/chord_adapter.rs` | `crossterm::KeyEvent → Chord`, for plugin keybindings only. |
 | Desktop input adapter | `crates/outl-desktop/src/lib/shortcuts.ts` | `KeyboardEvent → Chord`. |
 | Desktop dispatcher | `crates/outl-desktop/src/lib/action-handlers.ts` | `Action → Tauri command`. |
