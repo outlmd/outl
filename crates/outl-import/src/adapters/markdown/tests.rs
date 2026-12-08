@@ -10,7 +10,7 @@ use crate::report::ImportReport;
 use std::fs;
 use std::path::Path;
 
-fn tree(files: &[(&str, &str)]) -> tempfile::TempDir {
+pub(super) fn tree(files: &[(&str, &str)]) -> tempfile::TempDir {
     let dir = tempfile::tempdir().expect("tempdir");
     for (rel, content) in files {
         let p = dir.path().join(rel);
@@ -20,7 +20,7 @@ fn tree(files: &[(&str, &str)]) -> tempfile::TempDir {
     dir
 }
 
-fn parse(src: &Path) -> (ImportGraph, ImportReport) {
+pub(super) fn parse(src: &Path) -> (ImportGraph, ImportReport) {
     let mut report = ImportReport::new("markdown");
     let graph = MarkdownAdapter.parse(src, &mut report).expect("parse");
     (graph, report)

@@ -19,7 +19,9 @@
 //!   thematic break are each one block holding their source lines;
 //! - an indented code block becomes a fenced one (outl only has fences);
 //! - a line comrak consumed into no node (a link reference definition,
-//!   `[x]: https://...`) becomes a paragraph block rather than vanishing.
+//!   `[x]: https://...`) becomes a paragraph block rather than vanishing;
+//!   it reaches the prose hook as [`TextKind::Unparsed`], so a `#word` in
+//!   it is not a tag and a local file it names is still pulled in.
 //!
 //! The heading marker stays in the block text (`## Title`), as the
 //! Logseq adapter does it, because whether outl renders a heading block
@@ -41,13 +43,24 @@ pub(super) struct Structured {
     pub count: usize,
 }
 
+/// What the text handed to the prose hook is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum TextKind {
+    /// Text comrak parsed into a node: a paragraph, heading, table, quote
+    /// or HTML block.
+    Prose,
+    /// Lines comrak put in no node (link reference definitions). The
+    /// hook may read each line as a definition.
+    Unparsed,
+}
+
 /// Turn a Markdown body into outline blocks. `prose` runs on every piece
-/// of text a reader would read as prose (never on code or HTML) and
-/// returns the text to store: the adapter hangs the literal-tag escape
-/// and the asset scan there.
+/// of text a reader would read as prose (never on code) and returns the
+/// text to store: the adapter hangs the literal-tag escape and the asset
+/// scan there.
 pub(super) fn structure(
     body: &str,
-    prose: &mut dyn FnMut(&str) -> String,
+    prose: &mut dyn FnMut(&str, TextKind) -> String,
     report: &mut ImportReport,
 ) -> Structured {
     let mut options = Options::default();
@@ -74,7 +87,7 @@ fn count_blocks(blocks: &[ImportBlock]) -> usize {
 
 struct Ctx<'a, 'p> {
     lines: Vec<&'a str>,
-    prose: &'p mut dyn FnMut(&str) -> String,
+    prose: &'p mut dyn FnMut(&str, TextKind) -> String,
     report: &'p mut ImportReport,
     depth: usize,
 }
@@ -167,25 +180,32 @@ impl<'a> Ctx<'a, '_> {
 
     /// Non-blank source lines in `from..=to` that no node covers. comrak
     /// swallows link reference definitions into no node, and dropping them
-    /// would be silent loss, so each run of them is kept as text.
-    fn gap_blocks(&self, from: usize, to: usize) -> Vec<ImportBlock> {
+    /// would be silent loss, so each run of them is kept as text, through
+    /// the prose hook: a definition's `#top` must not become a tag, and a
+    /// local file it names is an asset like any other.
+    fn gap_blocks(&mut self, from: usize, to: usize) -> Vec<ImportBlock> {
         let mut out = Vec::new();
         let mut run: Vec<&str> = Vec::new();
         for n in from..=to {
             let l = self.line(n).trim();
             if l.is_empty() {
-                if !run.is_empty() {
-                    out.push(text_block(run.join("\n")));
-                    run.clear();
-                }
+                self.flush_gap(&mut run, &mut out);
             } else {
                 run.push(l);
             }
         }
-        if !run.is_empty() {
-            out.push(text_block(run.join("\n")));
-        }
+        self.flush_gap(&mut run, &mut out);
         out
+    }
+
+    fn flush_gap(&mut self, run: &mut Vec<&str>, out: &mut Vec<ImportBlock>) {
+        if !run.is_empty() {
+            out.push(text_block((self.prose)(
+                &run.join("\n"),
+                TextKind::Unparsed,
+            )));
+            run.clear();
+        }
     }
 
     fn convert<'n>(&mut self, node: &'n AstNode<'n>) -> Vec<ImportBlock> {
@@ -234,7 +254,7 @@ impl<'a> Ctx<'a, '_> {
             text.push_str(seg.trim_end());
         }
         let text = if task { strip_checkbox(&text) } else { &text };
-        (self.prose)(text)
+        (self.prose)(text, TextKind::Prose)
     }
 
     /// ATX or setext heading → `#`-prefixed text (see the module doc).
@@ -253,7 +273,7 @@ impl<'a> Ctx<'a, '_> {
         } else {
             atx_content(from_col(self.line(start), col), level)
         };
-        let content = (self.prose)(&content);
+        let content = (self.prose)(&content, TextKind::Prose);
         let marker = "#".repeat(usize::from(level));
         text_block(format!("{marker} {content}").trim_end().to_string())
     }
@@ -359,7 +379,7 @@ impl<'a> Ctx<'a, '_> {
 
     fn flush_run(&mut self, run: &mut Vec<&str>, out: &mut Vec<String>) {
         if !run.is_empty() {
-            out.push((self.prose)(&run.join("\n")));
+            out.push((self.prose)(&run.join("\n"), TextKind::Prose));
             run.clear();
         }
     }

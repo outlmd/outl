@@ -39,13 +39,17 @@ mod structure;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_gaps;
+#[cfg(test)]
 mod tests_structure;
 
 use crate::adapter::{ImportError, SourceAdapter};
-use crate::adapters::asset_scan::scan_assets_where;
+use crate::adapters::asset_scan::{scan_assets_where, scan_definition_where};
 use crate::ir::{ImportGraph, ImportPage, PageBody, PageName};
 use crate::report::ImportReport;
-use std::path::Path;
+use std::cell::Cell;
+use std::path::{Component, Path};
+use structure::TextKind;
 
 /// The plain Markdown adapter.
 pub struct MarkdownAdapter;
@@ -74,10 +78,13 @@ impl SourceAdapter for MarkdownAdapter {
         let mut prepared: Vec<_> = notes.iter().map(|n| names::prepare(n, report)).collect();
         names::assign_unique_titles(&mut prepared, report);
 
+        // The root the adapter may read under; if it cannot be resolved the
+        // lexical check still holds and the symlink check is skipped.
+        let root = std::fs::canonicalize(src).unwrap_or_else(|_| src.to_path_buf());
         let mut graph = ImportGraph::default();
         let mut tags_unresolved = 0usize;
         for page in prepared {
-            tags_unresolved += convert(page, &mut graph, report);
+            tags_unresolved += convert(page, &root, &mut graph, report);
         }
         if report.tags_kept_literal > 0 || tags_unresolved > 0 {
             report.warn(
@@ -103,25 +110,73 @@ impl SourceAdapter for MarkdownAdapter {
 
 /// Structure one note into a page. Returns the tags that could not be
 /// kept literal.
-fn convert(page: names::Prepared<'_>, graph: &mut ImportGraph, report: &mut ImportReport) -> usize {
+fn convert(
+    page: names::Prepared<'_>,
+    root: &Path,
+    graph: &mut ImportGraph,
+    report: &mut ImportReport,
+) -> usize {
     let note_dir = page.note.path.parent().unwrap_or(Path::new("."));
+    let rel_dir = page.note.rel.rsplit_once('/').map_or("", |(dir, _)| dir);
+    let outside = Cell::new(0usize);
+    // The one policy for which link targets are files to own: not a note,
+    // and not a path that leaves the source folder.
+    let wanted = |target: &str| {
+        if links_to_a_note(target) {
+            return false;
+        }
+        let inside = inside_source(rel_dir, target, note_dir, root);
+        if !inside {
+            outside.set(outside.get() + 1);
+        }
+        inside
+    };
     let mut wrapped = 0usize;
     let mut remaining = 0usize;
     // The prose hook: escape tags first (they sit in prose, never in a
-    // link target), then pull referenced files in.
-    let mut prose = |text: &str| -> String {
-        let escaped = literal::escape_tags(text);
-        wrapped += escaped.wrapped;
-        remaining += escaped.remaining;
-        scan_assets_where(&escaped.text, note_dir, &mut graph.assets, |target| {
-            !links_to_a_note(target)
-        })
+    // link target), then pull referenced files in. Lines in no node are
+    // read one by one as definitions first, because a definition's target
+    // is a path and the tag escape must not touch it.
+    let mut prose = |text: &str, kind: TextKind| -> String {
+        let mut escape = |t: &str| {
+            let escaped = literal::escape_tags(t);
+            wrapped += escaped.wrapped;
+            remaining += escaped.remaining;
+            escaped.text
+        };
+        match kind {
+            TextKind::Prose => {
+                let text = escape(text);
+                scan_assets_where(&text, note_dir, &mut graph.assets, wanted)
+            }
+            TextKind::Unparsed => text
+                .split('\n')
+                .map(|line| {
+                    scan_definition_where(line, note_dir, &mut graph.assets, wanted, &mut escape)
+                        .unwrap_or_else(|| {
+                            let line = escape(line);
+                            scan_assets_where(&line, note_dir, &mut graph.assets, wanted)
+                        })
+                })
+                .collect::<Vec<_>>()
+                .join("\n"),
+        }
     };
     let structured = structure::structure(&page.body, &mut prose, report);
     let blocks = structured.blocks;
     // The page itself was counted by `discover`; this adds its blocks.
     report.count_source(0, structured.count);
     report.tags_kept_literal += wrapped;
+    if outside.get() > 0 {
+        report.warn(
+            &page.note.rel,
+            format!(
+                "{} asset link(s) point outside the source folder and were not read; \
+                 kept as written",
+                outside.get()
+            ),
+        );
+    }
     if remaining > 0 {
         report.warn(
             &page.note.rel,
@@ -150,4 +205,32 @@ fn links_to_a_note(target: &str) -> bool {
     let path = target.split(['#', '?']).next().unwrap_or(target).trim();
     let lower = path.to_ascii_lowercase();
     lower.ends_with(".md") || lower.ends_with(".markdown")
+}
+
+/// Whether `target`, relative to the note, stays under the source folder.
+/// A lexical check first (no IO: a `..` that climbs above the root, an
+/// absolute path), then a symlink check on a file that exists, so a link
+/// planted inside the source cannot make the importer read outside it.
+fn inside_source(rel_dir: &str, target: &str, note_dir: &Path, root: &Path) -> bool {
+    let mut depth = rel_dir.split('/').filter(|s| !s.is_empty()).count();
+    let mut path = note_dir.to_path_buf();
+    for comp in Path::new(target).components() {
+        match comp {
+            Component::Normal(name) => {
+                depth += 1;
+                path.push(name);
+            }
+            Component::ParentDir => {
+                let Some(up) = depth.checked_sub(1) else {
+                    return false;
+                };
+                depth = up;
+                path.pop();
+            }
+            Component::CurDir => {}
+            Component::RootDir | Component::Prefix(_) => return false,
+        }
+    }
+    // A file that does not exist is reported missing by emit; nothing is read.
+    std::fs::canonicalize(&path).map_or(true, |real| real.starts_with(root))
 }

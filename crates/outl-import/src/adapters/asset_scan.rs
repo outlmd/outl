@@ -87,6 +87,70 @@ pub(crate) fn scan_assets_where(
     out
 }
 
+/// Scan one link reference definition (`[label]: dest "title"`) for a
+/// local file. Returns the [`asset_placeholder`] that replaces the whole
+/// line, or `None` when the line is not a definition or names no file the
+/// workspace should pull in (an anchor, a URL, a link `wanted` refuses).
+/// A footnote definition (`[^1]: text`) is prose, never a path.
+///
+/// `original` is what the line becomes when the file is not copied
+/// (`--no-assets`, a missing file). The label and the title are prose, so
+/// `escape` runs over them; the destination is a path and stays as written.
+pub(crate) fn scan_definition_where(
+    line: &str,
+    base_dir: &Path,
+    assets: &mut Vec<AssetRef>,
+    wanted: impl Fn(&str) -> bool,
+    mut escape: impl FnMut(&str) -> String,
+) -> Option<String> {
+    let line = line.trim();
+    let (label, dest) = split_definition(line)?;
+    if label.starts_with('^') || !wanted(dest) {
+        return None;
+    }
+    // `dest` borrows from `line`, so its offsets are pointer arithmetic.
+    let start = dest.as_ptr() as usize - line.as_ptr() as usize;
+    let end = start + dest.len();
+    let original = format!("{}{dest}{}", escape(&line[..start]), escape(&line[end..]));
+    let asset = classify(label, dest, &original, base_dir, false)?;
+    let idx = assets.len();
+    assets.push(asset);
+    Some(asset_placeholder(idx))
+}
+
+/// `[label]: dest` or `[label]: <dest>`, with an optional title after it,
+/// as `(label, dest)`. CommonMark: a non-empty label with no unescaped
+/// bracket, `:` straight after `]`, then whitespace.
+fn split_definition(line: &str) -> Option<(&str, &str)> {
+    let rest = line.strip_prefix('[')?;
+    let mut close = None;
+    let mut escaped = false;
+    for (i, c) in rest.char_indices() {
+        match c {
+            _ if escaped => escaped = false,
+            '\\' => escaped = true,
+            '[' => return None,
+            ']' => {
+                close = Some(i);
+                break;
+            }
+            _ => {}
+        }
+    }
+    let close = close?;
+    let label = &rest[..close];
+    let after = rest[close + 1..].strip_prefix(':')?;
+    if label.trim().is_empty() || !after.starts_with(char::is_whitespace) {
+        return None;
+    }
+    let after = after.trim_start();
+    let dest = match after.strip_prefix('<') {
+        Some(inner) => &inner[..inner.find('>')?],
+        None => after.split_whitespace().next()?,
+    };
+    Some((label, dest))
+}
+
 /// Classify a `[alias](target)` link into an [`AssetRef`], or `None`
 /// when the target isn't a file the workspace should pull in. `is_embed`
 /// is `true` for the image form `![alias](target)`.
@@ -327,5 +391,67 @@ mod tests {
         assert_eq!(out, "((outl-import-asset:0))");
         assert_eq!(assets.len(), 1);
         assert!(matches!(assets[0].source, AssetSource::Local(_)));
+    }
+
+    fn definition(line: &str) -> (Option<String>, Vec<AssetRef>) {
+        let mut assets = Vec::new();
+        let out = scan_definition_where(
+            line,
+            Path::new("/src/notes"),
+            &mut assets,
+            |_| true,
+            str::to_string,
+        );
+        (out, assets)
+    }
+
+    #[test]
+    fn a_definition_naming_a_local_file_becomes_a_placeholder() {
+        let (out, assets) = definition("[logo]: img/logo.png \"The logo\"");
+        assert_eq!(out.as_deref(), Some(asset_placeholder(0).as_str()));
+        assert_eq!(assets.len(), 1);
+        assert_eq!(assets[0].original, "[logo]: img/logo.png \"The logo\"");
+        assert!(
+            matches!(&assets[0].source, AssetSource::Local(p) if p == Path::new("/src/notes/img/logo.png"))
+        );
+    }
+
+    #[test]
+    fn an_angle_bracket_destination_may_hold_spaces() {
+        let (out, assets) = definition("[l]: <img/my logo.png>");
+        assert!(out.is_some());
+        assert!(
+            matches!(&assets[0].source, AssetSource::Local(p) if p == Path::new("/src/notes/img/my logo.png"))
+        );
+    }
+
+    #[test]
+    fn anchors_urls_and_footnotes_are_not_definition_assets() {
+        for line in [
+            "[t]: #top",
+            "[x]: https://example.com/a.png",
+            "[m]: mailto:a@b.c",
+            "[^1]: a footnote",
+            "[x]:nospace.png",
+            "[]: a.png",
+            "[a]b]: a.png",
+            "plain text",
+        ] {
+            let (out, assets) = definition(line);
+            assert!(out.is_none() && assets.is_empty(), "{line}");
+        }
+    }
+
+    #[test]
+    fn a_refused_definition_target_is_left_alone() {
+        let mut assets = Vec::new();
+        let out = scan_definition_where(
+            "[n]: other.md",
+            Path::new("/s"),
+            &mut assets,
+            |t| !t.ends_with(".md"),
+            str::to_string,
+        );
+        assert!(out.is_none() && assets.is_empty());
     }
 }

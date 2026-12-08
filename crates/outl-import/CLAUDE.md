@@ -224,6 +224,8 @@ For a docs tree, not an outliner export.
 - **`structure.rs`** walks comrak's AST but slices the *source* by node positions, so a block holds what the author wrote.
   The heading stack is document level only; inside a list item a heading is a plain block.
   Lines no node covers (link reference definitions) become paragraph blocks, so nothing vanishes.
+  They reach the prose hook as `TextKind::Unparsed`: each line is read as a definition first (`asset_scan::scan_definition_where`, a local file target is an asset, its label and title take the tag escape, its path never does), and anything else takes the tag escape.
+  The hook's `wanted` closure also refuses a target outside the source folder (`..`, absolute, symlink) and warns once per note.
   The heading marker stays in the text (issue 640 is open), like the Logseq adapter.
 - **`literal.rs`** asks `outl_md::inline::tokenize` which `#word` is a tag and wraps exactly those in a code span, the only inline form the tokenizer leaves alone.
   A re-tokenize is the safety net: never trade a literal for a hidden tag.

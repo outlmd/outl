@@ -320,12 +320,36 @@ fn assets_are_copied_and_a_missing_one_keeps_its_link() {
         md.contains("[setup guide](../setup.md)"),
         "a link to another note is a link, not an asset:\n{md}"
     );
-    assert_eq!(i.report.assets_copied, 1);
+    // The logo is referenced twice (content-addressed: one file on disk).
+    assert_eq!(i.report.assets_copied, 3);
     assert_eq!(i.report.assets_missing, 1);
     let copied: Vec<_> = std::fs::read_dir(i.ws.root.join("assets"))
         .expect("assets dir")
         .collect();
-    assert_eq!(copied.len(), 1);
+    assert_eq!(copied.len(), 2);
+}
+
+#[test]
+fn reference_definitions_are_not_tags_and_a_local_image_is_copied() {
+    let i = import_fixture();
+    let tags = tags_in_workspace(&i.ws);
+    assert!(
+        !tags.iter().any(|t| t == "top"),
+        "`[t]: #top` became a tag: {tags:?}"
+    );
+    assert!(
+        !tags.iter().any(|t| t == "brand"),
+        "a definition title became a tag: {tags:?}"
+    );
+    let stem = titles(&i.ws)
+        .into_iter()
+        .find_map(|(stem, title)| (title == "Fix #123 regression").then_some(stem))
+        .expect("regression page");
+    let md = page(&i.ws, &stem);
+    assert!(md.contains("[t]: `#top`"), "{md}");
+    assert!(md.contains("[site]: https://example.com"), "{md}");
+    assert!(md.contains("![logo.png](assets/"), "{md}");
+    assert!(!md.contains("img/logo.png"), "{md}");
 }
 
 #[test]
@@ -339,6 +363,15 @@ fn no_assets_flag_copies_nothing() {
     let report = import_into(&MarkdownAdapter, src.path(), &mut ws, &opts);
     assert_eq!(report.assets_copied, 0);
     assert!(page(&ws, "nested-guide").contains("![diagram](../../img/diagram.png)"));
+    let stem = titles(&ws)
+        .into_iter()
+        .find_map(|(stem, title)| (title == "Fix #123 regression").then_some(stem))
+        .expect("regression page");
+    let md = page(&ws, &stem);
+    assert!(md.contains("[logo]: img/logo.png"), "{md}");
+    assert!(md.contains("img/logo.png \"the `#brand` logo\""), "{md}");
+    let tags = tags_in_workspace(&ws);
+    assert!(!tags.iter().any(|t| t == "brand"), "{tags:?}");
 }
 
 #[test]

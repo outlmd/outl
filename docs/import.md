@@ -284,7 +284,7 @@ $ outl import markdown docs-tree imp --dry-run
 Import summary (markdown):
   pages:               20
   journals:            0
-  blocks:              53
+  blocks:              55
   block refs:          0 resolved, 0 page-fallback, 0 unresolved
   embeds:              0 block, 0 page
   tasks:               DONE: 1, TODO: 1
@@ -292,24 +292,24 @@ Import summary (markdown):
   slug collisions:     4
   artifacts stripped:  1 (id:: lines, #+ directives, LOGBOOK drawers, dropped frontmatter keys)
   decoded lossily:     1 files (not valid UTF-8, bad bytes became U+FFFD; see warnings)
-  tags kept literal:   4 (#word in prose wrapped in a code span, not indexed as a tag)
-  assets copied:       2 (0 KiB)
+  tags kept literal:   5 (#word in prose wrapped in a code span, not indexed as a tag)
+  assets copied:       3 (0 KiB)
   reconciliation:
     pages:             20/20 emitted (0 merged, 0 skipped)
-    blocks:            53/53 emitted (0 lifted to page props, 0 in skipped pages)
+    blocks:            55/55 emitted (0 lifted to page props, 0 in skipped pages)
     in the op log:     not measured: a dry-run writes nothing, so every count above stops at render
   warnings:            7
     [legacy/latin1.md] not valid UTF-8: decoded with U+FFFD replacement characters
-    [(graph)] not read, and not notes: 1 .json, 1 .png. A file a note links to is still pulled into assets/; dotfiles, node_modules and target are never entered
+    [(graph)] not read, and not notes: 1 .json, 2 .png. A file a note links to is still pulled into assets/; dotfiles, node_modules and target are never entered
     [foo.md] title collides with another page, renamed to `foo (foo.md)`
     [notes/index.md] title collides with another page, renamed to `index (notes)`
     [guides/README.md] title collides with another page, renamed to `README (guides)`
     [notes/setup.md] title collides with another page, renamed to `Setup (notes)`
-    [(graph)] 4 `#word` tokens in prose were wrapped in code spans so they stay text, not tags
+    [(graph)] 5 `#word` tokens in prose were wrapped in code spans so they stay text, not tags
 ```
 
-`assets copied: 2` is the dry-run estimate, which counts every referenced file as found.
-A real run copies the image and reports the missing one under `assets missing`.
+`assets copied: 3` is the dry-run estimate, which counts every referenced file as found.
+A real run copies the two images and reports the missing one under `assets missing`.
 
 ### What is read
 
@@ -362,7 +362,7 @@ The parse is CommonMark (setext headings, indented code, HTML blocks, nested lis
 | an indented code block | one fenced block (outl only has fences) |
 | a table, a block quote, an HTML block | one block holding the source lines |
 | `---` | a block `---` |
-| a link reference definition (`[x]: https://...`) | a block with the line |
+| a link reference definition (`[x]: https://...`) | a block with the line kept as written. A `#word` in it is wrapped like prose, so `[t]: #top` does not make a tag, and a local file target (`[logo]: img/logo.png`) is copied into `assets/` like any other relative file |
 
 The heading marker stays in the text because whether outl renders a heading block as a heading is still open (issue 640).
 When that is settled, the marker is what a later pass reads.
@@ -406,7 +406,7 @@ An image or file linked with a relative path (`![diagram](../../img/diagram.png)
 A missing file keeps its original text and is counted under `assets missing`.
 A link to another note (`[setup](../guides/setup.md#install)`) stays a link: copying a note into `assets/` would not link it to anything.
 Links between notes are not rewritten to `[[page]]` references.
-A relative target that climbs out of the folder (`../../outside.png`) is read like any other, since the scan does no file IO of its own.
+A target outside the source folder (`../../outside.png` above the root, an absolute path, or a symlink that leads out) is never read: the link is kept as written and the note gets a warning.
 
 ### Encoding and size
 

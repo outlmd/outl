@@ -1,6 +1,6 @@
 //! Structure stage: Markdown source → outline blocks.
 
-use super::structure::structure;
+use super::structure::{structure, TextKind};
 use crate::ir::{BlockContent, ImportBlock, Inline, TaskState};
 use crate::report::ImportReport;
 
@@ -34,7 +34,7 @@ fn dump(blocks: &[ImportBlock], depth: usize, out: &mut Vec<String>) {
 /// text shows its newlines as `\n`).
 fn outline(md: &str) -> Vec<String> {
     let mut report = ImportReport::new("markdown");
-    let s = structure(md, &mut |t: &str| t.to_string(), &mut report);
+    let s = structure(md, &mut |t: &str, _| t.to_string(), &mut report);
     let mut out = Vec::new();
     dump(&s.blocks, 0, &mut out);
     out.iter().map(|l| l.replace('\n', "\\n")).collect()
@@ -98,7 +98,7 @@ fn task_items_map_to_todo_and_done() {
     let mut report = ImportReport::new("markdown");
     let s = structure(
         "- [ ] open\n- [x] closed\n- [X] also closed\n- plain\n",
-        &mut |t: &str| t.to_string(),
+        &mut |t: &str, _| t.to_string(),
         &mut report,
     );
     let texts: Vec<String> = s.blocks.iter().map(text_of).collect();
@@ -138,7 +138,7 @@ fn indented_code_becomes_a_fence() {
     let mut report = ImportReport::new("markdown");
     let s = structure(
         "para\n\n    let x = 1;\n    let y = 2;\n",
-        &mut |t: &str| t.to_string(),
+        &mut |t: &str, _| t.to_string(),
         &mut report,
     );
     assert_eq!(s.blocks.len(), 2);
@@ -211,7 +211,7 @@ fn non_ascii_text_is_sliced_on_character_boundaries() {
 fn a_hundred_thousand_lines_structure_in_one_pass() {
     let md: String = (0..100_000).map(|i| format!("line {i}\n\n")).collect();
     let mut report = ImportReport::new("markdown");
-    let s = structure(&md, &mut |t: &str| t.to_string(), &mut report);
+    let s = structure(&md, &mut |t: &str, _| t.to_string(), &mut report);
     assert_eq!(s.count, 100_000);
 }
 
@@ -219,7 +219,7 @@ fn a_hundred_thousand_lines_structure_in_one_pass() {
 fn absurdly_deep_lists_do_not_overflow_the_stack() {
     let md = format!("{}x\n", "- ".repeat(5_000));
     let mut report = ImportReport::new("markdown");
-    let s = structure(&md, &mut |t: &str| t.to_string(), &mut report);
+    let s = structure(&md, &mut |t: &str, _| t.to_string(), &mut report);
     assert!(s.count >= 1);
 }
 
@@ -230,7 +230,7 @@ fn prose_hook_sees_prose_and_html_but_never_code() {
     let mut report = ImportReport::new("markdown");
     structure(
         md,
-        &mut |t: &str| {
+        &mut |t: &str, _| {
             seen.push(t.to_string());
             t.to_string()
         },
@@ -246,7 +246,7 @@ fn html_block_text_goes_through_the_prose_hook() {
     let md = "<p align=\"center\">\n  <a href=\"#install\">Install</a> see #123\n</p>\n";
     let s = structure(
         md,
-        &mut |t: &str| {
+        &mut |t: &str, _| {
             seen.push(t.to_string());
             t.replace("#123", "`#123`")
         },
@@ -256,4 +256,27 @@ fn html_block_text_goes_through_the_prose_hook() {
     assert!(seen[0].contains("href=\"#install\""));
     let text = text_of(&s.blocks[0]);
     assert!(text.contains("see `#123`"), "{text}");
+}
+
+#[test]
+fn lines_in_no_node_reach_the_hook_as_unparsed() {
+    let mut report = ImportReport::new("markdown");
+    let mut seen: Vec<(String, TextKind)> = Vec::new();
+    let md = "# T\n\nbody\n\n[t]: #top\n[u]: x.png\n";
+    structure(
+        md,
+        &mut |t: &str, k| {
+            seen.push((t.to_string(), k));
+            t.to_string()
+        },
+        &mut report,
+    );
+    assert_eq!(
+        seen,
+        [
+            ("T".to_string(), TextKind::Prose),
+            ("body".to_string(), TextKind::Prose),
+            ("[t]: #top\n[u]: x.png".to_string(), TextKind::Unparsed),
+        ]
+    );
 }

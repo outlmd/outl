@@ -16,6 +16,14 @@ pub const PNG: &[u8] = &[
     0x42, 0x60, 0x82,
 ];
 
+/// A second image whose bytes differ from [`PNG`]: assets are
+/// content-addressed, so identical bytes would collapse into one file.
+pub fn logo_png() -> Vec<u8> {
+    let mut bytes = PNG.to_vec();
+    bytes.push(0x00);
+    bytes
+}
+
 pub fn fixture_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/markdown-docs")
 }
@@ -45,6 +53,7 @@ pub fn materialise() -> tempfile::TempDir {
     copy_tree(&fixture_dir(), dir.path());
     let root = dir.path();
     put(root, "img/diagram.png", PNG);
+    put(root, "notes/img/logo.png", &logo_png());
     put(
         root,
         "legacy/latin1.md",
