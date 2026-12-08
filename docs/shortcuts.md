@@ -63,6 +63,7 @@ Only [`client-parity.md`](client-parity.md) is generated.
 | Open **yesterday's** / **tomorrow's** journal, anchored on today | `/yesterday` / `/tomorrow` | quick switcher: "Open yesterday's journal" / "Open tomorrow's journal" | quick switcher: "Open yesterday's journal" / "Open tomorrow's journal" |
 | Export the workspace as plain Markdown (copies it out; the `.md` files on disk are already plain Markdown) | _not in the terminal_; `outl export md <page>` exports one page from a shell (see [`cli.md`](cli.md)) | quick switcher: "Export as Markdown" | Devices sheet, Export as Markdown row |
 | Toggle sidebar | `Ctrl+E` | `Cmd/Ctrl+Shift+E` | _(single pane)_ |
+| Cycle focus between visible regions | `F6` / `Shift+F6` (outline and open sidebar, Normal mode) | `F6` / `Shift+F6` | _(single pane)_ |
 | Toggle focus mode (outline only) | `z f` (chord; `F` is find-backward and a terminal sees `Ctrl+Shift+F` as `Ctrl+F`) | `Cmd/Ctrl+Shift+F` | focus button in the capsule |
 | Quick capture to today | _open today and add a block_ | `Cmd/Ctrl+Shift+Space` (from anywhere) | capture button / `outl://capture` |
 | Sync panel (pending per device, merged edits, undo) | `:sync` | Settings, Sync | Devices sheet |

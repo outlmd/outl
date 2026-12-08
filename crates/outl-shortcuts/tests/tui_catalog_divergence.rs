@@ -313,6 +313,8 @@ const AGREED: &[(&str, Mode, Action)] = &[
     ("Ctrl+Shift+b", Mode::Global, Action::ToggleBacklinks),
     // The `Ctrl+E` arm matches both cases.
     ("Ctrl+Shift+e", Mode::Global, Action::ToggleSidebar),
+    ("F6", Mode::Normal, Action::CycleRegionFocus),
+    ("Shift+F6", Mode::Normal, Action::CycleRegionFocus),
     // `/` is vim's search key on both: the TUI's Normal arm opens the
     // find bar, the slash menu it used to open moved to `\`.
     ("/", Mode::Normal, Action::FindInPage),

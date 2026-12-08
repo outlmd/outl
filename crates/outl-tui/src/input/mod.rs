@@ -164,8 +164,56 @@ pub(super) fn cursor_inside_open_fence(text: &str, cursor: usize) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{cursor_inside_open_fence, is_typed_text};
-    use crossterm::event::KeyModifiers;
+    use super::{cursor_inside_open_fence, handle_normal_key, is_typed_text};
+    use crate::state::App;
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    use outl_core::{id::ActorId, workspace::Workspace};
+
+    #[test]
+    fn f6_refocuses_the_open_sidebar_after_escape() {
+        let dir = tempfile::tempdir().unwrap();
+        let actor = ActorId::new();
+        let ws = Workspace::open_in_memory(actor).unwrap();
+        let mut app = App::new_for_tests(
+            dir.path().to_path_buf(),
+            ws,
+            actor,
+            crate::theme::default_theme(),
+            false,
+        )
+        .unwrap();
+        let f6 = KeyEvent::new(KeyCode::F(6), KeyModifiers::NONE);
+        let ctrl_e = KeyEvent::new(KeyCode::Char('e'), KeyModifiers::CONTROL);
+
+        handle_normal_key(&mut app, f6).unwrap();
+        assert!(!app.show_sidebar);
+        assert!(app.sidebar_focus.is_none());
+
+        handle_normal_key(&mut app, ctrl_e).unwrap();
+        assert!(app.show_sidebar);
+        assert!(app.sidebar_focus.is_some());
+
+        handle_normal_key(&mut app, KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)).unwrap();
+        assert!(app.show_sidebar);
+        assert!(app.sidebar_focus.is_none());
+
+        app.focus_mode = true;
+        handle_normal_key(&mut app, f6).unwrap();
+        assert!(app.sidebar_focus.is_none());
+        app.focus_mode = false;
+
+        handle_normal_key(&mut app, f6).unwrap();
+        assert!(app.show_sidebar);
+        assert!(app.sidebar_focus.is_some());
+
+        let shift_f6 = KeyEvent::new(KeyCode::F(6), KeyModifiers::SHIFT);
+        handle_normal_key(&mut app, shift_f6).unwrap();
+        assert!(app.show_sidebar);
+        assert!(app.sidebar_focus.is_none());
+
+        handle_normal_key(&mut app, ctrl_e).unwrap();
+        assert!(!app.show_sidebar);
+    }
 
     #[test]
     fn plain_typing_is_text() {

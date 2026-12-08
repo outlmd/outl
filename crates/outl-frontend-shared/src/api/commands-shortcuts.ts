@@ -53,6 +53,7 @@ export type Action =
   | { kind: "OpenCommandPalette" }
   | { kind: "ToggleHelp" }
   | { kind: "ToggleSidebar" }
+  | { kind: "CycleRegionFocus" }
   | { kind: "ToggleBacklinks" }
   | { kind: "QuickCapture" }
   | { kind: "ExportMarkdown" }

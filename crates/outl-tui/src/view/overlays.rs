@@ -1041,6 +1041,7 @@ fn help_tab_body(tab: usize, theme: &Theme, icons: &crate::icons::IconSet) -> Ve
         "Sidebar" => vec![
             Line::from(Span::styled("Open / close", theme.help_title)),
             Line::from("  Ctrl+E      toggle sidebar (opens with focus on Pinned)"),
+            Line::from("  F6 / S-F6   move focus between the outline and open sidebar"),
             Line::from("  Esc         return focus to the outline (sidebar stays open)"),
             Line::from(""),
             Line::from(Span::styled("Inside the sidebar", theme.help_title)),

@@ -171,6 +171,11 @@ pub fn support(action: Action) -> ClientSupport {
         Action::OpenCommandPalette => row!(Full, Full, Full),
         Action::ToggleHelp => row!(Full, Full, Full),
         Action::ToggleSidebar => row!(Full, Full, NotApplicable(why::MOBILE_SINGLE_PANE)),
+        Action::CycleRegionFocus => row!(
+            Full,
+            Native("The desktop handles F6 directly across all keyboard modes."),
+            NotApplicable(why::MOBILE_SINGLE_PANE)
+        ),
         Action::ToggleBacklinks => row!(
             Partial(why::TUI_HIDES_BACKLINKS),
             Full,
@@ -535,7 +540,7 @@ mod tests {
                 let _ = s.get(client);
             }
         }
-        assert_eq!(Action::ALL.len(), 94, "Action::ALL changed size");
+        assert_eq!(Action::ALL.len(), 95, "Action::ALL changed size");
     }
 
     #[test]

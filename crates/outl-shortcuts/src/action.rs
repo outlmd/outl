@@ -26,6 +26,8 @@ pub enum Action {
     ToggleHelp,
     /// Toggle the left sidebar.
     ToggleSidebar,
+    /// Cycle keyboard focus between visible regions.
+    CycleRegionFocus,
     /// Fold or unfold the Backlinks section below the outline.
     ToggleBacklinks,
     /// Open the settings modal.
@@ -374,6 +376,7 @@ impl Action {
         Action::OpenCommandPalette,
         Action::ToggleHelp,
         Action::ToggleSidebar,
+        Action::CycleRegionFocus,
         Action::ToggleBacklinks,
         Action::OpenSettings,
         Action::QuickCapture,

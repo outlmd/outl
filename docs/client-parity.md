@@ -52,6 +52,7 @@ It is the string the client shows when the user reaches for the action, so it is
 | `OpenCommandPalette` | ✅ | ✅ | ✅ |
 | `ToggleHelp` | ✅ | ✅ | ✅ |
 | `ToggleSidebar` | ✅ | ✅ | — _Mobile is single-pane — the page switcher replaces the sidebar._ |
+| `CycleRegionFocus` | ✅ | ✅ _native — The desktop handles F6 directly across all keyboard modes._ | — _Mobile is single-pane — the page switcher replaces the sidebar._ |
 | `ToggleBacklinks` | ⚠️ The terminal hides the whole backlinks panel with `Ctrl+B` instead of folding it under its header, and it shows again the next time you open outl. A fold made in the desktop app does not hide the panel here. | ✅ | ❌ Backlinks can't be folded on the phone yet, so they always show below the page, even when you folded them in the desktop app. Scroll past them to reach nested pages. |
 | `OpenSettings` | ✅ | ✅ | ✅ |
 | `QuickCapture` | ❌ The terminal has no capture box yet; open today's journal and add a block. | ✅ | ✅ |

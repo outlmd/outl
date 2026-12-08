@@ -16,6 +16,7 @@ fn name(a: Action) -> &'static str {
         Action::OpenCommandPalette => "OpenCommandPalette",
         Action::ToggleHelp => "ToggleHelp",
         Action::ToggleSidebar => "ToggleSidebar",
+        Action::CycleRegionFocus => "CycleRegionFocus",
         Action::ToggleBacklinks => "ToggleBacklinks",
         Action::OpenSettings => "OpenSettings",
         Action::QuickCapture => "QuickCapture",
@@ -131,4 +132,4 @@ fn all_matches_the_enum() {
 
 /// Bumped together with a new variant. The `name` match above is
 /// what makes forgetting impossible: it will not compile.
-const EXPECTED_VARIANTS: usize = 94;
+const EXPECTED_VARIANTS: usize = 95;

@@ -12,9 +12,30 @@ use crate::actions::block::InsertCursor;
 use crate::state::{App, PendingInputOp};
 use anyhow::Result;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use outl_shortcuts::{lookup, Action, ChordSequence, Mode};
 
 pub(crate) fn handle_normal_key(app: &mut App, key: KeyEvent) -> Result<bool> {
-    // Plugin keybindings get first crack — but `try_plugin_binding`
+    if !app.show_help
+        && app.pending_page_action.is_none()
+        && app.pending_input_op.is_none()
+        && app.pending_chord.is_none()
+        && matches!(key.code, KeyCode::F(_))
+        && super::chord_adapter::chord_from_key(key).is_some_and(|chord| {
+            lookup(Mode::Normal, &ChordSequence::chord(chord)) == Some(Action::CycleRegionFocus)
+        })
+    {
+        app.pending_plugin_chord = None;
+        if app.show_sidebar && !app.focus_mode {
+            if app.sidebar_focus.is_some() {
+                app.sidebar_blur();
+            } else {
+                app.sidebar_open_focused();
+            }
+        }
+        return Ok(false);
+    }
+
+    // For the remaining keys, `try_plugin_binding`
     // refuses to shadow any native action (see `super::plugin_chord`),
     // so this never steals a key the user expects to do its built-in
     // thing. We must not fire while a help popup, sidebar focus, or a
