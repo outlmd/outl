@@ -321,6 +321,7 @@ export function createMockBackend(ws = new MockWorkspace(), today = new Date()) 
       pages: ws.pages.size,
       assets: 0,
     }),
+    share_export: () => null,
     outl_emoji_search: () => [],
     outl_peer_list: () => [
       { node_id: "9f3a2c1d", alias: "MacBook", added_at: "2026-09-01T10:00:00Z" },

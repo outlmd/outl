@@ -34,7 +34,8 @@ fn main() {
         //
         // `ios_bonjour.rs` calls INTO Swift (`OutlBonjour.swift`'s two
         // `@_cdecl` exports), as does `bg_sync/console.rs`
-        // (`OutlBackgroundRefresh.swift`'s `outl_ios_log_line`), and Xcode compiles that Swift *after* cargo
+        // (`OutlBackgroundRefresh.swift`'s `outl_ios_log_line`) and `ios_share.rs`
+        // (`OutlShareSheet.swift`'s `outl_ios_share_file`), and Xcode compiles that Swift *after* cargo
         // runs. The staticlib does not care — an archive carries undefined
         // symbols and Xcode resolves them at the final `libapp.a` + Swift
         // link, which is the only artifact iOS ships. The cdylib does: it
@@ -56,6 +57,7 @@ fn main() {
             "_outl_ios_bonjour_start",
             "_outl_ios_bonjour_publish",
             "_outl_ios_log_line",
+            "_outl_ios_share_file",
         ] {
             println!("cargo:rustc-link-arg-cdylib=-Wl,-U,{symbol}");
         }

@@ -312,6 +312,30 @@ The simulator has no `BGTaskScheduler` daemon, so `submit` always fails there an
 
 ---
 
+## Sharing an export
+
+**The default install is not browsable in the Files app.**
+The workspace and the `outl-export-<stamp>` folder that Export as Markdown writes live in the app's sandbox, and `Info.plist` sets neither `UIFileSharingEnabled` nor `LSSupportsOpeningDocumentsInPlace`.
+Turning those on exposes the live workspace to other apps, which is a separate decision and not part of this feature.
+So the share sheet is the way out for someone with no computer.
+
+After a successful export the Devices sheet calls `share_export(dir)`:
+
+1. `outl_actions::resolve_export_dir` accepts only an `outl-export-*` folder directly under the export parent, because the path comes from the webview.
+2. `outl_actions::zip_export` writes `outl-export-<stamp>.zip` into `tmp/outl-share/`, and removes older zips there first.
+3. `ios_share.rs` calls the C export `outl_ios_share_file(path)`, and `OutlShareSheet.swift` presents `UIActivityViewController` on the main queue, from the top view controller.
+   On iPad it anchors the popover to the center of the view, because a sheet with no anchor crashes there.
+
+Save to Files, iCloud Drive, AirDrop and other apps all take the zip.
+The zip is removed when the sheet closes, completed or cancelled, and only if `StagedExport.isDisposable` says it is an `outl-export-*.zip` file.
+The Markdown folder is never deleted.
+The command resolves once the sheet is queued, so a cancel is not an error.
+A third-party extension that reads the file lazily after the sheet closes could in theory lose it; the next share prunes anything left behind.
+
+`outl_ios_share_file` is a Swift export the cdylib link leaves unresolved, so `build.rs` lists `_outl_ios_share_file` next to the Bonjour and log symbols.
+
+---
+
 ## LAN peer discovery (Bonjour, and why not multicast)
 
 Same-LAN peer discovery ([issue #149](https://github.com/outlmd/outl/issues/149)) reaches every client through `outl-sync-iroh`'s `bind::attach_mdns`, but iOS is the one platform that cannot take the path behind it.

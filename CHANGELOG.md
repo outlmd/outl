@@ -8,6 +8,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 ### Added
 
 - In the TUI, press `F6` or `Shift+F6` to return focus to the open sidebar after `Esc`.
+- On iPhone and iPad, Export as Markdown now opens the share sheet with a zip of the export, so you can save it to Files, put it in iCloud Drive or AirDrop it ([#571](https://github.com/outlmd/outl/issues/571)).
 
 ## [0.14.0] — 2026-12-07
 

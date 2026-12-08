@@ -13,6 +13,7 @@
 //!   phase 1 — previously desktop-only).
 //! - [`theme`] — thin wrappers over `outl_tauri_shared::commands::theme`.
 //! - [`bg_windows`] — the background-window log Settings reads (mobile only).
+//! - [`export_share`] — hand an export zip to the iOS share sheet (mobile only).
 //!
 //! Every command is re-exported at this level so
 //! `tauri::generate_handler!` in `lib.rs` doesn't have to know about
@@ -26,6 +27,7 @@ pub(crate) mod boot;
 pub(crate) mod capture;
 pub(crate) mod editor;
 pub(crate) mod exec;
+pub(crate) mod export_share;
 pub(crate) mod graph;
 pub(crate) mod history;
 pub(crate) mod insert;
@@ -54,6 +56,7 @@ pub(crate) use boot::*;
 pub(crate) use capture::*;
 pub(crate) use editor::*;
 pub(crate) use exec::*;
+pub(crate) use export_share::*;
 pub(crate) use graph::*;
 pub(crate) use history::*;
 pub(crate) use insert::*;

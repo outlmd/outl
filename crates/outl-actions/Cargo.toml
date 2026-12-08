@@ -32,6 +32,9 @@ chrono-tz = { workspace = true }
 tracing = { workspace = true }
 fs2 = { workspace = true }
 walkdir = "2"
+# `export_zip` only. Default features off: they pull bzip2, zstd, lzma, aes and
+# `time`. `deflate-flate2-zlib-rs` reuses the flate2 + zlib-rs already in the lock.
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 yrs = { workspace = true }
 ulid = { workspace = true }
 

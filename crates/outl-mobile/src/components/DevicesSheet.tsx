@@ -44,12 +44,19 @@ import {
   peerPairHost,
   peerPairJoin,
 } from "@outl/shared/api/commands";
-import { deviceActivity, exportMarkdown, mergedEdits, undoMergedEdit } from "@outl/shared/api/trust";
+import {
+  deviceActivity,
+  exportMarkdown,
+  mergedEdits,
+  shareExport,
+  undoMergedEdit,
+} from "@outl/shared/api/trust";
 import type { PeerDto, PeerStatusDto } from "@outl/shared/api/types";
 import { PairingQR, peersAfterFailedProbe } from "@outl/shared/peers";
 
 import { createSheetDrag } from "../lib/sheet-drag";
 import { haptic } from "../lib/haptics";
+import { detectIOS } from "../lib/platform";
 import { Toast } from "./Toast";
 import { DeviceNameRow } from "./devices/DeviceNameRow";
 import { ExportRow } from "./devices/ExportRow";
@@ -441,7 +448,10 @@ export function DevicesSheet(props: DevicesSheetProps) {
 
           <WorkspaceChanges activity={loadedActivity()} />
           <MergedEditsSection load={mergedEdits} undo={undoMergedEdit} />
-          <ExportRow onExport={() => exportMarkdown()} />
+          <ExportRow
+            onExport={() => exportMarkdown()}
+            onShare={detectIOS() ? (d) => shareExport(d) : undefined}
+          />
         </div>
       </div>
 

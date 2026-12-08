@@ -50,6 +50,7 @@ That file rides the file-sync surface (Syncthing / Dropbox / NFS / git all repli
 
 | Snapshot / restore a workspace locally (git-backed; the git dir lives **outside** the workspace, so no file transport replicates it and the user's own repo in that folder is never touched). Use `git_available`, never a raw `git` spawn | `outl_actions::backup::{init, snapshot, snapshot_best_effort, list, restore, repo_dir, git_available, is_initialized, BackupRepo, BackupEntry, BackupError}` + `outl_config::BackupCfg` | `crates/outl-actions/src/backup/` |
 | Wire a client up to periodic backups — one call, detached thread, interval floor read back out of git, never on the edit or quit path | `outl_actions::backup::{spawn_auto_pass, BackupRoot, maybe_snapshot, STARTUP_DELAY}` | `crates/outl-actions/src/backup/auto.rs` |
+| Pack an export folder into one `outl-export-<stamp>.zip` for the iOS share sheet; guard the webview-supplied folder path first (only `outl-export-*` directly under the export parent) | `outl_actions::{zip_export, resolve_export_dir}` | `crates/outl-actions/src/export_zip.rs` |
 
 Also block any `reconcile_md(.., None)` outside a test.
 Matching level 3 trashes the blocks it can't place, and `outl-md`'s hard rule is that they are recorded in `orphans.log` first — passing `None` is how the desktop and mobile boot paths deleted silently.
