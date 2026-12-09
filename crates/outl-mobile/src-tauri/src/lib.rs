@@ -51,6 +51,9 @@ mod commands;
 // socket-level mDNS every other platform uses is unavailable here.
 #[cfg(target_os = "ios")]
 mod ios_bonjour;
+// iOS-only: the system share sheet for an export zip (`OutlShareSheet.swift`).
+#[cfg(target_os = "ios")]
+mod ios_share;
 mod iroh_sync;
 mod plugin_service;
 mod state;
@@ -465,6 +468,7 @@ pub fn run() {
             journal_stream_days,
             device_activity,
             export_markdown,
+            share_export,
             merged_edits,
             drain_capture_inbox,
             undo_merged_edit,

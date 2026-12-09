@@ -11,3 +11,14 @@ export function detectAndroid(): boolean {
     return false;
   }
 }
+
+/** Whether this build runs on iOS. Gates what only the iOS shell can do,
+ *  such as the share sheet. `platform()` throws in a plain-browser dev
+ *  server (no Tauri), so default to false there. */
+export function detectIOS(): boolean {
+  try {
+    return platform() === "ios";
+  } catch {
+    return false;
+  }
+}

@@ -52,6 +52,15 @@ export function exportMarkdown(destDir: string | null = null): Promise<ExportRep
 }
 
 /**
+ * Zip an export folder and open the system share sheet on it. Registered
+ * by `outl-mobile` only, and does something only on iOS. It resolves once
+ * the sheet is queued, so a cancelled sheet is a resolved promise.
+ */
+export function shareExport(dir: string): Promise<void> {
+  return invoke<void>("share_export", { dir });
+}
+
+/**
  * A concurrent edit the CRDT merged on sync, as returned by
  * `merged_edits`. Mirrors `MergedEditDto` in `outl-tauri-shared`.
  * `ours` is this device's text before the merge, `merged` what the block

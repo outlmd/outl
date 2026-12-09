@@ -356,6 +356,8 @@ The Devices sheet also shows:
 - who wrote what: a bar and a card per device with its count of changes;
 - the concurrent edits outl merged this session, each with a word diff and an **Undo**, only when there are any;
 - **Export as Markdown**, a quiet row at the bottom that copies every page and attachment into a new folder next to the workspace.
+  On iPhone and iPad the share sheet opens when it finishes, with one zip of that folder, so you can save it to Files, put it in iCloud Drive or AirDrop it.
+  A **Share export** button brings the sheet back if you dismissed it.
 
 ### The sync dot
 
@@ -433,7 +435,7 @@ The workspace is a folder in the app's own storage.
 Because iOS does not list the app's storage in the Files app, the supported ways to get notes out are:
 
 - sync them to a computer, where they are plain `.md` files you can open anywhere;
-- **Export as Markdown** from the Devices sheet, which writes a copy next to the workspace folder.
+- **Export as Markdown** from the Devices sheet, which writes a copy next to the workspace folder and, on iPhone and iPad, offers it as a zip through the share sheet.
 
 The folder layout and the file format are the same everywhere: [markdown-format.md](markdown-format.md).
 

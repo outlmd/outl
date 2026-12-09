@@ -48,6 +48,7 @@
 		F0A1B2C00000000001000011 /* OutlTextScale.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0A1B2C00000000001000012 /* OutlTextScale.swift */; };
 		F0A1B2C00000000001000013 /* OutlContextMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0A1B2C00000000001000014 /* OutlContextMenu.swift */; };
 		F0A1B2C0000000000100000D /* OutlBonjour.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0A1B2C0000000000100000E /* OutlBonjour.swift */; };
+		F0A1B2C00000000001000015 /* OutlShareSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0A1B2C00000000001000016 /* OutlShareSheet.swift */; };
 		F0BEB4AE563193FCE5465D6D /* Metal.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 04D1082CDE08E6CFF900477A /* Metal.framework */; };
 /* End PBXBuildFile section */
 
@@ -132,6 +133,7 @@
 		F0A1B2C00000000001000012 /* OutlTextScale.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutlTextScale.swift; sourceTree = "<group>"; };
 		F0A1B2C00000000001000014 /* OutlContextMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutlContextMenu.swift; sourceTree = "<group>"; };
 		F0A1B2C0000000000100000E /* OutlBonjour.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutlBonjour.swift; sourceTree = "<group>"; };
+		F0A1B2C00000000001000016 /* OutlShareSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutlShareSheet.swift; sourceTree = "<group>"; };
 		F164B16BCE3D8D774DEB42C9 /* QuartzCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuartzCore.framework; path = System/Library/Frameworks/QuartzCore.framework; sourceTree = SDKROOT; };
 		0364CF0000000000000000F1 /* Outl.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Outl.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -323,6 +325,7 @@
 				F0A1B2C00000000001000012 /* OutlTextScale.swift */,
 				F0A1B2C00000000001000014 /* OutlContextMenu.swift */,
 				F0A1B2C0000000000100000E /* OutlBonjour.swift */,
+				F0A1B2C00000000001000016 /* OutlShareSheet.swift */,
 				0363B2000000000000000002 /* OutlCaptureInbox.swift */,
 				0363C3000000000000000002 /* OutlAddToTodayIntent.swift */,
 				941954E8B021B2B253747A0D /* bindings */,
@@ -518,6 +521,7 @@
 				F0A1B2C00000000001000011 /* OutlTextScale.swift in Sources */,
 				F0A1B2C00000000001000013 /* OutlContextMenu.swift in Sources */,
 				F0A1B2C0000000000100000D /* OutlBonjour.swift in Sources */,
+				F0A1B2C00000000001000015 /* OutlShareSheet.swift in Sources */,
 				0363B2000000000000000001 /* OutlCaptureInbox.swift in Sources */,
 				0363C3000000000000000001 /* OutlAddToTodayIntent.swift in Sources */,
 				0363A1000000000000000017 /* OpenQuickAddIntent.swift in Sources */,

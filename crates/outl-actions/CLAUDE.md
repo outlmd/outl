@@ -605,6 +605,8 @@ The root [`CLAUDE.md`](../../CLAUDE.md#reuse-first) "Reuse-first" section docume
 
 - `device_activity(ws, local)`: ops and newest HLC wall time per actor in the resident log, plus `complete` (false after a snapshot boot, when the counts only cover ops since the snapshot). The local actor always gets a row.
 - `export_markdown(root, dest_parent, stamp)`: copies `journals/**/*.md`, `pages/**/*.md` and `assets/**` into a fresh `outl-export-<stamp>` folder (suffixing `-2`, `-3` on collision). Sidecars, `ops/` and dotfiles stay behind. It is a copy, not a render: the `.md` on disk is already clean (invariant 2).
+- `zip_export(export_dir, out_dir)` (`export_zip.rs`): packs one export folder into `<out_dir>/<folder name>.zip`, every entry under `<folder name>/` with `/` separators, so a phone can hand it to the share sheet. It prunes earlier `outl-export-*.zip` in `out_dir`, skips symlinks and refuses an `out_dir` inside the folder. It never touches the Markdown folder.
+- `resolve_export_dir(export_parent, dir)`: the guard for a path that came from the webview. Only an existing `outl-export-*` folder directly under `export_parent` passes, so a command cannot be turned into "zip any folder".
 
 ### Journal stream reads
 

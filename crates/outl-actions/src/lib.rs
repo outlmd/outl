@@ -74,6 +74,7 @@ pub mod desync;
 pub mod error;
 pub mod exec;
 pub mod export_md;
+pub mod export_zip;
 pub mod graph;
 pub mod history;
 pub mod index;
@@ -151,6 +152,7 @@ pub use desync::{recover_desynced_projection, scan_for_desynced_projections};
 pub use error::ActionError;
 pub use exec::{run_code_block, ExecOutputDto, RunCodeBlockOutcome};
 pub use export_md::{export_markdown, ExportReport};
+pub use export_zip::{resolve_export_dir, zip_export};
 pub use graph::{GraphEdge, GraphNode, PageGraph};
 pub use history::{restore_page_md, HistoryStacks, DEFAULT_HISTORY_CAP};
 pub use journal::{

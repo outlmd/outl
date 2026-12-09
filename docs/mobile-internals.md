@@ -334,6 +334,9 @@ See [`outl-sync-iroh/CLAUDE.md`](../crates/outl-sync-iroh/CLAUDE.md) for what th
   The export lands in the **parent of the workspace folder**, which on the default local root is inside the app's own storage.
   `Info.plist` sets neither `UIFileSharingEnabled` nor `LSSupportsOpeningDocumentsInPlace`, so the Files app does not list it.
   The old line here said it shows up in Files through iCloud Drive; that only held when the workspace lived in an iCloud container, which no build offers now.
+  On iOS the row therefore hands the result to the share sheet: `DevicesSheet` passes `onShare` (`shareExport`, gated by `detectIOS()`) and `ExportRow` calls it after a successful export, keeps a **Share export** button for a second try, and shows only the folder name instead of the sandbox path.
+  A cancelled sheet resolves like a finished one and shows nothing; only a rejection shows a quiet status line.
+  Android and the browser keep the plain report with the path.
 - **Trash**: `components/TrashSheet.tsx`, opened from Settings → Trash and the search palette's "Open trash".
   The restore rules come from `@outl/shared/trust`'s `createTrashRestore`, shared with the desktop `TrashPanel`.
 - **Saved mark**: `lib/saved.ts`; `Journal`'s commit marks a block only after `edit_block` resolves, `BlockRow` renders the dot.

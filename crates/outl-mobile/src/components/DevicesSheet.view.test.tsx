@@ -41,6 +41,7 @@ vi.mock("@outl/shared/api/commands", () => ({
 vi.mock("@outl/shared/api/trust", () => ({
   deviceActivity: bridge.deviceActivity,
   exportMarkdown: bridge.exportMarkdown,
+  shareExport: vi.fn(),
   mergedEdits: bridge.mergedEdits,
   undoMergedEdit: bridge.undoMergedEdit,
 }));

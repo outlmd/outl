@@ -27,7 +27,7 @@
 
 #[cfg(test)]
 mod tests {
-    use outl_shortcuts::{capability_support, Capability, Support};
+    use outl_shortcuts::{capability_support, support, Action, Capability, Support};
 
     /// Referencing a command as a function *item* (never calling it)
     /// proves the path still resolves in `crate::commands`, without
@@ -192,6 +192,34 @@ mod tests {
              asserted above, addressed to the citing block's own page. `Full` here is a claim \
              about every one of them; drop a row from the sheet and this is the \
              assertion that has to change with it.",
+        );
+
+        // The phone reaches the folder through the share sheet, because the
+        // sandbox is not browsable in Files. `Full` for Export on mobile
+        // includes that way out, so the command, its registration and the
+        // Swift half of the C symbol have to stay.
+        let _ = crate::commands::share_export;
+        registered(&["share_export"]);
+        assert_eq!(
+            support(Action::ExportMarkdown).mobile,
+            Support::Full,
+            "outl-mobile registers share_export (ExportRow's Share button on iOS) \
+             - the catalog's ExportMarkdown verdict for mobile must track that.",
+        );
+        let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let swift = std::fs::read_to_string(
+            manifest.join("gen/apple/Sources/outl-mobile/OutlShareSheet.swift"),
+        )
+        .expect("OutlShareSheet.swift is readable");
+        let rust = std::fs::read_to_string(manifest.join("src/ios_share.rs"))
+            .expect("ios_share.rs is readable");
+        assert!(
+            swift.contains("@_cdecl(\"outl_ios_share_file\")"),
+            "Swift no longer defines outl_ios_share_file"
+        );
+        assert!(
+            rust.contains("fn outl_ios_share_file("),
+            "Rust no longer declares outl_ios_share_file"
         );
     }
 
