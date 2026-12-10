@@ -70,6 +70,8 @@ export function linkAppendDeps(env: LinkAppendEnv): LinkAppendDeps {
     ask: (q) =>
       env.ask({
         label: q.label,
+        // The label names the target day; mobile shows it as the title.
+        title: q.label,
         message: q.message,
         detail: q.detail,
         confirmLabel: q.confirmLabel,

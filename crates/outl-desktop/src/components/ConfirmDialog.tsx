@@ -83,6 +83,16 @@ export function ConfirmDialog() {
           onClose={() => close(false)}
         >
           <div onKeyDown={onKey} class="px-4 pt-4 pb-3">
+            <Show when={req().title}>
+              {(title) => (
+                <h2
+                  data-confirm-title
+                  class="mb-2 text-chrome font-semibold leading-snug text-(--color-outl-fg)"
+                >
+                  {title()}
+                </h2>
+              )}
+            </Show>
             {/* `whitespace-pre-line`: the sentences carry their own
              *  paragraph breaks, which a native dialog rendered and a
              *  `<p>` would otherwise collapse. */}

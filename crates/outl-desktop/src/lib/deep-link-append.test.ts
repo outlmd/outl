@@ -110,6 +110,7 @@ describe("linkAppendDeps", () => {
     expect(request.message).toContain("Shortcuts");
     expect(request.detail).toBe("- call <b>mum</b>");
     expect(request.confirmLabel).toBe("Add");
+    expect(request.title).toBe("Add to Thursday, 10 December 2026?");
     // Adding a line is not the destructive role.
     expect(request.destructive).toBeUndefined();
   });
@@ -122,6 +123,7 @@ describe("linkAppendDeps", () => {
     );
     await vi.waitFor(() => expect(pendingConfirm()).not.toBeNull());
     expect(pendingConfirm()?.detail).toBe("- call <b>mum</b>");
+    expect(pendingConfirm()?.title).toBe("Add to Thursday, 10 December 2026?");
     expect(pendingConfirm()?.destructive).toBeUndefined();
     answerConfirm(false);
     await done;

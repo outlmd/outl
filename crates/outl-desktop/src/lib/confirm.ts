@@ -44,6 +44,11 @@ export interface ConfirmRequest {
   /** Accessible name of the dialog itself. */
   label: string;
   /**
+   * Heading drawn above the message, in the caller's words. Leaving it
+   * out draws no heading.
+   */
+  title?: string;
+  /**
    * Text the user is being asked about, shown verbatim under the
    * message (a block a link proposes to add). The dialog renders it as a
    * plain text node, never as markup.

@@ -61,6 +61,31 @@ describe("ConfirmDialog", () => {
     expect(card()).toBeNull();
   });
 
+  it("draws the title as a heading above the message when given", async () => {
+    mount();
+    const answer = askConfirm({ ...destructive, title: "Add to Thursday, 10 December 2026?" });
+    await vi.waitFor(() => expect(card()).not.toBeNull());
+    const headings = card()!.querySelectorAll("[data-confirm-title]");
+    expect(headings).toHaveLength(1);
+    expect(headings[0].tagName).toBe("H2");
+    expect(headings[0].textContent).toBe("Add to Thursday, 10 December 2026?");
+    const message = card()!.querySelector("p")!;
+    expect(
+      headings[0].compareDocumentPosition(message) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    byText("Cancel")!.click();
+    await answer;
+  });
+
+  it("draws no heading when there is no title", async () => {
+    mount();
+    const answer = askConfirm(destructive);
+    await vi.waitFor(() => expect(card()).not.toBeNull());
+    expect(card()!.querySelector("h2, [data-confirm-title]")).toBeNull();
+    byText("Cancel")!.click();
+    await answer;
+  });
+
   it("resolves false on cancel, on Escape and on the backdrop", async () => {
     mount();
 
