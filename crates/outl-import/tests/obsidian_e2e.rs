@@ -161,6 +161,10 @@ fn malformed_frontmatter_is_restored_verbatim() {
         out.contains("[unclosed"),
         "malformed YAML must not vanish:\n{out}"
     );
+    assert!(
+        !out.contains("[unclosed---"),
+        "the closing fence must stay on its own line:\n{out}"
+    );
     assert!(report
         .warnings
         .iter()

@@ -243,3 +243,19 @@ fn the_human_summary_is_text_with_header_and_counters() {
     assert!(text.contains("  blocks:              40\n"), "{text}");
     assert!(text.ends_with('\n'), "{text}");
 }
+
+/// The two plain Markdown counters are silent at zero and spelled out
+/// when set, so a clean folder prints nothing extra.
+#[test]
+fn plain_markdown_counters_print_only_when_set() {
+    let quiet = ImportReport::new("markdown").human_summary();
+    assert!(!quiet.contains("decoded lossily"), "{quiet}");
+    assert!(!quiet.contains("tags kept literal"), "{quiet}");
+
+    let mut r = ImportReport::new("markdown");
+    r.files_decoded_lossy = 2;
+    r.tags_kept_literal = 5;
+    let out = r.human_summary();
+    assert!(out.contains("decoded lossily:     2 files"), "{out}");
+    assert!(out.contains("tags kept literal:   5"), "{out}");
+}

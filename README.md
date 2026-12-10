@@ -129,7 +129,8 @@ outl import auto ~/path/to/your/graph ~/notes             # then import
 ```
 
 `auto` detects the source: a Roam JSON backup, a Logseq graph folder, a Logseq DB export, or an Obsidian vault.
-Name the format (`roam`, `logseq`, `logseq-db`, `obsidian`) if you prefer.
+Name the format (`roam`, `logseq`, `logseq-db`, `obsidian`, `markdown`) if you prefer.
+A plain folder of `.md` files needs `markdown`: `auto` never picks it.
 Logseq's new DB version stores a graph in SQLite; export it with **Export graph → Export EDN file** and import that `.edn` file ([details](docs/import.md#logseq-db-graphs-logseq-db)).
 
 The importers resolve `((uid))` block refs and `{{embed}}`s into real outl block references, keep folded state, and translate each dialect.

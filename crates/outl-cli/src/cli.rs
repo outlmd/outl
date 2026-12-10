@@ -326,11 +326,12 @@ pub(crate) enum Command {
     Import {
         /// Source format: `roam` (JSON file), `logseq` (graph
         /// directory), `logseq-db` (the EDN file from Logseq's "Export
-        /// graph > Export EDN file"), `obsidian` (vault directory), or
-        /// `auto` (detect from the source's shape).
+        /// graph > Export EDN file"), `obsidian` (vault directory),
+        /// `markdown` (a folder of plain .md files, never auto-detected),
+        /// or `auto` (detect from the source's shape).
         format: String,
         /// Path to the Logseq graph directory, the Logseq DB EDN export,
-        /// the Roam backup file, or the Obsidian vault directory.
+        /// the Roam backup file, the Obsidian vault, or the Markdown folder.
         src: PathBuf,
         /// Destination workspace. Created if it doesn't exist yet.
         dst: PathBuf,

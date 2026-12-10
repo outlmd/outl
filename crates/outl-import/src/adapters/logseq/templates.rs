@@ -23,7 +23,6 @@
 //! `blocks_copied_into_templates`) and `ImportReport::finalize`
 //! subtracts them by name, exactly as it does for `pages_merged`.
 
-use super::outline::count_blocks;
 use crate::ir::{ImportBlock, ImportGraph, ImportPage, PageBody, PageName};
 use crate::report::ImportReport;
 use outl_md::slug::slugify;
@@ -103,7 +102,8 @@ pub(crate) fn lift(graph: &mut ImportGraph, report: &mut ImportReport) {
             continue;
         }
         report.pages_added_as_templates += 1;
-        report.blocks_copied_into_templates += f.body.iter().map(count_blocks).sum::<usize>();
+        report.blocks_copied_into_templates +=
+            f.body.iter().map(ImportBlock::subtree_len).sum::<usize>();
         let title = format!("{TEMPLATE_PAGE_PREFIX}{}", f.name);
         let stem = free_stem(&slugify(&title), &mut stems);
         lifted.push(ImportPage {

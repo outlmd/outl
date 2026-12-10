@@ -29,7 +29,7 @@ mod templates;
 mod tests;
 
 use crate::adapter::{ImportError, SourceAdapter};
-use crate::ir::{ImportGraph, ImportPage, PageBody, PageName};
+use crate::ir::{ImportBlock, ImportGraph, ImportPage, PageBody, PageName};
 use crate::report::ImportReport;
 use names::NameFormat;
 use outl_md::slug::slugify;
@@ -129,7 +129,10 @@ fn convert_file(
     // `../assets/x.png` lands on `<graph>/assets/x.png`.
     let base_dir = src.parent().unwrap_or(src).to_path_buf();
     let (mut props, blocks) = outline::parse_outline(&text, &base_dir, &mut graph.assets, report);
-    report.count_source(0, blocks.iter().map(outline::count_blocks).sum::<usize>());
+    report.count_source(
+        0,
+        blocks.iter().map(ImportBlock::subtree_len).sum::<usize>(),
+    );
 
     // `title::` / `#+title:` overrides the display name; the file
     // keeps its filename-derived slug so existing `[[refs]]` resolve.

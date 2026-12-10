@@ -35,7 +35,7 @@ They take about twenty minutes.
 | Know what each client can and cannot do | [Client parity](client-parity.md) |
 | Put your notes on more than one device | [Sync your devices](sync-devices.md) |
 | Run an *optional* always-on peer on hardware you own | [Self-hosting](self-hosting.md) |
-| Bring a Roam, Logseq or Obsidian graph | [Importing a graph](import.md) |
+| Bring a Roam, Logseq or Obsidian graph, or a folder of `.md` files | [Importing a graph](import.md) |
 | Undo a bad import or a deleted page | [Backups and restore](backups.md) |
 | Change colors or write a theme | [Theming](theming.md) |
 | Change a setting | [Configuration](config.md) |

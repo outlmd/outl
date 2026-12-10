@@ -255,12 +255,6 @@ pub(super) fn parse_outline(
     (page_props, roots)
 }
 
-/// Blocks in a subtree, root included — the adapter's half of the
-/// reconciliation denominator.
-pub(super) fn count_blocks(b: &ImportBlock) -> usize {
-    1 + b.children.iter().map(count_blocks).sum::<usize>()
-}
-
 /// Pop every open block at `level` or deeper, finalizing each into
 /// its parent (or the root list).
 fn close_to(

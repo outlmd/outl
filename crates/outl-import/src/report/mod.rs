@@ -178,6 +178,12 @@ pub struct ImportReport {
     /// `#+` directives, `:LOGBOOK:` drawers, dropped frontmatter
     /// keys, `logseq.*` properties).
     pub artifacts_stripped: usize,
+    /// Plain Markdown files that were not valid UTF-8 and were decoded
+    /// with U+FFFD replacement characters, each one also warned by path.
+    pub files_decoded_lossy: usize,
+    /// `#word` tokens in plain Markdown prose that outl would read as a
+    /// tag and that were wrapped in a code span so they stay literal text.
+    pub tags_kept_literal: usize,
     /// Referenced files pulled into `assets/` (local copy or remote
     /// download), content-addressed.
     pub assets_copied: usize,

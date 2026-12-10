@@ -167,6 +167,20 @@ impl ImportReport {
                 self.artifacts_stripped
             )?;
         }
+        if self.files_decoded_lossy > 0 {
+            writeln!(
+                out,
+                "  decoded lossily:     {} files (not valid UTF-8, bad bytes became U+FFFD; see warnings)",
+                self.files_decoded_lossy
+            )?;
+        }
+        if self.tags_kept_literal > 0 {
+            writeln!(
+                out,
+                "  tags kept literal:   {} (#word in prose wrapped in a code span, not indexed as a tag)",
+                self.tags_kept_literal
+            )?;
+        }
         if self.assets_copied > 0 {
             writeln!(
                 out,
@@ -306,7 +320,7 @@ impl ImportReport {
         } else {
             writeln!(
                 out,
-                "    in the op log:     not measured — a dry-run writes nothing, so every count \
+                "    in the op log:     not measured: a dry-run writes nothing, so every count \
                  above stops at render"
             )?;
         }

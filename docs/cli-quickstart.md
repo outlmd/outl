@@ -205,7 +205,7 @@ Backups are git snapshots stored outside the notes folder, and a restore never w
 
 | You want to | Read |
 |---|---|
-| Bring notes over from Roam, Logseq or Obsidian | [Importing a graph](import.md) |
+| Bring notes over from Roam, Logseq, Obsidian or a folder of `.md` files | [Importing a graph](import.md) |
 | Run scripts, cron jobs, a daily capture hotkey | [CLI recipes](cli-recipes.md) |
 | Let Claude or another agent use the workspace | [MCP server](mcp.md) |
 | Sync two devices | [Syncing devices](sync-devices.md) |

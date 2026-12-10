@@ -7,8 +7,17 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Added
 
+- **Import a folder of plain Markdown files with `outl import markdown <dir> <dst>`.**
+  READMEs and docs trees keep their headings, lists, tables and code as blocks, and `key:: value` lines and `#123`, `issue#12` or `#include` stay text instead of becoming properties and tags.
+  Files that would share a page title (many `README.md`) get distinct titles, a file that is not UTF-8 is decoded with replacement characters and named in the report, and `auto` still never picks this source ([Plain Markdown folders](docs/import.md#plain-markdown-folders-markdown)).
+
 - In the TUI, press `F6` or `Shift+F6` to return focus to the open sidebar after `Esc`.
 - On iPhone and iPad, Export as Markdown now opens the share sheet with a zip of the export, so you can save it to Files, put it in iCloud Drive or AirDrop it ([#571](https://github.com/outlmd/outl/issues/571)).
+
+### Fixed
+
+- **An Obsidian note whose frontmatter does not parse keeps its closing `---` on its own line.**
+  It used to land glued to the last YAML line (`other: 1---`).
 
 ## [0.14.0] — 2026-12-07
 

@@ -91,7 +91,7 @@ const OBSIDIAN_DROPPED_KEYS: &[&str] = &["aliases", "cssclass", "publish", "scro
 /// work; this wrapper supplies the Obsidian drop-list and normalizes
 /// a scalar `date` to ISO. Returns `None` when the YAML fails to
 /// parse — callers restore the fenced block verbatim into the body.
-fn parse_obsidian_frontmatter(yaml: &str) -> Option<Frontmatter> {
+pub(crate) fn parse_obsidian_frontmatter(yaml: &str) -> Option<Frontmatter> {
     let mut fm = outl_md::frontmatter::parse_frontmatter(yaml, OBSIDIAN_DROPPED_KEYS)?;
     for (key, value) in fm.props.iter_mut() {
         if key == "date" {
@@ -101,6 +101,63 @@ fn parse_obsidian_frontmatter(yaml: &str) -> Option<Frontmatter> {
         }
     }
     Some(fm)
+}
+
+/// A note's frontmatter, split off and read with Obsidian's policy.
+pub(crate) struct NoteFrontmatter {
+    pub title: Option<String>,
+    pub props: Vec<(String, String)>,
+    /// The fence, byte for byte (`---` lines included), when its YAML
+    /// does not parse. The caller puts it back so no content is lost.
+    pub restored: Option<String>,
+    /// Everything after the fence.
+    pub body: String,
+}
+
+/// Split and parse `text`'s frontmatter. Malformed YAML is never dropped:
+/// it comes back whole in `restored`, with one warning at `at`. Shared by
+/// every adapter that reads Markdown notes, so "what happens to a fence
+/// that does not parse" has one answer.
+pub(crate) fn split_note_frontmatter(
+    text: &str,
+    at: &str,
+    report: &mut ImportReport,
+) -> NoteFrontmatter {
+    let (frontmatter, body) = split_frontmatter(text);
+    let Some(yaml) = frontmatter else {
+        return NoteFrontmatter {
+            title: None,
+            props: Vec::new(),
+            restored: None,
+            body,
+        };
+    };
+    match parse_obsidian_frontmatter(&yaml) {
+        Some(fm) => {
+            report.artifacts_stripped += fm.dropped;
+            NoteFrontmatter {
+                title: fm.title,
+                props: fm.props,
+                restored: None,
+                body,
+            }
+        }
+        None => {
+            report.artifacts_stripped += 1;
+            report.warn(
+                at,
+                "malformed YAML frontmatter restored verbatim into the body",
+            );
+            // `split_frontmatter` hands back the YAML without its last
+            // newline, so the closing fence needs its own.
+            NoteFrontmatter {
+                title: None,
+                props: Vec::new(),
+                restored: Some(format!("---\n{yaml}\n---")),
+                body,
+            }
+        }
+    }
 }
 
 // --- per-file conversion ---------------------------------------------------
@@ -129,24 +186,11 @@ fn convert_file(
 
     // 1. Split + parse frontmatter. Malformed YAML → restored
     //    verbatim into the body so no user content is lost.
-    let (frontmatter, body_after_fm) = split_frontmatter(&text);
-    let (fm_title, fm_props, body_after_fm) = match frontmatter.as_deref() {
-        Some(yaml) => match parse_obsidian_frontmatter(yaml) {
-            Some(fm) => {
-                report.artifacts_stripped += fm.dropped;
-                (fm.title, fm.props, body_after_fm)
-            }
-            None => {
-                report.artifacts_stripped += 1;
-                report.warn(
-                    &file_stem,
-                    "malformed YAML frontmatter restored verbatim into the body",
-                );
-                let restored = format!("---\n{yaml}---\n\n{body_after_fm}");
-                (None, Vec::new(), restored)
-            }
-        },
-        None => (None, Vec::new(), body_after_fm),
+    let fm = split_note_frontmatter(&text, &file_stem, report);
+    let (fm_title, fm_props) = (fm.title, fm.props);
+    let body_after_fm = match fm.restored {
+        Some(fence) => format!("{fence}\n\n{}", fm.body),
+        None => fm.body,
     };
 
     // 2. Title: frontmatter `title` → leading H1 → filename. The H1

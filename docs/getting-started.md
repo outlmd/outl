@@ -309,7 +309,8 @@ outl import auto <source> ~/notes               # then do it
 
 `<source>` is a Roam JSON backup, a Logseq graph folder, a Logseq DB `.edn` export, or an Obsidian vault.
 `auto` detects which.
-Name the format (`roam`, `logseq`, `logseq-db`, `obsidian`) when you want to be explicit.
+Name the format (`roam`, `logseq`, `logseq-db`, `obsidian`, `markdown`) when you want to be explicit.
+A folder of plain `.md` files is only imported when you name `markdown`: `auto` never picks it.
 The destination is created if it does not exist.
 A real run refuses to write into a workspace that already has pages and tells you to use a fresh directory.
 `--force` overrides that and overwrites the pages the import writes, so reach for it only when that is what you want.

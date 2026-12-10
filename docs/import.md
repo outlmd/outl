@@ -1,6 +1,6 @@
 # Importing a graph
 
-Bring your notes from Roam Research, Logseq or Obsidian into an outl workspace.
+Bring your notes from Roam Research, Logseq or Obsidian, or a folder of plain Markdown files, into an outl workspace.
 Your source is only read, never changed.
 The import keeps pages, journals, nesting, tasks, properties, links, block references and attachments, and it tells you what it could not carry over.
 
@@ -28,7 +28,8 @@ Pick the format and give the source as the second argument:
 | A Logseq file graph | `outl import logseq <dir> <dst>` | the graph folder (it holds `pages/` and `journals/`) |
 | A Logseq DB graph (2.x) | `outl import logseq-db <file> <dst>` | the `.edn` from **Export graph, Export EDN file** ([steps](#logseq-db-graphs-logseq-db)) |
 | An Obsidian vault | `outl import obsidian <dir> <dst>` | the vault folder |
-| Not sure | `outl import auto <src> <dst>` | any of the above; outl detects it from the shape |
+| A folder of plain `.md` files (READMEs, a docs tree) | `outl import markdown <dir> <dst>` | the folder ([details](#plain-markdown-folders-markdown)) |
+| Not sure | `outl import auto <src> <dst>` | any of the first four; outl detects it from the shape. A plain Markdown folder is never detected, so name it |
 
 `<dst>` is the new workspace.
 It is created if it does not exist, so `outl init` first is optional.
@@ -50,7 +51,7 @@ Import summary (logseq):
   reconciliation:
     pages:             3/3 emitted (0 merged, 0 skipped)
     blocks:            5/5 emitted (0 lifted to page props, 0 in skipped pages)
-    in the op log:     not measured — a dry-run writes nothing, so every count above stops at render
+    in the op log:     not measured: a dry-run writes nothing, so every count above stops at render
 ```
 
 **How to read the report.**
@@ -78,20 +79,22 @@ On a real run, the last line (`in the op log`) confirms the blocks reached the o
 | `Error: <dst> already holds N page(s), starting with ...` | The destination has content, and importing again overwrites with no undo. | Import into a fresh folder. Or, if replacing is what you want, back up and add `--force`. |
 | `the import stopped partway and <dst> is left half-populated` | A crash or a bad file mid-run. | Re-run the same command: it resumes without `--force`. To start over, delete `<dst>`. |
 | `roam backup JSON: invalid type: map, expected a sequence` | The file is not a Roam "Export all, JSON" backup. | Export again from Roam and pick JSON. |
-| `unknown import source: foo (expected: roam, logseq, logseq-db, obsidian, auto)` | Typo in the format. | Use one of the five names. |
+| `unknown import source: foo (expected: roam, logseq, logseq-db, obsidian, markdown, auto)` | Typo in the format. | Use one of the six names. |
 | `UNACCOUNTED CONTENT` | Blocks or pages are missing from the output, and nothing explains it. | Keep the source, re-run with `--json`, and open an issue with the report. |
 | `CONTENT NEVER REACHED THE OP LOG` | Files were written but some blocks are not in the log. | Same: do not delete the source. |
 | A `(graph)` warning about files it could not read | Missing or unreadable attachments. They keep their original links. | Add `-v` to log every path: `outl -v import ...`. |
+| `could not auto-detect the source format of ...` on a folder of `.md` files | `auto` never picks `markdown`: any folder can hold `.md` files, so guessing would misread a Logseq graph or an Obsidian vault. | Name the source: `outl import markdown <dir> <dst>`. |
+| `markdown source must be a directory of .md files (got ...)` | `markdown` reads a folder, not a single file. | Point it at the folder that holds the file. |
 | Logseq says "DB graph" | Logseq 2.x keeps notes in SQLite and has no markdown to read. | Use `logseq-db` with the EDN export. |
 
 Everything below is what the importers translate, refuse and count.
 
-`outl import roam|logseq|logseq-db|obsidian|auto <src> <dst>` runs the adapter-based pipeline in the `outl-import` crate.
+`outl import roam|logseq|logseq-db|obsidian|markdown|auto <src> <dst>` runs the adapter-based pipeline in the `outl-import` crate.
 
 Split out of [`cli.md`](cli.md), which is the command reference: the dialect translations, the reconciliation contract and the resumability rules are their own subject and had grown to a third of that document.
 `cli.md` carries the invocation; this page carries what the import actually does to your notes.
 
-`outl import` runs the adapter-based pipeline in the `outl-import` crate for every source (`roam` = JSON backup file, `logseq` = graph directory, `logseq-db` = the EDN export of a Logseq DB graph, `obsidian` = vault directory; `auto` detects from the source's shape).
+`outl import` runs the adapter-based pipeline in the `outl-import` crate for every source (`roam` = JSON backup file, `logseq` = graph directory, `logseq-db` = the EDN export of a Logseq DB graph, `obsidian` = vault directory, `markdown` = a directory of plain `.md` files; `auto` detects from the source's shape and never picks `markdown`).
 `((uid))` block refs and `{{embed}}`s resolve to real `((blk-XXXXXX))` handles, not page-link fallbacks.
 Folded blocks (Roam `open: false`, Logseq `collapsed:: true`) land as `Op::SetCollapsed`.
 A Roam block that is only `key:: value` lines becomes block properties; in a block that also has prose, those lines stay in the text, in the order written (Roam shows them as part of the block), escaped on disk as `\key:: value` so outl does not lift them out.
@@ -247,6 +250,7 @@ Neither is ever silent: a file dropped with no trace is the one import bug you o
 | **Logseq** | `.org` files, `whiteboards/*.edn`, any other extension under `pages/` or `journals/` | `assets/`, `logseq/` (config, custom CSS, backups), `draws/`, `version-files/`, loose files in the graph root |
 | **Logseq DB** | built-in pages with no blocks, whiteboards | built-in tags, property definitions, closed values, value nodes, hidden and recycled blocks |
 | **Obsidian** | `.canvas`, `.base` | every other extension (attachments); `.obsidian/` and dotfiles are vault config |
+| **Markdown** | a note that could not be read (permissions), by name | every other extension (images and files a note links to are still pulled into `assets/`); symlinks, counted and not followed; dotfiles, `node_modules` and `target` are never entered |
 | **Roam** | a page the backup holds with no usable title | — |
 
 `pages/` and `journals/` are read **recursively**, because Logseq reads them that way: a page filed into a subdirectory is a page, and the earlier depth-1 scan dropped it silently.
@@ -264,3 +268,156 @@ A Roam task marker right after a list or quote prefix at the head of a block (`-
 One counted loss worth knowing about on Roam graphs: a `{{[[TODO]]}}` / `{{[[DONE]]}}` marker in the *middle* of a block keeps its literal `TODO`/`DONE` word but not its task state.
 outl models one task per block, driven by the marker at the block's head, so such a block is not a task.
 It's reported as `mid-block tasks` plus a single aggregate warning — one per import, not one per marker.
+
+## Plain Markdown folders (`markdown`)
+
+`outl import markdown <dir> <dst>` brings in a tree of ordinary Markdown files: READMEs, a `docs/` folder, a wiki exported to `.md`.
+Use it when the files are not an outliner's dialect.
+The Obsidian and Logseq adapters read `key:: value` as a property and `#word` as a tag, which is right for their sources and wrong for prose, where both are literal text.
+The folder is only read.
+Every flag works as for the other sources (`--dry-run`, `--json`, `--no-assets`, `--download-remote-assets`, `--force`), and so do the re-import guard and resume.
+`outl import auto` never picks this source, because any folder can hold `.md` files.
+Name it.
+
+This is a real dry run on the test fixture: a docs tree with repeated `README.md` and `index.md`, two notes with the same H1, a Latin-1 file, a BOM file, a CRLF file, an empty file and a hidden folder.
+
+```console
+$ outl import markdown docs-tree imp --dry-run
+Import summary (markdown):
+  pages:               20
+  journals:            0
+  blocks:              55
+  block refs:          0 resolved, 0 page-fallback, 0 unresolved
+  embeds:              0 block, 0 page
+  tasks:               DONE: 1, TODO: 1
+  properties:          16 page-level, 0 block-level
+  slug collisions:     4
+  artifacts stripped:  1 (id:: lines, #+ directives, LOGBOOK drawers, dropped frontmatter keys)
+  decoded lossily:     1 files (not valid UTF-8, bad bytes became U+FFFD; see warnings)
+  tags kept literal:   5 (#word in prose wrapped in a code span, not indexed as a tag)
+  assets copied:       3 (0 KiB)
+  reconciliation:
+    pages:             20/20 emitted (0 merged, 0 skipped)
+    blocks:            55/55 emitted (0 lifted to page props, 0 in skipped pages)
+    in the op log:     not measured: a dry-run writes nothing, so every count above stops at render
+  warnings:            7
+    [legacy/latin1.md] not valid UTF-8: decoded with U+FFFD replacement characters
+    [(graph)] not read, and not notes: 1 .json, 2 .png. A file a note links to is still pulled into assets/; dotfiles, node_modules and target are never entered
+    [foo.md] title collides with another page, renamed to `foo (foo.md)`
+    [notes/index.md] title collides with another page, renamed to `index (notes)`
+    [guides/README.md] title collides with another page, renamed to `README (guides)`
+    [notes/setup.md] title collides with another page, renamed to `Setup (notes)`
+    [(graph)] 5 `#word` tokens in prose were wrapped in code spans so they stay text, not tags
+```
+
+`assets copied: 3` is the dry-run estimate, which counts every referenced file as found.
+A real run copies the two images and reports the missing one under `assets missing`.
+
+### What is read
+
+- Every `.md` and `.markdown` file under the folder, in sorted order, any letter case.
+- Not entered: dot folders (`.git`, `.obsidian`, `.github`), dotfiles, `node_modules` and `target`.
+- Symlinks are never followed, so a link pointing out of the folder cannot pull outside files in.
+  They are counted in the `(graph)` warning.
+- Any other file is not a page.
+  They are counted by extension in one `(graph)` warning, and a file a note links to (an image, a PDF) is still copied into `assets/`.
+- A note that cannot be read is named in `skipped:` and the import goes on.
+
+### Titles and file names
+
+The title is the frontmatter `title`, else the leading `# H1`, else the file name without its extension.
+The H1 is removed from the body only when it becomes the title.
+A file named like a date (`2024-01-15.md`) stays a **named page**, not a journal.
+In a docs tree a dated file is a document, and routing it to `journals/` would fuse two `2024-01-15.md` from different folders into one day (the Obsidian adapter does route them to journals, since in a vault they are daily notes).
+A file in a subfolder gets a `path::` page property, as in Obsidian.
+
+### Name collisions
+
+outl resolves `[[Name]]` by slug, so two pages with the same visible title would make one unreachable.
+Files whose titles share a slug (twenty `README.md`, the same H1 in two folders, `Foo.md` next to `foo.md` on a case-insensitive disk) are ordered by path.
+The lex-smallest path keeps the bare title and the others read `Title (folder)`, or `Title (file name)` when they sit in the same folder:
+
+| Files | Page titles |
+|---|---|
+| `README.md` (H1 `Acme Docs`), `docs/README.md`, `guides/README.md` | `Acme Docs`, `README`, `README (guides)` |
+| `guides/setup.md`, `notes/setup.md`, both `# Setup` | `Setup`, `Setup (notes)` |
+| `Foo.md`, `foo.md` | `Foo`, `foo (foo.md)` |
+
+A renamed title never lands on another page's: a ` (2)` is added until the slug is free.
+Each rename is counted under `slug collisions` and warned by path.
+The Obsidian adapter instead keeps the same visible title on every file and varies only the file name; that is why this source does not reuse its stems.
+
+### Structure
+
+A heading becomes a block, and what follows it nests under it until a heading of the same or a shallower level.
+Each paragraph is one block, and lists keep their nesting.
+The parse is CommonMark (setext headings, indented code, HTML blocks, nested lists and lazy continuation all read as the spec says).
+
+| Source | Block |
+|---|---|
+| `## Title` or `Title` over `-----` | a block `## Title`, the marker kept in the text |
+| a paragraph | one block, lines joined with a newline |
+| `- item`, `* item` | a block; nested items are its children |
+| `1. item`, `2) item` | a block that keeps `1.` in its text (outl has no ordered list) |
+| `- [ ] task`, `- [x] task` | `TODO task`, `DONE task` |
+| a fenced code block | one block, the fence and every line byte for byte |
+| an indented code block | one fenced block (outl only has fences) |
+| a table, a block quote, an HTML block | one block holding the source lines |
+| `---` | a block `---` |
+| a link reference definition (`[x]: https://...`) | a block with the line kept as written. A `#word` in it is wrapped like prose, so `[t]: #top` does not make a tag, and a local file target (`[logo]: img/logo.png`) is copied into `assets/` like any other relative file |
+
+The heading marker stays in the text because whether outl renders a heading block as a heading is still open (issue 640).
+When that is settled, the marker is what a later pass reads.
+A paragraph that itself starts with `TODO ` or `DONE ` is read as a task by outl, as anywhere else in outl.
+
+The page is an outline, not raw text.
+The renderer owns the escaping that keeps a prose continuation line shaped like `key:: value` as text.
+Raw text would go to outl's permissive parser, which lifts such a line into a property.
+The imported `.md` files equal what the op log projects, so `outl doctor` reports no stale projection, and carry no ids and no comments.
+
+### Literal `::` and `#`
+
+- **`key:: value` in prose** stays text.
+  On the first line of a paragraph outl reads it as text already.
+  On a later line the renderer writes a backslash in front (`\owner:: me`), which outl reads back as the line you wrote.
+  Nothing becomes a page or block property.
+  Frontmatter is the only source of page properties.
+- **`#word` in prose** is a tag in outl wherever it appears, with no word boundary, so `issue#12`, `#123` and `#include` would each create a tag.
+  outl has no escape for a tag, and a code span is the one inline form its tokenizer leaves alone, so each such token is wrapped: `#123` becomes `` `#123` `` and `issue#12` becomes ``issue`#12` ``.
+  It renders in monospace and is not a tag.
+  The answer to "would outl tag this" comes from outl's own tokenizer, so nothing else is touched: `C#`, `#[derive(Debug)]` and a heading marker (`# `, `## `) are not tags and stay byte for byte, and neither do link targets, URLs, image paths, existing code spans and fenced code.
+  Text inside an HTML block is treated like prose: a `#123` in a `<p>` is wrapped, and an `href="#top"` is kept (see the next point).
+- Three cases keep a tag.
+  In inline HTML and in HTML blocks alike, one inside an HTML tag (`<a href="#top">`, where a code span would break the attribute), and a text where a stray backtick would pair with the new ones and expose a tag again.
+  And code: a fence, an indented block or a code line inside a quote is kept byte for byte, but outl's tokenizer reads a `#include` in it as a tag all the same.
+  The original text is kept in all three, and the page is warned by path with the count.
+- The count is `tags kept literal`, plus one `(graph)` warning.
+
+Two other constructs, checked rather than changed:
+
+- `[[x]]` in a docs file is an outl page reference and links to the page `x`.
+  It is left as written, which is right when the file already meant a wiki link and surprising when it was literal text.
+- `((x))` stays plain text unless `x` is a valid block handle (`blk-` and six characters), which a hand-written token never is.
+
+### Frontmatter
+
+The same policy as Obsidian, one implementation: `title` names the page, other keys become `key:: value` page properties, a scalar `date` is normalised to ISO, and `aliases`, `cssclass`, `publish` and `scroll` are dropped and counted under `artifacts stripped`.
+Malformed YAML is restored into the body with a warning.
+
+### Assets and links
+
+An image or file linked with a relative path (`![diagram](../../img/diagram.png)`) resolves from the note's own folder and is copied into `assets/`.
+A missing file keeps its original text and is counted under `assets missing`.
+A link to another note (`[setup](../guides/setup.md#install)`) stays a link: copying a note into `assets/` would not link it to anything.
+Links between notes are not rewritten to `[[page]]` references.
+A target outside the source folder (`../../outside.png` above the root, an absolute path, or a symlink that leads out) is never read: the link is kept as written and the note gets a warning.
+
+### Encoding and size
+
+- A UTF-8 BOM is dropped, and `\r\n` and lone `\r` become `\n`.
+- A file that is not valid UTF-8 is decoded with U+FFFD in place of the bad bytes, counted under `decoded lossily` and warned with its path.
+  The page lands, and the damage is named.
+- An empty file is an empty page.
+- A file is read once and structured in one pass, so a 100,000-line file is not quadratic.
+
+The reconciliation counts pages and blocks: every source page and every block parsed from it must be emitted, and every emitted block must reach the op log.

@@ -1,7 +1,7 @@
 # CLAUDE.md — outl-import
 
 Adapter-based graph importers.
-Today: **Roam** (JSON backup), **Logseq** (graph dir), **Logseq DB** (EDN graph export), **Obsidian** (vault) — every source the CLI accepts routes through this crate; the legacy string pipeline in `outl-cli/src/cmd/import/` is gone.
+Today: **Roam** (JSON backup), **Logseq** (graph dir), **Logseq DB** (EDN graph export), **Obsidian** (vault), **Markdown** (a folder of plain `.md` files) — every source the CLI accepts routes through this crate; the legacy string pipeline in `outl-cli/src/cmd/import/` is gone.
 `outl import auto <src> <dst>` picks the adapter via each adapter's `detect()`.
 
 ## Architecture: three stages, one owner each
@@ -54,8 +54,10 @@ Don't add variants for passthrough syntax.
 Two page-body shapes (`PageBody`):
 
 - `Outline(Vec<ImportBlock>)` — structured sources (Roam, Logseq); every block typed, UIDs DFS-mapped to sidecar entries.
-- `Raw(String)` — free-markdown sources (Obsidian); text-level rewrites only, outl's permissive parser owns the structure downstream.
+- `Raw(String)` — free-markdown sources whose dialect outl already reads (Obsidian); text-level rewrites only, outl's permissive parser owns the structure downstream.
   Raw pages carry no UIDs, so the resolve pass never touches them.
+
+The Markdown adapter is a deliberate third case: free markdown, but an `Outline`, because it must keep a prose `key:: value` line text (see below).
 
 Adapters with their own collision policy (Obsidian's path-derived suffixes in `adapters/obsidian/stems.rs`) pin the on-disk stem via `ImportPage::stem_override`; everyone else lets the emitter slugify the title.
 
@@ -80,7 +82,9 @@ Referenced files (local attachments, remote images) follow the same
   (`obsidian/mod.rs`, base = the note's dir); Logseq in `finalize` before
   inline tokenization (`logseq/mod.rs`, base = the `.md`'s dir); Roam in
   `convert_content` before tokenize (`roam/mod.rs`, base = the backup's
-  dir — its images are remote).
+  dir — its images are remote); Markdown on each prose chunk via
+  `scan_assets_where` (`markdown/mod.rs`, base = the note's dir; it skips
+  links to `.md` notes, which are links, not files to own).
 - **emit** ([`emit::assets`](src/emit/assets.rs)) runs once, right after
   render and **before** any file is written: it copies each local file
   (`outl_actions::import_asset`) or downloads each remote URL
@@ -157,7 +161,9 @@ src/
     │                  #   (filename → title) + outline/ (parser + org.rs) + inline.rs
     │                  #   + templates.rs (block `template::` → template page)
     ├── logseq_db/     # DB-version EDN export: edn/ (reader) + graph.rs (datoms → entities) + convert.rs / block.rs / props.rs / text.rs
-    └── obsidian/      # mod.rs (frontmatter/wikilink policy) + stems.rs (collisions)
+    ├── obsidian/      # mod.rs (frontmatter/wikilink policy) + stems.rs (collisions)
+    └── markdown/      # plain .md folder: discover.rs (walk + decode) + names.rs (titles, collisions)
+                       #   + structure.rs (comrak → blocks) + literal.rs (`#word` stays text)
 
 tests/
 ├── common/mod.rs      # shared harness: real Workspace over JsonlStorage in a tempdir
@@ -168,7 +174,9 @@ tests/
 ├── logseq_e2e.rs
 ├── logseq_refs_e2e.rs # every ref/embed spelling Logseq writes, end to end
 ├── logseq_db_e2e.rs
-└── obsidian_e2e.rs    # ports every scenario the legacy pipeline covered
+├── obsidian_e2e.rs    # ports every scenario the legacy pipeline covered
+├── common/markdown.rs # plain Markdown fixture helpers
+└── markdown_e2e.rs    # plain .md folder: structure, literal tags, titles, assets
 ```
 
 ## The Logseq adapter (`logseq/`)
@@ -206,6 +214,31 @@ Dialect boundaries worth remembering:
 - Roam components are colon-shaped (`{{[[embed]]: ((uid))}}`); Logseq's are space-shaped (`{{embed ((uid))}}`).
 - Roam's flat `{and:}` queries translate to ` ```query ` fences; Logseq's sexp queries stay verbatim components.
 
+## The Markdown adapter (`markdown/`)
+
+For a docs tree, not an outliner export.
+`detect()` is always `false`: any folder holds `.md` files, so `auto` must never claim one.
+
+- **`PageBody::Outline`, not `Raw`.**
+  `emit::render` writes continuation lines through `outl_md::render::block_text_lines`, which backslash-escapes a `key:: value` line.
+  A `Raw` body would hand it to outl's permissive parser, which lifts it into a property.
+  The first line of a block is always text, so the escape is only ever needed past it, and the renderer already owns it: the adapter holds no second copy.
+- **`structure.rs`** walks comrak's AST but slices the *source* by node positions, so a block holds what the author wrote.
+  The heading stack is document level only; inside a list item a heading is a plain block.
+  Lines no node covers (link reference definitions) become paragraph blocks, so nothing vanishes.
+  They reach the prose hook as `TextKind::Unparsed`: each line is read as a definition first (`asset_scan::scan_definition_where`, a local file target is an asset, its label and title take the tag escape, its path never does), and anything else takes the tag escape.
+  The hook's `wanted` closure also refuses a target outside the source folder (`..`, absolute, symlink) and warns once per note.
+  The heading marker stays in the text (issue 640 is open), like the Logseq adapter.
+- **`literal.rs`** asks `outl_md::inline::tokenize` which `#word` is a tag and wraps exactly those in a code span, the only inline form the tokenizer leaves alone.
+  A re-tokenize is the safety net: never trade a literal for a hidden tag.
+  It is called through the one `prose` hook `structure()` takes, which also runs the asset scan, so code, HTML and fences never see either.
+- **`names.rs`** owns titles and collisions.
+  It does **not** reuse Obsidian's `stems.rs`: that keeps the visible title on every colliding file, and `[[README]]` can reach only one of them.
+  Here every title is unique by slug, and `stem_override` is that slug, so the emitter never merges or suffixes.
+- **`discover.rs`** decodes (BOM, lossy UTF-8 with a per-file warning, LF) and never follows a symlink.
+- **Dated file names stay named pages**, not journals: two `2024-01-15.md` in different folders would fuse into one day.
+- Reconciliation counts pages in `discover` (`count_source_pages`) and blocks in `convert` (`count_source(0, n)`), so a page is never counted twice.
+
 ## Adding a new adapter (Bear, Notion, …)
 
 1. `src/adapters/<source>/mod.rs` implementing `SourceAdapter` — parse only, never write.
@@ -213,7 +246,7 @@ Dialect boundaries worth remembering:
 3. Line-level source constructs map to IR fields, not text: task states → `TaskState`, `collapsed:: true` → `collapsed`, `key:: value` under a bullet → `props`, `SCHEDULED:`/`DEADLINE:` → `[[date]]` links in text (issue #63 model).
 4. Outliner source → `PageBody::Outline`; free-markdown source → `PageBody::Raw` + text-level rewrites (see the Obsidian adapter).
 5. Golden tests: one case per fidelity-matrix row, plus an e2e in `tests/` on the shared harness.
-6. Route the CLI source in `outl-cli/src/cmd/import.rs::run` and wire `detect()` into `auto_detect` in the same PR.
+6. Route the CLI source in `outl-cli/src/cmd/import/mod.rs::run` and wire `detect()` into `auto_detect` in the same PR.
 
 ## Anti-patterns
 
