@@ -127,8 +127,16 @@ fn warn_redirected_device_dir(custom: &str) {
 ///
 /// Every client but mobile calls this; mobile's identity lives in its app
 /// sandbox, so it calls [`build_transport`] with that path.
+///
+/// The path is resolved only once `[sync] transport` says iroh:
+/// [`default_device_dir`] warns about a redirected node id, and with
+/// `transport = "file"` there is no node id to warn about (issue #650).
 pub fn build_default_transport(workspace_root: &Path) -> anyhow::Result<TransportOutcome> {
-    build_transport(&default_device_dir()?.join("identity.key"), workspace_root)
+    build_transport_with(
+        &outl_config::load(),
+        || Ok(default_device_dir()?.join("identity.key")),
+        workspace_root,
+    )
 }
 
 /// Decide whether this process may bind an iroh endpoint, and build one if so.
@@ -149,17 +157,31 @@ pub fn build_transport(
     identity_path: &Path,
     workspace_root: &Path,
 ) -> anyhow::Result<TransportOutcome> {
-    let cfg = outl_config::load();
+    build_transport_with(
+        &outl_config::load(),
+        || Ok(identity_path.to_path_buf()),
+        workspace_root,
+    )
+}
+
+/// [`build_transport`] with the config in hand and the identity path resolved
+/// lazily, after the transport gate.
+fn build_transport_with(
+    cfg: &outl_config::Config,
+    identity_path: impl FnOnce() -> anyhow::Result<PathBuf>,
+    workspace_root: &Path,
+) -> anyhow::Result<TransportOutcome> {
     if cfg.sync.transport != SyncTransportKind::Iroh {
         return Ok(TransportOutcome::Disabled);
     }
+    let identity_path = identity_path()?;
     // Claim the endpoint BEFORE touching the identity file, so a losing process
     // does no work it is going to throw away.
-    let lease = match EndpointLease::try_acquire(identity_path) {
+    let lease = match EndpointLease::try_acquire(&identity_path) {
         Ok(lease) => lease,
         Err(denied) => return Ok(TransportOutcome::EndpointBusy(denied)),
     };
-    let identity = IrohIdentity::load_or_generate(identity_path)?;
+    let identity = IrohIdentity::load_or_generate(&identity_path)?;
     // The peer list is per-GRAPH; the identity is per-DEVICE. The migration
     // copies any legacy global `~/.outl/peers.json` into the workspace once.
     migrate_global_peers_if_absent(workspace_root);
@@ -185,4 +207,28 @@ pub fn build_transport(
 /// takes effect on the next command without anything caching it.
 pub(crate) fn configured_relay_url() -> Option<String> {
     outl_config::load().sync.relay_url().map(str::to_string)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Issue #650: `transport = "file"` must decide `Disabled` before the
+    /// identity path is resolved, so `default_device_dir` never warns about a
+    /// redirected iroh node id on a process that will never bind one.
+    #[test]
+    fn file_transport_is_disabled_without_resolving_the_identity_path() {
+        let mut cfg = outl_config::Config::default();
+        cfg.sync.transport = SyncTransportKind::File;
+        let workspace = tempfile::tempdir().expect("tempdir");
+
+        let outcome = build_transport_with(
+            &cfg,
+            || panic!("the identity path must not be resolved when P2P is off"),
+            workspace.path(),
+        )
+        .expect("build");
+
+        assert!(matches!(outcome, TransportOutcome::Disabled));
+    }
 }
