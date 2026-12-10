@@ -50,6 +50,9 @@
 //! - [`reminders`] — list / snooze / author `remind::` rules. The
 //!   *delivery* of the notification stays per-client (each OS has its
 //!   own scheduler); only the "what and when" is shared.
+//! - [`link_append`]: the answer to a deep link that proposed a block
+//!   (`outl://daily/…?append=…`): status, confirm, cancel. Takes a nonce,
+//!   never content; the write is `outl_actions::link_append`'s.
 //! - [`journal_stream`]: the continuous journal's spine and its
 //!   read-only day previews (never creates, never writes a `.md`).
 //! - [`tasks`] and [`journal_days`]: the overview mobile's bottom bar
@@ -84,6 +87,7 @@ pub mod history;
 pub mod insert;
 pub mod journal_days;
 pub mod journal_stream;
+pub mod link_append;
 pub mod open_with;
 pub mod page;
 mod page_backlinks;

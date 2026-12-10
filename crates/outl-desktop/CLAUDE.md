@@ -377,6 +377,8 @@ The capture is in the op log either way, so the next refresh shows it ([`UX.md` 
 
 The scheme contract, the shared `outl_actions::parse_deep_link` parser, and this client's warm / cold wiring live in [`docs/deep-links.md`](../../docs/deep-links.md#desktop-wiring-outl-desktop).
 The cold-start buffer, the parse and the warm dispatch are `src-tauri/src/deep_link.rs` (lifted out of `lib.rs` unchanged when that file crossed the size ratchet).
+`outl://daily/…?append=…` is the one kind that proposes a write: `deep_link::payload_for` parks it in `AppState::pending_link_append` and the payload (`daily-append`) carries only a nonce.
+The user confirms in `<ConfirmDialog />` (`lib/deep-link-append.ts` maps the shared `runLinkAppend` flow onto it; the wording is `@outl/shared/api/link-append-flow`'s, and `detail` renders as plain text), and the three `deep_link_append_*` commands take that nonce and no markdown.
 One thing bites every time, and it applies to "Open With" too: **testing on macOS needs a bundled, installed app**.
 LaunchServices only registers `outl://` and reads `CFBundleDocumentTypes` from the built bundle, so `cargo tauri dev` never sees either.
 

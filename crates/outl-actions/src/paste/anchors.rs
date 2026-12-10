@@ -204,7 +204,7 @@ pub(super) fn paste_plain_text(
 /// only spaces (a terminal pads the last line it copies): the parser
 /// drops it on read-back. A payload that is only whitespace writes
 /// nothing at all.
-fn new_block_text(raw: &str) -> Option<String> {
+pub(super) fn new_block_text(raw: &str) -> Option<String> {
     let text = raw.replace("\r\n", "\n").replace('\r', "\n");
     let mut lines: Vec<&str> = text.split('\n').collect();
     while lines.last().is_some_and(|l| l.trim().is_empty()) {

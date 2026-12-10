@@ -62,6 +62,10 @@ const commands = vi.hoisted(() => ({
 }));
 vi.mock("@outl/shared/api/commands", () => commands);
 
+// The flow itself is `Journal.link-append.test.ts`'s; here only the routing.
+const linkAppend = vi.hoisted(() => ({ startLinkAppend: vi.fn(async () => {}) }));
+vi.mock("./Journal.link-append", () => linkAppend);
+
 function view(id = "page-1", slug = "2026-09-18"): PageView {
   return {
     page: { id, slug, title: "", kind: "journal" },
@@ -83,6 +87,7 @@ function harness(over: Partial<JournalListenerDeps> = {}) {
     pullAndReload: vi.fn(async () => {}),
     onFileDrop: vi.fn(),
     openCapture: vi.fn(),
+    notify: vi.fn(),
   };
   const deps: JournalListenerDeps = {
     view: () => null,
@@ -105,6 +110,7 @@ beforeEach(() => {
   bus.handles = [];
   fileDrop.install.mockReset();
   for (const fn of Object.values(commands)) fn.mockReset();
+  linkAppend.startLinkAppend.mockClear();
 });
 
 /**
@@ -233,6 +239,31 @@ describe("deep link", () => {
     expect(calls.openCapture).toHaveBeenCalledOnce();
     expect(commands.openTodayJournal).not.toHaveBeenCalled();
     expect(calls.openView).not.toHaveBeenCalled();
+  });
+
+  it("hands a daily-append link to the append flow and navigates nowhere else", async () => {
+    const { deps } = harness();
+    createRoot(() => listenForDeepLink(deps));
+    gate.release();
+    await vi.waitFor(() => expect(bus.handlers.has("deep-link://navigate")).toBe(true));
+
+    await emit("deep-link://navigate", { kind: "daily-append", nonce: "01ABC" });
+
+    expect(linkAppend.startLinkAppend).toHaveBeenCalledOnce();
+    expect(linkAppend.startLinkAppend).toHaveBeenCalledWith(deps, "01ABC");
+    for (const fn of Object.values(commands)) expect(fn).not.toHaveBeenCalled();
+    expect(deps.openCapture).not.toHaveBeenCalled();
+  });
+
+  it("does not start the append flow while a block is being edited", async () => {
+    const { deps } = harness({ editingId: () => "blk-1" });
+    createRoot(() => listenForDeepLink(deps));
+    gate.release();
+    await vi.waitFor(() => expect(bus.handlers.has("deep-link://navigate")).toBe(true));
+
+    await emit("deep-link://navigate", { kind: "daily-append", nonce: "01ABC" });
+
+    expect(linkAppend.startLinkAppend).not.toHaveBeenCalled();
   });
 
   it("surfaces a failed navigation instead of swallowing it", async () => {

@@ -32,6 +32,8 @@ import {
 } from "@outl/shared/api/commands";
 import { installFileDrop } from "@outl/shared/drag-drop";
 
+import { startLinkAppend } from "./Journal.link-append";
+
 /**
  * Payload shapes emitted by the backend's `deep-link://navigate` event
  * (and buffered for cold start via `take_pending_deep_link`) — issue #98.
@@ -41,7 +43,9 @@ export type DeepLinkNavigate =
   | { kind: "daily"; date: string }
   | { kind: "page"; slug: string }
   /** `outl://capture`: the quick capture sheet, nothing written yet (RFC 0363). */
-  | { kind: "capture" };
+  | { kind: "capture" }
+  /** `outl://daily/…?append=…`: a proposed block, held by the backend under `nonce`. */
+  | { kind: "daily-append"; nonce: string };
 
 /**
  * Payload of `ref-projection-failed`: `open_ref` resolved the target, so
@@ -80,6 +84,8 @@ export interface JournalListenerDeps {
   onFileDrop: (paths: string[], blockId: string | null) => void;
   /** Open the capture sheet; `outl://capture` lands here. */
   openCapture: () => void;
+  /** A one-line notice on the toast (a deep link naming a deleted block). */
+  notify: (message: string) => void;
 }
 
 /**
@@ -115,11 +121,16 @@ function armCleanup(): (unlisten: () => void) => void {
  * with a buffered payload, without a listener in between.
  */
 export async function navigateDeepLink(
-  deps: Pick<JournalListenerDeps, "openView" | "setError" | "openCapture">,
+  deps: Pick<JournalListenerDeps, "openView" | "setError" | "openCapture" | "notify">,
   p: DeepLinkNavigate,
 ): Promise<void> {
   if (p.kind === "capture") {
     deps.openCapture();
+    return;
+  }
+  if (p.kind === "daily-append") {
+    // Asks first and writes only on a yes; the flow reports its own failures.
+    await startLinkAppend(deps, p.nonce);
     return;
   }
   try {

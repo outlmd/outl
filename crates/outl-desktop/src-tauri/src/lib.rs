@@ -69,9 +69,7 @@ use tauri_plugin_deep_link::DeepLinkExt;
 // `generate_handler!` below is the list of what desktop registers; the
 // glob only brings each command (and its tauri wrapper macro) into scope.
 use crate::commands::*;
-use crate::deep_link::{
-    deep_link_payload, dispatch_deep_link, take_pending_deep_link, PendingDeepLink,
-};
+use crate::deep_link::{dispatch_deep_link, payload_for, take_pending_deep_link, PendingDeepLink};
 use crate::plugin_service::spawn_plugin_service;
 use crate::state::AppState;
 use outl_tauri_shared::workspace_open::WorkspaceGuards;
@@ -343,6 +341,7 @@ pub fn run() {
                 first_paint,
                 workspace_ready,
                 calendar_week_start,
+                pending_link_append: Default::default(),
             });
             app.manage(plugins);
             app.manage(PendingDeepLink(parking_lot::Mutex::new(None)));
@@ -382,7 +381,10 @@ pub fn run() {
             // Buffer the target instead; `take_pending_deep_link` drains
             // it once the AppShell mounts. Only the first URL is kept.
             if let Ok(Some(urls)) = app.deep_link().get_current() {
-                if let Some(payload) = urls.first().and_then(|u| deep_link_payload(u.as_str())) {
+                if let Some(payload) = urls
+                    .first()
+                    .and_then(|u| payload_for(app.handle(), u.as_str()))
+                {
                     *app.state::<PendingDeepLink>().0.lock() = Some(payload);
                 }
             }
@@ -449,6 +451,10 @@ pub fn run() {
             undo_merged_edit,
             // Capture inbox: lines `outl capture` left for this app to land
             drain_capture_inbox,
+            // Deep-link "add this block": ask, yes, no (nonce only)
+            deep_link_append_status,
+            deep_link_append_confirm,
+            deep_link_append_cancel,
             // Properties (`key:: value`) — catalogue + page-level writer
             known_property_keys,
             set_page_property,

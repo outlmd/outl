@@ -312,6 +312,17 @@ export function createMockBackend(ws = new MockWorkspace(), today = new Date()) 
     }),
     merged_edits: () => mockMerges,
     drain_capture_inbox: () => ({ landed: 0, skipped: 0, page_ids: [] }),
+    // A calendar app proposing a meeting block: the shots scene asks, the
+    // answer lands on today's journal like the real command would.
+    deep_link_append_status: (a) => ({
+      state: "pending",
+      nonce: String(a.nonce),
+      date: todaySlug,
+      source: "calblend",
+      markdown: "- Weekly sync\n  - [[@Ana]]\n  - [[@Bruno]]",
+    }),
+    deep_link_append_confirm: () => ({ view: open(todaySlug), block_id: "mock-weekly-sync" }),
+    deep_link_append_cancel: () => null,
     undo_merged_edit: (a) => {
       mockMerges = mockMerges.filter((m) => m.id !== a.id);
       return null;

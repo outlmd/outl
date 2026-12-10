@@ -90,12 +90,15 @@ export function onRefProjectionFailed(
  * - `{ kind: "daily", date }` — open the journal for that ISO date.
  * - `{ kind: "page", slug }` — open the page by slug.
  * - `{ kind: "capture" }` — open the quick capture box (RFC 0363).
+ * - `{ kind: "daily-append", nonce }` — a link proposing a block. Only the
+ *   nonce crosses; the user confirms before anything is written.
  */
 export type DeepLinkNavigate =
   | { kind: "today" }
   | { kind: "daily"; date: string }
   | { kind: "page"; slug: string }
-  | { kind: "capture" };
+  | { kind: "capture" }
+  | { kind: "daily-append"; nonce: string };
 
 /**
  * Register a handler for `deep-link://navigate`. Fires when the user

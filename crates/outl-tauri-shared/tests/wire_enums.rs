@@ -437,8 +437,8 @@ fn support_kind_tags_match_their_union() {
 }
 
 /// The deep-link payload is the one wire shape with **no Rust type at
-/// all**: both clients' `lib.rs` build it with `serde_json::json!`, and
-/// this crate cannot reach either.
+/// all**: `outl_actions::deep_link_payload` builds it with
+/// `serde_json::json!`, and this crate cannot see its output.
 ///
 /// What it can reach is `outl_actions::DeepLinkTarget`, the enum those
 /// two builders match on — so the pin catches the drift that actually
@@ -455,7 +455,31 @@ fn deep_link_targets_match_their_union() {
         T::Daily(_) => "daily",
         T::Page(_) => "page",
         T::Capture => "capture",
+        T::DailyAppend(_) => "daily-append",
     );
     let emitted: BTreeSet<String> = tags.iter().map(|t| (*t).to_string()).collect();
     assert_union_variant_tags(&emitted, "DeepLinkNavigate", "kind");
+}
+
+/// `deep_link_append_status` answers three states through one command, so
+/// the client narrows on `state`: ask, navigate, or say it was deleted. A
+/// variant the union forgets is a link that falls through the `switch`
+/// and does nothing.
+#[test]
+fn link_append_status_matches_its_union() {
+    use outl_tauri_shared::commands::link_append::LinkAppendStatus as S;
+    let variants = wire_variants!(S;
+        S::Pending { .. } => S::Pending {
+            nonce: "01JQ0000000000000000000001".into(),
+            date: "2026-12-10".into(),
+            source: Some("calblend".into()),
+            markdown: "- Weekly sync".into(),
+        },
+        S::Existing { .. } => S::Existing {
+            slug: "2026-12-10".into(),
+            block_id: "01JQ0000000000000000000002".into(),
+        },
+        S::Trashed { .. } => S::Trashed { date: "2026-12-10".into() },
+    );
+    assert_tagged_enum(&variants, "LinkAppendStatus", "state");
 }

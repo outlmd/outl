@@ -5,8 +5,20 @@ interface ConfirmDialogProps {
   open: boolean;
   title: string;
   message: string;
-  /** Label for the destructive action button. */
+  /**
+   * Literal text under the message (a block's markdown, say), drawn in a
+   * scrollable `<pre>`. A text node, never parsed, so what the user reads
+   * is exactly what would be written.
+   */
+  detail?: string;
+  /** Label for the confirm button (the action it takes). */
   confirmLabel?: string;
+  /**
+   * Colour of the confirm button. Defaults to `destructive`, which is
+   * what every delete prompt wants; a prompt that adds something says
+   * `accent`.
+   */
+  tone?: "destructive" | "accent";
   /** Label for the cancel button. */
   cancelLabel?: string;
   onConfirm: () => void;
@@ -60,6 +72,11 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
             <p class="mt-1.5 text-footnote leading-tight text-(--color-outl-fg-dim)">
               {props.message}
             </p>
+            <Show when={props.detail}>
+              <pre class="mt-2 max-h-40 overflow-y-auto whitespace-pre-wrap break-words rounded-lg bg-(--color-outl-border)/20 px-2.5 py-2 text-left font-mono text-footnote text-(--color-outl-fg)">
+                {props.detail}
+              </pre>
+            </Show>
           </div>
           <div class="grid grid-cols-2 border-t border-(--color-outl-border)/40">
             <button
@@ -74,7 +91,11 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
             </button>
             <button
               type="button"
-              class="py-2.5 text-body font-semibold text-(--color-outl-destructive) active:bg-(--color-outl-border)/20"
+              class="py-2.5 text-body font-semibold active:bg-(--color-outl-border)/20"
+              classList={{
+                "text-(--color-outl-destructive)": (props.tone ?? "destructive") === "destructive",
+                "text-(--color-outl-accent)": props.tone === "accent",
+              }}
               onClick={() => {
                 haptic("medium");
                 props.onConfirm();

@@ -125,6 +125,12 @@ pub(crate) struct AppState {
     /// beside the timezone. `None` keeps this surface's historical
     /// Monday. Restart-to-apply, like every other `[calendar]` value.
     pub calendar_week_start: Option<outl_config::WeekStart>,
+
+    /// The one `outl://daily/…?append=…` proposal waiting for the user's
+    /// yes. Written by the deep-link path (`deep_link::payload_for`),
+    /// read and cleared by the three `deep_link_append_*` commands; the
+    /// webview only ever holds its nonce.
+    pub pending_link_append: outl_actions::link_append::PendingLinkAppend,
 }
 
 /// The desktop's projection onto the shared command surface. The one
@@ -178,5 +184,9 @@ impl AppHost for AppState {
 
     fn workspace_ready(&self) -> Option<&Arc<outl_tauri_shared::WorkspaceReady>> {
         Some(&self.workspace_ready)
+    }
+
+    fn pending_link_append(&self) -> Option<&outl_actions::link_append::PendingLinkAppend> {
+        Some(&self.pending_link_append)
     }
 }

@@ -58,6 +58,7 @@ import { createDesktopNav, installMouseNav, setNavRecorder } from "../lib/nav-hi
 import { installBrowserGuard } from "../lib/browser-guard";
 import { setRangeMenuHandlers } from "../lib/block-menu";
 import { installContextMenuGuard } from "../lib/context-menu-guard";
+import { startLinkAppend } from "../lib/deep-link-append";
 import { PluginMarketplace } from "./PluginMarketplace";
 import { PluginEffectLayer } from "./PluginEffectLayer";
 import { SettingsModal } from "./SettingsModal";
@@ -311,6 +312,11 @@ export function AppShell() {
    */
   async function handleDeepLink(payload: DeepLinkNavigate) {
     if (payload.kind === "capture") return void openQuickCapture();
+    if (payload.kind === "daily-append") {
+      // A cold start has no page yet, and a "no" must leave one on screen.
+      if (!appState.page) await loadToday();
+      return void startLinkAppend(payload.nonce);
+    }
     try {
       const view =
         payload.kind === "today"

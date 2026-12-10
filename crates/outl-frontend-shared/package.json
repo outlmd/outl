@@ -40,6 +40,8 @@
     "./api/commands": "./src/api/commands.ts",
     "./api/graph": "./src/api/graph.ts",
     "./api/journal-stream": "./src/api/journal-stream.ts",
+    "./api/link-append": "./src/api/link-append.ts",
+    "./api/link-append-flow": "./src/api/link-append-flow.ts",
     "./api/overview": "./src/api/overview.ts",
     "./api/page-merge": "./src/api/page-merge.ts",
     "./api/telemetry": "./src/api/telemetry.ts",

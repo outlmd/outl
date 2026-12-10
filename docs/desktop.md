@@ -324,6 +324,7 @@ The original file is never written to.
 
 **Links.**
 `outl://daily/today`, `outl://daily/2026-06-25` and `outl://page/<slug>` open the app on that target: [Deep links](deep-links.md).
+A link with `?append=` asks whether to add a block to a day and writes nothing until you press Add: [Adding a block to a day](deep-links.md#adding-a-block-to-a-day-append).
 
 Both are covered in [When outl is not the app in front of you](client-outside-the-app.md).
 

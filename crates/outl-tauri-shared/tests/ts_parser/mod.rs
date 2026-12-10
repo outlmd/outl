@@ -73,6 +73,7 @@ pub const MIRROR_FILES: &[&str] = &[
     "../outl-frontend-shared/src/api/graph.ts",
     "../outl-frontend-shared/src/api/journal-stream.ts",
     "../outl-frontend-shared/src/api/capture.ts",
+    "../outl-frontend-shared/src/api/link-append.ts",
     "../outl-frontend-shared/src/api/page-merge.ts",
     "../outl-frontend-shared/src/api/backlinks.ts",
     "../outl-frontend-shared/src/api/commands-reminders.ts",

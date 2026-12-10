@@ -7,6 +7,12 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Added
 
+- **Another app can propose a block for a day with `outl://daily/<date or today>?append=…&key=…`.**
+  A calendar app's "Notes in outl" action can send a meeting as a block with its participants as `[[@Name]]` children.
+  outl shows what would be added and who asks, and writes nothing until you press Add, then appends it as the last blocks of that day's journal and focuses it.
+  The `key` makes it idempotent: opening the same link again opens the block it already added, and a block you deleted is not re-created.
+  On the desktop and mobile apps ([Adding a block to a day](docs/deep-links.md#adding-a-block-to-a-day-append)).
+
 - **Import a folder of plain Markdown files with `outl import markdown <dir> <dst>`.**
   READMEs and docs trees keep their headings, lists, tables and code as blocks, and `key:: value` lines and `#123`, `issue#12` or `#include` stay text instead of becoming properties and tags.
   Files that would share a page title (many `README.md`) get distinct titles, a file that is not UTF-8 is decoded with replacement characters and named in the report, and `auto` still never picks this source ([Plain Markdown folders](docs/import.md#plain-markdown-folders-markdown)).

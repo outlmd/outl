@@ -211,6 +211,28 @@ fn paste_markdown_inner(
     anchor: PasteAnchor,
     raw: &str,
 ) -> Result<PasteOutcome, ActionError> {
+    match classify(raw) {
+        Fragment::Blocks(blocks) => anchors::paste_nodes(workspace, hlc, anchor, &blocks),
+        Fragment::Plain(text) => anchors::paste_plain_text(workspace, hlc, anchor, &text),
+    }
+}
+
+/// What a pasted payload turned out to be.
+enum Fragment {
+    /// A forest of parsed blocks: an outline, a table, or paragraphs.
+    Blocks(Vec<outl_md::parse::OutlineNode>),
+    /// Text with no structure worth splitting, verbatim (after the tab
+    /// to table conversion), for the caller to splice or wrap.
+    Plain(String),
+}
+
+/// The parse half of a paste: decide what `raw` is and build its blocks,
+/// touching no workspace.
+///
+/// **The single owner of "what does pasted markdown mean"**, shared by
+/// [`paste_markdown`] and [`crate::link_append`] so a block a deep link
+/// proposes lands exactly as the same text pasted would.
+fn classify(raw: &str) -> Fragment {
     // Detect outline shape on the **raw** payload. Running
     // `normalize_external_syntax` first would strip unknown tokens
     // (`{{video: …}}`, `^^…^^`) and collapse whitespace runs before
@@ -253,17 +275,18 @@ fn paste_markdown_inner(
         // one line) keeps the verbatim splice — never fragment that.
         let paragraphs = split_paragraphs(raw);
         if paragraphs.len() > 1 {
-            let blocks: Vec<outl_md::parse::OutlineNode> = paragraphs
-                .into_iter()
-                .map(|text| outl_md::parse::OutlineNode {
-                    text,
-                    properties: Vec::new(),
-                    children: Vec::new(),
-                })
-                .collect();
-            return anchors::paste_nodes(workspace, hlc, anchor, &blocks);
+            return Fragment::Blocks(
+                paragraphs
+                    .into_iter()
+                    .map(|text| outl_md::parse::OutlineNode {
+                        text,
+                        properties: Vec::new(),
+                        children: Vec::new(),
+                    })
+                    .collect(),
+            );
         }
-        return anchors::paste_plain_text(workspace, hlc, anchor, raw);
+        return Fragment::Plain(raw.to_string());
     }
 
     let normalized = normalize_external_syntax(raw);
@@ -279,10 +302,26 @@ fn paste_markdown_inner(
         // Heuristic said outline but parser disagreed (mangled input).
         // Fall back to plain-text behaviour with the **raw** payload
         // so we never edit the user's text behind their back.
-        return anchors::paste_plain_text(workspace, hlc, anchor, raw);
+        return Fragment::Plain(raw.to_string());
     }
+    Fragment::Blocks(parsed.blocks)
+}
 
-    anchors::paste_nodes(workspace, hlc, anchor, &parsed.blocks)
+/// [`classify`] for a caller that always wants blocks: structure-less text
+/// becomes one block (CRLF folded, trailing blank lines dropped), and a
+/// payload with nothing in it becomes none.
+pub(crate) fn fragment_nodes(raw: &str) -> Vec<outl_md::parse::OutlineNode> {
+    match classify(raw) {
+        Fragment::Blocks(blocks) => blocks,
+        Fragment::Plain(text) => anchors::new_block_text(&text)
+            .map(|text| outl_md::parse::OutlineNode {
+                text,
+                properties: Vec::new(),
+                children: Vec::new(),
+            })
+            .into_iter()
+            .collect(),
+    }
 }
 
 /// Paste `raw` as **plain text** — no outline detection, no external

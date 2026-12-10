@@ -89,6 +89,7 @@ mod tests {
                 ready
             },
             calendar_week_start: None,
+            pending_link_append: Default::default(),
         };
         (tmp, state, page, block.to_string())
     }

@@ -18,8 +18,14 @@
 //! |---------------------------|-------------------------|
 //! | `outl://daily/today`      | [`DeepLinkTarget::Today`] |
 //! | `outl://daily/2026-06-25` | [`DeepLinkTarget::Daily`] |
+//! | `outl://daily/<date or today>?append=…&key=…` | [`DeepLinkTarget::DailyAppend`] |
 //! | `outl://page/<slug>`      | [`DeepLinkTarget::Page`] (`/` = nesting) |
 //! | `outl://capture`          | [`DeepLinkTarget::Capture`] |
+//!
+//! `DailyAppend` only **proposes** a block: the client asks the user and
+//! writes through `outl_actions::link_append`. The query rules (strict
+//! percent-decoding, limits, required `key`) live in `query.rs` and in
+//! `docs/deep-links.md`.
 //!
 //! Anything else is an [`Err`] the client logs and ignores — never a
 //! crash, never a stray page.
@@ -27,6 +33,11 @@
 use chrono::NaiveDate;
 
 use crate::page::is_valid_slug;
+
+mod payload;
+mod query;
+
+pub use payload::deep_link_payload;
 
 /// The URL scheme every outl deep link uses (without `://`).
 pub const DEEP_LINK_SCHEME: &str = "outl";
@@ -46,6 +57,23 @@ pub enum DeepLinkTarget {
     /// journal. The widget's first step in RFC 0363; nothing is written
     /// until the user submits a line.
     Capture,
+    /// `outl://daily/<date|today>?append=…&key=…`: a block a link
+    /// **proposes** for a day. Nothing is written until the user agrees.
+    DailyAppend(DailyAppend),
+}
+
+/// The payload of [`DeepLinkTarget::DailyAppend`], already validated.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DailyAppend {
+    /// The day to append to; `None` is `today`, resolved by the client in
+    /// the configured timezone.
+    pub date: Option<NaiveDate>,
+    /// The decoded outl markdown, verbatim (at most 8 KiB, never blank).
+    pub markdown: String,
+    /// The sender's stable id for this block (1 to 128 chars).
+    pub key: String,
+    /// Who sent it (`[a-z0-9-]`, at most 32 chars), when it said.
+    pub source: Option<String>,
 }
 
 /// Why an `outl://` URL could not be parsed into a [`DeepLinkTarget`].
@@ -69,6 +97,36 @@ pub enum DeepLinkError {
     /// `outl://page/<x>` where `<x>` is not a valid (hierarchical) slug.
     #[error("invalid page slug `{0}`")]
     InvalidSlug(String),
+    /// A `daily` link with `?append=` whose URL is over 16 KiB.
+    #[error("deep link is longer than 16 KiB")]
+    TooLong,
+    /// A `%` that is not followed by two hex digits.
+    #[error("bad percent-encoding in deep link")]
+    BadPercentEncoding,
+    /// The decoded bytes of a parameter are not UTF-8.
+    #[error("deep link parameter is not valid UTF-8")]
+    InvalidUtf8,
+    /// The decoded `append` is over 8 KiB.
+    #[error("append is larger than 8 KiB")]
+    AppendTooLarge,
+    /// `append` is empty or only whitespace.
+    #[error("append is empty")]
+    EmptyAppend,
+    /// `append` came without the required `key`.
+    #[error("append needs a key")]
+    MissingKey,
+    /// `key` is empty, longer than 128 chars, or outside `[A-Za-z0-9._:@|-]`.
+    #[error("invalid key")]
+    InvalidKey,
+    /// `source` is empty, longer than 32 chars, or outside `[a-z0-9-]`.
+    #[error("invalid source")]
+    InvalidSource,
+    /// `append`, `key` or `source` appeared twice.
+    #[error("duplicate `{0}` parameter")]
+    DuplicateParam(String),
+    /// A dated append outside 1900..=2999.
+    #[error("date `{0}` is out of range (1900 to 2999)")]
+    DateOutOfRange(String),
 }
 
 /// Parse an `outl://` URL into a navigation [`DeepLinkTarget`].
@@ -90,6 +148,7 @@ pub fn parse_deep_link(url: &str) -> Result<DeepLinkTarget, DeepLinkError> {
     let (kind, payload) = rest.split_once('/').unwrap_or((rest, ""));
 
     match kind {
+        "daily" if payload.contains('?') => query::parse_daily_query(payload, url.len()),
         "daily" => parse_daily(payload),
         "page" => parse_page(payload),
         "capture" if payload.trim_end_matches('/').is_empty() => Ok(DeepLinkTarget::Capture),
@@ -124,6 +183,9 @@ fn parse_page(payload: &str) -> Result<DeepLinkTarget, DeepLinkError> {
         Err(DeepLinkError::InvalidSlug(slug.to_string()))
     }
 }
+
+#[cfg(test)]
+mod append_tests;
 
 #[cfg(test)]
 mod tests {

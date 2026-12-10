@@ -395,6 +395,12 @@ pub enum ActionError {
     #[error("there's nothing to save — the shared text is empty")]
     EmptyCapture,
 
+    /// [`crate::link_append::append_to_daily`] was handed markdown with no
+    /// block in it. The deep-link parser already refuses blank text, so
+    /// this is the second line of defence for a caller that skipped it.
+    #[error("there's nothing to add: the link carried no text")]
+    EmptyLinkAppend,
+
     /// `merge_pages` was asked to merge a page into itself.
     #[error("cannot merge `{0}` into itself")]
     MergeIntoSelf(String),

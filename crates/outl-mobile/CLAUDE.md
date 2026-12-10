@@ -374,6 +374,8 @@ The field-resolution table, the `CFBundleVersion` (build number) scheme, and the
 
 The scheme contract, the shared `outl_actions::parse_deep_link` parser, and this client's warm / cold wiring live in [`docs/deep-links.md`](../../docs/deep-links.md#mobile-wiring-outl-mobile).
 Two things to keep in mind before touching it: scheme registration is the iOS `Info.plist` (`CFBundleURLTypes`), **not** `tauri.conf.json` (that key is desktop-only), and validation needs a device build — a host `cargo check` proves nothing here.
+`outl://daily/…?append=…` is the one link that writes, so it never writes on arrival: `outl_actions::deep_link_payload` parks the proposal in `AppState::pending_link_append` and the payload carries only a nonce (`daily-append`).
+The user confirms in `DeepLinkAppendDialog` (`Journal.link-append.ts` maps `@outl/shared/api/link-append-flow`'s `runLinkAppend` onto the journal; the wording is the shared copy), and the three `deep_link_append_*` commands (`commands/link_append.rs`) are the only way to write or drop it.
 
 ## Testing
 
