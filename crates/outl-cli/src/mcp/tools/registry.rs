@@ -294,7 +294,8 @@ pub fn list() -> Vec<Value> {
         tool_def(
             "outl_query",
             "Structured filter over pages (tag, property, date range, kind). \
-             Every filter has a `not_` counterpart that excludes exactly what it would have matched.",
+             Every filter has a `not_` counterpart that excludes exactly what it would have matched. \
+             At least one filter is required; use `outl_page_list` to list every page.",
             json!({
                 "type": "object",
                 "properties": {

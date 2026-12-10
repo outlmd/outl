@@ -79,6 +79,39 @@ pub struct QueryArgs {
     pub json: bool,
 }
 
+impl QueryArgs {
+    /// Whether any filter is set. The MCP tool refuses a call without one,
+    /// which would return every page (issue #648). The destructure is
+    /// exhaustive, so a new field has to be classified here.
+    pub fn has_filter(&self) -> bool {
+        let Self {
+            tag,
+            not_tags,
+            priority,
+            not_priority,
+            props,
+            not_props,
+            since,
+            not_since,
+            kind,
+            not_kind,
+            raw,
+            json: _,
+        } = self;
+        tag.is_some()
+            || !not_tags.is_empty()
+            || priority.is_some()
+            || not_priority.is_some()
+            || !props.is_empty()
+            || !not_props.is_empty()
+            || since.is_some()
+            || not_since.is_some()
+            || kind.is_some()
+            || not_kind.is_some()
+            || raw.is_some()
+    }
+}
+
 /// Run a `outl query` invocation.
 pub fn run(args: &QueryArgs, path: &Path) -> i32 {
     let result = ws::open_read(path).and_then(|ctx| handler(&ctx, args));

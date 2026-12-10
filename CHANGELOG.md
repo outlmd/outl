@@ -14,6 +14,11 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 - In the TUI, press `F6` or `Shift+F6` to return focus to the open sidebar after `Esc`.
 - On iPhone and iPad, Export as Markdown now opens the share sheet with a zip of the export, so you can save it to Files, put it in iCloud Drive or AirDrop it ([#571](https://github.com/outlmd/outl/issues/571)).
 
+### Changed
+
+- The MCP tool `outl_query` refuses a call with no filter (`INVALID_ARG`) instead of returning every page; use `outl_page_list` for a full listing.
+  `outl query` on the command line is unchanged ([#648](https://github.com/outlmd/outl/issues/648)).
+
 ### Fixed
 
 - **An Obsidian note whose frontmatter does not parse keeps its closing `---` on its own line.**

@@ -76,7 +76,9 @@ Every call after that only reads.
 | `outl_tag_list` | none | `{ tags: [{ tag, count, pages }] }` | Every tag with usage counts. |
 | `outl_tag_pages` | `tag` | `{ tag, pages }` | Pages that mention `#tag` anywhere in their subtree. |
 
-`outl_query` filters, all optional and ANDed:
+`outl_query` needs at least one filter: a call with none is `INVALID_ARG`, because it would return every page.
+Use `outl_page_list` for a full listing.
+The filters, ANDed:
 
 | Filter | Meaning |
 |---|---|
