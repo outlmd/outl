@@ -148,7 +148,7 @@ outl/
     ├── outl-exec/             # code-block runtime (desktop + mobile)
     ├── outl-plugins/          # plugin runtime, manifest, permission gating, host API
     ├── outl-sync-iroh/        # iroh QUIC transport: endpoint, pairing, op-log delta sync
-    ├── outl-import/           # adapter-based graph importers (Roam, Logseq, Logseq DB EDN export, Obsidian + auto-detect)
+    ├── outl-import/           # adapter-based graph importers (Roam, Logseq, Logseq DB EDN export, Obsidian, plain Markdown folders + auto-detect)
     ├── outl-config/           # `outl.toml` parsing + schema
     ├── outl-theme/            # palette + the theme file format (`themes/*.toml`, built-in and the user's)
     ├── outl-telemetry/        # crash-report gate + payload scrubber (the one owner of what leaves the machine)

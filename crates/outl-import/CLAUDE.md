@@ -174,7 +174,9 @@ tests/
 ├── logseq_e2e.rs
 ├── logseq_refs_e2e.rs # every ref/embed spelling Logseq writes, end to end
 ├── logseq_db_e2e.rs
-└── obsidian_e2e.rs    # ports every scenario the legacy pipeline covered
+├── obsidian_e2e.rs    # ports every scenario the legacy pipeline covered
+├── common/markdown.rs # plain Markdown fixture helpers
+└── markdown_e2e.rs    # plain .md folder: structure, literal tags, titles, assets
 ```
 
 ## The Logseq adapter (`logseq/`)
@@ -244,7 +246,7 @@ For a docs tree, not an outliner export.
 3. Line-level source constructs map to IR fields, not text: task states → `TaskState`, `collapsed:: true` → `collapsed`, `key:: value` under a bullet → `props`, `SCHEDULED:`/`DEADLINE:` → `[[date]]` links in text (issue #63 model).
 4. Outliner source → `PageBody::Outline`; free-markdown source → `PageBody::Raw` + text-level rewrites (see the Obsidian adapter).
 5. Golden tests: one case per fidelity-matrix row, plus an e2e in `tests/` on the shared harness.
-6. Route the CLI source in `outl-cli/src/cmd/import.rs::run` and wire `detect()` into `auto_detect` in the same PR.
+6. Route the CLI source in `outl-cli/src/cmd/import/mod.rs::run` and wire `detect()` into `auto_detect` in the same PR.
 
 ## Anti-patterns
 

@@ -45,7 +45,7 @@ mod tests_structure;
 
 use crate::adapter::{ImportError, SourceAdapter};
 use crate::adapters::asset_scan::{scan_assets_where, scan_definition_where};
-use crate::ir::{ImportGraph, ImportPage, PageBody, PageName};
+use crate::ir::{BlockContent, ImportBlock, ImportGraph, ImportPage, PageBody, PageName};
 use crate::report::ImportReport;
 use std::cell::Cell;
 use std::path::{Component, Path};
@@ -95,8 +95,8 @@ impl SourceAdapter for MarkdownAdapter {
                     report.tags_kept_literal,
                     if tags_unresolved > 0 {
                         format!(
-                            "; {tags_unresolved} more sit inside inline HTML or next to a stray \
-                             backtick and remain tags"
+                            "; {tags_unresolved} more sit inside code, inline HTML or next to a \
+                             stray backtick and remain tags"
                         )
                     } else {
                         String::new()
@@ -160,12 +160,28 @@ fn convert(
                 })
                 .collect::<Vec<_>>()
                 .join("\n"),
+            TextKind::Code => {
+                remaining += literal::count_tags(text);
+                text.to_string()
+            }
         }
     };
     let structured = structure::structure(&page.body, &mut prose, report);
-    let blocks = structured.blocks;
+    let mut blocks = structured.blocks;
+    let mut count = structured.count;
+    if let Some(fence) = page.restored {
+        remaining += literal::count_tags(&fence);
+        blocks.insert(
+            0,
+            ImportBlock {
+                content: BlockContent::Verbatim(fence),
+                ..ImportBlock::default()
+            },
+        );
+        count += 1;
+    }
     // The page itself was counted by `discover`; this adds its blocks.
-    report.count_source(0, structured.count);
+    report.count_source(0, count);
     report.tags_kept_literal += wrapped;
     if outside.get() > 0 {
         report.warn(
@@ -180,7 +196,10 @@ fn convert(
     if remaining > 0 {
         report.warn(
             &page.note.rel,
-            format!("{remaining} `#word` tokens remain tags (inside inline HTML or beside a stray backtick)"),
+            format!(
+                "{remaining} `#word` tokens remain tags (inside code, inline HTML or \
+                 beside a stray backtick)"
+            ),
         );
     }
 

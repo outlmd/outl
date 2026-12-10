@@ -82,6 +82,17 @@ pub(super) fn escape_tags(text: &str) -> Escaped {
     }
 }
 
+/// How many `#word` tokens outl would read as tags in `text`. For code,
+/// which is kept byte for byte: the tags in it are counted, not wrapped.
+pub(super) fn count_tags(text: &str) -> usize {
+    if !text.contains('#') {
+        return 0;
+    }
+    let mut spans = Vec::new();
+    collect_tags(text, &tokenize(text), &mut spans);
+    spans.len()
+}
+
 /// Byte ranges (`#` included) of every tag token, walking the emphasis
 /// tokens the tokenizer re-tokenizes. A tag's `name` borrows from
 /// `text`, so its offset is pointer arithmetic, not a search.

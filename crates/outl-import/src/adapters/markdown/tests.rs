@@ -1,11 +1,11 @@
 //! Discovery, encoding, titles, collisions and the literal escape.
 
-use super::discover::{decode, discover};
+use super::discover::{decode, discover, SourceNote};
 use super::literal::escape_tags;
 use super::names::{assign_unique_titles, prepare};
 use super::MarkdownAdapter;
 use crate::adapter::SourceAdapter;
-use crate::ir::{ImportGraph, PageBody, PageName};
+use crate::ir::{BlockContent, ImportGraph, PageBody, PageName};
 use crate::report::ImportReport;
 use std::fs;
 use std::path::Path;
@@ -297,7 +297,20 @@ fn same_h1_in_two_folders_stays_distinct() {
 
 #[test]
 fn case_only_differences_collide() {
-    let (t, _) = prepared_titles(&[("Foo.md", "x\n"), ("foo.md", "x\n")]);
+    // Built in memory: a case-insensitive disk (APFS, NTFS) cannot hold
+    // both files, and the policy is what is under test, not the disk.
+    let notes: Vec<SourceNote> = ["Foo.md", "foo.md"]
+        .into_iter()
+        .map(|rel| SourceNote {
+            path: Path::new("/src").join(rel),
+            rel: rel.to_string(),
+            text: "x\n".to_string(),
+        })
+        .collect();
+    let mut report = ImportReport::new("markdown");
+    let mut pages: Vec<_> = notes.iter().map(|n| prepare(n, &mut report)).collect();
+    assign_unique_titles(&mut pages, &mut report);
+    let t: Vec<_> = pages.iter().map(|p| p.title.clone()).collect();
     assert_eq!(t, ["Foo", "foo (foo.md)"]);
 }
 
@@ -343,7 +356,7 @@ fn nested_files_carry_a_path_property_and_root_files_do_not() {
 
 #[test]
 fn malformed_frontmatter_is_restored_into_the_body() {
-    let d = tree(&[("bad.md", "---\nkey: [unclosed\n---\n\nbody\n")]);
+    let d = tree(&[("bad.md", "---\nkey: [unclosed\nother: 1\n---\n\nbody\n")]);
     let (graph, report) = parse(d.path());
     assert!(report
         .warnings
@@ -352,7 +365,15 @@ fn malformed_frontmatter_is_restored_into_the_body() {
     let PageBody::Outline(blocks) = &graph.pages[0].body else {
         unreachable!("markdown pages are outlines");
     };
-    assert!(!blocks.is_empty());
+    // The fence comes back byte for byte, as its own block: read as
+    // Markdown, `other: 1` over `---` would be a setext heading, and a
+    // closing `---` glued to the last line would be neither.
+    assert!(
+        matches!(&blocks[0].content, BlockContent::Verbatim(v) if v == "---\nkey: [unclosed\nother: 1\n---"),
+        "{:?}",
+        blocks[0].content
+    );
+    assert_eq!(blocks.len(), 2, "the fence, then the body");
 }
 
 // --- literal escaping --------------------------------------------------
@@ -503,4 +524,30 @@ fn a_tag_inside_an_html_block_is_wrapped_or_counted_never_silent() {
         "{:?}",
         report.warnings
     );
+}
+
+#[test]
+fn a_tag_inside_code_is_kept_byte_for_byte_and_counted_never_silent() {
+    // outl's tokenizer has no fence awareness, so `#include` in a fence
+    // is a tag once imported. Wrapping it would change the code, so it
+    // stays, and the page is warned by path.
+    let dir = tree(&[(
+        "c.md",
+        "# C\n\n```c\n#include <stdio.h>\n```\n\n    #define X 1\n\n> ```\n> #pragma once\n> ```\n",
+    )]);
+    let (graph, report) = parse(dir.path());
+    let PageBody::Outline(blocks) = &graph.pages[0].body else {
+        panic!("outline expected");
+    };
+    let all = format!("{blocks:?}");
+    assert!(all.contains("#include <stdio.h>"), "{all}");
+    assert!(!all.contains("`#include`"), "{all}");
+    assert_eq!(report.tags_kept_literal, 0);
+    let warning = report
+        .warnings
+        .iter()
+        .find(|w| w.page == "c.md" && w.detail.contains("remain tags"))
+        .unwrap_or_else(|| panic!("{:?}", report.warnings));
+    assert!(warning.detail.starts_with("3 "), "{}", warning.detail);
+    assert!(warning.detail.contains("code"), "{}", warning.detail);
 }

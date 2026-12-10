@@ -83,6 +83,8 @@ On a real run, the last line (`in the op log`) confirms the blocks reached the o
 | `UNACCOUNTED CONTENT` | Blocks or pages are missing from the output, and nothing explains it. | Keep the source, re-run with `--json`, and open an issue with the report. |
 | `CONTENT NEVER REACHED THE OP LOG` | Files were written but some blocks are not in the log. | Same: do not delete the source. |
 | A `(graph)` warning about files it could not read | Missing or unreadable attachments. They keep their original links. | Add `-v` to log every path: `outl -v import ...`. |
+| `could not auto-detect the source format of ...` on a folder of `.md` files | `auto` never picks `markdown`: any folder can hold `.md` files, so guessing would misread a Logseq graph or an Obsidian vault. | Name the source: `outl import markdown <dir> <dst>`. |
+| `markdown source must be a directory of .md files (got ...)` | `markdown` reads a folder, not a single file. | Point it at the folder that holds the file. |
 | Logseq says "DB graph" | Logseq 2.x keeps notes in SQLite and has no markdown to read. | Use `logseq-db` with the EDN export. |
 
 Everything below is what the importers translate, refuse and count.
@@ -385,8 +387,10 @@ The imported `.md` files equal what the op log projects, so `outl doctor` report
   It renders in monospace and is not a tag.
   The answer to "would outl tag this" comes from outl's own tokenizer, so nothing else is touched: `C#`, `#[derive(Debug)]` and a heading marker (`# `, `## `) are not tags and stay byte for byte, and neither do link targets, URLs, image paths, existing code spans and fenced code.
   Text inside an HTML block is treated like prose: a `#123` in a `<p>` is wrapped, and an `href="#top"` is kept (see the next point).
-- Two cases keep a tag, in inline HTML and in HTML blocks alike: one inside an HTML tag (`<a href="#top">`, where a code span would break the attribute), and a text where a stray backtick would pair with the new ones and expose a tag again.
-  The original text is kept there, and the page is warned by path.
+- Three cases keep a tag.
+  In inline HTML and in HTML blocks alike, one inside an HTML tag (`<a href="#top">`, where a code span would break the attribute), and a text where a stray backtick would pair with the new ones and expose a tag again.
+  And code: a fence, an indented block or a code line inside a quote is kept byte for byte, but outl's tokenizer reads a `#include` in it as a tag all the same.
+  The original text is kept in all three, and the page is warned by path with the count.
 - The count is `tags kept literal`, plus one `(graph)` warning.
 
 Two other constructs, checked rather than changed:

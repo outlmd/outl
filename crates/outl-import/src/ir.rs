@@ -165,6 +165,14 @@ pub struct ImportBlock {
     pub edited: Option<DateTime<Utc>>,
 }
 
+impl ImportBlock {
+    /// Blocks in this subtree, itself included: an adapter's half of the
+    /// reconciliation denominator.
+    pub(crate) fn subtree_len(&self) -> usize {
+        1 + self.children.iter().map(Self::subtree_len).sum::<usize>()
+    }
+}
+
 /// Block body shapes.
 #[derive(Debug, Clone)]
 pub enum BlockContent {

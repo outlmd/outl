@@ -224,19 +224,28 @@ fn absurdly_deep_lists_do_not_overflow_the_stack() {
 }
 
 #[test]
-fn prose_hook_sees_prose_and_html_but_never_code() {
+fn prose_hook_is_told_which_text_is_code_and_cannot_change_it() {
     let md = "para #a\n\n```\n#b\n```\n\n    #c\n\n<p>#d</p>\n\n> quote #e\n";
-    let mut seen: Vec<String> = Vec::new();
+    let mut prose: Vec<String> = Vec::new();
+    let mut code: Vec<String> = Vec::new();
     let mut report = ImportReport::new("markdown");
-    structure(
+    let s = structure(
         md,
-        &mut |t: &str, _| {
-            seen.push(t.to_string());
-            t.to_string()
+        &mut |t: &str, kind| {
+            if kind == TextKind::Code {
+                code.push(t.to_string());
+            } else {
+                prose.push(t.to_string());
+            }
+            // A hook that rewrites everything: code must come out as written.
+            t.replace('#', "X")
         },
         &mut report,
     );
-    assert_eq!(seen, ["para #a", "<p>#d</p>", "> quote #e"]);
+    assert_eq!(prose, ["para #a", "<p>#d</p>", "> quote #e"]);
+    assert_eq!(code, ["```\n#b\n```", "#c\n"]);
+    let stored = format!("{:?}", s.blocks);
+    assert!(stored.contains("#b") && stored.contains("#c"), "{stored}");
 }
 
 #[test]

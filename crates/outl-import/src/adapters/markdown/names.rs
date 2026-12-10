@@ -8,8 +8,9 @@
 //! pages named "README".
 
 use super::discover::SourceNote;
+use crate::adapters::obsidian::split_note_frontmatter;
 use crate::report::ImportReport;
-use outl_md::frontmatter::{extract_leading_h1, split_frontmatter};
+use outl_md::frontmatter::extract_leading_h1;
 use outl_md::slug::slugify;
 use std::collections::{BTreeMap, HashSet};
 
@@ -21,6 +22,10 @@ pub(super) struct Prepared<'a> {
     pub title: String,
     /// Frontmatter properties, Obsidian's policy.
     pub props: Vec<(String, String)>,
+    /// A frontmatter fence whose YAML did not parse, byte for byte. It
+    /// goes back as its own verbatim block, ahead of the body: read as
+    /// Markdown, its last line over the closing `---` is a setext heading.
+    pub restored: Option<String>,
     /// Markdown body: no frontmatter, and no H1 when it became the title.
     pub body: String,
 }
@@ -28,29 +33,9 @@ pub(super) struct Prepared<'a> {
 /// Split the frontmatter and pick the title. Malformed YAML is restored
 /// verbatim into the body with a warning, never dropped.
 pub(super) fn prepare<'a>(note: &'a SourceNote, report: &mut ImportReport) -> Prepared<'a> {
-    let (frontmatter, body_after_fm) = split_frontmatter(&note.text);
-    let (fm_title, props, body) = match frontmatter.as_deref() {
-        Some(yaml) => match super::super::obsidian::parse_obsidian_frontmatter(yaml) {
-            Some(fm) => {
-                report.artifacts_stripped += fm.dropped;
-                (fm.title, fm.props, body_after_fm)
-            }
-            None => {
-                report.artifacts_stripped += 1;
-                report.warn(
-                    &note.rel,
-                    "malformed YAML frontmatter restored verbatim into the body",
-                );
-                (
-                    None,
-                    Vec::new(),
-                    format!("---\n{yaml}---\n\n{body_after_fm}"),
-                )
-            }
-        },
-        None => (None, Vec::new(), body_after_fm),
-    };
-    let (title, body) = match fm_title {
+    let fm = split_note_frontmatter(&note.text, &note.rel, report);
+    let (props, restored, body) = (fm.props, fm.restored, fm.body);
+    let (title, body) = match fm.title {
         Some(t) => (t, body),
         None => match extract_leading_h1(&body) {
             (Some(h1), rest) => (h1, rest),
@@ -61,6 +46,7 @@ pub(super) fn prepare<'a>(note: &'a SourceNote, report: &mut ImportReport) -> Pr
         note,
         title,
         props,
+        restored,
         body,
     }
 }

@@ -52,12 +52,16 @@ pub(super) enum TextKind {
     /// Lines comrak put in no node (link reference definitions). The
     /// hook may read each line as a definition.
     Unparsed,
+    /// Code (a fence, an indented block, a code line inside a quote). It
+    /// is stored byte for byte whatever the hook returns; the hook only
+    /// gets to count what outl's tokenizer would still tag in it.
+    Code,
 }
 
 /// Turn a Markdown body into outline blocks. `prose` runs on every piece
-/// of text a reader would read as prose (never on code) and returns the
-/// text to store: the adapter hangs the literal-tag escape and the asset
-/// scan there.
+/// of text a reader would read as prose and returns the text to store:
+/// the adapter hangs the literal-tag escape and the asset scan there. It
+/// also sees code, as [`TextKind::Code`], whose text is kept as written.
 pub(super) fn structure(
     body: &str,
     prose: &mut dyn FnMut(&str, TextKind) -> String,
@@ -77,12 +81,8 @@ pub(super) fn structure(
     let kids: Vec<&AstNode> = root.children().collect();
     let end = ctx.lines.len();
     let blocks = ctx.blocks_of(&kids, 0, end, true);
-    let count = count_blocks(&blocks);
+    let count = blocks.iter().map(ImportBlock::subtree_len).sum();
     Structured { blocks, count }
-}
-
-fn count_blocks(blocks: &[ImportBlock]) -> usize {
-    blocks.iter().map(|b| 1 + count_blocks(&b.children)).sum()
 }
 
 struct Ctx<'a, 'p> {
@@ -223,8 +223,15 @@ impl<'a> Ctx<'a, '_> {
                 out
             }
             NodeValue::Heading(_) => vec![self.heading(node)],
-            NodeValue::CodeBlock(cb) if cb.fenced => vec![verbatim(self.raw(node))],
-            NodeValue::CodeBlock(cb) => vec![indented_code(&cb.literal)],
+            NodeValue::CodeBlock(cb) if cb.fenced => {
+                let raw = self.raw(node);
+                (self.prose)(&raw, TextKind::Code);
+                vec![verbatim(raw)]
+            }
+            NodeValue::CodeBlock(cb) => {
+                (self.prose)(&cb.literal, TextKind::Code);
+                vec![indented_code(&cb.literal)]
+            }
             // An HTML block still reaches outl's tokenizer, so a `#123` in
             // its text (or a `href="#top"`) would be a tag: it goes through
             // the prose hook, which wraps what it can and counts the rest.
@@ -368,6 +375,7 @@ impl<'a> Ctx<'a, '_> {
             let n = start + k;
             if code.iter().any(|&(s, e)| (s..=e).contains(&n)) {
                 self.flush_run(&mut run, &mut out);
+                (self.prose)(l, TextKind::Code);
                 out.push(l.trim_end().to_string());
             } else {
                 run.push(l.trim_end());
