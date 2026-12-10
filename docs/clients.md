@@ -321,6 +321,8 @@ The `open_or_create_by_name(name, kind)` variant stays for callers that already 
 ## Deep links (`outl://`)
 
 The `outl://` scheme, its one parser (`outl_actions::parse_deep_link`), and each client's wiring live in [deep-links.md](deep-links.md).
+The desktop and mobile apps handle them; the TUI and CLI have no URL handler.
+A link that proposes a block (`?append=`) is confirmed by the user before anything is written.
 
 ## Adding a new client
 

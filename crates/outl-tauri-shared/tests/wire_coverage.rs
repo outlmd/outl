@@ -54,9 +54,9 @@ const PIN_CALLS: &[&str] = &[
 /// two keys on the wire, plus something a test can hold.
 const UNTYPED_EVENTS: &[(&str, &str)] = &[(
     "DeepLinkNavigate",
-    "built with `serde_json::json!` in both clients' `lib.rs`; \
-     `wire_enums.rs` pins the `outl_actions::DeepLinkTarget` variants those \
-     two builders match on, which is the drift that actually happens",
+    "built with `serde_json::json!` in `outl_actions::deep_link_payload`; \
+     `wire_enums.rs` pins the `outl_actions::DeepLinkTarget` variants that \
+     builder matches on, which is the drift that actually happens",
 )];
 
 /// Every TypeScript wire declaration is pinned, or says why not.

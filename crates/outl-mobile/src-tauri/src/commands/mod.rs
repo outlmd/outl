@@ -13,6 +13,8 @@
 //!   phase 1 — previously desktop-only).
 //! - [`theme`] — thin wrappers over `outl_tauri_shared::commands::theme`.
 //! - [`bg_windows`] — the background-window log Settings reads (mobile only).
+//! - [`link_append`] — the three `deep_link_append_*` commands behind an
+//!   `outl://daily/…?append=…` link.
 //! - [`export_share`] — hand an export zip to the iOS share sheet (mobile only).
 //!
 //! Every command is re-exported at this level so
@@ -32,6 +34,7 @@ pub(crate) mod graph;
 pub(crate) mod history;
 pub(crate) mod insert;
 pub(crate) mod journal_stream;
+pub(crate) mod link_append;
 pub(crate) mod open_with;
 pub(crate) mod overview;
 pub(crate) mod page;
@@ -61,6 +64,7 @@ pub(crate) use graph::*;
 pub(crate) use history::*;
 pub(crate) use insert::*;
 pub(crate) use journal_stream::*;
+pub(crate) use link_append::*;
 pub(crate) use open_with::*;
 pub(crate) use overview::*;
 pub(crate) use page::*;

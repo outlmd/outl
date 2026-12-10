@@ -108,6 +108,11 @@ pub(crate) struct AppState {
     /// beside the timezone. `None` keeps the phone's historical Sunday.
     /// Restart-to-apply, like every other `[calendar]` value.
     pub(crate) calendar_week_start: Option<outl_config::WeekStart>,
+    /// The one `outl://daily/…?append=…` proposal waiting for the user's
+    /// yes. The deep-link parse parks it here and the webview holds only
+    /// its nonce, so the `deep_link_append_*` commands (read through
+    /// `AppHost::pending_link_append`) are the only way to write it.
+    pub(crate) pending_link_append: outl_actions::link_append::PendingLinkAppend,
 }
 
 impl Drop for AppState {
@@ -173,5 +178,9 @@ impl AppHost for AppState {
 
     fn workspace_ready(&self) -> Option<&Arc<outl_tauri_shared::WorkspaceReady>> {
         Some(&self.workspace_ready)
+    }
+
+    fn pending_link_append(&self) -> Option<&outl_actions::link_append::PendingLinkAppend> {
+        Some(&self.pending_link_append)
     }
 }

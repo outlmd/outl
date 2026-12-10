@@ -99,6 +99,17 @@ pub trait AppHost: Send + Sync {
         None
     }
 
+    /// The one deep-link proposal waiting for the user's yes, when the
+    /// client takes `outl://daily/…?append=…` links.
+    ///
+    /// `Some` is what lets `commands::link_append` answer; the default
+    /// `None` makes those commands refuse, so a host that does not wire it
+    /// can never write from a link. Both GUI clients hold one in their
+    /// `AppState`: the slot is per process, never a global.
+    fn pending_link_append(&self) -> Option<&outl_actions::link_append::PendingLinkAppend> {
+        None
+    }
+
     /// The latch a client waits on instead of polling for the workspace.
     ///
     /// `Some` makes [`crate::commands::boot::wait_workspace_ready`] a

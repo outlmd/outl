@@ -56,6 +56,7 @@ mod wire_fixtures;
 use outl_tauri_shared::capture_inbox::CaptureDrainDto;
 use outl_tauri_shared::commands::exec::{EmbedContent, PageEmbedContent, RunCodeBlockReply};
 use outl_tauri_shared::commands::journal_stream::StreamDayReply;
+use outl_tauri_shared::commands::link_append::LinkAppendLanded;
 use outl_tauri_shared::commands::peers::{PeerDto, PeerStatusDto};
 use outl_tauri_shared::commands::property::PropertyKey;
 use outl_tauri_shared::commands::reminders::{
@@ -472,6 +473,15 @@ fn restore_trash_reply_matches_its_interface() {
         view: None,
     };
     assert_wire_shape(&dto, "RestoreTrashResult", &[]);
+}
+
+#[test]
+fn link_append_landed_matches_its_interface() {
+    let dto = LinkAppendLanded {
+        view: page_view(),
+        block_id: "01JQ0000000000000000000001".into(),
+    };
+    assert_wire_shape(&dto, "LinkAppendLanded", &[]);
 }
 
 #[test]

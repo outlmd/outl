@@ -81,6 +81,7 @@ pub mod index;
 pub mod insert;
 pub mod journal;
 pub mod journal_stream;
+pub mod link_append;
 pub mod link_rewrite;
 pub mod mentions;
 pub mod merge_pages;
@@ -147,7 +148,10 @@ pub use dates::{
     journal_title, next_journal_date, parse_date_arg, parse_date_label, parse_flexible_date,
     previous_journal_date, week_tag,
 };
-pub use deeplink::{parse_deep_link, DeepLinkError, DeepLinkTarget, DEEP_LINK_SCHEME};
+pub use deeplink::{
+    deep_link_payload, parse_deep_link, DailyAppend, DeepLinkError, DeepLinkTarget,
+    DEEP_LINK_SCHEME,
+};
 pub use desync::{recover_desynced_projection, scan_for_desynced_projections};
 pub use error::ActionError;
 pub use exec::{run_code_block, ExecOutputDto, RunCodeBlockOutcome};

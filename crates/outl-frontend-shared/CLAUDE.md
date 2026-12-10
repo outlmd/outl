@@ -40,6 +40,8 @@ crates/outl-frontend-shared/
     │   ├── paste.ts        # PasteReply + pasteMarkdown / pastePlain / pasteBlockAfter (DTO beside its wrappers)
     │   ├── embeds.ts       # ResolvedBlock + PageEmbedContent + resolveEmbeds / resolvePageEmbeds (same arrangement)
     │   ├── page-merge.ts   # rename / merge DTOs + renamePage / mergePages (own file: commands.ts and types.ts are at the ratchet)
+    │   ├── link-append.ts  # LinkAppendStatus / LinkAppendLanded + linkAppendStatus / confirmLinkAppend / cancelLinkAppend (nonce-only: no wrapper takes content). In ts_parser::MIRROR_FILES
+    │   ├── link-append-flow.ts  # `linkAppendCopy` (the confirmation's wording, one owner) and `runLinkAppend`, the one flow both clients call for a deep link that proposes a block, with its client-only `LinkAppendQuestion` / `LinkAppendDeps`. NOT in MIRROR_FILES: nothing here crosses IPC
     │   ├── graph.ts        # GraphNode / GraphEdge / PageGraph + graphSnapshot(focus?, depth?) — the page graph the desktop's GraphPanel draws. Edges, the `tag` rule and the local graph are all `outl_actions`'; nothing here derives them. In ts_parser::MIRROR_FILES
     │   └── backlinks.ts    # pageBacklinks / setBacklinksOrder + `PageBacklinks` and the filter DTOs (BacklinkFilter / Clause / Facet, BacklinkFacet) with setBacklinksFilter / backlinkFacets + the cross-page mutation family (editBacklinkBlock / backlinkRowOp / createBacklinkSibling) + `unfoldAncestors` (the breadcrumb arrival's fold opener) — the panel's commands, same move for the same reason. In ts_parser::MIRROR_FILES since it gained BacklinkRowOp / BacklinkSide
     ├── backlink-edit/

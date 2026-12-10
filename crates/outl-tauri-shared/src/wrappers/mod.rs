@@ -150,6 +150,7 @@ pub mod catalog;
 pub mod graph;
 pub mod insert;
 pub mod journal_stream;
+pub mod link_append;
 pub mod merges;
 pub mod page_merge;
 pub mod reminders;

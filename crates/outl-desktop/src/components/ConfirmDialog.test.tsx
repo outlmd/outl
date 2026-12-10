@@ -61,6 +61,31 @@ describe("ConfirmDialog", () => {
     expect(card()).toBeNull();
   });
 
+  it("draws the title as a heading above the message when given", async () => {
+    mount();
+    const answer = askConfirm({ ...destructive, title: "Add to Thursday, 10 December 2026?" });
+    await vi.waitFor(() => expect(card()).not.toBeNull());
+    const headings = card()!.querySelectorAll("[data-confirm-title]");
+    expect(headings).toHaveLength(1);
+    expect(headings[0].tagName).toBe("H2");
+    expect(headings[0].textContent).toBe("Add to Thursday, 10 December 2026?");
+    const message = card()!.querySelector("p")!;
+    expect(
+      headings[0].compareDocumentPosition(message) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    byText("Cancel")!.click();
+    await answer;
+  });
+
+  it("draws no heading when there is no title", async () => {
+    mount();
+    const answer = askConfirm(destructive);
+    await vi.waitFor(() => expect(card()).not.toBeNull());
+    expect(card()!.querySelector("h2, [data-confirm-title]")).toBeNull();
+    byText("Cancel")!.click();
+    await answer;
+  });
+
   it("resolves false on cancel, on Escape and on the backdrop", async () => {
     mount();
 
@@ -92,6 +117,36 @@ describe("ConfirmDialog", () => {
     expect(act.className).toContain("text-(--color-outl-destructive-fg)");
     expect(act.className).not.toContain("warn");
     expect(document.body.innerHTML).not.toMatch(/#[0-9a-fA-F]{6}\b/);
+  });
+
+  /** `detail` is whatever another app sent through a link: a text node,
+   *  never markup. */
+  it("renders `detail` as literal text, never as elements", async () => {
+    mount();
+    void askConfirm({
+      message: "Shortcuts wants to add this to your journal:",
+      detail: "<b>x</b>\n<img src=x onerror=alert(1)>",
+      confirmLabel: "Add",
+      label: "Add to today?",
+    });
+    await vi.waitFor(() => expect(card()).not.toBeNull());
+    const detail = document.body.querySelector("[data-confirm-detail]")!;
+    expect(detail.tagName).toBe("PRE");
+    expect(detail.textContent).toBe("<b>x</b>\n<img src=x onerror=alert(1)>");
+    expect(detail.querySelector("b, img")).toBeNull();
+    expect(detail.children).toHaveLength(0);
+    expect(detail.className).toContain("whitespace-pre-wrap");
+    expect(detail.className).toContain("overflow-auto");
+    expect(document.body.innerHTML).not.toMatch(/#[0-9a-fA-F]{6}\b/);
+    // A non-destructive request gets the accent button.
+    expect(byText("Add")!.className).toContain("bg-(--color-outl-accent)");
+  });
+
+  it("draws no detail block when the request has none", async () => {
+    mount();
+    void askConfirm(destructive);
+    await vi.waitFor(() => expect(card()).not.toBeNull());
+    expect(document.body.querySelector("[data-confirm-detail]")).toBeNull();
   });
 
   it("opens on the safe button and keeps Tab inside the card", async () => {

@@ -535,7 +535,6 @@ export function Journal() {
   });
 
   // ── Platform listeners (issue #265 phase 3) ─────────────────────
-  //
   // Bodies live in `Journal.listeners.ts`; this is only the dependency
   // wiring. They must be *called* from here — `onCleanup` needs the
   // component owner.
@@ -550,6 +549,7 @@ export function Journal() {
     pullAndReload,
     onFileDrop: (paths, blockId) => handleFileDrop(paths, blockId),
     openCapture: () => setCaptureOpen(true),
+    notify,
   };
 
   /**

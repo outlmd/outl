@@ -312,6 +312,31 @@ Oversized files are counted in `skipped`, never deleted.
 
 Who drains: `outl_tauri_shared::capture_inbox::drain_capture_inbox` for both GUI clients (over both inboxes, projecting each page), and `App::drain_capture_inbox` once at launch for the TUI.
 
+## A block a deep link proposes (`link_append`)
+
+`link_append.rs` is the **only** write behind `outl://daily/<date or today>?append=…&key=…`, and it runs after the user said yes.
+The parser (`deeplink.rs` + `deeplink/query.rs`) and `deep_link_payload` (`deeplink/payload.rs`) never touch a `Workspace`; the contract, limits and wording are in [`docs/deep-links.md`](../../docs/deep-links.md#adding-a-block-to-a-day-append) and are not repeated here.
+
+Three decisions that are not obvious from the signatures:
+
+- **The idempotency key lives in the block's id, nowhere on disk.**
+  `append_id(source, key)` is `NodeId::from_seed` over `"<source or empty>\n<key>"`; each descendant's id derives from its parent's id and position, and an extra top-level block's from the first.
+  That keeps the `.md` and sidecar clean (invariant 2), makes `lookup` one `contains` plus one ancestor walk (invariant 15), and lets two devices that both apply the link converge, because `do_op(Create)` on an existing node is a no-op (invariant 7; the capture inbox does the same with the capture's ULID).
+  The rejected alternative is a hidden block property such as `page-source::`: it would need a filter in every projection (render, outline DTO, export, query index, TUI), since only page-root model keys are hidden today, and two offline devices would each mint a separate block with a different id, which is a visible duplicate.
+  Who can write the key: `append_to_daily`, from a parsed URL the user confirmed.
+  Who can read it: anyone who knows `(source, key)`.
+  **Adding a second derivation, or a property that mirrors the key, is the thing to refuse in review.**
+- **A trashed block is not re-created.**
+  The id is spent: `Create` on it would be a no-op anyway, and writing a fresh block under a new id would undo a deletion the user chose.
+  `lookup` says `Trashed`, `append_to_daily` returns `LinkAppendOutcome::Trashed` without a write, and the client tells the user and points at Trash.
+  An alive block counts even after the user moved it to another page, and the client navigates there.
+- **The proposal is held by the backend under a one-time nonce.**
+  `PendingLinkAppend` is one slot: a newer link replaces the older one, whose Add then answers `Expired`; `take` happens before the write so a double tap writes once; a `today` link is pinned to the day `review` resolved.
+  The webview gets the nonce and never the markdown, and no command takes content (root invariant 9's four questions are answered in `link_append/pending.rs`).
+
+The block's *text* is still a per-actor Yrs edit, so two devices that confirm the same link while offline can merge into doubled text (structure converges, text may not); the capture drain has the same shape.
+The markdown is parsed by `paste`'s crate-private `fragment_nodes`, so properties and nesting behave exactly like a paste, and `materialise` is `append_forest` with the id supplied rather than minted.
+
 ## Trash
 
 `trash.rs` is the reading half of invariant 6. Delete is `Move(node, TRASH_ROOT)`, so the *preserving* half has always worked; until issue #287 nothing could list a deletion or put one back, which made the invariant's safety property "the bytes are still on disk" rather than "you can get it back".

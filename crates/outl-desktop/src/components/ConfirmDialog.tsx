@@ -83,12 +83,34 @@ export function ConfirmDialog() {
           onClose={() => close(false)}
         >
           <div onKeyDown={onKey} class="px-4 pt-4 pb-3">
+            <Show when={req().title}>
+              {(title) => (
+                <h2
+                  data-confirm-title
+                  class="mb-2 text-chrome font-semibold leading-snug text-(--color-outl-fg)"
+                >
+                  {title()}
+                </h2>
+              )}
+            </Show>
             {/* `whitespace-pre-line`: the sentences carry their own
              *  paragraph breaks, which a native dialog rendered and a
              *  `<p>` would otherwise collapse. */}
             <p class="whitespace-pre-line text-chrome leading-snug text-(--color-outl-fg)">
               {req().message}
             </p>
+            {/* Text, never markup: `detail` can be what another app sent
+             *  through a link, and a text node cannot carry a tag. */}
+            <Show when={req().detail}>
+              {(detail) => (
+                <pre
+                  data-confirm-detail
+                  class="mt-3 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-md border border-(--color-outl-border)/60 bg-(--color-outl-bg-elev) px-3 py-2 font-mono text-chrome-secondary text-(--color-outl-fg)"
+                >
+                  {detail()}
+                </pre>
+              )}
+            </Show>
             <div class="mt-4 flex items-center justify-end gap-2">
               <button
                 ref={cancelBtn}

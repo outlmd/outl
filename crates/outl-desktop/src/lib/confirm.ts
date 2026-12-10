@@ -44,6 +44,17 @@ export interface ConfirmRequest {
   /** Accessible name of the dialog itself. */
   label: string;
   /**
+   * Heading drawn above the message, in the caller's words. Leaving it
+   * out draws no heading.
+   */
+  title?: string;
+  /**
+   * Text the user is being asked about, shown verbatim under the
+   * message (a block a link proposes to add). The dialog renders it as a
+   * plain text node, never as markup.
+   */
+  detail?: string;
+  /**
    * `true` paints the acting button as a solid `destructive` fill.
    * Reserved for what cannot be undone from inside the product —
    * `warn` is "look at this", and collapsing the two is how a

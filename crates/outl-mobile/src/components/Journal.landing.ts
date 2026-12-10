@@ -47,7 +47,7 @@ export interface LandingDeps {
   nextFrame?: (cb: () => void) => void;
 }
 
-function revealCentred(id: string) {
+export function revealCentred(id: string) {
   const el = document.querySelector(`[data-block-id="${CSS.escape(id)}"]`);
   // Scrolling is motion too: honour reduced motion like the highlight does.
   const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;

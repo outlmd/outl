@@ -10,7 +10,10 @@
 //! the same code, in the module the rest of the crate's surfaces already
 //! use as a pattern (`open_with`, `quick_capture`).
 
+use outl_tauri_shared::AppHost;
 use tauri::{Emitter, Manager};
+
+use crate::state::AppState;
 
 /// A deep link that arrived during cold start, before the frontend
 /// mounted its `deep-link://navigate` listener. The frontend drains it
@@ -31,38 +34,36 @@ pub fn take_pending_deep_link(
     pending.0.lock().take()
 }
 
-/// Parse an `outl://` URL via the shared `outl_actions` parser into the
-/// `{kind, …}` payload the frontend maps onto its `open*` commands.
+/// Turn an `outl://` URL into the `{kind, …}` payload the frontend maps
+/// onto its `open*` commands, through `outl_actions::deep_link_payload`
+/// (shared with `outl-mobile`, so the two clients can't drift on the
+/// scheme contract).
+///
+/// A link that proposes a block (`outl://daily/…?append=…`) is parked in
+/// this process's `PendingLinkAppend` slot on `AppState`; the payload
+/// carries only its nonce, and the user confirms in the webview before
+/// anything is written.
 ///
 /// A malformed URL (wrong scheme, unknown kind, bad date, traversal
 /// slug) is logged at `warn` and returns `None` — never a crash, never a
-/// stray page (issue #98). The parser is shared with `outl-mobile` so
-/// the two clients can't drift on the scheme contract.
-pub fn deep_link_payload(raw: &str) -> Option<serde_json::Value> {
-    use outl_actions::DeepLinkTarget;
-
-    match outl_actions::parse_deep_link(raw) {
-        Ok(DeepLinkTarget::Today) => Some(serde_json::json!({ "kind": "today" })),
-        Ok(DeepLinkTarget::Capture) => Some(serde_json::json!({ "kind": "capture" })),
-        Ok(DeepLinkTarget::Daily(date)) => Some(serde_json::json!({
-            "kind": "daily",
-            "date": date.format("%Y-%m-%d").to_string(),
-        })),
-        Ok(DeepLinkTarget::Page(slug)) => Some(serde_json::json!({
-            "kind": "page",
-            "slug": slug,
-        })),
-        Err(err) => {
-            tracing::warn!("deep link ignored ({raw}): {err}");
-            None
-        }
-    }
+/// stray page (issue #98). `None` also covers `AppState` not being
+/// managed yet, which only an OS event racing `setup` can cause.
+pub fn payload_for(app: &tauri::AppHandle, raw: &str) -> Option<serde_json::Value> {
+    let Some(state) = app.try_state::<AppState>() else {
+        tracing::warn!("deep link ignored: the app state is not ready");
+        return None;
+    };
+    let Some(pending) = state.pending_link_append() else {
+        tracing::warn!("deep link ignored: no pending-link slot");
+        return None;
+    };
+    outl_actions::deep_link_payload(raw, pending)
 }
 
 /// Warm path: an `outl://` URL opened while the app is running. Emit the
 /// navigate event (the frontend listener is up) and focus the window.
 pub fn dispatch_deep_link(app: &tauri::AppHandle, raw: &str) {
-    let Some(payload) = deep_link_payload(raw) else {
+    let Some(payload) = payload_for(app, raw) else {
         return;
     };
     if let Err(err) = app.emit("deep-link://navigate", payload) {

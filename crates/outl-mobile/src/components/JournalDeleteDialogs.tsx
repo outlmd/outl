@@ -1,6 +1,7 @@
 import type { JSX } from "solid-js";
 
 import { ConfirmDialog } from "./ConfirmDialog";
+import { DeepLinkAppendDialog } from "./DeepLinkAppendDialog";
 
 /** A pending single-block delete: the target plus how many children go
  *  with it, which is the only reason this prompt appears at all. */
@@ -58,6 +59,11 @@ export function JournalDeleteDialogs(props: {
           if (ids) props.onConfirmRange(ids);
         }}
       />
+
+      {/* Not a delete: the question an `outl://…?append=` link raises. It
+          sits here because this is the confirm host `Journal` already
+          mounts, and it reads its own module-level queue. */}
+      <DeepLinkAppendDialog />
     </>
   );
 }
