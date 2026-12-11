@@ -174,6 +174,13 @@ Treat matching with the same paranoia as the CRDT.
   `block_at_location` is the O(1) replacement for scanning `iter_blocks()` to find the entry for a known `(page, dfs_path)`, e.g. when the TUI translates a keyboard chord onto a specific block.
   `PageEntry` carries the page-level metadata every UI surface reads (`slug`, `title`, `icon`, `is_journal`, `pinned`, **`page_type`**);
   `pages_by_type(t)` filters pages by their `type::` property (case-insensitive), powering the `@` mention autocomplete that lists `type:: person` pages.
+  `patch_pages(pages)` is the batch form of `patch_page` (two passes, so a block cited by a page earlier in the batch than its target still gets its edge); `patch_page` delegates to it.
+- **Disk index cache** (`index_cache.rs`) — `DiskIndexCache` holds a `WorkspaceIndex` plus a fingerprint (len, mtime, inode of the `.md` and its sidecar) per page.
+  `refresh()` lists the page files and re-reads only the pages whose fingerprint moved, appeared or left; a slug is re-read whole, across every file that holds it (a slug can live in both `pages/` and `journals/`).
+  It revalidates instead of being invalidated, so no writer has to know it exists; `last_refresh()` returns a `RefreshStats` saying reused versus rebuilt.
+  It does **not** promise reverse refs held by unchanged pages to a block that only now exists, nor the detection of a rewrite with identical len + mtime + inode.
+  A file whose read fails for a reason that may pass (an I/O error on the `.md`, or on a sidecar that exists) is **not** recorded, so the next refresh reads it again; recording it kept the page out of the index for as long as its stamp held still. `patch_pages` returns those sidecar paths for that reason. A non-UTF-8 `.md` or a corrupt sidecar is recorded, since a re-read gives the same answer.
+  The host-side owner of the slot is `outl_tauri_shared::disk_index`.
 - **Slugify** (`slug.rs`) — `[[Avelino]]` → `pages/avelino.md`.
   The user-facing name is preserved verbatim in the page's `title::` property.
   Full rule: [`docs/concepts.md` → Slugs](../../docs/concepts.md#slugs).
@@ -374,6 +381,7 @@ src/
 ├── wikilink.rs     # rewrite_wikilinks, clean_wikilink_target, convert_image_links, is_image_target
 ├── lang.rs         # canonical(fence) — alias table shared by outl-exec + frontend syntax highlighter
 ├── index.rs        # WorkspaceIndex — page-level + block-level facade
+├── index_cache.rs  # DiskIndexCache + RefreshStats — a WorkspaceIndex revalidated against per-file fingerprints
 ├── block_index/    # BlockIndex (id ↔ handle ↔ reverse refs) in mod.rs; stored shapes in types.rs
 ├── reconcile.rs    # the pass; reconcile/{outcome,page_root,text_sync,orphan_log}.rs
 ├── slug.rs         # slugify page names

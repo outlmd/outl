@@ -5,7 +5,7 @@
 
 mod common;
 
-use common::markdown::{materialise, snapshot};
+use common::markdown::{case_pair_lands, materialise, snapshot};
 use common::{import_into, import_with, open_test_ws, read, TestWs};
 use outl_import::adapters::MarkdownAdapter;
 use outl_import::{ImportOptions, ImportReport};
@@ -17,15 +17,29 @@ struct Imported {
     _src: tempfile::TempDir,
     ws: TestWs,
     report: ImportReport,
+    /// `Foo.md` and `foo.md` are two notes (case-sensitive filesystem).
+    case_pair: bool,
+}
+
+/// Notes in the materialised fixture: one fewer where `foo.md` lands on
+/// `Foo.md` instead of beside it.
+fn note_count(case_pair: bool) -> usize {
+    if case_pair {
+        20
+    } else {
+        19
+    }
 }
 
 fn import_fixture() -> Imported {
     let src = materialise();
+    let case_pair = case_pair_lands(src.path());
     let (ws, report) = import_with(&MarkdownAdapter, src.path());
     Imported {
         _src: src,
         ws,
         report,
+        case_pair,
     }
 }
 
@@ -111,10 +125,12 @@ fn pages_get_distinct_meaningful_titles_and_files() {
         "2024-01-15",
         "structure",
         "Foo",
-        "foo (foo.md)",
         "Nested guide",
         "Fix #123 regression",
-    ] {
+    ]
+    .into_iter()
+    .chain(i.case_pair.then_some("foo (foo.md)"))
+    {
         assert!(
             by_title(expected).is_some(),
             "missing page `{expected}` in {t:?}"
@@ -125,8 +141,9 @@ fn pages_get_distinct_meaningful_titles_and_files() {
     let mut stems: Vec<_> = t.keys().collect();
     stems.dedup();
     assert_eq!(stems.len(), t.len());
+    let collisions = if i.case_pair { 4 } else { 3 };
     assert!(
-        i.report.slug_collisions == 4,
+        i.report.slug_collisions == collisions,
         "{}",
         i.report.slug_collisions
     );
@@ -140,7 +157,7 @@ fn hidden_and_vendor_folders_and_other_files_are_not_pages() {
         .values()
         .any(|v| v.contains("never") || v == "x" || v == "pkg"));
     assert!(!i.ws.root.join("pages/data.md").exists());
-    let note_count = 20;
+    let note_count = note_count(i.case_pair);
     assert_eq!(i.report.source_pages, note_count, "{:?}", i.report.warnings);
     assert_eq!(i.report.pages, note_count);
     let graph_warning = i
@@ -446,7 +463,7 @@ fn dry_run_reports_without_writing() {
     let src = materialise();
     let report = outl_import::dry_run(&MarkdownAdapter, src.path(), &ImportOptions::default())
         .expect("dry run");
-    assert_eq!(report.pages, 20);
+    assert_eq!(report.pages, note_count(case_pair_lands(src.path())));
     assert!(
         !report
             .reconciliation

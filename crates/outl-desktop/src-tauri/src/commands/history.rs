@@ -75,6 +75,7 @@ mod tests {
             iroh_pairing: Arc::new(Mutex::new(None)),
             history: Mutex::new(HashMap::new()),
             backlink_index: Arc::new(Mutex::new(None)),
+            disk_index: Default::default(),
             projection_writer,
             // Open from the start: this fixture has no frontend to
             // report a painted frame, and nothing it tests is deferred.

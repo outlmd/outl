@@ -8,24 +8,21 @@
 use std::collections::BTreeSet;
 
 use outl_md::block_index::BlockEntry;
-use outl_md::index::WorkspaceIndex;
 
 use crate::host::AppHost;
 
 /// Journal slugs between `from` and `to` (inclusive, `YYYY-MM-DD`) whose
 /// page has at least one non-empty block, in ascending order.
 ///
-/// Async: the index build reads and parses every `.md` + sidecar in the
-/// workspace, and mobile's week strip asks for this on mount, beside the
+/// Async: it reads the workspace index off disk (the host's shared one
+/// when it keeps it, [`crate::disk_index`]), and mobile's week strip asks for this on mount, beside the
 /// journal it is also waiting to paint ([`crate::offload`]).
 pub async fn journal_days_with_content<S: AppHost>(
     state: &S,
     from: String,
     to: String,
 ) -> Result<Vec<String>, String> {
-    let root = state.storage_root()?;
-    crate::offload::run("journal_days_with_content", move || {
-        let index = WorkspaceIndex::build(&root);
+    crate::disk_index::offload_with_disk_index(state, "journal_days_with_content", move |index| {
         let journals: BTreeSet<&str> = index
             .pages()
             .filter(|p| p.is_journal)

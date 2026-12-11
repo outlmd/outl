@@ -10,7 +10,6 @@ use outl_actions::{
     PAGE_SEARCH_LIMIT,
 };
 
-use outl_md::index::WorkspaceIndex;
 use outl_md::search::{rank_pages, SearchQuery};
 use outl_md::{BlockEntry, BlockIndex};
 
@@ -111,21 +110,14 @@ pub fn search_persons<S: AppHost>(state: &S, query: String) -> Result<Vec<PageMe
 /// which ranks by match tier (exact, prefix, contains, scattered), then
 /// position, then text length.
 ///
-/// The block index isn't held in `AppState`, so this rebuilds it from
-/// disk per call — reading and parsing every `.md` + sidecar, O(workspace).
-/// That's the same pattern the CLI / MCP block search uses, but here the
-/// caller types into `((…))`, so the frontend debounces `search_blocks`
-/// (see `BlockRow.refreshSuggest`) to keep the rebuild off the keystroke
-/// hot path. Caching the index in `AppState` (invalidated on reload /
-/// commit / peer ops) is the real fix and is tracked as a follow-up.
-///
-/// Until then the rebuild at least runs off the IPC thread
-/// ([`crate::offload`]): a debounce decides how *often* an O(workspace)
-/// disk scan happens, never where it runs.
+/// The index is the host's shared one ([`crate::disk_index`]): built
+/// once, then revalidated per call by file fingerprint, so a keystroke
+/// re-reads only the pages that changed. A host without the slot still
+/// rebuilds per call, which is why the frontend debounces
+/// `search_blocks` (see `BlockRow.refreshSuggest`). Either way it runs
+/// off the IPC thread ([`crate::offload`]).
 pub async fn search_blocks<S: AppHost>(state: &S, query: String) -> Result<Vec<BlockHit>, String> {
-    let root = state.storage_root()?;
-    offload::run("search_blocks", move || {
-        let index = WorkspaceIndex::build(&root);
+    crate::disk_index::offload_with_disk_index(state, "search_blocks", move |index| {
         Ok(collect_block_hits(
             index.block_index(),
             query.trim(),

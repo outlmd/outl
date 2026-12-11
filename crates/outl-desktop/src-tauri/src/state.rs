@@ -99,6 +99,12 @@ pub(crate) struct AppState {
     /// it (off the IPC thread) and every later navigation is an
     /// `O(refs)` lookup instead of a full `O(blocks)` re-scan.
     pub backlink_index: Arc<Mutex<Option<BacklinkIndex>>>,
+    /// The disk index the read-only commands share (`resolve_embeds`,
+    /// `search_blocks`, the block-pointer copies, …). Built on the first
+    /// read and revalidated by file fingerprint on every later one, so
+    /// no writer has to clear it (issue #690). See
+    /// [`outl_tauri_shared::disk_index`].
+    pub disk_index: Arc<outl_tauri_shared::disk_index::DiskIndexSlot>,
     /// Background `.md` + sidecar projection writer. Every mutation
     /// queues its page here instead of rendering + hashing + writing
     /// inline, so the commit never blocks the next keystroke on disk I/O
@@ -172,6 +178,10 @@ impl AppHost for AppState {
 
     fn backlink_index(&self) -> Option<Arc<Mutex<Option<BacklinkIndex>>>> {
         Some(self.backlink_index.clone())
+    }
+
+    fn disk_index(&self) -> Option<Arc<outl_tauri_shared::disk_index::DiskIndexSlot>> {
+        Some(self.disk_index.clone())
     }
 
     fn projection_writer(&self) -> Option<&ProjectionWriter> {

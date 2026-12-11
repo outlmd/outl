@@ -13,7 +13,6 @@ use outl_actions::{
     toggle_quote as action_toggle_quote, toggle_todo as action_toggle_todo,
     unfold_ancestors as action_unfold_ancestors, ActionError,
 };
-use outl_md::index::WorkspaceIndex;
 use tracing::warn;
 
 use crate::commands::backlink_edit::row_is_live_on;
@@ -516,9 +515,7 @@ async fn block_pointer<S: AppHost>(
     write: fn(&str) -> String,
 ) -> Result<String, String> {
     let node = parse_node_id(&id)?;
-    let root = state.storage_root()?;
-    crate::offload::run(label, move || {
-        let index = WorkspaceIndex::build(&root);
+    crate::disk_index::offload_with_disk_index(state, label, move |index| {
         let entry = index
             .block_index()
             .get(node)

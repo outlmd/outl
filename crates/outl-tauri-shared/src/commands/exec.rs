@@ -322,18 +322,16 @@ fn auto_run_on_page(host: &ExecHost, page: NodeId, page_id: &str) -> Result<Auto
 
 /// Batch-resolve embed handles to their source content.
 ///
-/// Async: it builds a `WorkspaceIndex` from disk, parsing every `.md` +
-/// sidecar in the workspace, and the desktop fires it on every
-/// navigation to resolve the page's `((refs))` ([`crate::offload`]). It
-/// takes no workspace lock at all — the index is read straight off the
-/// projection — so this one is pure disk work on the pool.
+/// Async: it reads the workspace index off disk, and the desktop fires
+/// it on every navigation to resolve the page's `((refs))`
+/// ([`crate::offload`]). The index is the host's shared one
+/// ([`crate::disk_index`]), revalidated rather than rebuilt, so a warm
+/// call re-reads only what changed. It takes no workspace lock at all.
 pub async fn resolve_embeds<S: AppHost>(
     state: &S,
     handles: Vec<String>,
 ) -> Result<HashMap<String, EmbedContent>, String> {
-    let root = state.storage_root()?;
-    offload::run("resolve_embeds", move || {
-        let index = outl_md::index::WorkspaceIndex::build(&root);
+    crate::disk_index::offload_with_disk_index(state, "resolve_embeds", move |index| {
         let mut result = HashMap::new();
         for handle in &handles {
             if let Some(entry) = index.resolve_block_ref(handle) {
@@ -381,11 +379,10 @@ pub struct PageEmbedContent {
 /// Batch-resolve `![[page]]` names to their target page's title and
 /// top-level blocks.
 ///
-/// Async for [`resolve_embeds`]'s reasons, which are the same ones: it
-/// builds a `WorkspaceIndex` from disk, parsing every `.md` + sidecar in
-/// the workspace, and a client fires it on every navigation
-/// ([`crate::offload`]). It takes no workspace lock either — the index
-/// and the page both come straight off the projection.
+/// Async for [`resolve_embeds`]'s reasons, which are the same ones, and
+/// off the same shared index ([`crate::disk_index`]). It takes no
+/// workspace lock either — the index and the page both come straight
+/// off the projection.
 ///
 /// **Keyed by the name as written in the token**, not by slug: the
 /// renderer holds `token.value`, the same way it holds the handle for
@@ -396,12 +393,10 @@ pub async fn resolve_page_embeds<S: AppHost>(
     state: &S,
     names: Vec<String>,
 ) -> Result<HashMap<String, PageEmbedContent>, String> {
-    let root = state.storage_root()?;
-    offload::run("resolve_page_embeds", move || {
-        let index = outl_md::index::WorkspaceIndex::build(&root);
+    crate::disk_index::offload_with_disk_index(state, "resolve_page_embeds", move |index| {
         let mut result = HashMap::new();
         for name in &names {
-            let Some(entry) = page_for_name(&index, name) else {
+            let Some(entry) = page_for_name(index, name) else {
                 continue;
             };
             let Some(blocks) = page_top_level_blocks(&entry.path) else {

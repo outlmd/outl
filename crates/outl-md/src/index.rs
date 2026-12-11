@@ -15,9 +15,11 @@
 //! that hid self-references on the TUI panel while the mobile path
 //! showed them.
 //!
-//! Rebuild on demand: this is cheap for hundreds of pages, expensive
-//! for thousands. The TUI calls `rebuild()` at startup and on a debounce
-//! after writes.
+//! A full [`WorkspaceIndex::build`] reads and parses every page: cheap
+//! for hundreds, ~0.8 s at 3,500. A caller that asks more than once
+//! keeps a [`crate::index_cache::DiskIndexCache`], which revalidates by
+//! file fingerprint and re-reads only what changed (issue #690). The
+//! TUI calls `rebuild()` at startup and on a debounce after writes.
 
 use crate::block_index::{BlockEntry, BlockIndex, BlockReference, IdentifiedNode};
 use crate::parse::parse;
@@ -87,98 +89,34 @@ impl WorkspaceIndex {
         let mut parsed_pages: Vec<(String, crate::parse::ParsedPage, Option<Sidecar>)> =
             Vec::with_capacity(64);
 
-        for (dir, is_journal) in [
-            (workspace_root.join("pages"), false),
-            (workspace_root.join("journals"), true),
-        ] {
-            if !dir.is_dir() {
+        for (path, is_journal) in page_files(workspace_root) {
+            let path = path.as_path();
+            let Some(slug) = path.file_stem().and_then(|s| s.to_str()) else {
                 continue;
+            };
+            let Ok(text) = std::fs::read_to_string(path) else {
+                continue;
+            };
+            let parsed = parse(&text);
+            let entry = page_entry(path, slug, is_journal, &parsed);
+            idx.title_to_slug
+                .insert(entry.title.clone(), slug.to_string());
+            for alias in &entry.aliases {
+                idx.alias_to_slug.insert(alias.clone(), slug.to_string());
             }
-            for entry in walkdir::WalkDir::new(&dir).max_depth(1) {
-                let Ok(entry) = entry else {
-                    continue;
-                };
-                if !entry.file_type().is_file() {
-                    continue;
-                }
-                let path = entry.path();
-                if path.extension().and_then(|x| x.to_str()) != Some("md") {
-                    continue;
-                }
-                if path
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .is_some_and(|n| n.starts_with('.'))
-                {
-                    continue;
-                }
-                let Some(slug) = path.file_stem().and_then(|s| s.to_str()) else {
-                    continue;
-                };
-                let Ok(text) = std::fs::read_to_string(path) else {
-                    continue;
-                };
-                let parsed = parse(&text);
-                let title = parsed
-                    .properties
-                    .iter()
-                    .find(|(k, _)| k == "title")
-                    .map(|(_, v)| v.trim().to_string())
-                    .filter(|s| !s.is_empty())
-                    .unwrap_or_else(|| slug.to_string());
-                let icon = parsed
-                    .properties
-                    .iter()
-                    .find(|(k, _)| k == "icon")
-                    .map(|(_, v)| v.trim().to_string())
-                    .filter(|s| !s.is_empty());
-                let pinned = parsed
-                    .properties
-                    .iter()
-                    .any(|(k, v)| k == "pinned" && is_truthy(v));
-                let page_type = parsed
-                    .properties
-                    .iter()
-                    .find(|(k, _)| k == "type")
-                    .map(|(_, v)| v.trim().to_lowercase())
-                    .filter(|s| !s.is_empty());
-                let aliases = parsed
-                    .properties
-                    .iter()
-                    .find(|(k, _)| k == "alias")
-                    .map(|(_, v)| parse_alias_list(v))
-                    .unwrap_or_default();
+            idx.pages.insert(slug.to_string(), entry);
 
-                idx.pages.insert(
-                    slug.to_string(),
-                    PageEntry {
-                        path: path.to_path_buf(),
-                        slug: slug.to_string(),
-                        title: title.clone(),
-                        icon,
-                        is_journal,
-                        pinned,
-                        page_type,
-                        aliases: aliases.clone(),
-                    },
-                );
-                idx.title_to_slug.insert(title.clone(), slug.to_string());
-                for alias in &aliases {
-                    idx.alias_to_slug.insert(alias.clone(), slug.to_string());
-                }
-
-                // Block-level indexing pass 1: register every block
-                // (id, handle, text, subtree) without recording
-                // reverse refs yet. Pass 2 below scans citations
-                // once all handles are known.
-                let cached_sidecar = read_sidecar_best_effort(path);
-                if let Some(sc) = &cached_sidecar {
-                    idx.blocks
-                        .collect_page_blocks(slug, path, &parsed.blocks, &sc.blocks);
-                }
-
-                parsed_pages.push((slug.to_string(), parsed, cached_sidecar));
+            // Block-level indexing pass 1: register every block (id,
+            // handle, text, subtree) without recording reverse refs
+            // yet. Pass 2 below scans citations once all handles are
+            // known.
+            let cached_sidecar = read_sidecar_best_effort(path);
+            if let Some(sc) = &cached_sidecar {
+                idx.blocks
+                    .collect_page_blocks(slug, path, &parsed.blocks, &sc.blocks);
             }
+
+            parsed_pages.push((slug.to_string(), parsed, cached_sidecar));
         }
 
         // Pass 2 of block indexing: now that every handle is in
@@ -282,78 +220,86 @@ impl WorkspaceIndex {
     /// this on every page save so the index stays fresh without
     /// paying for a full rescan.
     pub fn patch_page(&mut self, path: &Path, page: &crate::parse::ParsedPage) {
-        let Some(slug) = path.file_stem().and_then(|s| s.to_str()) else {
-            return;
+        // A one-page patch is not cached by anyone, so there is nobody
+        // to hand the unread sidecar to.
+        let _unread = self.patch_pages(&[(path, page)]);
+    }
+
+    /// [`patch_page`](Self::patch_page) for several pages at once, in
+    /// the same two passes [`build`](Self::build) runs: every page's
+    /// blocks are registered before any page's citations are read, so
+    /// a changed page citing a block another changed page just gained
+    /// records the edge whatever order the pages come in.
+    ///
+    /// Each slug is forgotten once, before any page is read back, so
+    /// two files sharing a slug (`pages/2024-06-24.md` beside
+    /// `journals/2024-06-24.md`) both land, the way a full build lands
+    /// them: blocks and title rows from both, the entry from the last.
+    /// A caller patching one of them must pass both.
+    ///
+    /// Citations held by pages **not** in `pages` are not re-read, so
+    /// an unchanged page that cites a block which only now exists gains
+    /// no reverse edge until that page changes or a full build runs.
+    ///
+    /// Returns the pages whose sidecar exists but could not be read for
+    /// a reason that may pass (an I/O error: `EIO`, a permission blip, an
+    /// iCloud placeholder not yet downloaded). Those are indexed without
+    /// blocks, like a fresh build indexes them, and a caller that caches
+    /// the result must read them again rather than trust it. A corrupt
+    /// or too-new sidecar is not in the list: reading it again gives the
+    /// same answer.
+    pub fn patch_pages(&mut self, pages: &[(&Path, &crate::parse::ParsedPage)]) -> Vec<PathBuf> {
+        let slug_of = |path: &Path| {
+            path.file_stem()
+                .and_then(|s| s.to_str())
+                .map(str::to_string)
         };
-        let slug = slug.to_string();
-        let is_journal = path
-            .parent()
-            .and_then(|p| p.file_name())
-            .and_then(|n| n.to_str())
-            == Some("journals");
-
-        let title = page
-            .properties
-            .iter()
-            .find(|(k, _)| k == "title")
-            .map(|(_, v)| v.trim().to_string())
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| slug.clone());
-        let icon = page
-            .properties
-            .iter()
-            .find(|(k, _)| k == "icon")
-            .map(|(_, v)| v.trim().to_string())
-            .filter(|s| !s.is_empty());
-        let pinned = page
-            .properties
-            .iter()
-            .any(|(k, v)| k == "pinned" && is_truthy(v));
-        let page_type = page
-            .properties
-            .iter()
-            .find(|(k, _)| k == "type")
-            .map(|(_, v)| v.trim().to_lowercase())
-            .filter(|s| !s.is_empty());
-        let aliases = page
-            .properties
-            .iter()
-            .find(|(k, _)| k == "alias")
-            .map(|(_, v)| parse_alias_list(v))
-            .unwrap_or_default();
-
-        // Forget the page's previous `title -> slug` mappings in case
-        // the title changed or an alias was dropped (otherwise a stale
-        // entry would shadow the new one for `by_title` lookups). Title
-        // and alias rows both point at this slug, so one retain clears
-        // them together.
-        self.title_to_slug.retain(|_, s| s != &slug);
-        self.alias_to_slug.retain(|_, s| s != &slug);
-
-        let entry = PageEntry {
-            path: path.to_path_buf(),
-            slug: slug.clone(),
-            title: title.clone(),
-            icon,
-            is_journal,
-            pinned,
-            page_type,
-            aliases: aliases.clone(),
-        };
-        self.pages.insert(slug.clone(), entry);
-        self.title_to_slug.insert(title, slug.clone());
-        for alias in &aliases {
-            self.alias_to_slug.insert(alias.clone(), slug.clone());
+        let slugs: std::collections::HashSet<String> =
+            pages.iter().filter_map(|(path, _)| slug_of(path)).collect();
+        // Forget what these slugs used to contribute: the title and
+        // alias rows (a renamed title or a dropped alias must not keep
+        // shadowing the new one for `by_title`) and every block.
+        self.title_to_slug.retain(|_, s| !slugs.contains(s));
+        self.alias_to_slug.retain(|_, s| !slugs.contains(s));
+        for slug in &slugs {
+            self.blocks.forget_page(slug);
         }
 
-        // Block-level re-index: drop everything this page used to
-        // contribute, then re-collect from the fresh AST + current
-        // sidecar.
-        self.blocks.forget_page(&slug);
-        if let Some(sc) = read_sidecar_best_effort(path) {
+        let mut sidecars: Vec<(String, &crate::parse::ParsedPage, Sidecar)> =
+            Vec::with_capacity(pages.len());
+        let mut unread = Vec::new();
+        for (path, page) in pages {
+            let Some(slug) = slug_of(path) else {
+                continue;
+            };
+            let is_journal = path
+                .parent()
+                .and_then(|p| p.file_name())
+                .and_then(|n| n.to_str())
+                == Some("journals");
+            let entry = page_entry(path, &slug, is_journal, page);
+            self.title_to_slug.insert(entry.title.clone(), slug.clone());
+            for alias in &entry.aliases {
+                self.alias_to_slug.insert(alias.clone(), slug.clone());
+            }
+            self.pages.insert(slug.clone(), entry);
+            match sidecar::read(&sidecar::sidecar_path_for(path)) {
+                Ok(sc) => {
+                    self.blocks
+                        .collect_page_blocks(&slug, path, &page.blocks, &sc.blocks);
+                    sidecars.push((slug, page, sc));
+                }
+                Err(sidecar::SidecarError::Io(e)) if e.kind() != std::io::ErrorKind::NotFound => {
+                    unread.push(path.to_path_buf());
+                }
+                Err(_) => {}
+            }
+        }
+        for (slug, page, sc) in &sidecars {
             self.blocks
-                .collect_page(&slug, path, &page.blocks, &sc.blocks);
+                .collect_page_refs(slug, &page.blocks, &sc.blocks);
         }
+        unread
     }
 
     /// Drop a page from the index entirely. Use when a `.md` is
@@ -454,6 +400,79 @@ impl WorkspaceIndex {
         self.pages
             .values()
             .filter(move |p| p.page_type.as_deref() == Some(needle.as_str()))
+    }
+}
+
+/// Every page file under `workspace_root`, with whether it is a
+/// journal: the `.md` files directly inside `pages/` and `journals/`,
+/// dotfiles excluded. The one answer to "which files are pages" that
+/// [`WorkspaceIndex::build`] and [`crate::index_cache`] both walk, so a
+/// cache can never index a file a fresh build would skip.
+pub(crate) fn page_files(workspace_root: &Path) -> Vec<(PathBuf, bool)> {
+    let mut out = Vec::new();
+    for (dir, is_journal) in [
+        (workspace_root.join("pages"), false),
+        (workspace_root.join("journals"), true),
+    ] {
+        if !dir.is_dir() {
+            continue;
+        }
+        for entry in walkdir::WalkDir::new(&dir).max_depth(1) {
+            let Ok(entry) = entry else {
+                continue;
+            };
+            if !entry.file_type().is_file() {
+                continue;
+            }
+            let path = entry.path();
+            if path.extension().and_then(|x| x.to_str()) != Some("md") {
+                continue;
+            }
+            if path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with('.'))
+            {
+                continue;
+            }
+            out.push((path.to_path_buf(), is_journal));
+        }
+    }
+    out
+}
+
+/// The page-level metadata a parsed `.md` carries, read the same way
+/// by a full build and by a per-page patch.
+fn page_entry(
+    path: &Path,
+    slug: &str,
+    is_journal: bool,
+    page: &crate::parse::ParsedPage,
+) -> PageEntry {
+    let prop = |key: &str| {
+        page.properties
+            .iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, v)| v.trim())
+            .filter(|v| !v.is_empty())
+    };
+    PageEntry {
+        path: path.to_path_buf(),
+        slug: slug.to_string(),
+        title: prop("title").map_or_else(|| slug.to_string(), str::to_string),
+        icon: prop("icon").map(str::to_string),
+        is_journal,
+        pinned: page
+            .properties
+            .iter()
+            .any(|(k, v)| k == "pinned" && is_truthy(v)),
+        page_type: prop("type").map(str::to_lowercase),
+        aliases: page
+            .properties
+            .iter()
+            .find(|(k, _)| k == "alias")
+            .map(|(_, v)| parse_alias_list(v))
+            .unwrap_or_default(),
     }
 }
 
