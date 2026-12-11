@@ -49,7 +49,7 @@ Every subcommand accepts these.
 
 | Variable | Effect |
 |---|---|
-| `OUTL_DEVICE_DIR` | Moves this process onto a separate device identity (actor bindings, sync node id, backups). For tests and sandboxes. Setting it prints a warning, because peers paired with your real identity see this process as offline. [Device store](device-store.md). |
+| `OUTL_DEVICE_DIR` | Moves this process onto a separate device identity (actor bindings, sync node id, backups). For tests and sandboxes. With P2P sync on, setting it prints a warning, because peers paired with your real identity see this process as offline. [Device store](device-store.md). |
 | `XDG_CONFIG_HOME` | Where `~/.config/outl/` lives when `OUTL_DEVICE_DIR` is unset. |
 | `OUTL_CONFIG_MANAGED` | `1` makes every client skip rewriting `config.toml`, as `managed = true` does. [Configuration](config.md). |
 

@@ -24,6 +24,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 - **An Obsidian note whose frontmatter does not parse keeps its closing `---` on its own line.**
   It used to land glued to the last YAML line (`other: 1---`).
+- With `[sync] transport = "file"`, setting `$OUTL_DEVICE_DIR` no longer logs the warning about a separate iroh node id: P2P is off, so there is no node id ([#650](https://github.com/outlmd/outl/issues/650)).
 
 ## [0.14.0] — 2026-12-07
 
