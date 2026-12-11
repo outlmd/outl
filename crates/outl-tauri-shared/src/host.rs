@@ -70,6 +70,21 @@ pub trait AppHost: Send + Sync {
         None
     }
 
+    /// The warm disk index the read-only commands share
+    /// ([`crate::disk_index`]), when the client keeps one.
+    ///
+    /// `Some` makes `resolve_embeds`, `resolve_page_embeds`,
+    /// `search_blocks`, `list_open_tasks`, `journal_days_with_content`
+    /// and the block-pointer copies revalidate one retained index (tens
+    /// of ms on a 3,500-page graph) instead of each re-reading every
+    /// `.md` and sidecar (~0.8 s per call). No writer has to invalidate
+    /// it: it compares file fingerprints on every read. The default
+    /// `None` builds per call, which is what a host that cannot spare
+    /// the retained index's memory gets.
+    fn disk_index(&self) -> Option<Arc<crate::disk_index::DiskIndexSlot>> {
+        None
+    }
+
     /// Background `.md` + sidecar projection writer, when the client
     /// wires one. `Some` makes [`crate::commit::finish_in_page_with`]
     /// build the reply view from the tree and **queue** the projection

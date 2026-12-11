@@ -22,6 +22,7 @@ mod fence;
 pub mod find;
 pub mod frontmatter;
 pub mod index;
+pub mod index_cache;
 pub mod inline;
 pub mod lang;
 mod link;

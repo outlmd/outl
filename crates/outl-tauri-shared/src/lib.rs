@@ -36,6 +36,7 @@ pub mod boot_ready;
 pub mod capture_inbox;
 pub mod commands;
 pub mod commit;
+pub mod disk_index;
 pub mod first_paint;
 pub mod helpers;
 pub mod history_external;

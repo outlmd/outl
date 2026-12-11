@@ -337,6 +337,7 @@ pub fn run() {
                 iroh_pairing,
                 history: Mutex::new(std::collections::HashMap::new()),
                 backlink_index: Arc::new(Mutex::new(None)),
+                disk_index: Default::default(),
                 projection_writer,
                 first_paint,
                 workspace_ready,

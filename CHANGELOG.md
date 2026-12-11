@@ -22,6 +22,10 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Changed
 
+- **Opening a page on the desktop no longer rebuilds the whole workspace index up to four times.**
+  Resolving embeds and block refs, block search, the open-tasks list, journal days and copying a block ref each re-read every page (about 0.8 s on a 3,474-page graph).
+  They now share one index that is re-checked against the files on disk, about 25 ms when nothing changed.
+  Mobile still builds per call.
 - The MCP tool `outl_query` refuses a call with no filter (`INVALID_ARG`) instead of returning every page; use `outl_page_list` for a full listing.
   `outl query` on the command line is unchanged ([#648](https://github.com/outlmd/outl/issues/648)).
 

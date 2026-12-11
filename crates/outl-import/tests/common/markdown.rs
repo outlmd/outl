@@ -63,11 +63,27 @@ pub fn materialise() -> tempfile::TempDir {
     put(root, "crlf.md", b"# Windows file\r\n\r\n- one\r\n- two\r\n");
     put(root, "empty.md", b"");
     put(root, "Foo.md", b"upper case file name\n");
+    // On a case-insensitive filesystem (APFS and NTFS by default) this
+    // overwrites `Foo.md` instead of adding a file; `case_pair_lands`
+    // tells a test which of the two trees it got.
     put(root, "foo.md", b"lower case file name\n");
     put(root, ".git/HEAD", b"ref: refs/heads/main\n");
     put(root, ".obsidian/x.md", b"- must never be imported\n");
     put(root, "node_modules/pkg/README.md", b"vendored\n");
     dir
+}
+
+/// Whether `Foo.md` and `foo.md` are two files under `root`, which is
+/// only true on a case-sensitive filesystem. The slug collision between
+/// them is the case the fixture exists to show, and it cannot exist
+/// where the second write lands on the first.
+pub fn case_pair_lands(root: &Path) -> bool {
+    fs::read_dir(root)
+        .expect("read root")
+        .filter_map(Result::ok)
+        .filter(|e| e.file_name().eq_ignore_ascii_case("foo.md"))
+        .count()
+        == 2
 }
 
 /// Every file under `root` mapped to its bytes: a read-only proof is

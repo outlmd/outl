@@ -247,6 +247,23 @@ Cost on the maintainer's graph (3,520 pages, release build, a copy of the `.md` 
 The page clause is the expensive branch because it builds the key → pages table, once per reply and never for a text-only filter (`name_tables_are_built_once_and_only_when_needed`).
 Not measured on a device.
 
+## The embed resolver, and the index it rebuilt every time
+
+`resolve_embeds`, `resolve_page_embeds`, `search_blocks`, `list_open_tasks`, `journal_days_with_content` and `copy_block_ref` / `copy_block_embed` each ran `WorkspaceIndex::build`: every `.md` and sidecar read and parsed.
+On a real 3,474-page / 94k-block graph that is 805 ms, and one page open could ask for it up to four times to resolve a handful of `((blk-...))` refs (issue [#690](https://github.com/outlmd/outl/issues/690)).
+Invariant 15, question 1: the callers asked the same question in the same breath.
+
+They now read one `DiskIndexCache` held by the host (`AppHost::disk_index()`, `outl_tauri_shared::disk_index`).
+Each call revalidates it against the page files' fingerprints (len, mtime, inode) and re-reads only what moved: 25-29 ms with nothing changed, against 805 ms for the build.
+It is revalidated rather than invalidated, so no commit, reload or peer write has to remember it exists.
+
+Where the cost lives now: the desktop retains the index.
+Mobile keeps no slot, because the build peaks at 236 MB RSS on that graph; its commands still build per call.
+`run_auto_run_blocks` stays off the slot: it builds under the workspace lock.
+
+Tests: `crates/outl-md/tests/index_cache.rs` pins equivalence against a fresh build and, through `RefreshStats`, that a refresh parses no page when nothing changed and only the edited page after one edit; `crates/outl-tauri-shared/tests/disk_index_shared.rs` pins the host slot.
+The numbers above were measured on a real graph, not a fixture.
+
 ## The checklist
 
 Before merging anything on a hot path — a sync exchange, a boot phase, a command the frontend polls, a render:
