@@ -96,7 +96,7 @@ libc = { workspace = true }
 # Same versions `wry` already links (Cargo.lock), so the
 # `ICoreWebView2Controller` Tauri hands us is the type these name.
 webview2-com = "0.39"
-windows-core = "0.62"
+windows-core = "0.100"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # `run` calls `gtk::init` before the crash reporter starts, so a machine with no

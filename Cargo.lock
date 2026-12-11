@@ -6563,7 +6563,7 @@ dependencies = [
  "tracing-subscriber",
  "ulid",
  "webview2-com",
- "windows-core 0.62.2",
+ "windows-core 0.100.0",
  "yrs",
 ]
 
