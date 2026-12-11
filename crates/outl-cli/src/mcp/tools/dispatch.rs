@@ -343,6 +343,16 @@ fn run_tool(name: &str, args: &Value, ctx: &Arc<ServerCtx>) -> Result<Value, Api
                 raw: opt_str(args, "raw").map(str::to_string),
                 json: true,
             };
+            // Unlike the CLI, an unfiltered call would put every page in the
+            // model's context (issue #648).
+            if !q.has_filter() {
+                return Err(ApiError::new(
+                    crate::output::codes::INVALID_ARG,
+                    "outl_query needs a filter: pass `tag`, `props`, `priority`, `kind` or \
+                     `since` (or a `not_` counterpart). To list every page, use `outl_page_list`."
+                        .to_string(),
+                ));
+            }
             ctx.with_workspace(|wc| query_cmd::handler(wc, &q))
         }
 

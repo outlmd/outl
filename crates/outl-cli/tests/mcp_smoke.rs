@@ -510,6 +510,19 @@ fn query_negative_filters_reach_the_handler_over_mcp() {
             "outl_query must refuse {bad}, got {resp}"
         );
     }
+
+    // No filter at all would return every page into the model's context
+    // (issue #648); `outl_page_list` is the tool for a full listing.
+    let resp = client.call(serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 100,
+        "method": "tools/call",
+        "params": { "name": "outl_query", "arguments": {} }
+    }));
+    let error = &resp["result"]["structuredContent"]["error"];
+    let message = error["message"].as_str().unwrap();
+    assert_eq!(error["code"], "INVALID_ARG", "{resp}");
+    assert!(message.contains("outl_page_list"), "{resp}");
 }
 
 #[test]
