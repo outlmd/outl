@@ -83,52 +83,19 @@ impl WorkspaceIndex {
     /// first, then collect reverse references) so a page B citing a
     /// block of page A still wins an edge even when B is walked first.
     pub fn build(workspace_root: &Path) -> Self {
+        let parsed: Vec<(PathBuf, crate::parse::ParsedPage)> = page_files(workspace_root)
+            .into_iter()
+            .filter_map(|(path, _)| {
+                let text = std::fs::read_to_string(&path).ok()?;
+                Some((path, parse(&text)))
+            })
+            .collect();
+        let pages: Vec<(&Path, &crate::parse::ParsedPage)> =
+            parsed.iter().map(|(p, page)| (p.as_path(), page)).collect();
         let mut idx = WorkspaceIndex::default();
-        // Buffer of (slug, parsed AST, sidecar). Populated alongside
-        // the `pages` map; consumed below for the block-index pass 2.
-        let mut parsed_pages: Vec<(String, crate::parse::ParsedPage, Option<Sidecar>)> =
-            Vec::with_capacity(64);
-
-        for (path, is_journal) in page_files(workspace_root) {
-            let path = path.as_path();
-            let Some(slug) = path.file_stem().and_then(|s| s.to_str()) else {
-                continue;
-            };
-            let Ok(text) = std::fs::read_to_string(path) else {
-                continue;
-            };
-            let parsed = parse(&text);
-            let entry = page_entry(path, slug, is_journal, &parsed);
-            idx.title_to_slug
-                .insert(entry.title.clone(), slug.to_string());
-            for alias in &entry.aliases {
-                idx.alias_to_slug.insert(alias.clone(), slug.to_string());
-            }
-            idx.pages.insert(slug.to_string(), entry);
-
-            // Block-level indexing pass 1: register every block (id,
-            // handle, text, subtree) without recording reverse refs
-            // yet. Pass 2 below scans citations once all handles are
-            // known.
-            let cached_sidecar = read_sidecar_best_effort(path);
-            if let Some(sc) = &cached_sidecar {
-                idx.blocks
-                    .collect_page_blocks(slug, path, &parsed.blocks, &sc.blocks);
-            }
-
-            parsed_pages.push((slug.to_string(), parsed, cached_sidecar));
-        }
-
-        // Pass 2 of block indexing: now that every handle is in
-        // `handle_to_block`, scan each page's blocks for
-        // `((blk-XXXXXX))` and record the reverse edges.
-        for (slug, parsed, cached_sidecar) in &parsed_pages {
-            if let Some(sc) = cached_sidecar {
-                idx.blocks
-                    .collect_page_refs(slug, &parsed.blocks, &sc.blocks);
-            }
-        }
-
+        // Nothing caches this index, so an unread sidecar has nobody to
+        // be retried by: the page lands without blocks, as it always did.
+        let _unread = idx.patch_pages(&pages);
         idx
     }
 
@@ -249,11 +216,6 @@ impl WorkspaceIndex {
     /// or too-new sidecar is not in the list: reading it again gives the
     /// same answer.
     pub fn patch_pages(&mut self, pages: &[(&Path, &crate::parse::ParsedPage)]) -> Vec<PathBuf> {
-        let slug_of = |path: &Path| {
-            path.file_stem()
-                .and_then(|s| s.to_str())
-                .map(str::to_string)
-        };
         let slugs: std::collections::HashSet<String> =
             pages.iter().filter_map(|(path, _)| slug_of(path)).collect();
         // Forget what these slugs used to contribute: the title and
@@ -403,6 +365,13 @@ impl WorkspaceIndex {
     }
 }
 
+/// A page's slug: its file stem. `None` for a name that is not UTF-8.
+pub(crate) fn slug_of(path: &Path) -> Option<String> {
+    path.file_stem()
+        .and_then(|s| s.to_str())
+        .map(str::to_string)
+}
+
 /// Every page file under `workspace_root`, with whether it is a
 /// journal: the `.md` files directly inside `pages/` and `journals/`,
 /// dotfiles excluded. The one answer to "which files are pages" that
@@ -474,14 +443,6 @@ fn page_entry(
             .map(|(_, v)| parse_alias_list(v))
             .unwrap_or_default(),
     }
-}
-
-/// Read the sidecar paired with `md_path`, swallowing I/O and parse
-/// errors so the index build (a best-effort pass) cannot abort over a
-/// single bad file.
-fn read_sidecar_best_effort(md_path: &Path) -> Option<Sidecar> {
-    let p = sidecar::sidecar_path_for(md_path);
-    sidecar::read(&p).ok()
 }
 
 /// Loose truthy check for boolean-ish property values (`pinned::`,

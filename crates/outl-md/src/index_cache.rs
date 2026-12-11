@@ -37,7 +37,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use crate::index::{page_files, WorkspaceIndex};
+use crate::index::{page_files, slug_of, WorkspaceIndex};
 use crate::parse::{parse, ParsedPage};
 use crate::sidecar;
 
@@ -221,10 +221,4 @@ impl DiskIndexCache {
         self.last_refresh = Some(stats);
         stats
     }
-}
-
-fn slug_of(path: &Path) -> Option<String> {
-    path.file_stem()
-        .and_then(|s| s.to_str())
-        .map(str::to_string)
 }
