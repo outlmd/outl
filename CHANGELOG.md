@@ -31,6 +31,9 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Fixed
 
+- **A peer that is offline or refuses the connection is no longer dialed every 8 seconds, forever.**
+  Sync now waits longer after each failed attempt, up to 5 minutes, and a peer that says this device is not paired waits the 5 minutes right away. Only the first failure is logged as a warning.
+  It tries again at once when the peer connects to this device, a manual sync reaches it, or its address changes, and Sync now still dials every peer. A device whose own id is in `peers.json` no longer dials itself ([#711](https://github.com/outlmd/outl/issues/711)).
 - **An Obsidian note whose frontmatter does not parse keeps its closing `---` on its own line.**
   It used to land glued to the last YAML line (`other: 1---`).
 - With `[sync] transport = "file"`, setting `$OUTL_DEVICE_DIR` no longer logs the warning about a separate iroh node id: P2P is off, so there is no node id ([#650](https://github.com/outlmd/outl/issues/650)).

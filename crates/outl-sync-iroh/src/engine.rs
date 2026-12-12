@@ -629,9 +629,9 @@ async fn run_iroh(
         progress.clone(),
     ));
 
-    // Connect to known peers and trigger an initial delta sync. Prefer the full
-    // EndpointAddr (id + relay) over the bare id so the connect is reliable.
-    let known_peers: Vec<_> = peers.lock().expect("peers mutex poisoned").list().to_vec();
+    // Connect to known peers (never this device, issue #711) for an initial
+    // delta sync, by full EndpointAddr (id + relay): more reliable than the id.
+    let known_peers = (peers.lock().expect("peers mutex poisoned")).dial_targets(endpoint.id());
     for peer in &known_peers {
         let Ok(addr) = peer.iroh_endpoint_addr() else {
             continue;

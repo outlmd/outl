@@ -40,6 +40,9 @@ pub use health::{run_delta_sync_tracking_health, spawn_responder_with_health, He
 mod ingest;
 pub use ingest::{ingest_ops, ingest_ops_outcome, IngestOutcome};
 
+mod catch_up;
+pub use catch_up::run_catch_up_loop_reporting;
+
 mod in_flight;
 pub use in_flight::{run_force_sync_with, HeldDial, InFlightSet};
 

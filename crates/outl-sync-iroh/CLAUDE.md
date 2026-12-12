@@ -134,7 +134,7 @@ The lease lives on the **endpoint thread**, not on the transport. Too late stran
 |---|---|
 | the dial never connected | `record_failure(nid)` — the only thing that means offline |
 | the connection opened, or a pooled one was reused | `record_reached(nid)` |
-| an approved device dialed **us** | `record_reached(remote)`, right after `authorize_or_close` |
+| an approved device dialed **us** | `record_inbound(remote)` (contact plus `confirmed_at`), right after `authorize_or_close` |
 | the exchange completed | `record_success(nid, started)`, adding the measured rtt (`delta_sync`) |
 | the exchange broke after connecting | **nothing** — the peer was reached, a half-sent push does not unmake that |
 
@@ -443,11 +443,19 @@ It exists for one bug: a device paired AFTER `start()` writes its `PeerEntry` to
 - **Each tick**: reload `PeersStore` from the same `peers.json` path the transport started with, so peers paired after boot are picked up.
 - **Dial**: `PeerEntry::iroh_endpoint_addr` — stored full `endpoint_addr` (id + relay + **direct addrs**) first, then id + `relay_url`, then the bare id.
   The direct addrs are what make same-LAN connect immediate instead of waiting on n0 discovery; the boot connect and `probe_peers` use the same builder.
-- **Maintenance re-sync (the convergence safety net)**: each peer's last clean sync is timestamped, and a peer is re-dialed when new this session, when its last attempt failed, or when its last success is older than `MAINTENANCE_RESYNC` (10s).
+- **Maintenance re-sync (the convergence safety net)**: each peer's last clean sync is timestamped, and a peer is re-dialed when new this session, when its last attempt failed and its backoff elapsed, or when its last success is older than `MAINTENANCE_RESYNC` (10s).
   `delta_sync` no-ops on matching vector clocks and the in-flight guard collapses a slow re-dial into the previous one, so the short interval doesn't thunder.
+- **Backoff on failure (`catchup_backoff`, issue #711)**: a failed peer is retried on the next tick, then after 2, 4, 8… ticks up to `BACKOFF_CAP` (5 min); a refusal (`not paired`, `different workspace`, `PEER_NEEDS_UPDATE`, matched exactly against the `protocol` / `pq` constants) waits the cap at once, because no retry fixes it.
+  Before it, a phone off for a week cost a dial and a `WARN` every 8s for that week.
+  The backoff is forgotten on a clean sync, on **a confirmation since the failure** (`PeerHealthMap::last_confirmed`: an approved inbound dial, or a forced pass or gossip dial that *completed*; a bare connect does not count, because a refusal arrives after the connection opens and mobile's 3s forced pass would otherwise undo a refusing peer's backoff every 3s), on a different address in `peers.json`, and on a workspace id change.
+  Only the first failure of a run (or a change of kind) is a `WARN`; repeats are `DEBUG`.
+  It is per-session reachability, in memory, never an `Op`.
+  **The forced pass never consults it**: "sync now" and mobile's 3s timer still dial every peer.
+- **Never dial self**: every reader that dials (boot, catch-up, forced pass, gossip bootstrap, the `outl peer status` probe) takes its list from `PeersStore::dial_targets(own_id)`.
+  A workspace can list the device reading it, because two identities can share one workspace on one machine (a `cargo run` build under `$OUTL_DEVICE_DIR` is a separate device), so an entry that is a real peer for one is self for the other.
 
 **Those two numbers set the floor on how long a device stays busy.**
-An unreachable peer costs 15s per dial against an 8s tick, which is why a background window must never wait on the outbound set (see "Force-sync trigger").
+An unreachable peer costs 15s per dial against an 8s tick (the catch-up backoff spaces those dials out, the forced pass does not), which is why a background window must never wait on the outbound set (see "Force-sync trigger").
   **Load-bearing**: convergence must not depend on the real-time gossip path, since the announce may never cross (flaky cross-network iroh) or never be sent at all (the ephemeral CLI, see "Who ends up with the endpoint").
   The loop re-pulls every known peer within `MAINTENANCE_RESYNC` regardless.
   The earlier "synced once, never re-dial" design broke exactly there ("paired, first sync worked, then nothing propagates"); regression: `catch_up_resyncs_peer_after_interval`.
