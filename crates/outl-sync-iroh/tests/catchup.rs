@@ -16,6 +16,10 @@
 //!    the safety net that makes convergence independent of the real-time path
 //!    (the "edit on one device never reached the other" report).
 //!
+//! 4. `catch_up_backs_off_a_peer_that_refuses_us` — a peer that answers "not
+//!    paired" is dialed once and then left alone for the backoff cap, instead
+//!    of once per tick forever (issue #711).
+//!
 //! Shared seed/read/wait helpers live in `common/mod.rs`.
 
 mod common;
@@ -373,6 +377,96 @@ async fn catch_up_resyncs_peer_after_interval() {
         b_after.len(),
         (first + second) as usize,
         "B holds both batches purely via the periodic maintenance re-sync"
+    );
+
+    catchup.abort();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn catch_up_backs_off_a_peer_that_refuses_us() {
+    // Regression for issue #711. A peer that refuses us ("this device is not
+    // paired with it") cannot be talked into a sync by asking again: it needs
+    // someone to pair the devices. The loop used to drop the failure and dial
+    // it again on the very next tick, forever, with a WARN each time (grokbot
+    // was dialed 12 times in 10 minutes after refusing). Now the first
+    // refusal parks the peer for the backoff cap.
+    //
+    // Counted structurally, not timed: every refused dial emits exactly one
+    // `SyncProgress::Failed`, so the number of events over a window that fits
+    // dozens of ticks is the number of dials.
+    let dir_a = tempfile::tempdir().expect("A tempdir");
+    let dir_b = tempfile::tempdir().expect("B tempdir");
+
+    let id_a = fresh_identity(dir_a.path(), "a");
+    let id_b = fresh_identity(dir_b.path(), "b");
+
+    let (a_ready_tx, _a_ready_rx) = mpsc::channel::<()>();
+    let ep_a = test_support::bind_sync_endpoint(&id_a)
+        .await
+        .expect("bind A endpoint");
+    let a_addr = ep_a.addr();
+    // A trusts nobody, so it closes B's every dial with `unknown-peer`.
+    let _router_a = test_support::spawn_responder(
+        ep_a,
+        dir_a.path().to_path_buf(),
+        shared_wid(),
+        ActorId::new(),
+        a_ready_tx,
+        &[],
+    );
+
+    let ep_b = test_support::bind_sync_endpoint(&id_b)
+        .await
+        .expect("bind B endpoint");
+    let (b_ready_tx, _b_ready_rx) = mpsc::channel::<()>();
+    let (progress_tx, progress_rx) = mpsc::channel::<outl_actions::SyncProgress>();
+
+    const PERIOD: Duration = Duration::from_millis(50);
+    let b_workspace = dir_b.path().to_path_buf();
+    let catchup = tokio::spawn(async move {
+        test_support::run_catch_up_loop_reporting(
+            ep_b,
+            PERIOD,
+            Duration::from_millis(400),
+            move || vec![a_addr.clone()],
+            b_workspace,
+            shared_wid(),
+            ActorId::new(),
+            b_ready_tx,
+            progress_tx,
+        )
+        .await;
+    });
+
+    // The first refusal has to arrive at all, or the count below means nothing.
+    // Other progress (`Connecting`) shares the channel; only `Failed` counts.
+    let deadline = std::time::Instant::now() + STEP_TIMEOUT;
+    let first_error = loop {
+        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        match progress_rx
+            .recv_timeout(left)
+            .expect("B dials A and is refused")
+        {
+            outl_actions::SyncProgress::Failed { error, .. } => break error,
+            _ => continue,
+        }
+    };
+    assert!(
+        first_error.contains("not paired"),
+        "the refusal reaches B as one: {first_error}"
+    );
+
+    // Dozens of ticks' worth of time (warm-up included). Without backoff
+    // every one of them is another dial and another refusal.
+    tokio::time::sleep(PERIOD * 40).await;
+    let redials = progress_rx
+        .try_iter()
+        .filter(|p| matches!(p, outl_actions::SyncProgress::Failed { .. }))
+        .count();
+    assert_eq!(
+        redials, 0,
+        "a peer that refused us must not be re-dialed before the backoff cap; \
+         it was dialed {redials} more times"
     );
 
     catchup.abort();

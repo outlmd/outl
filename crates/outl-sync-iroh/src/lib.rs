@@ -44,6 +44,7 @@
 
 mod authz;
 mod bind;
+mod catchup_backoff;
 // Only iOS constructs the lookup (`bind::attach_mdns`), but the module compiles
 // everywhere so its tests do: the address parsing and the advertise guard are
 // platform-independent, and needing a phone to test them is how they would rot.

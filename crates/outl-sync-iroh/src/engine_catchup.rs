@@ -3,8 +3,9 @@
 //!
 //! Extracted from `engine.rs` so that module stays focused on the boot
 //! orchestration + the delta-sync wire code. The loop reloads `peers.json` each
-//! tick and re-dials new / failed peers; see [`run_catch_up`] for the dedup +
-//! retry contract.
+//! tick and re-dials new / failed peers, a failed one on an exponential
+//! backoff (`crate::catchup_backoff`, issue #711); see [`run_catch_up`] for the
+//! dedup + retry contract.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -15,6 +16,7 @@ use std::time::{Duration, Instant};
 use outl_core::id::ActorId;
 use tracing::{debug, info, warn};
 
+use crate::catchup_backoff::{Backoff, FailureKind, Report};
 use crate::engine::{
     delta_sync, try_acquire_in_flight, AppendLock, InFlightPeers, SharedWorkspaceId,
 };
@@ -88,14 +90,15 @@ pub(crate) async fn catch_up_loop(
     progress: crate::progress::ProgressSink,
 ) {
     // Default resolver: reload peers.json each tick and build a full
-    // EndpointAddr (id + relay) for every known peer.
+    // EndpointAddr (id + relay) for every known peer but this device.
+    let own = conns.endpoint().id();
     let resolver = move || match PeersStore::load_or_default(&peers_path) {
         Ok(store) => {
             // Enumerate local interfaces once per tick, not once per peer:
             // `iroh_endpoint_addr` would call `getifaddrs` for every entry.
             let ifaces = crate::peers::local_v4_ifaces();
             store
-                .list()
+                .dial_targets(own)
                 .iter()
                 .filter_map(|p| p.iroh_endpoint_addr_with_ifaces(&ifaces).ok())
                 .collect::<Vec<_>>()
@@ -206,8 +209,10 @@ pub(crate) async fn drain_sync_now(
 /// so the dedup + retry behaviour runs over real QUIC without a relay.
 ///
 /// `resolve_peers` is called once per tick and returns the set of peers to
-/// consider. A peer already synced cleanly this session is skipped; a new or
-/// previously-failed peer is (re)dialed.
+/// consider. A peer already synced cleanly this session is skipped; a new
+/// peer is dialed; a previously-failed one is re-dialed once its backoff
+/// elapses (`crate::catchup_backoff`: the next tick after the first failure,
+/// doubling to a 5 min cap, the cap at once for a refusal).
 /// `health` records each dial's outcome for the GUI status path; tests pass
 /// `None` (they assert sync convergence, not the reachability projection).
 /// `append_lock` is the process-wide op-log append guard threaded into
@@ -237,6 +242,9 @@ pub(crate) async fn run_catch_up<F>(
     // failed (absent from the map). This replaces the old "synced once, never
     // again" set that made convergence hostage to the gossip path.
     let mut last_synced: HashMap<iroh::EndpointId, Instant> = HashMap::new();
+    // When each failing peer may be dialed again (issue #711). Without it a
+    // dead or refusing peer was dialed, and WARNed about, on every tick.
+    let mut backoff = Backoff::default();
     // Drives the warm-up ramp: the first `WARMUP_TICKS` iterations wait
     // `WARMUP_PERIOD`, the rest wait `period` (see the constants). Iteration 0
     // fires immediately — the old `tokio::time::interval` fired its first tick
@@ -274,6 +282,7 @@ pub(crate) async fn run_catch_up<F>(
                                 Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
                                     info!("catch-up: workspace id changed; clearing synced dedup to re-dial");
                                     last_synced.clear();
+                                    backoff.clear();
                                 }
                                 // Sender dropped (transport shutdown): stop listening,
                                 // keep ticking on the sleep alone.
@@ -297,13 +306,21 @@ pub(crate) async fn run_catch_up<F>(
             let nid = addr.id;
             // Skip a peer only while its last clean sync is still fresh (younger
             // than `resync_after`). New peers (from pairing), previously-failed
-            // ones (absent), and peers due for a maintenance re-sync fall through
+            // ones (absent; gated by the backoff below), and peers due for a
+            // maintenance re-sync fall through
             // and get (re)dialed — that re-sync is what propagates new ops when
             // gossip didn't.
             if let Some(last) = last_synced.get(&nid) {
                 if last.elapsed() < resync_after {
                     continue;
                 }
+            }
+            // A failing peer waits out its backoff, unless it has proved it
+            // syncs since (it dialed us, or a forced pass completed) or its
+            // address changed.
+            let confirmed = conns.health().last_confirmed(&nid);
+            if !backoff.should_dial(&addr, Instant::now(), confirmed) {
+                continue;
             }
             // Coordinate with boot/gossip dials: skip if one is already running.
             // The guard lives through the asset pull on purpose: the pairing
@@ -335,6 +352,7 @@ pub(crate) async fn run_catch_up<F>(
             {
                 Ok(()) => {
                     info!("catch-up: sync to {} ok", label(nid));
+                    backoff.record_success(&nid);
                     // Stamp the success so this peer is skipped until it goes
                     // stale (`resync_after`), then re-dialed as maintenance.
                     last_synced.insert(nid, Instant::now());
@@ -363,11 +381,35 @@ pub(crate) async fn run_catch_up<F>(
                     }
                 }
                 Err(e) => {
-                    // Drop any stale timestamp so the next tick retries it now.
+                    // Drop any stale timestamp; the backoff decides when the
+                    // retry happens.
                     last_synced.remove(&nid);
+                    let now = Instant::now();
+                    let kind = FailureKind::classify(&e);
+                    let report = backoff.record_failure(&addr, kind, wait, now);
+                    let retry = backoff.delay_of(&nid, now).unwrap_or(wait);
                     // Reachability is `delta_sync`'s to record: it is the
                     // only caller that knows whether the dial got through.
-                    warn!("catch-up: sync to {} failed: {e}", label(nid));
+                    // Only news is loud: the first failure of a run, or a
+                    // different kind of failure. Repeats stay at DEBUG so the
+                    // line that matters is not buried under copies of itself.
+                    // A refusal says what to do, since waiting will not fix it.
+                    let hint = match kind {
+                        FailureKind::Refused => {
+                            "; retrying will not fix it: pair the devices again, or update outl on the other one"
+                        }
+                        FailureKind::Unreachable => "",
+                    };
+                    match report {
+                        Report::New => warn!(
+                            "catch-up: sync to {} failed: {e} (next try in {retry:?}{hint})",
+                            label(nid)
+                        ),
+                        Report::Repeat => debug!(
+                            "catch-up: sync to {} failed again: {e} (next try in {retry:?})",
+                            label(nid)
+                        ),
+                    }
                 }
             }
         }

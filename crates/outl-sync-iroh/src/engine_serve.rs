@@ -203,7 +203,7 @@ impl SyncProtocolHandler {
         // itself reachable, and after the ack a `send.finish()` that errors on
         // an initiator which already hung up skips it, though the peer reached
         // us all the same.
-        self.health.record_reached(conn.remote_id());
+        self.health.record_inbound(conn.remote_id());
 
         let ops_dir = self.workspace_root.join("ops");
 

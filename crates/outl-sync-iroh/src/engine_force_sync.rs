@@ -43,7 +43,7 @@ pub(crate) async fn force_sync_all(
         Ok(store) => {
             let ifaces = crate::peers::local_v4_ifaces();
             store
-                .list()
+                .dial_targets(conns.endpoint().id())
                 .iter()
                 .filter_map(|p| p.iroh_endpoint_addr_with_ifaces(&ifaces).ok())
                 .collect()

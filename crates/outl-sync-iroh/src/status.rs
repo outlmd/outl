@@ -104,8 +104,7 @@ pub enum PeerProbe {
 /// fails to connect (timeout, no route, refused) is reported as
 /// `online = false` with `rtt_ms = None` — it never fails the whole batch.
 pub async fn probe_peers(identity_path: &Path, peers: &PeersStore) -> Result<PeerProbe> {
-    let entries: Vec<PeerEntry> = peers.list().to_vec();
-    if entries.is_empty() {
+    if peers.list().is_empty() {
         // Nothing to measure, so nothing to bind — don't contend for the lease
         // just to answer "no peers".
         return Ok(PeerProbe::Probed(Vec::new()));
@@ -120,6 +119,9 @@ pub async fn probe_peers(identity_path: &Path, peers: &PeersStore) -> Result<Pee
         Err(denied) => return Ok(PeerProbe::EndpointBusy(denied)),
     };
     let identity = IrohIdentity::load_or_generate(identity_path)?;
+    // Never probe this device itself (issue #711): a workspace shared by two
+    // identities lists each to the other, and dialing self only fails.
+    let entries = peers.dial_targets(identity.node_id());
 
     // STOPGAP: IPv4-only bind (iroh 1.0.0 multipath stalls on unreachable IPv6
     // direct paths). Matches the engine/pairing endpoints so the CLI probe

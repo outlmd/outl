@@ -14,6 +14,7 @@ use tracing::{debug, warn};
 
 use crate::peers_lock::PeersWriteLock;
 
+mod dial;
 mod relay;
 pub(crate) use relay::{
     adopt_announced_relay, known_relays, own_home_relay, relay_to_learn, LearnedRelay,
@@ -640,7 +641,6 @@ impl PeersStore {
 mod dial_tests;
 #[cfg(test)]
 mod relay_tests;
-
 #[cfg(test)]
 mod tests {
     use super::*;

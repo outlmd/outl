@@ -55,11 +55,12 @@ pub(crate) struct GossipCtx {
 }
 
 /// Resolve the current bootstrap peer ids from `peers.json` (so a re-subscribe
-/// after an id change still seeds the swarm with the known peers).
-fn bootstrap_ids(peers_path: &std::path::Path) -> Vec<iroh::EndpointId> {
+/// after an id change still seeds the swarm with the known peers). Never
+/// this device's own id (`PeersStore::dial_targets`, issue #711).
+fn bootstrap_ids(peers_path: &std::path::Path, own: iroh::EndpointId) -> Vec<iroh::EndpointId> {
     match PeersStore::load_or_default(peers_path) {
         Ok(store) => store
-            .list()
+            .dial_targets(own)
             .iter()
             .filter_map(|p| p.iroh_node_id().ok())
             .collect(),
@@ -78,9 +79,10 @@ async fn subscribe(
     gossip: &Gossip,
     wid: &WorkspaceId,
     peers_path: &std::path::Path,
+    own: iroh::EndpointId,
 ) -> Option<(GossipSender, GossipReceiver)> {
     let topic_id = workspace_topic_id(wid);
-    let peers = bootstrap_ids(peers_path);
+    let peers = bootstrap_ids(peers_path, own);
     match gossip.subscribe(topic_id, peers).await {
         Ok(topic) => Some(topic.split()),
         Err(e) => {
@@ -252,7 +254,7 @@ pub(crate) async fn run_gossip(
             .read()
             .expect("workspace id rwlock poisoned")
             .clone();
-        subscribe(&ctx.gossip, &wid, &ctx.peers_path).await
+        subscribe(&ctx.gossip, &wid, &ctx.peers_path, ctx.endpoint.id()).await
     };
     let mut topic = initial;
 
@@ -319,7 +321,7 @@ pub(crate) async fn run_gossip(
                         // Drop the old topic handle (unsubscribes) before binding
                         // the new one. Same endpoint, new topic.
                         drop(topic.take());
-                        topic = subscribe(&ctx.gossip, &new_wid, &ctx.peers_path).await;
+                        topic = subscribe(&ctx.gossip, &new_wid, &ctx.peers_path, ctx.endpoint.id()).await;
                     }
                     // `Lagged`: we missed an id change. Re-subscribe to whatever
                     // the live handle says now (it's the source of truth).
@@ -330,7 +332,7 @@ pub(crate) async fn run_gossip(
                             .expect("workspace id rwlock poisoned")
                             .clone();
                         drop(topic.take());
-                        topic = subscribe(&ctx.gossip, &wid, &ctx.peers_path).await;
+                        topic = subscribe(&ctx.gossip, &wid, &ctx.peers_path, ctx.endpoint.id()).await;
                     }
                     // Sender dropped (transport shutting down). Keep serving the
                     // current topic until announce_rx closes too.

@@ -46,6 +46,12 @@ pub(crate) struct PeerHealth {
     pub reachable: bool,
     /// Duration of the last successful dial, in milliseconds.
     pub last_rtt_ms: Option<u64>,
+    /// When the peer last proved it will sync with us: an exchange that
+    /// completed, or an inbound dial `authz` approved. A bare connect does not
+    /// count, because a refusal arrives after it. The catch-up backoff
+    /// compares this against a failure to tell "the peer is back" from "still
+    /// gone" (issue #711). A failure keeps it, like `last_rtt_ms`.
+    pub confirmed_at: Option<Instant>,
 }
 
 /// Shared, thread-safe map of peer reachability.
@@ -68,6 +74,7 @@ impl PeerHealthMap {
                 PeerHealth {
                     reachable: true,
                     last_rtt_ms: Some(rtt),
+                    confirmed_at: Some(Instant::now()),
                 },
             );
         }
@@ -85,12 +92,33 @@ impl PeerHealthMap {
     /// the same reason [`Self::record_failure`] keeps it.
     pub(crate) fn record_reached(&self, peer: EndpointId) {
         if let Ok(mut map) = self.inner.lock() {
-            let prev_rtt = map.get(&peer).and_then(|h| h.last_rtt_ms);
+            let prev = map.get(&peer);
+            let prev_rtt = prev.and_then(|h| h.last_rtt_ms);
+            let confirmed_at = prev.and_then(|h| h.confirmed_at);
             map.insert(
                 peer,
                 PeerHealth {
                     reachable: true,
                     last_rtt_ms: prev_rtt,
+                    confirmed_at,
+                },
+            );
+        }
+    }
+
+    /// Record that an **approved** device dialed us: contact, like
+    /// [`Self::record_reached`], and also a confirmation, because `authz`
+    /// let it in and it chose to sync with us. The responder's call, right
+    /// after `authorize_or_close`.
+    pub(crate) fn record_inbound(&self, peer: EndpointId) {
+        if let Ok(mut map) = self.inner.lock() {
+            let last_rtt_ms = map.get(&peer).and_then(|h| h.last_rtt_ms);
+            map.insert(
+                peer,
+                PeerHealth {
+                    reachable: true,
+                    last_rtt_ms,
+                    confirmed_at: Some(Instant::now()),
                 },
             );
         }
@@ -100,15 +128,28 @@ impl PeerHealthMap {
     /// UI can show "last seen Nms ago, now offline" if it wants to.
     pub(crate) fn record_failure(&self, peer: EndpointId) {
         if let Ok(mut map) = self.inner.lock() {
-            let prev_rtt = map.get(&peer).and_then(|h| h.last_rtt_ms);
+            let prev = map.get(&peer);
+            let prev_rtt = prev.and_then(|h| h.last_rtt_ms);
+            let prev_confirmed = prev.and_then(|h| h.confirmed_at);
             map.insert(
                 peer,
                 PeerHealth {
                     reachable: false,
                     last_rtt_ms: prev_rtt,
+                    confirmed_at: prev_confirmed,
                 },
             );
         }
+    }
+
+    /// When `peer` last proved it will sync with us, if ever this session
+    /// (see [`PeerHealth::confirmed_at`]).
+    pub(crate) fn last_confirmed(&self, peer: &EndpointId) -> Option<Instant> {
+        self.inner
+            .lock()
+            .ok()?
+            .get(peer)
+            .and_then(|h| h.confirmed_at)
     }
 
     /// Project the current state into UI-agnostic [`PeerHealthSnapshot`]s.
@@ -195,6 +236,46 @@ mod tests {
             snap[0].last_rtt_ms.is_some(),
             "the inbound report must not erase a figure an outbound dial did measure"
         );
+    }
+
+    #[test]
+    fn only_a_completed_exchange_or_an_approved_inbound_dial_confirms_a_peer() {
+        let map = PeerHealthMap::default();
+        let id = some_id();
+        assert_eq!(map.last_confirmed(&id), None, "never seen, never confirmed");
+
+        map.record_failure(id);
+        assert_eq!(map.last_confirmed(&id), None, "a dial that never connected");
+
+        // Our own dial connected, then the peer refused us ("not paired").
+        // Reachable, yes, but nothing says it will sync, so the catch-up
+        // backoff must not read this as "the peer is back" (issue #711).
+        map.record_reached(id);
+        assert_eq!(
+            map.last_confirmed(&id),
+            None,
+            "connecting is not confirming"
+        );
+
+        let before = Instant::now();
+        map.record_inbound(id);
+        let inbound = map
+            .last_confirmed(&id)
+            .expect("an approved dial to us confirms");
+        assert!(inbound >= before);
+        assert!(map.snapshot()[0].reachable, "and still counts as contact");
+
+        map.record_success(id, Instant::now());
+        let synced = map
+            .last_confirmed(&id)
+            .expect("a completed exchange confirms");
+        assert!(synced >= inbound);
+
+        // Offline now does not unmake the confirmation the backoff compares
+        // against, and neither does a later bare connect.
+        map.record_failure(id);
+        map.record_reached(id);
+        assert_eq!(map.last_confirmed(&id), Some(synced));
     }
 
     #[test]

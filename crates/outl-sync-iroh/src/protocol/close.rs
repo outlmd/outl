@@ -34,6 +34,16 @@ pub(crate) const CLOSE_UNKNOWN_PEER: u32 = 4;
 /// payload.
 pub(crate) const CLOSE_PQ_REQUIRED: u32 = 5;
 
+/// What the initiator is told when the responder closes with
+/// [`CLOSE_WORKSPACE_MISMATCH`]. A constant because the catch-up backoff
+/// matches on it to tell a refusal from a dead link.
+pub(crate) const REFUSED_DIFFERENT_WORKSPACE: &str = "peer refused: different workspace";
+
+/// What the initiator is told when the responder closes with
+/// [`CLOSE_UNKNOWN_PEER`]. Matched by the catch-up backoff, like
+/// [`REFUSED_DIFFERENT_WORKSPACE`].
+pub(crate) const REFUSED_NOT_PAIRED: &str = "peer refused: this device is not paired with it";
+
 /// What a peer's close means for the pass that just ran.
 ///
 /// The distinction is the difference between "your sync is broken" and "your
@@ -87,8 +97,8 @@ pub(crate) fn close_refusal_reason(conn: &iroh::endpoint::Connection) -> Option<
         return None;
     };
     match u32::try_from(u64::from(ac.error_code)).ok()? {
-        CLOSE_WORKSPACE_MISMATCH => Some("peer refused: different workspace"),
-        CLOSE_UNKNOWN_PEER => Some("peer refused: this device is not paired with it"),
+        CLOSE_WORKSPACE_MISMATCH => Some(REFUSED_DIFFERENT_WORKSPACE),
+        CLOSE_UNKNOWN_PEER => Some(REFUSED_NOT_PAIRED),
         _ => None,
     }
 }
