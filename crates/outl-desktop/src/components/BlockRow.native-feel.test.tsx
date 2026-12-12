@@ -113,4 +113,14 @@ describe("links in block text", () => {
     const url = host.querySelector("[data-outl-link='https://example.com']");
     expect(url?.hasAttribute("title")).toBe(false);
   });
+
+  it("follows a ref on click without opening the editor, and edits on other text", () => {
+    const cb = makeCb({ onLinkClick: vi.fn() });
+    const host = mountView(block, cb);
+    host.querySelector<HTMLElement>("[data-outl-ref='project']")!.click();
+    expect(cb.onRefClick).toHaveBeenCalledWith("project");
+    expect(cb.onStartEdit).not.toHaveBeenCalled();
+    host.querySelector<HTMLElement>("[data-find-body='blk-links']")!.click();
+    expect(cb.onStartEdit).toHaveBeenCalledWith("blk-links");
+  });
 });

@@ -4,6 +4,12 @@ import type { BlockNode } from "@outl/shared/api/types";
 import type { StreamIntent } from "@outl/shared/journal-stream";
 import { isBlockQuoted, QuoteWrap } from "@outl/shared/markdown";
 
+import {
+  handleLinkClick,
+  handleOpenPage,
+  handleRefClick,
+  handleTagClick,
+} from "../lib/outline-navigation";
 import type { BodyCallbacks } from "./block-callbacks";
 import { BlockBody } from "./BlockBody";
 import { todoBulletClass, todoBulletGlyph } from "./todo-bullet";
@@ -19,6 +25,11 @@ import { todoBulletClass, todoBulletGlyph } from "./todo-bullet";
  * to `onActivate`, which moves focus to that day before anything happens.
  * A fence's Run is such a request too: running code in a day the user has
  * not focused would execute on a page they are not on.
+ *
+ * The one exception is following a link (`[[ref]]`, `#tag`, URL, template).
+ * It goes straight to the `outline-navigation` handlers the focused day and
+ * the backlink rows use, because it writes nothing to the day. Handlers that
+ * do nothing here would make `MarkdownInline` swallow the click.
  */
 export function StreamPreviewRow(props: {
   node: BlockNode;
@@ -29,9 +40,10 @@ export function StreamPreviewRow(props: {
   // Fixed per row: `<BlockBody />` reads these once at mount.
   const cb: BodyCallbacks = {
     onRunCodeBlock: async (id) => props.onActivate(id, "focus"),
-    onOpenPage: () => {},
-    onRefClick: () => {},
-    onTagClick: () => {},
+    onOpenPage: (slug) => void handleOpenPage(slug),
+    onRefClick: (target) => void handleRefClick(target),
+    onTagClick: handleTagClick,
+    onLinkClick: handleLinkClick,
   };
   const todo = () => props.node.todo;
   return (
