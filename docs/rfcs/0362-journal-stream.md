@@ -93,6 +93,7 @@ Every other day is a read-only preview rendered by the same `BlockBody` the back
 - Preview rows carry `data-stream-block-id` and never `data-block-id`.
 - No context menu, no write to `selectedBlockId`, no Run on code fences, no property editor, no resolved embeds, no backlinks, no find.
 - Edit and click call `activate`, which moves focus to that day.
+- A `[[ref]]`, `#tag`, URL or template link navigates directly, through the same `outline-navigation` handlers the focused day and backlink rows use, without focusing the day first.
 
 Focus moves synchronously from the preview, with no loading state.
 `activate` flushes the pending draft against the old page id, applies the preview as the focused page, reapplies the intent (caret or checkbox), and then reconciles with `openExistingPage` in the background.

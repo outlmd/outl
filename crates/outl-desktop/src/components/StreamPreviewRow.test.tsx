@@ -4,6 +4,7 @@
  * screen: no `data-block-id` (cursor and find query that), no context
  * menu, no selection write, no Run, no property editor. Every gesture
  * funnels into `onActivate`, which moves focus to that day first.
+ * Following a link is the exception: it navigates without activating.
  */
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -20,8 +21,20 @@ vi.mock("@outl/shared/plugins/transformer-registry", () => ({
   transformerFor: vi.fn(() => null),
 }));
 
+vi.mock("../lib/outline-navigation", () => ({
+  handleRefClick: vi.fn(() => Promise.resolve()),
+  handleTagClick: vi.fn(),
+  handleLinkClick: vi.fn(),
+  handleOpenPage: vi.fn(() => Promise.resolve()),
+}));
+
 import { runCodeBlock } from "@outl/shared/api/commands";
 
+import {
+  handleLinkClick,
+  handleRefClick,
+  handleTagClick,
+} from "../lib/outline-navigation";
 import { appState, setAppState } from "../lib/store";
 import { StreamPreviewRow } from "./StreamPreviewRow";
 
@@ -108,5 +121,55 @@ describe("StreamPreviewRow", () => {
     const { host, onActivate } = mount(node("b1", "task", { todo: "TODO" }));
     host.querySelector<HTMLButtonElement>("button[data-todo]")!.click();
     expect(onActivate).toHaveBeenCalledWith("b1", "toggle-todo");
+  });
+
+  it("ref_click_in_preview_navigates_without_activating", () => {
+    setAppState("selectedBlockId", "keep-me");
+    const { host, onActivate } = mount(
+      node("b1", "see [[Project]]", {
+        tokens: [
+          { kind: "plain", value: "see " },
+          { kind: "ref", value: "Project" },
+        ],
+      }),
+    );
+    host.querySelector<HTMLElement>('[data-outl-ref="Project"]')!.click();
+    expect(handleRefClick).toHaveBeenCalledWith("Project");
+    expect(onActivate).not.toHaveBeenCalled();
+    expect(appState.selectedBlockId).toBe("keep-me");
+  });
+
+  it("click_outside_a_link_in_preview_still_activates", () => {
+    const { host, onActivate } = mount(
+      node("b1", "see [[Project]]", {
+        tokens: [
+          { kind: "plain", value: "see " },
+          { kind: "ref", value: "Project" },
+        ],
+      }),
+    );
+    host.querySelector<HTMLElement>("[data-find-body]")!.click();
+    expect(onActivate).toHaveBeenCalledWith("b1", "edit");
+    expect(handleRefClick).not.toHaveBeenCalled();
+  });
+
+  it("tag_click_in_preview_navigates_without_activating", () => {
+    const { host, onActivate } = mount(
+      node("b1", "#idea", { tokens: [{ kind: "tag", value: "#idea" }] }),
+    );
+    host.querySelector<HTMLElement>("[data-outl-tag]")!.click();
+    expect(handleTagClick).toHaveBeenCalledWith("#idea");
+    expect(onActivate).not.toHaveBeenCalled();
+  });
+
+  it("url_click_in_preview_opens_without_activating", () => {
+    const { host, onActivate } = mount(
+      node("b1", "docs", {
+        tokens: [{ kind: "link", value: "docs", href: "https://outl.app" }],
+      }),
+    );
+    host.querySelector<HTMLElement>("[data-outl-link]")!.click();
+    expect(handleLinkClick).toHaveBeenCalledWith("https://outl.app");
+    expect(onActivate).not.toHaveBeenCalled();
   });
 });
