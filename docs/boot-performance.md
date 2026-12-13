@@ -99,6 +99,12 @@ Neither can resolve faster than its own interval, so a workspace that became rea
 The event (`workspace-ready`) stays, and the fallback it needed stays reachable: an event can be emitted before the frontend subscribed or lost to a webview reload mid-boot, which is why the poll existed at all.
 What is gone is the interval.
 
+`false` is also what a **failed** open answers, so the client asks `workspace_open_failure` (`{ path, reason }`, `None` while opening or after success) when the wait ends.
+The opener records the failure with `WorkspaceReady::fail`, a panic is recorded the same way, and a later successful publish clears it.
+The desktop renders a failure screen with "Try again" and "Choose another folder"; the phone ends the load with the reason on its Retry state.
+Without this a failed open was an endless "Opening your workspace…" (#717).
+What the user does about it: [Desktop troubleshooting](desktop-troubleshooting.md#stuck-on-opening-your-workspace-or-outl-couldnt-open-your-workspace).
+
 ### 5. The interactive phase
 
 `outl_tauri_shared::FirstPaintGate` holds back everything a launch does not need on screen, and releases it when the frontend reports `first_content`:

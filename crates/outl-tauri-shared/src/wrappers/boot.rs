@@ -11,8 +11,9 @@
 //! works — that is what the deadline is for — it is just slower, with
 //! nothing on screen to say so.
 
-/// `boot_mark` / `wait_workspace_ready`: report a launch milestone, and
-/// wait for the workspace instead of polling for it.
+/// `boot_mark` / `wait_workspace_ready` / `workspace_open_failure`: report a
+/// launch milestone, wait for the workspace instead of polling for it, and
+/// say why it did not open.
 #[macro_export]
 macro_rules! boot_commands {
     ($state:ty) => {
@@ -29,6 +30,12 @@ macro_rules! boot_commands {
             async fn wait_workspace_ready(timeout_ms: Option<u64>)
                 -> ::std::result::Result<bool, String>
                 => $crate::commands::boot::wait_workspace_ready;
+
+            /// Why the boot opener failed, or `None` while it is still
+            /// opening or after it succeeded.
+            fn workspace_open_failure()
+                -> ::std::option::Option<$crate::boot_ready::WorkspaceOpenFailure>
+                => $crate::commands::boot::workspace_open_failure;
         }
     };
 }

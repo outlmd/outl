@@ -33,6 +33,7 @@ use outl_tauri_shared::commands::shortcuts::SupportDto;
 use outl_tauri_shared::commands::tasks::{OpenTasks, TaskHit};
 use outl_tauri_shared::plugin_dto::PluginKeybindingDto;
 use outl_tauri_shared::state::{BlockHit, RefProjectionFailed};
+use outl_tauri_shared::WorkspaceOpenFailure;
 
 use wire_fixtures::page_view;
 use wire_pin::assert_wire_shape;
@@ -69,6 +70,17 @@ fn imported_asset_matches_its_interface() {
         markdown: "[invoice.pdf](assets/abc123.pdf)".into(),
     };
     assert_wire_shape(&dto, "ImportedAsset", &[]);
+}
+
+// --- @outl/shared/boot/failure.ts -----------------------------------------
+
+#[test]
+fn workspace_open_failure_matches_its_interface() {
+    let dto = WorkspaceOpenFailure {
+        path: "C:\\Users\\a\\outl".into(),
+        reason: "the folder no longer exists".into(),
+    };
+    assert_wire_shape(&dto, "WorkspaceOpenFailure", &[]);
 }
 
 // --- @outl/shared/api/overview.ts ----------------------------------------

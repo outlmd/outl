@@ -433,6 +433,7 @@ pub fn run() {
             workspace_stats,
             boot_mark,
             wait_workspace_ready,
+            workspace_open_failure,
             resolve_ref,
             // Shortcuts + the per-client support matrix (invariant 12).
             // New on mobile: the help surface can only say *where* an

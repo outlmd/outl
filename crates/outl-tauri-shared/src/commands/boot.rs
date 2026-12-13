@@ -1,5 +1,5 @@
-//! The two commands a launch itself uses: report a milestone, and wait
-//! for the workspace.
+//! The commands a launch itself uses: report a milestone, wait for the
+//! workspace, and ask why it did not open.
 //!
 //! Neither touches the workspace shape, and that is deliberate — a boot
 //! command that takes the workspace lock is a boot command that queues
@@ -7,6 +7,7 @@
 
 use std::time::Duration;
 
+use crate::boot_ready::WorkspaceOpenFailure;
 use crate::host::AppHost;
 
 /// The milestones a GUI client reports, in the order a cold launch
@@ -113,6 +114,20 @@ pub async fn wait_workspace_ready<S: AppHost>(
         // client on this path still polls, exactly as it did before.
         None => Ok(state.workspace().lock().is_some()),
     }
+}
+
+/// Why the boot opener could not open the workspace, if it could not.
+///
+/// `wait_workspace_ready` answers `false` for both "still opening" and
+/// "failed"; this is the question that tells them apart, and the only
+/// way the reason reaches a user whose release build has no stderr
+/// (#717). One mutex read, no workspace lock, so it is safe on the IPC
+/// thread and cannot queue behind the open it reports on.
+///
+/// `None` while the open is in flight, after it succeeded, and on a
+/// host that wires no latch.
+pub fn workspace_open_failure<S: AppHost>(state: &S) -> Option<WorkspaceOpenFailure> {
+    state.workspace_ready().and_then(|ready| ready.failure())
 }
 
 #[cfg(test)]

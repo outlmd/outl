@@ -79,6 +79,20 @@ The filesystem watcher, the iroh transport, the orphan reconcile and the snapsho
 
 `workspace_open::spawn_interactive_phase` is where that registration lives, and [`docs/boot-performance.md`](../../docs/boot-performance.md) owns why each one waits.
 
+**A failed open is an answer, not a wait.**
+The opener calls `WorkspaceReady::fail` instead of logging and returning, and wraps its body in `record_panic`, so a panic is a failure too.
+`wait_workspace_ready` still answers `false`; the `workspace_open_failure` command (`{ path, reason }`) is what tells "failed" from "not yet".
+`App.tsx` asks it when the wait ends and renders `WorkspaceOpenFailed.tsx`, which never spins forever on a failed open (#717).
+Its two buttons:
+
+- **Try again** calls `retry_workspace_open`, not `set_workspace`.
+  `set_workspace` is the picker's and `create_dir_all`s a missing folder, so a retry on a moved folder would open an empty workspace there and repoint `last_workspace` at it, which looks like the notes were wiped.
+  `retry_workspace_open` refuses a missing folder with the opener's own sentence (`missing_folder_failure`) and otherwise goes through the full switch.
+- **Choose another folder** is the normal `switchWorkspace` picker.
+
+A later successful `publish()` clears the recorded failure.
+The wording is `@outl/shared/boot`'s and shared with the phone; the user-facing page is [`docs/desktop-troubleshooting.md`](../../docs/desktop-troubleshooting.md).
+
 Four things in this crate that are easy to undo:
 
 - **`setup` arms the gate's deadline (4 s), and must keep doing so.**
@@ -227,6 +241,12 @@ Calling it early is safe because `gtk::init` returns `Ok` at once when the main 
 The subscriber writes through `outl_telemetry::lossy_stderr` with `log_internal_errors(false)`.
 A closed stderr — a desktop launched with no terminal — must not panic, and `eprintln!` turns `EPIPE` into `failed printing to stderr`, including in the fmt layer's own error report.
 The `EnvFilter` defaults to `info,outl_sync_iroh=debug,iroh=info` and honors `RUST_LOG`; what a terminal-launched dev build shows is in [`docs/development.md`](../../docs/development.md#desktop-tauri-2).
+`src-tauri/src/log_bridge.rs` adds a layer that forwards `tracing` **WARN and ERROR** to the `log` facade, which `tauri-plugin-log` writes to its rotating file and the Webview console.
+Without it a `tracing` event reached stderr only, and a Windows release build (`windows_subsystem = "windows"`) has no stderr, so a failed open left no trace (#717).
+Only those two levels cross: `info` and `debug` from sync and iroh would be paid for on every sync round of every device for lines nobody reads there (invariant 15).
+Stderr still gets everything.
+A warning emitted before the plugin installs its logger is lost from the file.
+Where the file is per OS: [`docs/desktop-troubleshooting.md`](../../docs/desktop-troubleshooting.md).
 Init uses `set_global_default`, not `.try_init()`: `try_init` also claims the `log` slot, which `tauri-plugin-log` needs.
 
 ## Settings

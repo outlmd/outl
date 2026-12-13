@@ -78,6 +78,7 @@ pub const MIRROR_FILES: &[&str] = &[
     "../outl-frontend-shared/src/api/backlinks.ts",
     "../outl-frontend-shared/src/api/commands-reminders.ts",
     "../outl-frontend-shared/src/api/commands-shortcuts.ts",
+    "../outl-frontend-shared/src/boot/failure.ts",
     "../outl-desktop/src/lib/api.ts",
     "../outl-desktop/src/lib/events.ts",
 ];

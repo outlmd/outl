@@ -168,6 +168,19 @@ pub struct ActorWriteLock {
     actor: ActorId,
 }
 
+/// Whether `e` is the "someone else holds this lock" verdict.
+///
+/// Unix reports it as `EWOULDBLOCK`, which std maps to
+/// [`std::io::ErrorKind::WouldBlock`]. Windows reports a contended
+/// `LockFileEx` as `ERROR_LOCK_VIOLATION` (os error 33), which std does
+/// not map to `WouldBlock`, so checking the kind alone made a held actor
+/// lock surface as [`LockError::Io`] and skipped the ephemeral-actor
+/// fallback in [`resolve_write_actor`]. `fs2` owns the per-platform code.
+fn is_contended(e: &std::io::Error) -> bool {
+    e.kind() == std::io::ErrorKind::WouldBlock
+        || e.raw_os_error() == fs2::lock_contended_error().raw_os_error()
+}
+
 impl ActorWriteLock {
     /// Try to acquire the exclusive write lock for `actor` under
     /// `ops_dir`. Returns immediately. Creates `ops_dir` if missing
@@ -191,8 +204,8 @@ impl ActorWriteLock {
                 path: lock_path.clone(),
                 source: e,
             })?;
-        // `try_lock_exclusive` failing on `WouldBlock` means another
-        // process owns this actor — the expected, recoverable case
+        // `try_lock_exclusive` failing as contended (see `is_contended`)
+        // means another process owns this actor — the expected, recoverable case
         // that `resolve_write_actor` reacts to. Any other error
         // (permission denied, ENOLCK, unsupported locking on the
         // mount, ...) must NOT pretend to be "already held": the
@@ -200,7 +213,7 @@ impl ActorWriteLock {
         // lock the filesystem can't grant. Surface those as
         // [`LockError::Io`] with the original source.
         if let Err(e) = file.try_lock_exclusive() {
-            return Err(if e.kind() == std::io::ErrorKind::WouldBlock {
+            return Err(if is_contended(&e) {
                 LockError::AlreadyHeld(lock_path)
             } else {
                 LockError::Io {
@@ -300,6 +313,18 @@ mod tests {
             Err(LockError::AlreadyHeld(_)) => {}
             other => panic!("expected AlreadyHeld, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn is_contended_recognises_would_block_and_the_platform_lock_error() {
+        assert!(is_contended(&std::io::Error::from(
+            std::io::ErrorKind::WouldBlock
+        )));
+        // `ERROR_LOCK_VIOLATION` on Windows, `EWOULDBLOCK` on Unix.
+        assert!(is_contended(&fs2::lock_contended_error()));
+        assert!(!is_contended(&std::io::Error::from(
+            std::io::ErrorKind::PermissionDenied
+        )));
     }
 
     #[test]

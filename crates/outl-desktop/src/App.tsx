@@ -6,18 +6,27 @@ import {
   onPagePreview,
   PreviewOutline,
   waitWorkspaceReady,
+  workspaceOpenFailure,
+  type WorkspaceOpenFailure,
 } from "@outl/shared/boot";
 import type { PageView } from "@outl/shared/api/types";
 import { setDiagramsMode } from "@outl/shared/diagram";
 import { configureSectionFold, foldReadTicket } from "@outl/shared/section-fold";
 import { installTheme } from "@outl/shared/theme";
 
-import { currentWorkspace, getSettings, workspaceStats } from "./lib/api";
+import {
+  currentWorkspace,
+  getSettings,
+  retryWorkspaceOpen,
+  workspaceStats,
+} from "./lib/api";
 import { onWorkspaceReady } from "./lib/events";
 import { armBootFoldHydration } from "./lib/page-view";
 import { setAppState } from "./lib/store";
+import { switchWorkspace } from "./lib/switch-workspace";
 import { AppShell } from "./components/AppShell";
 import { Onboarding } from "./components/Onboarding";
+import { WorkspaceOpenFailed } from "./components/WorkspaceOpenFailed";
 
 /** `localStorage` key for the first-run flag (pure UI state — never an Op). */
 const ONBOARDED_KEY = "outl.onboarded";
@@ -78,6 +87,17 @@ function App() {
   // moment the workspace is ready. Never editable — see
   // `@outl/shared/boot`'s `onPagePreview`.
   const [preview, setPreview] = createSignal<PageView | null>(null);
+  // Why the boot open failed, when it did. Wins over the preview and the
+  // spinner: an open that failed is not "still opening", and waiting on
+  // it is the endless "Opening your workspace…" of #717.
+  const [openFailure, setOpenFailure] = createSignal<WorkspaceOpenFailure | null>(
+    null,
+  );
+  // A retry or a re-pick is in flight; the failure screen disables itself.
+  const [recovering, setRecovering] = createSignal(false);
+  // Why the folder picked through "Choose another folder" did not open.
+  // Kept apart from `openFailure`: it is about a different folder.
+  const [pickError, setPickError] = createSignal<string | null>(null);
 
   function finishOnboarding() {
     markOnboarded();
@@ -94,11 +114,44 @@ function App() {
         // A returning user whose workspace already opens has, by
         // definition, set up before — never re-show onboarding for them.
         if (stats.ready && !onboarded()) finishOnboarding();
+        setOpenFailure(null);
       } else {
         setReady(false);
+        // A backend built before the command existed rejects: no failure.
+        setOpenFailure(await workspaceOpenFailure().catch(() => null));
       }
     } finally {
       setChecked(true);
+    }
+  }
+
+  /** "Try again": open the same folder, synchronously, so the real error comes back. */
+  async function retryOpen(failure: WorkspaceOpenFailure) {
+    setRecovering(true);
+    setPickError(null);
+    try {
+      await retryWorkspaceOpen(failure.path);
+      await refresh();
+    } catch (e) {
+      setOpenFailure({
+        path: failure.path,
+        reason: e instanceof Error ? e.message : String(e),
+      });
+    } finally {
+      setRecovering(false);
+    }
+  }
+
+  /** "Choose another folder": the same dialog and switch as File → Switch Workspace…. */
+  async function chooseAnother() {
+    setRecovering(true);
+    setPickError(null);
+    try {
+      // `set_workspace`'s error names the folder it tried, so it reads
+      // on its own under the original failure.
+      await switchWorkspace({ setError: setPickError, reload: refresh });
+    } finally {
+      setRecovering(false);
     }
   }
 
@@ -205,14 +258,18 @@ function App() {
     // has. `false` is "not yet" and loops; a rejection means the backend
     // could not take the wait, which is where the old `refresh()` on a
     // timer is still the right answer.
-    if (!ready()) {
+    if (!ready() && !openFailure()) {
       let cancelled = false;
       onCleanup(() => {
         cancelled = true;
       });
       void (async () => {
         // The same ~20s budget the 40 × 500 ms loop had, spent waiting.
-        for (let i = 0; i < 10 && !cancelled && !ready(); i += 1) {
+        for (
+          let i = 0;
+          i < 10 && !cancelled && !ready() && !openFailure();
+          i += 1
+        ) {
           try {
             await waitWorkspaceReady(2_000);
           } catch {
@@ -248,7 +305,8 @@ function App() {
                 />
               }
             >
-              {/* Real content beats a spinner. The preview is today's
+              {/* A failed open beats both of the below: it is an answer,
+                  not a wait. Real content beats a spinner. The preview is today's
                   journal read straight off disk, so it lands in ~10ms
                   whatever the workspace holds, while the op log is
                   still being replayed behind it. The spinner stays as
@@ -257,29 +315,44 @@ function App() {
                   the small line at the top is what stops the read-only
                   state from reading as a frozen app. */}
               <Show
-                when={preview()}
+                when={openFailure()}
                 fallback={
-                  <div class="flex h-full items-center justify-center">
-                    <div class="flex items-center gap-3 opacity-60">
-                      <div class="h-4 w-4 animate-spin rounded-full border-2 border-(--color-outl-fg)/30 border-t-(--color-outl-fg)/70" />
-                      <span class="text-sm">Opening your workspace…</span>
-                    </div>
-                  </div>
+                  <Show
+                    when={preview()}
+                    fallback={
+                      <div class="flex h-full items-center justify-center">
+                        <div class="flex items-center gap-3 opacity-60">
+                          <div class="h-4 w-4 animate-spin rounded-full border-2 border-(--color-outl-fg)/30 border-t-(--color-outl-fg)/70" />
+                          <span class="text-sm">Opening your workspace…</span>
+                        </div>
+                      </div>
+                    }
+                  >
+                    {(p) => (
+                      <div class="h-full overflow-y-auto px-10 py-8">
+                        <div class="mx-auto max-w-3xl">
+                          <div class="mb-6 flex items-center gap-2 text-xs opacity-50">
+                            <div class="h-3 w-3 animate-spin rounded-full border border-(--color-outl-fg)/30 border-t-(--color-outl-fg)/70" />
+                            <span>Opening your workspace…</span>
+                          </div>
+                          <h1 class="mb-4 text-2xl font-semibold text-(--color-outl-fg)/90">
+                            {p().page.title}
+                          </h1>
+                          <PreviewOutline outline={p().outline} />
+                        </div>
+                      </div>
+                    )}
+                  </Show>
                 }
               >
-                {(p) => (
-                  <div class="h-full overflow-y-auto px-10 py-8">
-                    <div class="mx-auto max-w-3xl">
-                      <div class="mb-6 flex items-center gap-2 text-xs opacity-50">
-                        <div class="h-3 w-3 animate-spin rounded-full border border-(--color-outl-fg)/30 border-t-(--color-outl-fg)/70" />
-                        <span>Opening your workspace…</span>
-                      </div>
-                      <h1 class="mb-4 text-2xl font-semibold text-(--color-outl-fg)/90">
-                        {p().page.title}
-                      </h1>
-                      <PreviewOutline outline={p().outline} />
-                    </div>
-                  </div>
+                {(f) => (
+                  <WorkspaceOpenFailed
+                    failure={f()}
+                    busy={recovering()}
+                    pickError={pickError()}
+                    onRetry={() => void retryOpen(f())}
+                    onChoose={() => void chooseAnother()}
+                  />
                 )}
               </Show>
             </Show>

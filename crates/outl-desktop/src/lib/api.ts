@@ -52,6 +52,15 @@ export function setWorkspace(path: string): Promise<void> {
 }
 
 /**
+ * Reopen the folder the boot opener could not ("Try again" on the
+ * failure screen). Unlike `setWorkspace` it refuses a folder that is gone
+ * instead of creating an empty workspace there.
+ */
+export function retryWorkspaceOpen(path: string): Promise<void> {
+  return invoke<void>("retry_workspace_open", { path });
+}
+
+/**
  * Current workspace path, or `null` when the user hasn't picked
  * one yet (first launch, or `last_workspace` no longer exists on
  * disk).

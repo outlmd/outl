@@ -17,6 +17,9 @@ vi.mock("@outl/shared/api/graph", () => graph);
 const bootApi = vi.hoisted(() => ({
   bootMark: vi.fn(),
   waitWorkspaceReady: vi.fn(async () => true),
+  workspaceOpenFailure: vi.fn(async () => null as null | { path: string; reason: string }),
+  openFailedMessage: (f: { path: string; reason: string }) =>
+    `open failed: ${f.path} ${f.reason}`,
   // The cache helpers are not used here, but the module is mocked
   // wholesale so a real `invoke` never reaches a non-existent backend.
   BOOT_MARKS: ["html_parsed", "theme_applied", "first_content", "interactive"],

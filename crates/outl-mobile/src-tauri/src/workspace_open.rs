@@ -48,7 +48,7 @@ use outl_core::hlc::HlcGenerator;
 use outl_core::workspace::Workspace;
 use parking_lot::Mutex;
 use tauri::Emitter;
-use tracing::{info, warn};
+use tracing::{error, info, warn};
 
 pub(crate) use outl_tauri_shared::workspace_open::{
     load_or_create_actor, open_workspace_at, WorkspaceGuards,
@@ -163,91 +163,104 @@ pub(crate) fn spawn_workspace_opener(
     // index. Keeps the long-lived client well under iOS jetsam.
     let lru_cap = outl_config::load().storage.lru_cap.min(5_000);
     thread::spawn(move || {
-        // Today's journal, off disk, **before** the open — the
-        // page-first boot. Reading the `.md` with its sidecar costs
-        // 8-11ms whatever the workspace holds, against a snapshot boot
-        // plus index load that is measured in hundreds of ms on a
-        // desktop and seconds on a phone. See `page_preview`.
-        outl_tauri_shared::page_preview::emit_today_journal_preview(&app, &storage_root);
+        // The net under every branch below: a panic before `publish`
+        // would otherwise end this thread silently, with the client
+        // waiting on a latch nobody will flip (#717). `open_done` moves
+        // into the body, so a panic drops it on the way out exactly as
+        // the early return does, which is what wakes the sync gate.
+        let ready = Arc::clone(&workspace_ready);
+        let path = storage_root.display().to_string();
+        ready.record_panic(&path, move || {
+            // Today's journal, off disk, **before** the open — the
+            // page-first boot. Reading the `.md` with its sidecar costs
+            // 8-11ms whatever the workspace holds, against a snapshot boot
+            // plus index load that is measured in hundreds of ms on a
+            // desktop and seconds on a phone. See `page_preview`.
+            outl_tauri_shared::page_preview::emit_today_journal_preview(&app, &storage_root);
 
-        let workspace = match open_workspace_at(
-            actor,
-            &hlc,
-            &storage_root,
-            lru_cap,
-            &workspace_guards,
-            &backup_root,
-        ) {
-            Ok(w) => w,
-            Err(e) => {
-                warn!("background open failed for {}: {e}", storage_root.display());
-                return;
+            let workspace = match open_workspace_at(
+                actor,
+                &hlc,
+                &storage_root,
+                lru_cap,
+                &workspace_guards,
+                &backup_root,
+            ) {
+                Ok(w) => w,
+                Err(e) => {
+                    error!("background open failed for {}: {e}", storage_root.display());
+                    workspace_ready.fail(outl_tauri_shared::WorkspaceOpenFailure {
+                        path: storage_root.display().to_string(),
+                        reason: e.to_string(),
+                    });
+                    return;
+                }
+            };
+            // Held until here on purpose: dropping it is what releases the sync
+            // transport, and a failed open above drops it on the way out.
+            // Publish + fire `workspace-ready` FIRST so today's journal paints
+            // immediately; the orphan reconcile runs after (see below).
+            *workspace_slot.lock() = Some(workspace);
+            if let Err(e) = app.emit("workspace-ready", ()) {
+                warn!("emit workspace-ready: {e}");
             }
-        };
-        // Held until here on purpose: dropping it is what releases the sync
-        // transport, and a failed open above drops it on the way out.
-        // Publish + fire `workspace-ready` FIRST so today's journal paints
-        // immediately; the orphan reconcile runs after (see below).
-        *workspace_slot.lock() = Some(workspace);
-        if let Err(e) = app.emit("workspace-ready", ()) {
-            warn!("emit workspace-ready: {e}");
-        }
-        // After the slot, never before: a waiter that wakes to
-        // `ERR_LOADING` is the retry loop this replaces, one line earlier.
-        workspace_ready.publish();
-        info!("background workspace opener complete");
+            // After the slot, never before: a waiter that wakes to
+            // `ERR_LOADING` is the retry loop this replaces, one line earlier.
+            workspace_ready.publish();
+            info!("background workspace opener complete");
 
-        // Armed here, not in `run()`: counted from `setup` it would race
-        // the *open* rather than the paint, and on a graph large enough
-        // to need the gate the open is the longer of the two. 6s is past
-        // a cold paint on a phone and short of a user noticing sync is
-        // late.
-        first_paint.arm_deadline(std::time::Duration::from_secs(6));
+            // Armed here, not in `run()`: counted from `setup` it would race
+            // the *open* rather than the paint, and on a graph large enough
+            // to need the gate the open is the longer of the two. 6s is past
+            // a cold paint on a phone and short of a user noticing sync is
+            // late.
+            first_paint.arm_deadline(std::time::Duration::from_secs(6));
 
-        // Everything below waits for the frontend's painted frame.
-        //
-        // The sync transport's gate was already here and is **not**
-        // replaced: it is a MEMORY gate, not a readiness one — the open
-        // and a first sync both peak in the hundreds of MB, and on a
-        // 723k-op workspace the two running together is what killed the
-        // Android app, with no `boot phases:` line in the log because the
-        // open never finished. What changes is that the signal now goes
-        // out one step later, after the journal is on screen, so the dial
-        // does not compete with the first paint either. It stays a
-        // `Sender` and not an event because a channel cannot be missed:
-        // buffered if the transport is not waiting yet, and dropped by a
-        // panicking opener, which wakes the waiter just the same.
-        //
-        // This is the one job a background window may release early
-        // (`on_open_or_expedite`, reached through `bg_sync`'s `request_start`),
-        // and only from this point: the open has already returned, so the
-        // replay the memory gate exists to keep a first sync away from is
-        // over. A request that arrives earlier is remembered and the job runs
-        // the moment it registers here. `snapshot_refresh` and
-        // `orphan_reconcile` below stay on `on_open`: a sync needs neither of
-        // them, and both read the disk the first paint is waiting on.
-        first_paint.on_open_or_expedite("iroh_start_signal", move || {
-            let _ = open_done.send(());
-        });
-
-        // Re-persist the boot cache. `boot` no longer does this inline —
-        // on this client it was a multi-MB encode and an fsync in front
-        // of the first frame (see `outl_tauri_shared::workspace_open`).
-        {
-            let slot = workspace_slot.clone();
-            first_paint.on_open("snapshot_refresh", move || {
-                outl_tauri_shared::workspace_open::snapshot_after_first_paint(&slot);
+            // Everything below waits for the frontend's painted frame.
+            //
+            // The sync transport's gate was already here and is **not**
+            // replaced: it is a MEMORY gate, not a readiness one — the open
+            // and a first sync both peak in the hundreds of MB, and on a
+            // 723k-op workspace the two running together is what killed the
+            // Android app, with no `boot phases:` line in the log because the
+            // open never finished. What changes is that the signal now goes
+            // out one step later, after the journal is on screen, so the dial
+            // does not compete with the first paint either. It stays a
+            // `Sender` and not an event because a channel cannot be missed:
+            // buffered if the transport is not waiting yet, and dropped by a
+            // panicking opener, which wakes the waiter just the same.
+            //
+            // This is the one job a background window may release early
+            // (`on_open_or_expedite`, reached through `bg_sync`'s `request_start`),
+            // and only from this point: the open has already returned, so the
+            // replay the memory gate exists to keep a first sync away from is
+            // over. A request that arrives earlier is remembered and the job runs
+            // the moment it registers here. `snapshot_refresh` and
+            // `orphan_reconcile` below stay on `on_open`: a sync needs neither of
+            // them, and both read the disk the first paint is waiting on.
+            first_paint.on_open_or_expedite("iroh_start_signal", move || {
+                let _ = open_done.send(());
             });
-        }
 
-        // Reconcile orphan `.md` + repair doubled journal titles off the
-        // boot path, on its own thread (mirrors desktop). The workspace is
-        // already live; pages materialised by the reconcile surface on the
-        // next read. Deferred because its two unchunkable phases hold the
-        // workspace lock for 2,557ms unbroken on this client, and a lock
-        // held is a keystroke refused however many threads are involved.
-        first_paint.on_open("orphan_reconcile", move || {
-            spawn_background_reconcile(workspace_slot, storage_root, hlc);
+            // Re-persist the boot cache. `boot` no longer does this inline —
+            // on this client it was a multi-MB encode and an fsync in front
+            // of the first frame (see `outl_tauri_shared::workspace_open`).
+            {
+                let slot = workspace_slot.clone();
+                first_paint.on_open("snapshot_refresh", move || {
+                    outl_tauri_shared::workspace_open::snapshot_after_first_paint(&slot);
+                });
+            }
+
+            // Reconcile orphan `.md` + repair doubled journal titles off the
+            // boot path, on its own thread (mirrors desktop). The workspace is
+            // already live; pages materialised by the reconcile surface on the
+            // next read. Deferred because its two unchunkable phases hold the
+            // workspace lock for 2,557ms unbroken on this client, and a lock
+            // held is a keystroke refused however many threads are involved.
+            first_paint.on_open("orphan_reconcile", move || {
+                spawn_background_reconcile(workspace_slot, storage_root, hlc);
+            });
         });
     });
 }

@@ -303,6 +303,7 @@ The Vite dev server runs on **port 1421** so it can coexist with `outl-mobile` (
 
 **Launch it from a terminal when you are debugging sync.**
 The desktop's `EnvFilter` defaults to `info,outl_sync_iroh=debug,iroh=info` and honors `RUST_LOG`.
+Stderr gets every level; the rotating log file gets only `WARN` and `ERROR` (via `log_bridge`), since a Windows release build has no stderr. File locations per OS: [Desktop troubleshooting](desktop-troubleshooting.md#stuck-on-opening-your-workspace-or-outl-couldnt-open-your-workspace).
 A terminal-launched `cargo tauri dev` therefore prints the endpoint it bound plus its node id, every connect attempt's target and outcome, and each `delta sync received N ops`.
 That is the whole device↔device picture; see [`outl-sync-iroh/CLAUDE.md`](../crates/outl-sync-iroh/CLAUDE.md) for what the transport logs.
 

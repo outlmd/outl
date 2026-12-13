@@ -1,6 +1,6 @@
 //! Workspace lifecycle commands: pick / current / reload / stats.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use tauri::{Emitter, State};
 use tracing::warn;
@@ -137,6 +137,35 @@ pub(crate) fn set_workspace(
     Ok(())
 }
 
+/// "Try again" on the boot failure screen: reopen the folder the boot
+/// opener could not.
+///
+/// Not `set_workspace` directly, because that one is the picker's and
+/// creates the folder when it is missing. A retry on a folder that is
+/// gone would then open an empty workspace at the old path and point
+/// `last_workspace` at it, looking like the user's notes were wiped.
+/// Here a missing folder is refused with the same sentence the boot
+/// opener used, and a present one goes through the full switch.
+#[tauri::command]
+pub(crate) fn retry_workspace_open(
+    path: String,
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    retry_target(&path)?;
+    set_workspace(path, app, state)
+}
+
+/// The folder a retry may open, or the reason it may not.
+fn retry_target(path: &str) -> Result<(), String> {
+    let path = Path::new(path);
+    if path.exists() {
+        Ok(())
+    } else {
+        Err(crate::workspace_open::missing_folder_failure(path).reason)
+    }
+}
+
 /// Returns the currently active workspace path, or `null` when the
 /// user hasn't picked one yet.
 #[tauri::command]
@@ -251,4 +280,28 @@ pub(crate) async fn reload_workspace(
     // short-circuit.
     spawn_background_reconcile(state.workspace.clone(), root, state.hlc.clone(), app);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A retry that went through `set_workspace` alone would
+    /// `create_dir_all` the gone folder and open an empty workspace
+    /// where the user's notes used to be. It must refuse instead.
+    #[test]
+    fn a_retry_on_a_missing_folder_refuses_instead_of_creating_it() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let gone = dir.path().join("moved-away");
+        let err = retry_target(&gone.display().to_string()).expect_err("must refuse");
+        assert!(err.contains("no longer exists"), "{err}");
+        assert!(!gone.exists(), "the retry created the folder");
+    }
+
+    #[test]
+    fn a_retry_on_a_folder_that_is_back_goes_ahead() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().display().to_string();
+        assert_eq!(retry_target(&path), Ok(()));
+    }
 }

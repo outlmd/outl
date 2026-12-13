@@ -417,6 +417,17 @@ pub enum Capability {
     /// Scrolling past the end of a journal day continues into the
     /// previous days that have something written.
     JournalStream,
+
+    /// Showing why the workspace failed to open at launch, and
+    /// recovering from it in-app: retry the same folder, or pick
+    /// another one (issue #717).
+    ///
+    /// The reason is the half every client owes the user. The recovery
+    /// is the half that depends on who owns the process: a client that
+    /// can re-run its opener (desktop) offers both buttons, one that
+    /// cannot (mobile's root is fixed, the terminal exits) can only say
+    /// why and what to do next.
+    RecoverFailedWorkspaceOpen,
 }
 
 impl Capability {
@@ -464,6 +475,7 @@ impl Capability {
         Capability::CopyInlineTarget,
         Capability::ImageViewer,
         Capability::JournalStream,
+        Capability::RecoverFailedWorkspaceOpen,
     ];
 }
 
@@ -475,7 +487,7 @@ mod tests {
     /// what makes forgetting impossible: it will not compile once a
     /// new variant exists until this function's `match` grows an arm
     /// for it too.
-    const EXPECTED_35: usize = 35;
+    const EXPECTED_36: usize = 36;
 
     fn name(cap: Capability) -> &'static str {
         match cap {
@@ -514,6 +526,7 @@ mod tests {
             Capability::CopyInlineTarget => "CopyInlineTarget",
             Capability::ImageViewer => "ImageViewer",
             Capability::JournalStream => "JournalStream",
+            Capability::RecoverFailedWorkspaceOpen => "RecoverFailedWorkspaceOpen",
         }
     }
 
@@ -530,9 +543,9 @@ mod tests {
         );
         assert_eq!(
             names.len(),
-            EXPECTED_35,
-            "Capability::ALL has {} entries but the enum has {EXPECTED_35} variants \
-             : add the new variant to Capability::ALL (and bump EXPECTED_35)",
+            EXPECTED_36,
+            "Capability::ALL has {} entries but the enum has {EXPECTED_36} variants \
+             : add the new variant to Capability::ALL (and bump EXPECTED_36)",
             names.len(),
         );
     }

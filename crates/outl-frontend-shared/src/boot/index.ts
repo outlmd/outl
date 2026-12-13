@@ -25,6 +25,14 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { PageView } from "../api/types";
 
 export { PreviewOutline } from "./PreviewOutline";
+export {
+  OPEN_FAILED_CHOOSE_LABEL,
+  OPEN_FAILED_HEADING,
+  OPEN_FAILED_RETRY_LABEL,
+  openFailedMessage,
+  workspaceOpenFailure,
+  type WorkspaceOpenFailure,
+} from "./failure";
 
 /**
  * The milestones a client reports, in launch order.

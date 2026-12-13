@@ -45,6 +45,7 @@ mod fs_watcher;
 mod helpers;
 mod iroh_sync;
 mod links;
+mod log_bridge;
 mod log_target;
 mod menu;
 mod open_with;
@@ -135,8 +136,11 @@ pub fn run() {
     // below (it installs ITS logger in the same slot). Splitting them keeps
     // `tracing` as the backend for our own `tracing::` events (sync/iroh) and
     // leaves the `log` crate's slot free for the plugin, which owns the
-    // frontend + file/webview targets. A double-init just returns `Err`, so
+    // frontend + file/webview targets. `log_bridge::WarnToLog` forwards only
+    // WARN and ERROR there, so a release build with no stderr (Windows) still
+    // leaves a trace in the log file. A double-init just returns `Err`, so
     // `.ok()` keeps it a no-op.
+    use tracing_subscriber::layer::SubscriberExt as _;
     let subscriber = tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
@@ -150,7 +154,8 @@ pub fn run() {
         // on the first log line.
         .with_writer(outl_telemetry::lossy_stderr)
         .log_internal_errors(false)
-        .finish();
+        .finish()
+        .with(log_bridge::WarnToLog::default());
     let _ = tracing::subscriber::set_global_default(subscriber);
 
     // rustls 0.23 needs a process-wide CryptoProvider before any rustls
@@ -199,11 +204,12 @@ pub fn run() {
         // three targets — stdout (the terminal running `cargo tauri dev`; a
         // closed pipe is ignored, see `log_target`), the Webview console,
         // and a rotating file in the OS log dir
-        // (`~/Library/Logs/<bundle>/` on macOS, `%APPDATA%/<bundle>/` on
-        // Windows, `~/.config/<bundle>/` on Linux). This owns the `log` crate
-        // slot (see the tracing note above); our own `tracing::` events still go
-        // to stderr via the subscriber. Registered after single-instance, which
-        // must stay first.
+        // (`~/Library/Logs/<bundle>/` on macOS, `%LOCALAPPDATA%\<bundle>\logs\`
+        // on Windows, `$XDG_DATA_HOME` or `~/.local/share/<bundle>/logs/` on
+        // Linux). This owns the `log` crate slot (see the tracing note above);
+        // our own `tracing::` events go to stderr via the subscriber, and its
+        // warnings and errors reach these targets through `log_bridge`.
+        // Registered after single-instance, which must stay first.
         .plugin(
             tauri_plugin_log::Builder::new()
                 .targets([
@@ -395,10 +401,12 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             // Workspace lifecycle
             set_workspace,
+            retry_workspace_open,
             current_workspace,
             workspace_stats,
             boot_mark,
             wait_workspace_ready,
+            workspace_open_failure,
             reload_workspace,
             // Settings
             get_settings,
