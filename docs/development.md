@@ -414,6 +414,7 @@ The expected per-edit cycle:
 | `/coverage [crate]` | Uses `cargo-llvm-cov`. Flags uncovered branches in the four critical CRDT functions (the 100% rule). |
 | `/new-op <Variant>` | Walkthrough for adding a new `Op` variant. Lists every file that needs to move. |
 | `/init-playground` | Regenerates `./playground/` with fixture pages + journals. |
+| `/roadmap [apply] [move #N to <lane>]` | Brings the [roadmap issue](https://github.com/outlmd/outl/issues/376) in step with the open issues through the `roadmap-keeper` agent. Needs write access to the repo; without `apply` it only shows the diff. |
 
 ### Hooks (run automatically)
 
@@ -465,17 +466,15 @@ If you're not using Claude Code, run `cargo fmt -p <crate> && cargo clippy -p <c
 | `paper-verifier` | `do_op` / `undo_op` / `apply_op` / `creates_cycle` |
 | `markdown-roundtrip-tester` | `outl-md/{parse,render,sidecar,matching}.rs` |
 | `refactor-architect` | Any file that crosses the 600-line warn threshold |
+| `roadmap-keeper` | Run after closing or triaging issues. Keeps issue #376 in step with the open issues; refuses to run for anyone without write access. See [`docs/roadmap.md`](roadmap.md) |
 | `doc-keeper` | Run at the **end** of every feature that changes public API, markdown syntax, TUI shortcut, slash command, sidecar / op-log format, **CI workflow**, **dev loop**, or user-observable behavior |
 
 The agents are in `.claude/agents/` if you want to inspect or extend them.
 
-### The roadmap is generated, not written
+### The roadmap is an issue
 
-[Issue #376](https://github.com/outlmd/outl/issues/376) is output.
-The project board owns `Status`, [`scripts/roadmap.py`](../scripts/roadmap.py) renders the issue from it, and editing that issue by hand is overwritten by the next run.
-To move a line, move the card.
-
-Modes, triggers, the PAT it needs and why a board edit fires no workflow: [`docs/roadmap.md`](roadmap.md).
+[Issue #376](https://github.com/outlmd/outl/issues/376) is the roadmap, edited by hand.
+How to keep it, and why there is no project board any more: [`docs/roadmap.md`](roadmap.md).
 
 ### `cargo doc` gotcha
 

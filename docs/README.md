@@ -87,10 +87,10 @@ The shape of outl is settled:
 | Plugins | JavaScript, on the terminal, desktop and phone; which hooks each one honors is in [Plugins](plugins.md#capabilities-per-client) |
 
 The CRDT algorithm is implemented and covered by the [test suite][tests].
-Where it's headed: the [roadmap lives on the GitHub Project][roadmap].
+Where it's headed: the [roadmap issue][roadmap].
 
 [testflight]: https://testflight.apple.com/join/P2GdWAMd
-[roadmap]: https://github.com/users/avelino/projects/2/views/1
+[roadmap]: https://github.com/outlmd/outl/issues/376
 [tests]: https://github.com/outlmd/outl/actions
 
 ## Get help

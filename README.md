@@ -163,7 +163,7 @@ Updated once a month.
 - [Developer setup](https://outl.app/docs/development.html)
 - [Contributing guide](https://outl.app/docs/contributing.html)
 - [Architecture](https://outl.app/docs/architecture.html)
-- [Roadmap](https://github.com/users/avelino/projects/2/views/1): where the project is going
+- [Roadmap](https://github.com/outlmd/outl/issues/376): where the project is going
 
 ## Background reading
 

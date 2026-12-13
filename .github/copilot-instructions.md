@@ -66,7 +66,7 @@ That is the regression this process exists to catch: [RFC 0210](../docs/rfcs/021
   ("Code is cleaner" is not enough.
   Either it unblocks something concrete, or it pays down debt the description names.)
 - For a fix: is the bug behaviour described, with repro or a failing test?
-- For a feature: does it match an item on `docs/roadmap.md` or an approved issue?
+- For a feature: does it match an item on the [roadmap issue](https://github.com/outlmd/outl/issues/376) or an approved issue?
 
 **If the description fails this gate**, your first and only top-level comment should be:
 
