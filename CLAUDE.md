@@ -208,7 +208,7 @@ The rule, past incidents, and what to do when a primitive doesn't exist yet live
   Both halves are required before "done": roughly a third of each GUI client is TypeScript, and two invariants (12 and 13) are enforced only by TS parity tests.
   Full dev loop (slash commands, hooks, agents, CI walkthrough) is in [`docs/development.md`](docs/development.md).
 - **Specialized agents** (invoke proactively when their `When to use` matches):
-  `crdt-invariant-checker`, `paper-verifier`, `markdown-roundtrip-tester`, `refactor-architect`, `doc-keeper`.
+  `crdt-invariant-checker`, `paper-verifier`, `markdown-roundtrip-tester`, `refactor-architect`, `doc-keeper`, `roadmap-keeper`.
   Mandates live under `.claude/agents/`.
 - **Documentation discipline.**
   When your PR touches a workflow, slash command, hook, public API, sidecar, op-log format, or shortcut, the matching docs update in the *same* PR.
