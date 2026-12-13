@@ -38,7 +38,12 @@ import {
 } from "@outl/shared/api/commands";
 import type { PageView } from "@outl/shared/api/types";
 
-import { bootMark, waitWorkspaceReady } from "@outl/shared/boot";
+import {
+  bootMark,
+  openFailedMessage,
+  waitWorkspaceReady,
+  workspaceOpenFailure,
+} from "@outl/shared/boot";
 import { isPageNotFound } from "@outl/shared/journal-stream";
 import { configureSectionFold, foldReadTicket, type FoldTicket } from "@outl/shared/section-fold";
 
@@ -168,6 +173,14 @@ export function createJournalBoot(deps: JournalBootDeps): JournalBoot {
         // An older backend has no such command. Asking for the journal
         // is still the right next move — it answers `workspace_loading`
         // if the open is in flight, which is what the loop handles.
+      }
+      // The wait also ends when the open *fails*, and `workspace_loading`
+      // would then repeat until the budget is gone with no reason given.
+      // A rejection (an older backend) means no failure was recorded.
+      const failure = await workspaceOpenFailure().catch(() => null);
+      if (failure) {
+        finishLoad(true, openFailedMessage(failure));
+        return;
       }
       try {
         const v = await withTimeout(

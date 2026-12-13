@@ -307,3 +307,17 @@ pub const DESKTOP_IMAGES_HAVE_NO_VIEWER: &str =
 pub const TUI_JOURNAL_IS_ONE_DAY_AT_A_TIME: &str =
     "The TUI shows one day at a time; moving past the last block continues into the previous \
      day that has something written.";
+
+/// The terminal client opens the workspace before it draws a frame
+/// that could hold a button: on failure it puts the terminal back and
+/// exits with the error. The reason is shown, the retry is a new run.
+pub const TUI_OPEN_FAILURE_EXITS: &str =
+    "If the workspace can't be opened, outl prints why and exits. Fix the cause and run it \
+     again, or pass a different folder as the argument.";
+
+/// Mobile shows why the open failed, but its workspace root is fixed
+/// and nothing re-runs the opener inside a session, so a fresh launch
+/// is the retry.
+pub const MOBILE_OPEN_FAILURE_NEEDS_RELAUNCH: &str =
+    "If the workspace can't be opened, outl shows why. Quit and reopen outl to try again. \
+     There is no retry button here yet.";

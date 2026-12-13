@@ -204,7 +204,7 @@ It writes nothing and prints the same report, with counts per feature and a reco
 |---|---|
 | Your notes | The workspace folder: `journals/`, `pages/`, `assets/` |
 | Workspace settings | `<workspace>/.outl/config.toml` |
-| Your settings for every workspace | `~/.config/outl/config.toml` (same path on macOS, Linux and Windows) |
+| Your settings for every workspace | `~/.config/outl/config.toml` on macOS and Linux (`$XDG_CONFIG_HOME/outl/config.toml` when that is set). `%APPDATA%\outl\config.toml` on Windows, unless `XDG_CONFIG_HOME` is set |
 | The paired-device list | `<workspace>/.outl/peers.json` |
 | This device's identity | `~/.outl/identity.key`, plus the device store ([Device store](device-store.md)) |
 | The TUI log | `<workspace>/.outl/tui.log` |

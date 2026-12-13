@@ -208,6 +208,7 @@ the drift this RFC exists to prevent.
 | `CopyInlineTarget` | ❌ There's no copy for one link, ref or tag here. `yy` copies the whole block as markdown, and the terminal's own selection copies any part of it. | ✅ | ❌ Long-press acts on the whole block, so there's no copy for one link, ref or tag yet. Tap the block to edit it, then select the text and copy it. |
 | `ImageViewer` | — _The terminal can't draw images, so a block shows a placeholder for one. Open the page in the desktop or mobile app to see it._ | ❌ Clicking an image doesn't open a viewer on the desktop yet. Open the file from the workspace's `assets/` folder in another app to see it larger. | ✅ |
 | `JournalStream` | ⚠️ The TUI shows one day at a time; moving past the last block continues into the previous day that has something written. | ✅ | ✅ |
+| `RecoverFailedWorkspaceOpen` | ⚠️ If the workspace can't be opened, outl prints why and exits. Fix the cause and run it again, or pass a different folder as the argument. | ✅ | ⚠️ If the workspace can't be opened, outl shows why. Quit and reopen outl to try again. There is no retry button here yet. |
 <!-- END GENERATED: capability-parity -->
 
 ## What this table does not cover

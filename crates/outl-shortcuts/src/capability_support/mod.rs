@@ -8,9 +8,8 @@
 //! root `CLAUDE.md` invariant 12.
 //!
 //! Reuses [`crate::support::Support`] / [`crate::support::ClientSupport`]
-//! / [`crate::support::Client`] unchanged — none of that vocabulary is
-//! chord-specific, and a parallel `CapabilitySupport` type would be
-//! exactly the drift this module exists to prevent.
+//! / [`crate::support::Client`] unchanged: none of it is chord-specific,
+//! and a parallel type would be the drift this module exists to prevent.
 
 use crate::support::{ClientSupport, Support};
 use crate::Capability;
@@ -43,11 +42,8 @@ mod why;
 /// assertion. A row here is a decision; an empty reason is not one.
 ///
 /// **Empty today, and that is the point.** `Capability::Trash` was the
-/// only row it ever had, and it is gone because the exemption outlived
-/// its reason: the desktop and the TUI reach the trash now (issue #287),
-/// so `a_cli_only_capability_is_declared_with_a_reason_and_really_unreachable`
-/// would fail on it. That test is what makes the list self-retiring —
-/// an exemption cannot quietly start hiding a real gap.
+/// only row, retired once the desktop and the TUI reached the trash (#287);
+/// the self-retiring test fails if an exemption outlives its reason.
 pub const CLI_ONLY: &[(Capability, &str)] = &[];
 
 pub fn capability_support(cap: Capability) -> ClientSupport {
@@ -564,6 +560,13 @@ pub fn capability_support(cap: Capability) -> ClientSupport {
             tui: Partial(why::TUI_JOURNAL_IS_ONE_DAY_AT_A_TIME),
             desktop: Full,
             mobile: Full,
+        },
+        // Desktop `WorkspaceOpenFailed.tsx` retries and re-picks; mobile `Journal.boot.ts`
+        // only shows the reason; the TUI (`runtime/mod.rs`) prints it and exits.
+        Capability::RecoverFailedWorkspaceOpen => ClientSupport {
+            tui: Partial(why::TUI_OPEN_FAILURE_EXITS),
+            desktop: Full,
+            mobile: Partial(why::MOBILE_OPEN_FAILURE_NEEDS_RELAUNCH),
         },
     }
 }

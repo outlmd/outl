@@ -58,7 +58,7 @@ pub mod workspace_open;
 pub mod workspace_reload;
 pub mod wrappers;
 
-pub use boot_ready::WorkspaceReady;
+pub use boot_ready::{WorkspaceOpenFailure, WorkspaceReady};
 pub use first_paint::{Expedite, FirstPaintGate};
 pub use host::{AppHost, StorageRootProvider};
 pub use page_preview::PAGE_PREVIEW_EVENT;

@@ -31,6 +31,10 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Fixed
 
+- **A workspace that fails to open no longer leaves the desktop on "Opening your workspace…" forever.**
+  It now shows the folder and the reason, with Try again and Choose another folder; the phone shows the reason on its Retry state.
+  Warnings and errors also reach the log file, which a Windows release build never had.
+  On Windows, a held actor lock (os error 33) is now recognised as held by another process instead of failing the open ([#717](https://github.com/outlmd/outl/issues/717)).
 - **A peer that is offline or refuses the connection is no longer dialed every 8 seconds, forever.**
   Sync now waits longer after each failed attempt, up to 5 minutes, and a peer that says this device is not paired waits the 5 minutes right away. Only the first failure is logged as a warning.
   It tries again at once when the peer connects to this device, a manual sync reaches it, or its address changes, and Sync now still dials every peer. A device whose own id is in `peers.json` no longer dials itself ([#711](https://github.com/outlmd/outl/issues/711)).

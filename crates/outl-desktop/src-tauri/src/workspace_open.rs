@@ -22,11 +22,11 @@ use outl_core::hlc::HlcGenerator;
 use outl_core::workspace::Workspace;
 use parking_lot::Mutex;
 use tauri::Emitter;
-use tracing::{info, warn};
+use tracing::{error, info, warn};
 
 use crate::fs_watcher::{self, WatcherHandle};
 
-use outl_tauri_shared::{FirstPaintGate, WorkspaceReady};
+use outl_tauri_shared::{FirstPaintGate, WorkspaceOpenFailure, WorkspaceReady};
 
 pub(crate) use outl_tauri_shared::workspace_open::{
     load_or_create_actor, open_workspace_at, WorkspaceGuards,
@@ -169,69 +169,91 @@ pub(crate) fn spawn_workspace_opener(
     let actor = hlc.actor();
     let lru_cap = outl_config::load().storage.lru_cap;
     thread::spawn(move || {
-        if !last_workspace.exists() {
-            warn!(
-                "last_workspace {} no longer exists; user must re-pick",
-                last_workspace.display()
-            );
-            return;
-        }
-        // Today's journal, off disk, **before** the open.
-        //
-        // This is the whole point of the page-first boot: the `.md` is
-        // the projection of exactly the page the user is waiting for,
-        // and reading it with its sidecar costs 8-11ms whatever the
-        // workspace holds — against 163ms of snapshot boot plus the
-        // index load on a real 730k-op graph, and seconds on a cold
-        // one. The client paints real text here and swaps it for the
-        // live view when the open lands. See `page_preview`.
-        outl_tauri_shared::page_preview::emit_today_journal_preview(&app, &last_workspace);
-
-        // Fast open: ops/, journals/, pages/ exist; today's journal is
-        // resolved; legacy blocks moved under it. **No orphan
-        // reconcile here** — that runs after we publish the workspace
-        // so the user sees today's journal immediately.
-        let workspace = match open_workspace_at(
-            actor,
-            &hlc,
-            &last_workspace,
-            lru_cap,
-            &workspace_guards,
-            &backup_root,
-        ) {
-            Ok(w) => w,
-            Err(e) => {
-                warn!(
-                    "background open failed for {}: {e}",
-                    last_workspace.display()
-                );
+        // The net under every branch below: a panic before `publish`
+        // would otherwise end this thread silently, with the client
+        // waiting on a latch nobody will flip (#717).
+        let ready = Arc::clone(&workspace_ready);
+        let path = last_workspace.display().to_string();
+        ready.record_panic(&path, move || {
+            if !last_workspace.exists() {
+                let failure = missing_folder_failure(&last_workspace);
+                error!("{}: {}", failure.path, failure.reason);
+                workspace_ready.fail(failure);
                 return;
             }
-        };
-        *workspace_slot.lock() = Some(workspace);
-        *storage_root_slot.lock() = Some(last_workspace.clone());
-        if let Err(e) = app.emit("workspace-ready", ()) {
-            warn!("emit workspace-ready: {e}");
-        }
-        // After the slot, never before: a waiter that wakes to
-        // `ERR_LOADING` is the poll this replaces, one line earlier.
-        workspace_ready.publish();
-        info!("background workspace opener complete");
+            // Today's journal, off disk, **before** the open.
+            //
+            // This is the whole point of the page-first boot: the `.md` is
+            // the projection of exactly the page the user is waiting for,
+            // and reading it with its sidecar costs 8-11ms whatever the
+            // workspace holds — against 163ms of snapshot boot plus the
+            // index load on a real 730k-op graph, and seconds on a cold
+            // one. The client paints real text here and swaps it for the
+            // live view when the open lands. See `page_preview`.
+            outl_tauri_shared::page_preview::emit_today_journal_preview(&app, &last_workspace);
 
-        spawn_interactive_phase(
-            &first_paint,
-            InteractivePhase {
-                workspace_slot,
-                fs_watcher_slot,
-                iroh_transport_slot,
-                iroh_pairing_slot,
-                root: last_workspace,
+            // Fast open: ops/, journals/, pages/ exist; today's journal is
+            // resolved; legacy blocks moved under it. **No orphan
+            // reconcile here** — that runs after we publish the workspace
+            // so the user sees today's journal immediately.
+            let workspace = match open_workspace_at(
                 actor,
-                hlc,
-                app,
-            },
-        );
+                &hlc,
+                &last_workspace,
+                lru_cap,
+                &workspace_guards,
+                &backup_root,
+            ) {
+                Ok(w) => w,
+                Err(e) => {
+                    error!(
+                        "background open failed for {}: {e}",
+                        last_workspace.display()
+                    );
+                    workspace_ready.fail(WorkspaceOpenFailure {
+                        path: last_workspace.display().to_string(),
+                        reason: e.to_string(),
+                    });
+                    return;
+                }
+            };
+            *workspace_slot.lock() = Some(workspace);
+            *storage_root_slot.lock() = Some(last_workspace.clone());
+            if let Err(e) = app.emit("workspace-ready", ()) {
+                warn!("emit workspace-ready: {e}");
+            }
+            // After the slot, never before: a waiter that wakes to
+            // `ERR_LOADING` is the poll this replaces, one line earlier.
+            workspace_ready.publish();
+            info!("background workspace opener complete");
+
+            spawn_interactive_phase(
+                &first_paint,
+                InteractivePhase {
+                    workspace_slot,
+                    fs_watcher_slot,
+                    iroh_transport_slot,
+                    iroh_pairing_slot,
+                    root: last_workspace,
+                    actor,
+                    hlc,
+                    app,
+                },
+            );
+        });
     });
+}
+
+/// The failure for a configured folder that is gone: a removed drive, a
+/// folder deleted or renamed outside outl, or a `config.toml` that
+/// survived an uninstall pointing at a path from another install.
+pub(crate) fn missing_folder_failure(path: &std::path::Path) -> WorkspaceOpenFailure {
+    WorkspaceOpenFailure {
+        path: path.display().to_string(),
+        reason: "This folder no longer exists. It may have been moved, renamed or deleted, \
+                 or its drive is not connected."
+            .to_string(),
+    }
 }
 
 /// What the opener hands the gate. A struct because the five slots plus
@@ -346,4 +368,16 @@ pub(crate) fn spawn_interactive_phase(gate: &Arc<FirstPaintGate>, phase: Interac
     gate.on_open("orphan_reconcile", move || {
         spawn_background_reconcile(workspace_slot, root, hlc, app);
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_missing_folder_says_so_in_a_plain_sentence() {
+        let f = missing_folder_failure(std::path::Path::new("/gone/outl"));
+        assert_eq!(f.path, "/gone/outl");
+        assert!(f.reason.contains("no longer exists"), "{}", f.reason);
+    }
 }

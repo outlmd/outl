@@ -128,6 +128,7 @@ The CSS version cost a **620 ms floor on every launch** (a 380 ms delay plus a 2
 `index.html` keeps a 4 s failsafe animation as a backstop, never as the mechanism.
 
 `Journal.boot.ts` waits for the workspace instead of retrying it: `waitWorkspaceReady` replaced 50 attempts at 200 ms of backoff, so the load resolves when the opener publishes rather than on the next tick of its own interval.
+When the wait ends it also asks `workspaceOpenFailure`; a recorded failure ends the load with `openFailedMessage(failure)` on the Retry state instead of repeating `workspace_loading` until the budget runs out (#717).
 A rejection there means an older backend, and the open below it still answers `workspace_loading` while the opener runs.
 
 The orphan sweep, the snapshot refresh and **the signal that lets iroh bind** are registered on `outl_tauri_shared::FirstPaintGate` and released by the frontend's `first_content` mark.

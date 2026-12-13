@@ -440,4 +440,31 @@ mod tests {
             "create_backlink_sibling",
         ]);
     }
+    /// The row says mobile shows why the open failed and that the user
+    /// must reopen the app. Both halves are claims about
+    /// `Journal.boot.ts`: it has to surface the reason, and it must not
+    /// grow a retry without the catalog following.
+    #[test]
+    fn mobile_open_failure_shows_the_reason_and_cannot_retry() {
+        assert!(
+            matches!(
+                capability_support(Capability::RecoverFailedWorkspaceOpen).mobile,
+                Support::Partial(_)
+            ),
+            "mobile shows why the workspace failed to open but has no in-app retry",
+        );
+        let boot = strip_comments(JOURNAL_BOOT);
+        assert!(
+            calls(&boot, "openFailedMessage"),
+            "Journal.boot.ts no longer ends a failed open with openFailedMessage: the \
+             catalog's claim that mobile shows the reason is stale",
+        );
+        assert!(
+            !boot.contains("retry_workspace_open") && !boot.contains("retryWorkspaceOpen"),
+            "Journal.boot.ts reaches a retry command: upgrade the \
+             RecoverFailedWorkspaceOpen verdict for mobile and drop the relaunch nudge",
+        );
+    }
+
+    const JOURNAL_BOOT: &str = include_str!("../../src/components/Journal.boot.ts");
 }

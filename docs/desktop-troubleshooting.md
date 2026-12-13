@@ -29,6 +29,42 @@ Only one outl runs.
 A second launch brings the first window forward.
 Look behind other windows, or on another desktop.
 
+## Stuck on "Opening your workspace…", or "outl couldn't open your workspace"
+
+**Older versions: "Opening your workspace…" never goes away.**
+The open failed and the app had no way to say so: the reason was only printed to a stderr that a Windows release build does not have.
+Update outl.
+The cause is still there, but the app now shows it.
+
+**"outl couldn't open your workspace."**
+outl remembers the folder you used last and opens it at launch.
+This screen means that open failed, and it shows the folder and the reason, for example "This folder no longer exists. It may have been moved, renamed or deleted" or "Access is denied. (os error 5)".
+Nothing was changed: your notes are not touched by a failed open.
+
+| Button | What it does |
+|---|---|
+| Try again | Opens the same folder again. Use it after you plugged the drive back in, fixed permissions or closed the other outl that held the folder. A folder that is still missing is refused with the same reason, and outl does not create an empty one in its place |
+| Choose another folder | Opens the folder picker, then opens what you pick |
+
+If the folder moved, choose it from its new place.
+Your settings are not tied to the folder: `config.toml` lives outside it and survives an uninstall, so a reinstall opens the same folder again.
+
+| OS | Settings file |
+|---|---|
+| macOS, Linux | `~/.config/outl/config.toml` (`$XDG_CONFIG_HOME/outl/config.toml` when set) |
+| Windows | `%APPDATA%\outl\config.toml` (`$XDG_CONFIG_HOME` wins when set) |
+
+**Where the log is.**
+Warnings and errors, including why a workspace did not open, are written to a rotating file:
+
+| OS | Log folder |
+|---|---|
+| macOS | `~/Library/Logs/app.outl.desktop/` |
+| Windows | `%LOCALAPPDATA%\app.outl.desktop\logs\` |
+| Linux | `$XDG_DATA_HOME/app.outl.desktop/logs/`, or `~/.local/share/app.outl.desktop/logs/` |
+
+Attach the latest file to an issue.
+
 ## The first screen is slow, or read-only
 
 A large workspace needs a moment to load.
