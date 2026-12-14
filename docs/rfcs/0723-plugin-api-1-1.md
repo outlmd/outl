@@ -59,10 +59,16 @@ The function returns `{ kind: "rich", html }`, `{ kind: "text", content }` or `n
 Desktop and mobile draw `rich` in a persistent iframe (`sandbox="allow-scripts"`, never `allow-same-origin`) with a toggle back to the outline.
 The Tauri CSP is `null`, so the sandbox alone would let the plugin's script fetch any host.
 Both clients therefore pass the html through `withPageViewCsp` (`@outl/shared/plugins/page-view-csp`) before it becomes `srcdoc`.
-It puts `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">` first in the document: at the start of `<head>` when the html opens with a bare `<head>` (after an optional `<!doctype html>` and bare `<html>`), otherwise as a prefix, tags with attributes included, so a plugin cannot place markup before it.
+It puts `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">` first in the document: at the start of `<head>` when the html opens with a bare `<head>` (after an optional `<!doctype html>` and bare `<html>`), otherwise as a prefix, tags with attributes included, so a plugin cannot place markup before it.
 That blocks `fetch`, XHR, WebSocket, external scripts, styles, fonts and images, and leaves inline script, inline style and `data:` images.
-The residual risk is navigation: the frame can still set its own `location` to another URL and carry data in it.
-`sandbox` without `allow-top-navigation` keeps it from navigating the app, not from navigating itself.
+`form-action 'none'` and `base-uri 'none'` close form submission and `<base>` rewriting (the sandbox has no `allow-forms`, so the first is a second layer).
+`navigate-to` is not used: no browser ships it.
+Self-navigation (a `location` assignment, a meta refresh, a link) is stopped by the host instead.
+A `srcdoc` frame loads once per srcdoc, so `guardPageViewFrame` (`@outl/shared/plugins/page-view-frame`, installed by `setFrame` for both clients) treats a second `load` of the same srcdoc as an escape.
+The first escape restores the original srcdoc; the next replaces it with a short script-free notice, so a plugin that navigates on every load cannot loop.
+`sandbox` stays `allow-scripts` only: no `allow-same-origin`, `allow-top-navigation` or `allow-popups`.
+Known limit, WebRTC: CSP does not govern `RTCPeerConnection`, and Tauri/wry exposes no cheap switch for it.
+Without `allow-same-origin` the frame cannot reach the app or the workspace and has no network grant, so what it can send is what the plugin itself put in the document, the trust it already has in its host.
 The `ui-render` and `content-transformer:rich` iframes do not get the policy in this change.
 The TUI draws `text` (`g w`) and shows a one-line note for `rich`, and `outl plugin view <id> <slug>` prints `text`.
 `outl_shortcuts` records the verdict per client (`Action::TogglePluginPageView`, `Capability::PluginPageView`), so the difference has an owner (invariant 12).

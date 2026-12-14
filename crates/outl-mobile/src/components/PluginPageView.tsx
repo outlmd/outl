@@ -66,6 +66,7 @@ export function PluginPageView(props: {
               ref={page.setFrame}
               // SECURITY: allow-scripts WITHOUT allow-same-origin. Never add it.
               // The CSP meta inside `page.html()` is part of the isolation: no raw `view().html`.
+              // `page.setFrame` also guards against the frame navigating itself away.
               sandbox="allow-scripts"
               srcdoc={page.html()}
               title={`${view().plugin_id} page view`}

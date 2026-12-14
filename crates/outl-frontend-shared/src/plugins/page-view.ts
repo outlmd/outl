@@ -23,6 +23,7 @@ import type { PluginPageViewDto } from "../api/plugins";
 import type { PluginRunReply } from "../api/types";
 import { acceptBridgeMessage, createBridgeRateLimit } from "../plugin-bridge";
 import { withPageViewCsp } from "./page-view-csp";
+import { guardPageViewFrame } from "./page-view-frame";
 
 export interface PluginPageViewOptions {
   slug: () => string;
@@ -36,6 +37,7 @@ export function createPluginPageView(opts: PluginPageViewOptions) {
   const [view, setView] = createSignal<PluginPageViewDto | null>(null);
   const [outlineShown, setOutlineShown] = createSignal(false);
   let frame: HTMLIFrameElement | undefined;
+  let unguard: (() => void) | undefined;
   // One limiter per frame: a new frame starts with a clean window.
   const limiter = createBridgeRateLimit();
   // Bumped on every page change: a reply for a page the user left is dropped.
@@ -81,6 +83,7 @@ export function createPluginPageView(opts: PluginPageViewOptions) {
   }
   window.addEventListener("message", onMessage);
   onCleanup(() => window.removeEventListener("message", onMessage));
+  onCleanup(() => unguard?.());
 
   return {
     /** The view to draw, or `null` while the outline is the page. */
@@ -94,10 +97,19 @@ export function createPluginPageView(opts: PluginPageViewOptions) {
     /** Whether the view (not the outline) is what the page shows. */
     showingView: () => view() !== null && !outlineShown(),
     toggle: () => setOutlineShown((v) => !v),
-    /** Ref callback for the iframe the bridge listens to. */
+    /**
+     * Ref callback for the iframe the bridge listens to. Also installs the
+     * self-navigation guard, so both clients get it without their own logic.
+     */
     setFrame: (el: HTMLIFrameElement | undefined) => {
+      unguard?.();
       frame = el;
       limiter.reset();
+      unguard = el
+        ? guardPageViewFrame(el, {
+            onEscape: (o) => console.debug("plugin page: frame navigated away", o),
+          })
+        : undefined;
     },
   };
 }

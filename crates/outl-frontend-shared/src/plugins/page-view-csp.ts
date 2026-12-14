@@ -7,10 +7,17 @@
  * (the plugin's own markup) and `data:` images only. It is part of the
  * isolation, not decoration: both clients draw the frame from
  * {@link withPageViewCsp}, never from the raw plugin html.
+ *
+ * `form-action 'none'` and `base-uri 'none'` close the two ways markup can
+ * point the frame elsewhere without script (the sandbox has no `allow-forms`,
+ * so the first is a second layer). `navigate-to` is deliberately absent: no
+ * browser ships it. Self-navigation (`location`, meta refresh, a link) is
+ * stopped by the host's load guard instead, see `page-view-frame.ts`.
+ * CSP cannot govern `RTCPeerConnection`; that is a documented limit (RFC 0723).
  */
 
 export const PAGE_VIEW_CSP_META =
-  `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">`;
+  `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">`;
 
 /**
  * An optional `<!doctype html>` and a bare `<html>`, then a bare `<head>`:

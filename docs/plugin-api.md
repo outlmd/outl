@@ -402,9 +402,11 @@ ctx.views.register("demo-card", (page) => {
 #### The bridge
 
 A rich view is an iframe with `sandbox="allow-scripts"` and **no** `allow-same-origin`, so it has no access to the app or the workspace.
-The client also puts a Content-Security-Policy meta first in your document: `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:`.
+The client also puts a Content-Security-Policy meta first in your document: `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'`.
 Inline script, inline style and `data:` images work; `fetch`, XHR, WebSocket and anything loaded from a URL (scripts, stylesheets, fonts, images) do not, so ship a self-contained document.
-The frame can still navigate itself to another URL, so do not put anything in the document you would not show a site you link to.
+If the document navigates away (a `location` assignment, a meta refresh, a link, a `location.reload()`), the client puts the original view back once.
+If it does it again, the client replaces the view with a short notice.
+CSP cannot block `RTCPeerConnection`, so do not put anything in the document you would not show a site you link to.
 It asks the host to do something by posting one message to its parent:
 
 ```js

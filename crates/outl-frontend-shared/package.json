@@ -83,6 +83,7 @@
     "./plugins": "./src/plugins/index.ts",
     "./plugins/page-view": "./src/plugins/page-view.ts",
     "./plugins/page-view-csp": "./src/plugins/page-view-csp.ts",
+    "./plugins/page-view-frame": "./src/plugins/page-view-frame.ts",
     "./plugins/styles": "./src/plugins/styles.css",
     "./plugins/transformer-registry": "./src/plugins/transformer-registry.ts",
     "./polish": "./src/polish/index.ts",

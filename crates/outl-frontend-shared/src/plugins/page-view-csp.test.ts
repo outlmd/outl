@@ -5,8 +5,12 @@ import { PAGE_VIEW_CSP_META, withPageViewCsp } from "./page-view-csp";
 describe("withPageViewCsp", () => {
   it("pins the policy: nothing but inline script, inline style and data images", () => {
     expect(PAGE_VIEW_CSP_META).toBe(
-      `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">`,
+      `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">`,
     );
+  });
+
+  it("never relies on navigate-to, which no browser ships", () => {
+    expect(PAGE_VIEW_CSP_META).not.toContain("navigate-to");
   });
 
   it("prefixes a plain string", () => {
