@@ -26,6 +26,9 @@ use outl_md::asset::{asset_rel_path, hash_bytes, is_asset_link, ASSETS_DIR};
 
 use crate::error::ActionError;
 
+mod referenced;
+pub use referenced::{is_asset_referenced, remove_unreferenced_read_later_asset};
+
 /// Per-process counter for unique import temp file names.
 static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 

@@ -242,3 +242,62 @@ fn the_plain_drain_treats_read_later_as_a_line() {
     let page = find_by_slug(&w, &journal_slug(day_of(T0))).unwrap();
     assert_eq!(texts(&w, page), [LINK]);
 }
+
+#[test]
+fn the_attempt_counter_counts_persists_and_reads_garbage_as_zero() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = write_read_later(dir.path(), LINK, "cli", T0).unwrap();
+
+    assert_eq!(read_later_attempts(&path), 0);
+    assert_eq!(record_read_later_attempt(&path).unwrap(), 1);
+    assert_eq!(record_read_later_attempt(&path).unwrap(), 2);
+    assert_eq!(read_later_attempts(&path), 2, "a fresh read sees the file");
+
+    fs::write(path.with_extension("attempts"), "not a number").unwrap();
+    assert_eq!(read_later_attempts(&path), 0);
+    assert_eq!(record_read_later_attempt(&path).unwrap(), 1);
+}
+
+#[test]
+fn the_counter_is_never_read_as_a_capture() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = write_read_later(dir.path(), LINK, "cli", T0).unwrap();
+    record_read_later_attempt(&path).unwrap();
+
+    let (pending, skipped) = pending_captures(dir.path());
+
+    assert_eq!(pending.len(), 1);
+    assert_eq!(skipped, 0);
+}
+
+#[test]
+fn a_drain_removes_the_counter_with_the_capture() {
+    for verdict in [ReadLaterVerdict::Handled, ReadLaterVerdict::Fallback] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = write_read_later(dir.path(), LINK, "cli", T0).unwrap();
+        record_read_later_attempt(&path).unwrap();
+        let (mut w, hlc) = ws();
+
+        drain_with(&mut w, &hlc, dir.path(), verdict, &mut Vec::new());
+
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0, "{verdict:?}");
+    }
+}
+
+#[test]
+fn a_kept_capture_keeps_its_counter() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = write_read_later(dir.path(), LINK, "cli", T0).unwrap();
+    record_read_later_attempt(&path).unwrap();
+    let (mut w, hlc) = ws();
+
+    drain_with(
+        &mut w,
+        &hlc,
+        dir.path(),
+        ReadLaterVerdict::Keep,
+        &mut Vec::new(),
+    );
+
+    assert_eq!(read_later_attempts(&path), 1);
+}

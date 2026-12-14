@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { acceptBridgeMessage, MAX_BRIDGE_ARGS_BYTES } from "./plugin-bridge";
+import {
+  acceptBridgeMessage,
+  createBridgeRateLimit,
+  MAX_BRIDGE_ARGS_BYTES,
+  MAX_BRIDGE_MESSAGES_PER_SECOND,
+} from "./plugin-bridge";
 
 const frame = {} as Window;
 const declared = ["refresh", "add"];
@@ -102,5 +107,50 @@ describe("acceptBridgeMessage", () => {
         declared,
       ),
     ).toBeNull();
+  });
+});
+
+describe("createBridgeRateLimit", () => {
+  const limiter = () => {
+    let t = 0;
+    const limit = createBridgeRateLimit({ now: () => t });
+    return { limit, advance: (ms: number) => (t += ms) };
+  };
+
+  it("allows 20 messages in a second and drops the 21st", () => {
+    expect(MAX_BRIDGE_MESSAGES_PER_SECOND).toBe(20);
+    const { limit } = limiter();
+    for (let i = 0; i < 20; i++) expect(limit.allow()).toBe(true);
+    expect(limit.allow()).toBe(false);
+  });
+
+  it("lets the next one through once the window has slid", () => {
+    const { limit, advance } = limiter();
+    for (let i = 0; i < 20; i++) limit.allow();
+    expect(limit.allow()).toBe(false);
+    advance(999);
+    expect(limit.allow()).toBe(false);
+    advance(1);
+    expect(limit.allow()).toBe(true);
+  });
+
+  it("does not record a dropped message", () => {
+    const { limit, advance } = limiter();
+    for (let i = 0; i < 20; i++) limit.allow();
+    for (let i = 0; i < 50; i++) {
+      advance(10);
+      limit.allow();
+    }
+    // 500 ms of refused calls did not push the oldest accepted ones out later.
+    advance(500);
+    expect(limit.allow()).toBe(true);
+  });
+
+  it("starts over after reset", () => {
+    const { limit } = limiter();
+    for (let i = 0; i < 20; i++) limit.allow();
+    expect(limit.allow()).toBe(false);
+    limit.reset();
+    expect(limit.allow()).toBe(true);
   });
 });

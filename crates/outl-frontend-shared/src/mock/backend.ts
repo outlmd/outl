@@ -1,6 +1,7 @@
 import type { Backlink, BacklinkFilter, PageBacklinks, PageView, Palette, PageMeta, SectionFolds, TimelineEvent } from "../api/types";
 import presets from "./presets.json";
 import { matchesQuery, searchQuery } from "../search";
+import { DEMO_CARD_TYPE, demoCardView } from "./page-view-demo";
 import { journalSlug, MockWorkspace, shiftDay } from "./workspace";
 
 type Args = Record<string, unknown>;
@@ -119,6 +120,22 @@ export function createMockBackend(ws = new MockWorkspace(), today = new Date()) 
     const p = ws.bySlug(slug) ?? (/^\d{4}-\d{2}-\d{2}$/.test(slug) ? ws.ensureJournal(slug) : undefined);
     if (!p) throw new Error(`mock: no page ${slug}`);
     return opened(ws.view(p));
+  };
+  const countOf = (p: { props: Array<[string, string]> }) => {
+    const n = Number.parseInt(p.props.find(([k]) => k === "count")?.[1] ?? "", 10);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  };
+  /** The page-view demo's view of `slug`, or `null` for any page it does not draw. */
+  const demoCard = (slug: unknown) => {
+    const p = ws.bySlug(String(slug));
+    if (!p || p.meta.page_type !== DEMO_CARD_TYPE) return null;
+    return demoCardView({
+      slug: p.meta.slug,
+      title: p.meta.title,
+      count: countOf(p),
+      props: p.props,
+      blocks: p.blocks.length,
+    });
   };
   const metas = (): PageMeta[] => [...ws.pages.values()].map((p) => p.meta);
   const search = (query: unknown) => {
@@ -344,6 +361,18 @@ export function createMockBackend(ws = new MockWorkspace(), today = new Date()) 
     ],
     list_reminders: () => [],
     plugin_list: () => [],
+    plugin_page_view: (a) => demoCard(a.slug),
+    plugin_page_command: (a) => {
+      const p = ws.bySlug(String(a.slug));
+      if (!p || !demoCard(a.slug) || a.command !== "bump") {
+        throw new Error(`mock: no command ${String(a.command)} on ${String(a.slug)}`);
+      }
+      const entry: [string, string] = ["count", String(countOf(p) + 1)];
+      const at = p.props.findIndex(([k]) => k === "count");
+      if (at >= 0) p.props[at] = entry;
+      else p.props.push(entry);
+      return { run: { applied: 1, notifications: [], errors: [], views: [] }, view: demoCard(a.slug) };
+    },
     plugin_toolbar: () => [],
     plugin_keybindings: () => [],
     plugin_transformers: () => [],

@@ -21,7 +21,8 @@ import {
 } from "../api/commands-plugins";
 import type { PluginPageViewDto } from "../api/plugins";
 import type { PluginRunReply } from "../api/types";
-import { acceptBridgeMessage } from "../plugin-bridge";
+import { acceptBridgeMessage, createBridgeRateLimit } from "../plugin-bridge";
+import { withPageViewCsp } from "./page-view-csp";
 
 export interface PluginPageViewOptions {
   slug: () => string;
@@ -35,6 +36,8 @@ export function createPluginPageView(opts: PluginPageViewOptions) {
   const [view, setView] = createSignal<PluginPageViewDto | null>(null);
   const [outlineShown, setOutlineShown] = createSignal(false);
   let frame: HTMLIFrameElement | undefined;
+  // One limiter per frame: a new frame starts with a clean window.
+  const limiter = createBridgeRateLimit();
   // Bumped on every page change: a reply for a page the user left is dropped.
   let epoch = 0;
 
@@ -63,6 +66,10 @@ export function createPluginPageView(opts: PluginPageViewOptions) {
       console.debug("plugin page: bridge message refused");
       return;
     }
+    if (!limiter.allow()) {
+      console.debug("plugin page: bridge message dropped (rate limit)");
+      return;
+    }
     const mine = epoch;
     pluginPageCommand(current.plugin_id, opts.slug(), cmd.command, JSON.stringify(cmd.args))
       .then((reply) => {
@@ -78,12 +85,19 @@ export function createPluginPageView(opts: PluginPageViewOptions) {
   return {
     /** The view to draw, or `null` while the outline is the page. */
     view,
+    /**
+     * The `srcdoc` to give the frame: the plugin's html behind the CSP meta.
+     * The one call site of {@link withPageViewCsp}; a client never reads
+     * `view().html` for the frame directly.
+     */
+    html: () => withPageViewCsp(view()?.html ?? ""),
     /** Whether the view (not the outline) is what the page shows. */
     showingView: () => view() !== null && !outlineShown(),
     toggle: () => setOutlineShown((v) => !v),
     /** Ref callback for the iframe the bridge listens to. */
     setFrame: (el: HTMLIFrameElement | undefined) => {
       frame = el;
+      limiter.reset();
     },
   };
 }

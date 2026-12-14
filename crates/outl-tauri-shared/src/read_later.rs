@@ -19,32 +19,73 @@
 //! Where the state lives, since it is state crossing a boundary:
 //!
 //! - **who writes it**: the drain (inserts `Running`, forgets an entry once
-//!   its file is gone) and the worker (`Running` to `Done`, or removes on failure);
-//! - **who reads it**: the drain;
+//!   its file is gone) and the worker (`Running` to `Done`, or removes on
+//!   failure, and notes which asset a running job stored);
+//! - **who reads it**: the drain, and a worker deciding whether an asset is
+//!   still wanted by a job running beside it;
 //! - **a test's own copy**: it is a field of [`ReadLaterJobs`], never a
-//!   global, and the handler is a trait so a test needs no plugin thread;
+//!   global, and the handler is a trait so a test needs no plugin thread or
+//!   network;
 //! - **what cleans it up**: the drain forgets any entry whose file is gone
 //!   (a consumed verdict stays until then, so a failed delete re-answers
 //!   instead of fetching again, and drains are serialized),
 //!   and a job that fails or panics removes its own entry, which is what
 //!   makes the capture retry on the next drain instead of waiting forever.
 //!
-//! Nothing in the worker deletes a file. A capture file goes only after the
-//! drain acted on a `Handled` or `Fallback` verdict.
+//! **The retry counter is state too.** Without it a link that always fails
+//! to deliver (a plugin that throws on load, a host that never answers) is
+//! fetched on every drain, forever. It is `<ULID>.attempts` beside the
+//! capture (`outl_actions::capture::read_later_attempts`): the worker writes
+//! it after a failed or panicked delivery, `verdict_for` reads it, and
+//! `remove_capture` deletes it with the capture, so a restart does not reset
+//! it and nothing outlives the file it describes. A failure because the
+//! workspace was not open yet is not counted, or a slow boot would turn the
+//! link into a line after three drains. At
+//! [`MAX_READ_LATER_ATTEMPTS`] the answer is `Fallback`: the line lands.
+//!
+//! **A `Fallback` after a stored article leaves an orphan, and the worker
+//! removes it.** `prepare` writes `assets/<hash>.md` before any plugin has
+//! looked. When the plugin declines, the file is deleted unless the
+//! workspace references it (the plugin answered with `asset_in_use`, asked
+//! under the workspace lock) or a job running at the same time stored the
+//! same bytes (content addressing). Two Fallbacks racing on one URL can both
+//! see the other as holding it and both keep the file; that is a harmless
+//! orphan, not a loss. A delivery that fails outright keeps its asset: the
+//! next attempt dedupes onto it.
+//!
+//! Apart from that orphan, nothing in the worker deletes a file. A capture
+//! file goes only after the drain acted on a `Handled` or `Fallback` verdict.
 
 use std::collections::HashMap;
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::thread;
 
-use outl_actions::capture::{PendingCapture, ReadLaterVerdict};
+use outl_actions::asset::remove_unreferenced_read_later_asset;
+use outl_actions::capture::{
+    read_later_attempts, record_read_later_attempt, PendingCapture, ReadLaterVerdict,
+    MAX_READ_LATER_ATTEMPTS,
+};
 use outl_plugins::ReadLaterEvent;
 use parking_lot::Mutex;
 use tracing::warn;
 
 use crate::first_paint::FirstPaintGate;
 use crate::plugin_service::PluginService;
+use crate::state::ERR_LOADING;
+
+/// What a delivery decided, and what the plugin thread saw while it held
+/// the workspace.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Delivery {
+    pub verdict: outl_plugins::ReadLaterVerdict,
+    /// Whether the workspace now references the event's asset (a block or a
+    /// property mentions it). Asked on the plugin thread because that thread
+    /// already holds the workspace lock, so no second lock and no second
+    /// request. `false` when the event had no asset.
+    pub asset_in_use: bool,
+}
 
 /// What the drain needs from whatever handles read-later links, so a test
 /// can stand in for the plugin thread.
@@ -54,8 +95,20 @@ pub trait ReadLaterHandler: Send + Sync + 'static {
     fn handles_cached(&self) -> Option<bool>;
     /// [`Self::handles_cached`], waiting for the answer. Worker thread only.
     fn handles(&self) -> bool;
+    /// Fetch and extract `url` (blocking, up to 60 s). The seam that lets a
+    /// test hand over an event without a network.
+    fn prepare(
+        &self,
+        root: &Path,
+        capture_id: &str,
+        url: &str,
+        captured_at_ms: i64,
+        journal: &str,
+    ) -> ReadLaterEvent {
+        outl_plugins::read_later::prepare(root, capture_id, url, captured_at_ms, journal)
+    }
     /// Deliver a prepared capture. `Err` means nothing was decided.
-    fn deliver(&self, event: ReadLaterEvent) -> Result<outl_plugins::ReadLaterVerdict, String>;
+    fn deliver(&self, event: ReadLaterEvent) -> Result<Delivery, String>;
 }
 
 impl ReadLaterHandler for PluginService {
@@ -67,7 +120,7 @@ impl ReadLaterHandler for PluginService {
         self.has_read_later_handler()
     }
 
-    fn deliver(&self, event: ReadLaterEvent) -> Result<outl_plugins::ReadLaterVerdict, String> {
+    fn deliver(&self, event: ReadLaterEvent) -> Result<Delivery, String> {
         self.read_later(event)
     }
 }
@@ -91,7 +144,10 @@ pub fn webview_drain_wake(app: tauri::AppHandle) -> Wake {
 }
 
 enum Job {
-    Running,
+    /// In flight. `asset` is what its fetch stored, once it has.
+    Running {
+        asset: Option<String>,
+    },
     Done(ReadLaterVerdict),
 }
 
@@ -167,8 +223,13 @@ impl ReadLaterJobs {
             // so a drain that acted on it but failed to delete the file asks
             // the table again and gets the same answer, never a second fetch.
             Some(Job::Done(verdict)) => return *verdict,
-            Some(Job::Running) => return ReadLaterVerdict::Keep,
+            Some(Job::Running { .. }) => return ReadLaterVerdict::Keep,
             None => {}
+        }
+        // Persisted beside the file, so a restart does not give a link that
+        // never delivers three fresh chances.
+        if read_later_attempts(&capture.path) >= MAX_READ_LATER_ATTEMPTS {
+            return ReadLaterVerdict::Fallback;
         }
         if self.handler.handles_cached() == Some(false) {
             return ReadLaterVerdict::Fallback;
@@ -176,7 +237,7 @@ impl ReadLaterJobs {
         if !can_fetch {
             return ReadLaterVerdict::Keep;
         }
-        jobs.insert(capture.path.clone(), Job::Running);
+        jobs.insert(capture.path.clone(), Job::Running { asset: None });
         started.push(Task {
             path: capture.path.clone(),
             capture_id: capture.id.to_string(),
@@ -243,10 +304,15 @@ impl Worker {
                 Ok(Ok(verdict)) => Some(verdict),
                 Ok(Err(e)) => {
                     warn!("read-later capture stays in the inbox: {e}");
+                    // Not the link's fault: the workspace was still opening.
+                    if e != ERR_LOADING {
+                        count_failed_attempt(&task.path);
+                    }
                     None
                 }
                 Err(_) => {
                     warn!("read-later worker panicked; the capture stays in the inbox");
+                    count_failed_attempt(&task.path);
                     None
                 }
             };
@@ -271,16 +337,54 @@ impl Worker {
         if !self.handler.handles() {
             return Ok(ReadLaterVerdict::Fallback);
         }
-        let event = outl_plugins::read_later::prepare(
+        let event = self.handler.prepare(
             &self.root,
             &task.capture_id,
             &task.url,
             task.captured_at_ms,
             &task.journal,
         );
-        match self.handler.deliver(event)? {
+        let asset = event.asset_path.clone();
+        self.note_asset(&task.path, asset.as_deref());
+        let delivery = self.handler.deliver(event)?;
+        match delivery.verdict {
             outl_plugins::ReadLaterVerdict::Handled => Ok(ReadLaterVerdict::Handled),
-            outl_plugins::ReadLaterVerdict::Fallback => Ok(ReadLaterVerdict::Fallback),
+            outl_plugins::ReadLaterVerdict::Fallback => {
+                if let (Some(asset), false) = (asset, delivery.asset_in_use) {
+                    self.release_orphan(&task.path, &asset);
+                }
+                Ok(ReadLaterVerdict::Fallback)
+            }
         }
+    }
+
+    /// Record what this job's fetch stored, so a job running beside it that
+    /// stored the same bytes does not delete them from under it.
+    fn note_asset(&self, path: &Path, asset: Option<&str>) {
+        if let Some(Job::Running { asset: slot }) = self.jobs.lock().get_mut(path) {
+            *slot = asset.map(str::to_string);
+        }
+    }
+
+    /// Delete the article a declined capture stored, unless another running
+    /// job holds the same file. The table lock is held across the delete so
+    /// a job cannot register the asset between the check and the removal.
+    fn release_orphan(&self, path: &Path, asset: &str) {
+        let jobs = self.jobs.lock();
+        let held = jobs.iter().any(|(other, job)| {
+            other.as_path() != path && matches!(job, Job::Running { asset: Some(a) } if a == asset)
+        });
+        if held {
+            return;
+        }
+        if let Err(e) = remove_unreferenced_read_later_asset(&self.root, asset) {
+            warn!("read-later: could not remove the orphan article {asset}: {e}");
+        }
+    }
+}
+
+fn count_failed_attempt(capture: &Path) {
+    if let Err(e) = record_read_later_attempt(capture) {
+        warn!("read-later: could not record a failed attempt: {e}");
     }
 }

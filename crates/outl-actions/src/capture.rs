@@ -36,7 +36,10 @@ use crate::page::open_journal;
 use crate::tree::position_for_new_last_child;
 
 mod read_later;
-pub use read_later::{write_read_later, CaptureKind, ReadLaterVerdict};
+pub use read_later::{
+    read_later_attempts, record_read_later_attempt, write_read_later, CaptureKind,
+    ReadLaterVerdict, MAX_READ_LATER_ATTEMPTS,
+};
 
 /// Environment variable the iOS shell sets to the inbox folder before the
 /// app reads it. Unset (no App Group, desktop, tests) means no inbox.
@@ -457,7 +460,7 @@ pub fn drain_captures_with_read_later<E>(
             }
         }
         if capture.line().is_empty() {
-            let _ = fs::remove_file(&capture.path);
+            remove_capture(capture, "empty");
             continue;
         }
         let page = land(capture, day_of(capture.record.captured_at_ms))?;
@@ -473,7 +476,11 @@ fn remove_capture(capture: &PendingCapture, what: &str) {
             "capture inbox: {what} but kept {}: {e}",
             capture.path.display()
         );
+        return;
     }
+    // The delivery counter lives and dies with the capture. Best effort:
+    // a stray counter is ignored by `pending_captures`.
+    let _ = fs::remove_file(read_later::attempts_path(&capture.path));
 }
 
 /// [`drain_captures`] against a workspace the caller already holds — the

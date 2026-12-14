@@ -483,6 +483,33 @@ fn a_hook_whose_writes_were_denied_or_that_wrote_nothing_falls_back() {
     );
 }
 
+/// Pins the precondition `outl-tauri-shared`'s `run_read_later` relies on:
+/// a hook whose writes are only partly applied answers `Fallback` and still
+/// grows the log, so the caller has to re-project on the log length and not
+/// on the verdict.
+#[test]
+fn a_partial_write_falls_back_and_still_grows_the_log() {
+    let (mut ws, hlc) = ws();
+    page_with_block(&mut ws, &hlc);
+    let js = "globalThis.__outl_register({ activate(ctx) {
+        ctx.capture.onReadLater(() => {
+            ctx.page.setProp('inbox', 'seen', 'yes');
+            ctx.page.setProp('inbox', 'page-slug', 'forged');
+        });
+    } });";
+    let mut h = host(CAPS, FULL, all_perms(), js);
+    let before = ws.log().len();
+
+    let v = h.dispatch_read_later(&mut ws, &hlc, &event()).unwrap();
+
+    assert_eq!(v, ReadLaterVerdict::Fallback);
+    assert!(ws.log().len() > before, "the valid write is in the log");
+    let model = project::build_read_model(&ws);
+    let inbox = model.pages.iter().find(|p| p.slug == "inbox").unwrap();
+    assert_eq!(inbox.props.get("seen").map(String::as_str), Some("yes"));
+    assert!(!inbox.props.contains_key("page-slug"));
+}
+
 #[test]
 fn a_page_view_sees_today_and_the_pages_of_the_workspace() {
     let (mut ws, hlc) = ws();

@@ -35,8 +35,22 @@ const seq = (...steps) => async (page, fx) => {
   for (const s of steps) await s(page, fx);
 };
 
+/** The demo card's plugin view: a sandboxed frame that shows up after the host answers. */
+const pageViewLink = () => ({ kind: "page", slug: "demo-card" });
+const pageViewReady = async (page) => {
+  await page.locator('iframe[title$="page view"]').waitFor();
+  await page.waitForTimeout(600);
+};
+const showOutline = async (page) => {
+  await pageViewReady(page);
+  await page.getByRole("button", { name: "Show outline", exact: true }).click();
+  await page.waitForTimeout(600);
+};
+
 export const desktopShots = [
   { name: "journal", act: seq(toggleSidebar, parkCursor) },
+  { name: "page-view-rendered", link: pageViewLink, act: pageViewReady },
+  { name: "page-view-outline", link: pageViewLink, act: showOutline },
   { name: "project", act: seq(clickRef("Project Atlas"), parkCursor) },
   { name: "person-backlinks", act: seq(clickRef("@Ana Costa"), parkCursor) },
   { name: "checklist", link: daily(3), act: seq(clickRef("Atlas/Launch checklist"), parkCursor) },
@@ -65,6 +79,8 @@ const tab = (label) => async (page) => {
 
 export const mobileShots = [
   { name: "journal" },
+  { name: "page-view-rendered", link: pageViewLink, act: pageViewReady },
+  { name: "page-view-outline", link: pageViewLink, act: showOutline },
   { name: "project", link: () => ({ kind: "page", slug: "project-atlas" }) },
   { name: "person-backlinks", link: () => ({ kind: "page", slug: "ana-costa" }) },
   { name: "checklist", link: () => ({ kind: "page", slug: "atlas-launch-checklist" }) },

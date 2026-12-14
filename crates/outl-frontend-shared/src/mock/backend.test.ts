@@ -94,6 +94,43 @@ describe("mock backend", () => {
   });
 });
 
+describe("mock page view", () => {
+  type Reply = { view: { html: string } | null; run: { applied: number } };
+  const view = (call: ReturnType<typeof fresh>, slug: string) =>
+    call("plugin_page_view", { slug }) as { kind: string; html: string; commands: string[]; plugin_id: string } | null;
+
+  it("draws demo-card as a rich view with the bump command", () => {
+    const v = view(fresh(), "demo-card");
+    expect(v?.kind).toBe("rich");
+    expect(v?.plugin_id).toBe("page-view-demo");
+    expect(v?.commands).toEqual(["bump"]);
+    expect(v?.html).toContain('<div class="count">3</div>');
+    expect(v?.html).toContain("parent.postMessage");
+  });
+
+  it("opens demo-card with its type, so the client asks for the view", () => {
+    const opened = fresh()("open_page_by_slug", { slug: "demo-card" }) as PageView;
+    expect(opened.page.page_type).toBe("demo-card");
+    expect(opened.page_properties).toContainEqual(["count", "3"]);
+  });
+
+  it("draws nothing for another page", () => {
+    expect(view(fresh(), "outl")).toBeNull();
+  });
+
+  it("bump raises the count and returns the new view", () => {
+    const call = fresh();
+    const reply = call("plugin_page_command", {
+      pluginId: "page-view-demo",
+      slug: "demo-card",
+      command: "bump",
+      argsJson: "{}",
+    }) as Reply;
+    expect(reply.view?.html).toContain('<div class="count">4</div>');
+    expect(view(call, "demo-card")?.html).toContain('<div class="count">4</div>');
+  });
+});
+
 describe("wantsMock", () => {
   it("reads the query string", () => {
     expect(wantsMock("?mock=1")).toBe(true);

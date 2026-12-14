@@ -35,7 +35,7 @@ use std::thread;
 
 use outl_core::hlc::HlcGenerator;
 use outl_core::workspace::Workspace;
-use outl_plugins::{ClientCapabilities, MarketplaceItem, ReadLaterEvent, ReadLaterVerdict};
+use outl_plugins::{ClientCapabilities, MarketplaceItem, ReadLaterEvent};
 use parking_lot::Mutex;
 
 use crate::host::StorageRootProvider;
@@ -44,6 +44,7 @@ use crate::plugin_dto::{
     TransformResultDto, TransformerDto,
 };
 use crate::plugin_thread::run_plugin_thread;
+use crate::read_later::Delivery;
 
 /// A request handed to the plugin thread. Each carries a one-shot reply
 /// channel the thread sends the result back on; the caller blocks on the
@@ -141,7 +142,7 @@ pub(crate) enum PluginRequest {
     /// Hand a prepared read-later capture to the plugins that handle it.
     ReadLater {
         event: ReadLaterEvent,
-        reply: Sender<Result<ReadLaterVerdict, String>>,
+        reply: Sender<Result<Delivery, String>>,
     },
 }
 
@@ -475,7 +476,7 @@ impl PluginService {
     /// it and its intents are applied. `Ok(Fallback)`: nobody handled it,
     /// or a hook threw, so the plain line should land. `Err` means nothing
     /// was decided (thread gone, no workspace) and the capture must stay.
-    pub fn read_later(&self, event: ReadLaterEvent) -> Result<ReadLaterVerdict, String> {
+    pub fn read_later(&self, event: ReadLaterEvent) -> Result<Delivery, String> {
         let (reply, rx) = mpsc::channel();
         self.tx
             .send(PluginRequest::ReadLater { event, reply })

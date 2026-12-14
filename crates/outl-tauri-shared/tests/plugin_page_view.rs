@@ -19,22 +19,27 @@ use outl_tauri_shared::PluginService;
 use parking_lot::Mutex;
 use tempfile::TempDir;
 
-const BUNDLE: &str = r#"
-    globalThis.__outl_register({
-        activate(ctx) {
-            ctx.views.register('reading', (page) => ({
+/// A bundle whose read-later hook is `hook` (a JS function body over `ev`).
+fn bundle(hook: &str) -> String {
+    format!(
+        r#"
+    globalThis.__outl_register({{
+        activate(ctx) {{
+            ctx.views.register('reading', (page) => ({{
                 kind: 'rich',
                 html: '<p>' + page.slug + '</p>',
-            }));
-            ctx.commands.register('bump', (args) => {
+            }}));
+            ctx.commands.register('bump', (args) => {{
                 ctx.ui.notify('bumped ' + (args && args.n));
-            });
-            ctx.capture.onReadLater((ev) => {
-                ctx.page.appendTree('saved', [{ text: ev.url }]);
-            });
-        }
-    });
-"#;
+            }});
+            ctx.capture.onReadLater((ev) => {{ {hook} }});
+        }}
+    }});
+"#
+    )
+}
+
+const APPEND_HOOK: &str = "ctx.page.appendTree('saved', [{ text: ev.url }]);";
 
 fn capabilities() -> ClientCapabilities {
     [
@@ -46,7 +51,7 @@ fn capabilities() -> ClientCapabilities {
     .collect()
 }
 
-fn write_plugin(root: &Path) {
+fn write_plugin(root: &Path, bundle: &str) {
     let dir = root.join(".outl/plugins/_dev/reader");
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(
@@ -66,13 +71,18 @@ fn write_plugin(root: &Path) {
         }"#,
     )
     .unwrap();
-    std::fs::write(dir.join("index.js"), BUNDLE).unwrap();
+    std::fs::write(dir.join("index.js"), bundle).unwrap();
 }
 
 /// A service over an open workspace with a typed page (`shelf`), an untyped
 /// one (`plain`) and the plugin installed.
 fn service(root: &Path) -> PluginService {
-    write_plugin(root);
+    service_with(root, APPEND_HOOK)
+}
+
+/// [`service`] with a read-later hook of the test's choosing.
+fn service_with(root: &Path, hook: &str) -> PluginService {
+    write_plugin(root, &bundle(hook));
     std::fs::create_dir_all(root.join("ops")).unwrap();
     std::fs::create_dir_all(root.join("pages")).unwrap();
     let actor = ActorId::new();
@@ -198,7 +208,10 @@ fn a_read_later_event_reaches_the_hook_and_is_handled() {
         ..ReadLaterEvent::default()
     };
 
-    assert_eq!(plugins.read_later(event), Ok(ReadLaterVerdict::Handled));
+    let delivery = plugins.read_later(event).expect("a decision");
+
+    assert_eq!(delivery.verdict, ReadLaterVerdict::Handled);
+    assert!(!delivery.asset_in_use, "no asset, nothing in use");
 }
 
 #[test]
@@ -217,4 +230,60 @@ fn a_service_with_no_workspace_decides_nothing() {
 
     assert!(plugins.read_later(ReadLaterEvent::default()).is_err());
     assert!(plugins.page_view("shelf".into()).is_none());
+}
+
+const ASSET: &str = "assets/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.md";
+
+fn event_with_asset() -> ReadLaterEvent {
+    ReadLaterEvent {
+        capture_id: "01J".into(),
+        url: "https://example.test/a".into(),
+        asset_path: Some(ASSET.into()),
+        captured_at_ms: 1,
+        journal: "2026-01-01".into(),
+        ..ReadLaterEvent::default()
+    }
+}
+
+/// One write applied and one refused (a reserved key): the verdict is
+/// `Fallback`, but the applied write is in the op log, so the thread has
+/// to put it in the `.md` too, or the next projection of that page would
+/// not agree with the log.
+#[test]
+fn a_partial_write_that_falls_back_is_still_reprojected() {
+    let dir = TempDir::new().unwrap();
+    let plugins = service_with(
+        dir.path(),
+        "ctx.page.setProp('plain', 'seen', 'yes'); ctx.page.setProp('plain', 'page-slug', 'forged');",
+    );
+    let delivery = plugins.read_later(event_with_asset()).expect("a decision");
+
+    assert_eq!(delivery.verdict, ReadLaterVerdict::Fallback);
+    let md = std::fs::read_to_string(dir.path().join("pages/plain.md")).expect("projected");
+    assert!(
+        md.contains("seen:: yes"),
+        "the applied write reached the .md: {md}"
+    );
+    assert!(!md.contains("forged"), "the refused write did not: {md}");
+}
+
+#[test]
+fn a_declined_capture_reports_whether_the_workspace_references_its_asset() {
+    let dir = TempDir::new().unwrap();
+
+    // The hook wrote the asset's path into a property, then a refused key.
+    let kept = service_with(
+        dir.path(),
+        "ctx.page.setProp('plain', 'asset', ev.assetPath); ctx.page.setProp('plain', 'page-slug', 'x');",
+    );
+    let referenced = kept.read_later(event_with_asset()).expect("a decision");
+    assert_eq!(referenced.verdict, ReadLaterVerdict::Fallback);
+    assert!(referenced.asset_in_use, "a property names the asset");
+
+    // A hook that took nothing leaves the asset an orphan.
+    let other = TempDir::new().unwrap();
+    let idle = service_with(other.path(), "");
+    let orphan = idle.read_later(event_with_asset()).expect("a decision");
+    assert_eq!(orphan.verdict, ReadLaterVerdict::Fallback);
+    assert!(!orphan.asset_in_use);
 }

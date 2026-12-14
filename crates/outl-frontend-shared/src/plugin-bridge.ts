@@ -65,3 +65,42 @@ export function acceptBridgeMessage(
   }
   return { command, args };
 }
+
+/** Most bridge messages one frame may have accepted in a rolling second. */
+export const MAX_BRIDGE_MESSAGES_PER_SECOND = 20;
+
+export interface BridgeRateLimitOptions {
+  max?: number;
+  windowMs?: number;
+  /** The clock, in milliseconds; injected so a test does not wait. */
+  now?: () => number;
+}
+
+/**
+ * A sliding-window limiter for one frame's bridge messages.
+ *
+ * {@link acceptBridgeMessage} says whether a message is *well formed*; this
+ * says whether the frame is asking too often. A hostile page that loops on
+ * `postMessage` would otherwise spend an IPC round-trip per message. Only
+ * accepted messages are recorded, so a flood that is being dropped does not
+ * extend its own lockout.
+ */
+export function createBridgeRateLimit({
+  max = MAX_BRIDGE_MESSAGES_PER_SECOND,
+  windowMs = 1000,
+  now = Date.now,
+}: BridgeRateLimitOptions = {}) {
+  let accepted: number[] = [];
+  return {
+    allow(): boolean {
+      const t = now();
+      accepted = accepted.filter((at) => t - at < windowMs);
+      if (accepted.length >= max) return false;
+      accepted.push(t);
+      return true;
+    },
+    reset() {
+      accepted = [];
+    },
+  };
+}

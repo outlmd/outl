@@ -121,12 +121,18 @@ fn v6_is_public(ip: Ipv6Addr) -> bool {
     let unique_local = (s[0] & 0xfe00) == 0xfc00; // fc00::/7
     let link_local = (s[0] & 0xffc0) == 0xfe80; // fe80::/10
     let documentation = s[0] == 0x2001 && s[1] == 0x0db8; // 2001:db8::/32
+    let site_local = (s[0] & 0xffc0) == 0xfec0; // fec0::/10, deprecated but still routable on some stacks
+    let teredo = s[0] == 0x2001 && s[1] == 0; // 2001::/32, tunnels to an IPv4 the host never vetted
+    let discard = s[0] == 0x0100 && s[1..4] == [0, 0, 0]; // 100::/64
     !(ip.is_unspecified()
         || ip.is_loopback()
         || ip.is_multicast()
         || unique_local
         || link_local
-        || documentation)
+        || documentation
+        || site_local
+        || teredo
+        || discard)
 }
 
 /// Check the host of `url` and return what the client must be pinned to.
@@ -223,6 +229,12 @@ mod tests {
             "fd12:3456::1",
             "fe80::1",
             "ff02::1",
+            "fec0::1",
+            "feff::1",
+            "2001::1",
+            "2001:0:4136:e378::1",
+            "100::1",
+            "100::ffff:1",
             "::ffff:127.0.0.1",
             "::ffff:10.0.0.1",
             "::ffff:169.254.169.254",
@@ -245,6 +257,8 @@ mod tests {
             "100.63.255.255",
             "100.128.0.1",
             "2606:4700:4700::1111",
+            "2001:4860::8888",
+            "100:0:0:1::1",
             "::ffff:8.8.8.8",
         ] {
             assert!(is_public(ip(raw)), "{raw} must be allowed");

@@ -99,6 +99,39 @@ pub fn write_read_later(
     )
 }
 
+/// How many times a read-later capture may fail to deliver before the
+/// drain gives up on it and lands the `text` line.
+pub const MAX_READ_LATER_ATTEMPTS: u32 = 3;
+
+/// The counter file that sits beside a capture: `<ULID>.attempts`.
+///
+/// It is a sibling and never part of the record, because the inbox is
+/// written by processes this crate did not run (an iOS extension) and the
+/// record format must stay byte-identical. `pending_captures` only reads
+/// `<ULID>.json`, so the counter can never be mistaken for a capture, and
+/// `remove_capture` deletes it with the capture on every drain.
+pub(super) fn attempts_path(capture: &Path) -> PathBuf {
+    capture.with_extension("attempts")
+}
+
+/// Failed deliveries recorded for `capture`. A missing or unreadable
+/// counter reads as 0: the cap is a courtesy to the user, so a damaged
+/// file must not freeze a link.
+pub fn read_later_attempts(capture: &Path) -> u32 {
+    std::fs::read_to_string(attempts_path(capture))
+        .ok()
+        .and_then(|s| s.trim().parse().ok())
+        .unwrap_or(0)
+}
+
+/// Count one more failed delivery for `capture` and return the new total.
+/// Written atomically, so a crash leaves the old count or the new one.
+pub fn record_read_later_attempt(capture: &Path) -> std::io::Result<u32> {
+    let next = read_later_attempts(capture).saturating_add(1);
+    outl_md::atomic::write_atomic(attempts_path(capture), next.to_string().as_bytes())?;
+    Ok(next)
+}
+
 /// `http://` or `https://` (scheme case-insensitive), a non-empty host,
 /// and no whitespace or control character anywhere: a link is one token,
 /// and `text` has to stay the one line it becomes.

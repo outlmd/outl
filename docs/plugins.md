@@ -229,7 +229,7 @@ The **host** fetches, and only a URL you captured yourself (`outl capture --read
 
 Because nobody approved that URL per domain, the fetch asks a different question on every hop: is this address public?
 
-- It refuses private, loopback, link-local and CGNAT addresses, and every other non-public range, so a link cannot aim outl at your router, a local service or a cloud metadata endpoint.
+- It refuses private, loopback, link-local and CGNAT addresses, and every other non-public range (including IPv6 site-local `fec0::/10`, Teredo `2001::/32` and the discard prefix `100::/64`), so a link cannot aim outl at your router, a local service or a cloud metadata endpoint.
 - It connects only to the address it vetted, so a name that answers differently the second time cannot slip through.
 - It refuses an `https` to `http` downgrade and any scheme but `http` and `https`.
 - It sends no cookies, no credentials and no header but a fixed `User-Agent`, and ignores any proxy.

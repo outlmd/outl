@@ -19,22 +19,22 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 - **A plugin can draw a whole page, and the page can act, with plugin API 1.1.**
   A page whose `type::` a plugin declared (`contributes.pageViews`, capability `page-view`) opens as the plugin's view instead of the outline, with a button to flip back.
-  On the desktop and mobile apps the view is a sandboxed iframe whose buttons can run the plugin's own commands.
-  It posts `{ type: "outl:command", command, args }`, and outl runs only a declared command, from that frame, with a JSON object under 16 KiB.
+  On the desktop and mobile apps the view is a sandboxed iframe whose buttons can run the plugin's own commands, and a Content-Security-Policy keeps its script from fetching anything.
+  It posts `{ type: "outl:command", command, args }`, and outl runs only a declared command, from that frame, with a JSON object under 16 KiB, at most 20 messages a second.
   The TUI shows the view's `text` form (`g w`, and a note when the view is rich only), and `outl plugin view <id> <slug>` prints it ([Plugin API → Page views](docs/plugin-api.md#page-views-api-11), [RFC 0723](docs/rfcs/0723-plugin-api-1-1.md)).
 
 - **Plugins can read and write properties and ask for today's journal.**
   `ctx.page.setProp` and `ctx.blocks.setProp` set or clear one `key:: value` property (needs `write-page`), and blocks and pages in a plugin's snapshot carry a `props` map.
-  Keys outl keeps for itself (`page-*`, the backlinks view and section folds, `from-template`, `source-hash`) are refused, and a key or value that would break the `.md` is refused too.
+  Keys outl keeps for itself (`page-*`, the backlinks view and section folds, `from-template`, `source-hash`) are refused, and so is a key outside letters, digits, `_` and `-` or a value that would break the `.md`.
   `ctx.page.today()` answers with today's journal slug instead of throwing, and a command handler receives the `args` a page view sent ([Plugin API → Properties](docs/plugin-api.md#properties-api-11)).
 
 - **Save a link to read later, and a plugin files the article.**
   `outl capture --read <url>` writes a link into the capture inbox.
   The next time the desktop, mobile or TUI client drains it, outl fetches the page itself, extracts the article and stores the cleaned Markdown as `assets/<hash>.md`.
   It then hands the article to a plugin that registered `ctx.capture.onReadLater` (capability `capture:read-later`).
-  With no such plugin, or if its hook fails, the link lands in the journal as a plain line, as before.
+  With no such plugin, if its hook fails, or after three failed deliveries, the link lands in the journal as a plain line, as before, and the stored article is removed if nothing references it.
   A plugin gets no network access from this: outl fetches only a link you saved.
-  It refuses private, loopback, link-local and CGNAT addresses and an `https` to `http` downgrade ([Plugins → What read-later fetches](docs/plugins.md#what-read-later-fetches)).
+  It refuses private, loopback, link-local, CGNAT and other non-public addresses and an `https` to `http` downgrade ([Plugins → What read-later fetches](docs/plugins.md#what-read-later-fetches)).
   The iOS share extension's "Read later" option is not part of this change ([Mobile capture](docs/mobile-capture.md#read-later-links)).
 
 - **A new example plugin, [Page View Demo](docs/plugin-examples/page-view-demo.md),** shows all of the above.

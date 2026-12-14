@@ -8,6 +8,7 @@ import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PluginPageViewDto } from "@outl/shared/api/plugins";
+import { PAGE_VIEW_CSP_META } from "@outl/shared/plugins/page-view-csp";
 
 const pluginPageView = vi.fn();
 const pluginPageCommand = vi.fn();
@@ -107,10 +108,38 @@ describe("PluginPageView", () => {
     expect(f).not.toBeNull();
     expect(f?.getAttribute("sandbox")).toBe("allow-scripts");
     expect(f?.outerHTML).not.toContain("allow-same-origin");
-    expect(f?.getAttribute("srcdoc")).toBe("<p>board</p>");
+    expect(f?.getAttribute("srcdoc")).toBe(`${PAGE_VIEW_CSP_META}<p>board</p>`);
     expect(f?.hasAttribute("src")).toBe(false);
     expect(f?.style.pointerEvents).not.toBe("none");
     expect(outline()).toBeNull();
+  });
+
+  it("starts the srcdoc with the CSP meta, after <head> when the plugin has one", async () => {
+    pluginPageView.mockResolvedValue(rich());
+    await mount();
+    expect(frame()?.srcdoc.startsWith(PAGE_VIEW_CSP_META)).toBe(true);
+    dispose?.();
+    document.body.innerHTML = "";
+    pluginPageView.mockResolvedValue(rich({ html: "<head><title>t</title></head><p>x</p>" }));
+    await mount();
+    expect(frame()?.srcdoc).toBe(`<head>${PAGE_VIEW_CSP_META}<title>t</title></head><p>x</p>`);
+  });
+
+  it("drops a flood of declared commands past the rate limit", async () => {
+    pluginPageView.mockResolvedValue(rich());
+    pluginPageCommand.mockResolvedValue(reply(rich()));
+    await mount();
+    const win = frame()!.contentWindow;
+    for (let i = 0; i < 30; i++) {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          source: win as MessageEventSource,
+          data: { type: "outl:command", command: "refresh" },
+        }),
+      );
+    }
+    await flush();
+    expect(pluginPageCommand).toHaveBeenCalledTimes(20);
   });
 
   it("draws a text view read-only, without a frame", async () => {
@@ -163,7 +192,7 @@ describe("PluginPageView", () => {
       "refresh",
       JSON.stringify({ n: 2 }),
     );
-    expect(frame()?.getAttribute("srcdoc")).toBe("<p>updated</p>");
+    expect(frame()?.getAttribute("srcdoc")).toBe(`${PAGE_VIEW_CSP_META}<p>updated</p>`);
   });
 
   it("falls back to the outline when the command leaves no view", async () => {

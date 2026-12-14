@@ -357,8 +357,9 @@ Plugins read them from the snapshot and write them with `setProp`.
   `ctx.page.setProp(slug, key, value)` and `ctx.blocks.setProp(id, key, value)` set one property, and `value` `null` clears it.
   Like every write it is buffered and applied after your handler returns, so a read in the same turn does not see it, and it needs `write-page`.
   A write on a page that does not exist yet needs `ctx.page.create(slug)` (or `appendTree`) earlier in the same turn: intents apply in order.
-- **A key is one token and a value is one line.**
-  A key with `::`, whitespace or a newline, an empty key, and a value with a newline are refused with a recorded error, because they would start a second line in the `.md` that the parser reads as something else.
+- **A key is `[A-Za-z0-9_-]+` and a value is one line.**
+  An empty key, a key with any other character (`.`, `/`, `:`, whitespace, a non-ASCII letter), and a value with a newline are refused with a recorded error, because they would start a second line in the `.md` or parse as something other than the key you wrote.
+  Reading is not restricted: a property a user wrote as `my.key:: x` still shows up in `props`, you just cannot write that key back.
 - **Reserved keys are refused, and never shown.**
   outl keeps these for itself: `page-slug`, `page-kind`, `page-source`, `page-frontmatter`, every `outl-backlinks-*` and `outl-section-fold-*` key, `from-template` and `source-hash`.
   Writing or clearing one is a recorded error (``property key `x` is reserved by outl``), compared case-insensitively.
@@ -400,7 +401,10 @@ ctx.views.register("demo-card", (page) => {
 
 #### The bridge
 
-A rich view is an iframe with `sandbox="allow-scripts"` and **no** `allow-same-origin`, so it has no access to the app, the workspace or the network.
+A rich view is an iframe with `sandbox="allow-scripts"` and **no** `allow-same-origin`, so it has no access to the app or the workspace.
+The client also puts a Content-Security-Policy meta first in your document: `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:`.
+Inline script, inline style and `data:` images work; `fetch`, XHR, WebSocket and anything loaded from a URL (scripts, stylesheets, fonts, images) do not, so ship a self-contained document.
+The frame can still navigate itself to another URL, so do not put anything in the document you would not show a site you link to.
 It asks the host to do something by posting one message to its parent:
 
 ```js
@@ -417,6 +421,7 @@ The host runs the plugin's command handler with `args`, applies its writes, and 
 | `args` is a JSON object (or absent, meaning `{}`) | Dropped. An array, a string or `null` is refused. |
 | `args` is at most **16 KiB** of JSON | Dropped. |
 | The plugin holds `page-view` on this client | Refused. |
+| No more than **20** accepted messages per second per frame | The rest are dropped until the window moves on. Only accepted messages count. |
 
 The client drops a bad message before it spends an IPC round trip.
 `PluginHost::run_bridge_command` then re-checks the capability, the command and the args, so a client cannot widen what a view may ask for.
@@ -471,9 +476,14 @@ ctx.capture.onReadLater(async (ev) => {
   The same happens when the hook wrote nothing, or when a write was denied (no `write-page`) or failed: the host counts a capture as taken only when every write applied and at least one did.
   A replay your hook dedupes away therefore also lands the line, which costs a line and never the link.
   Without a registered hook (or without the capability on that client) the link lands as that line too.
+- **A delivery that keeps failing becomes the line after three tries.**
+  If the host cannot deliver (the plugin thread is gone, the hook cannot be called), the capture stays in the inbox and the next drain tries again, up to three attempts counted per capture file, across restarts.
+  After the third the host lands the captured link as a journal line.
+  If your hook applied some writes and others were refused, the verdict is the plain line too, and the writes that applied stay in the workspace and in the `.md`.
+  When the line lands and nothing references the stored article, the host deletes the `assets/<sha256>.md` it created.
 - **You never choose the URL and never touch the network.**
   `capture:read-later` grants no network access, `network:*` stays rejected, and `ctx.net` is unchanged.
-  The host fetches only a URL the user captured and refuses private, loopback, link-local and CGNAT addresses and an `https` to `http` downgrade; the rules are in [Plugins → What read-later fetches](plugins.md#what-read-later-fetches).
+  The host fetches only a URL the user captured and refuses private, loopback, link-local, CGNAT and other non-public addresses and an `https` to `http` downgrade; the rules are in [Plugins → What read-later fetches](plugins.md#what-read-later-fetches).
 - **The article is a file, not blocks.**
   Link to `assetPath` from a block (`[Saved article](assets/….md)`) instead of copying the text into the op log.
   The reason is [RFC 0723](rfcs/0723-plugin-api-1-1.md).

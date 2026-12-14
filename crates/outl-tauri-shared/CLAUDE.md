@@ -360,6 +360,17 @@ The drain is a command that holds the workspace lock per capture, so it hands th
   A second copy of any of them here is a bridge a client can widen.
 - **A handled link is counted in `landed`, and drops the backlink index.**
   The plugin wrote on the worker, where there is no host to invalidate through, so the drain does it when it consumes the verdict.
+- **A link that keeps failing becomes its line.**
+  The worker counts a failed or panicked delivery in `<ULID>.attempts` beside the capture (`outl_actions::capture::record_read_later_attempt`, not for `workspace_loading`), and `verdict_for` answers `Fallback` at `MAX_READ_LATER_ATTEMPTS` (3).
+  The count lives on disk so a restart does not reset it, and `remove_capture` deletes it with the capture.
+  Guard: `three_failed_deliveries_turn_the_link_into_its_line`, `the_attempt_count_survives_a_restart`.
+- **A `Fallback` removes the article `prepare` stored, unless something holds it.**
+  `run_read_later` answers `Delivery { verdict, asset_in_use }`, asking `outl_actions::asset::is_asset_referenced` under the workspace lock it already holds (one pass, once per declined capture).
+  The worker deletes `assets/<hash>.md` only when `asset_in_use` is false and no other running job noted the same asset in the table.
+  A failed delivery keeps its asset, and two declines racing can both keep it: an orphan, never a loss.
+- **`run_read_later` re-projects when the op log grew, whatever the verdict.**
+  A hook with one applied write and one refused answers `Fallback` with the write in the log, so the check is `ws.log().len()` before and after, not `Handled`.
+  Guard: `a_partial_write_that_falls_back_is_still_reprojected` (here) and `a_partial_write_falls_back_and_still_grows_the_log` (`outl-plugins`).
 - **No handler means the drain as it was.**
   A host without `AppHost::read_later()`, or a handler cache that says `false`, answers `Fallback` in the same drain.
   The cache is `None` until the plugin host's first load, and `None` is *not* `false`: the drain queues, and the worker finds out.

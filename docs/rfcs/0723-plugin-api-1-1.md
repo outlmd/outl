@@ -42,8 +42,10 @@ It is applied through `outl_actions::page::set_property`, so a property is an or
 That is invariant 7: it converges like any other edit, stamped `plugin:<id>@<device>`.
 `write-page` gates it like every mutation.
 `is_reserved_prop_key` refuses the keys outl keeps for itself (`page-*`, `outl-backlinks-*`, `outl-section-fold-*`, `from-template`, `source-hash`).
-`check_key_value` refuses a key or a value that would corrupt the `.md`.
-The snapshot gains `props` on blocks and pages through the same predicate (`snapshot_value`), so what a plugin may read matches what it may write.
+`check_key_value` refuses a value that would corrupt the `.md`, and a key outside `[A-Za-z0-9_-]+`.
+The charset is narrower than what the `.md` dialect reads back, because a `.`, `/`, `:` or a non-ASCII letter parses somewhere and not always as the key the plugin wrote.
+The snapshot gains `props` on blocks and pages through the same predicate (`snapshot_value`), so what a plugin may read about **reserved** keys matches what it may write.
+It reads a key outside the write charset (a user wrote `my.key:: x` by hand) without being able to write one back.
 
 **B. `ctx.page.today()`.**
 The snapshot carries `today`, computed by the owner the clients use for "today's journal" (`outl_actions::dates::journal_slug(clock::today())`), so a plugin never computes a date and `[calendar] timezone` is honoured.
@@ -55,6 +57,13 @@ It was typed in 1.0 and threw; it now answers.
 Only then does it build the workspace read model, so the view function can read through `ctx.*`.
 The function returns `{ kind: "rich", html }`, `{ kind: "text", content }` or `null`.
 Desktop and mobile draw `rich` in a persistent iframe (`sandbox="allow-scripts"`, never `allow-same-origin`) with a toggle back to the outline.
+The Tauri CSP is `null`, so the sandbox alone would let the plugin's script fetch any host.
+Both clients therefore pass the html through `withPageViewCsp` (`@outl/shared/plugins/page-view-csp`) before it becomes `srcdoc`.
+It puts `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">` first in the document: at the start of `<head>` when the html opens with a bare `<head>` (after an optional `<!doctype html>` and bare `<html>`), otherwise as a prefix, tags with attributes included, so a plugin cannot place markup before it.
+That blocks `fetch`, XHR, WebSocket, external scripts, styles, fonts and images, and leaves inline script, inline style and `data:` images.
+The residual risk is navigation: the frame can still set its own `location` to another URL and carry data in it.
+`sandbox` without `allow-top-navigation` keeps it from navigating the app, not from navigating itself.
+The `ui-render` and `content-transformer:rich` iframes do not get the policy in this change.
 The TUI draws `text` (`g w`) and shows a one-line note for `rich`, and `outl plugin view <id> <slug>` prints `text`.
 `outl_shortcuts` records the verdict per client (`Action::TogglePluginPageView`, `Capability::PluginPageView`), so the difference has an owner (invariant 12).
 
@@ -63,7 +72,8 @@ A sandboxed frame cannot call the host, so it posts `{ type: "outl:command", com
 `PluginHost::run_bridge_command` is the single owner of what that may do: the plugin holds `page-view`, `command` is declared in `contributes.commands`, `args` is a JSON object of at most 16 KiB (`MAX_BRIDGE_ARGS_BYTES`).
 It then runs the command through the ordinary turn with `args` (a command handler is now `(args?) => …`; palette runs pass `undefined`) and re-renders the view.
 The clients re-check before they spend an IPC round trip, through `acceptBridgeMessage` in `@outl/shared/plugin-bridge`, which also requires the message to come from that frame's window.
-They add no rule of their own.
+They add no rule of their own, with one exception that is not about what a command may do: the shared gate accepts at most 20 messages per second per frame (`createBridgeRateLimit`, `MAX_BRIDGE_MESSAGES_PER_SECOND`) and drops the rest, so a view stuck in a loop cannot turn the bridge into a stream of IPC calls and plugin turns.
+Only accepted messages count, and a new frame starts with an empty window.
 
 **E. The read-later hook, with the host doing the fetch.**
 `capture:read-later` plus `ctx.capture.onReadLater(cb)`.
@@ -74,7 +84,19 @@ It asks "is this address public?" on every hop and connects only to the address 
 It refuses an `https` to `http` downgrade, sends no cookies and no header but a fixed `User-Agent`, and caps the body at 8 MiB and the whole exchange at 60 s.
 It extracts the article with `dom_smoothie` and stores the cleaned Markdown as a content-addressed asset.
 The plugin receives metadata and the asset path.
-`network:*` stays rejected, `ctx.net` is unchanged, and a plugin cannot make a request.
+`network:*` stays rejected, `ctx.net` is unchanged, and the plugin names no URL.
+The "is this address public" check also refuses IPv6 site-local (`fec0::/10`), Teredo (`2001::/32`) and the discard prefix (`100::/64`), on top of the ranges above.
+
+Three rules keep the drain honest about failure:
+
+- **A delivery that fails is retried at most three times.**
+  The count lives in `<ULID>.attempts` beside the capture (`outl_actions::capture::read_later_attempts`), so a restart does not reset it, and `remove_capture` deletes it with the capture.
+  At three, the drain lands the `text` line.
+  A failure because the workspace was still opening is not counted.
+- **A hook that applied some writes and had others refused still answers `Fallback`**, and the writes it applied are in the op log.
+  The plugin thread re-projects the `.md` whenever the log length changed across the turn, whatever the verdict, so the file agrees with the log.
+- **On `Fallback` the article `prepare` stored is removed** (`assets/<64 hex>.md` only), unless a block or property references it (asked on the plugin thread, which already holds the workspace lock) or a capture running at the same time stored the same bytes.
+  A delivery that failed keeps its asset, because the next attempt dedupes onto it.
 
 **F. Where the article lives: `assets/<sha256>.md`.**
 The bytes are an asset, not blocks, for [RFC 0202](0202-file-assets.md)'s reasons.
@@ -205,7 +227,8 @@ A fetch costs up to 60 s of a worker thread per link, sequentially.
   Wiring it is its own change, because it starts refusing plugins that lied about their range.
 - **The TUI build enables `read-later`**, which pulls `dom_smoothie` into the terminal binary.
   The `outl` CLI does not drain captures, so it stays without.
-- **Desktop screenshots of the view are not included.**
-  They could not be taken in the environment this was written in; the iframe behaviour is covered by the component tests instead.
+- **Screenshots of the view are not captured here.**
+  `scripts/screenshots` has `page-view-rendered` and `page-view-outline` shots over the `?mock=1` backend (the `demo-card` page), which need Playwright.
+  The iframe behaviour, the policy meta and the rate limit are covered by the component and helper tests, under happy-dom, so the policy is not proven in a real WebKit.
 - **Page-view rendering cost beyond the read model** (a view that wants backlinks, or a page's embeds) is not offered; it would need its own snapshot field and its own budget.
   Sharing one read model across the render and the bridge re-render is a possible follow-up if a view on a very large graph shows up in a profile.

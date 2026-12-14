@@ -32,16 +32,24 @@ pub(crate) fn is_reserved_prop_key(key: &str) -> bool {
 
 /// Validate a `SetProp` key and value, returning the refusal text.
 ///
-/// A key is a single token (no `::`, no whitespace around it, no newline); a
-/// value is one line, because a newline would start a second `.md` line the
-/// parser reads as something else.
+/// A key is letters, digits, `_` and `-` only, which is narrower than what the
+/// `.md` dialect reads back (a `.`, `/`, `:` or a non-ASCII letter all parse
+/// somewhere, and not always as the key the plugin wrote). Reading keys outside
+/// that set still works; only writing is restricted. A value is one line,
+/// because a newline would start a second `.md` line the parser reads as
+/// something else.
 pub(crate) fn check_key_value(key: &str, value: Option<&str>) -> Result<(), String> {
     let k = key.trim();
     if k.is_empty() {
         return Err("property key must not be empty".into());
     }
-    if k.contains("::") || k.contains(['\n', '\r']) || k.chars().any(char::is_whitespace) {
-        return Err(format!("property key `{k}` must be one token without `::`"));
+    if !k
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    {
+        return Err(format!(
+            "property key `{k}` must be letters, digits, `_` or `-`"
+        ));
     }
     if is_reserved_prop_key(k) {
         return Err(format!("property key `{k}` is reserved by outl"));
@@ -98,7 +106,28 @@ mod tests {
         assert!(check_key_value("a::b", Some("x")).is_err());
         assert!(check_key_value("a b", Some("x")).is_err());
         assert!(check_key_value("a", Some("x\ny")).is_err());
+        assert!(check_key_value("a", Some("x\r")).is_err());
+        assert!(check_key_value("a\nb", Some("x")).is_err());
         assert!(check_key_value("a", None).is_ok());
         assert!(check_key_value("a", Some("x")).is_ok());
+    }
+
+    #[test]
+    fn a_key_outside_letters_digits_underscore_and_dash_is_refused() {
+        for k in [
+            "a.b", "a/b", "título", "a:b", "a b", "a;b", "a=b", "[x]", "😀",
+        ] {
+            let err = check_key_value(k, Some("x")).unwrap_err();
+            assert!(err.contains("letters, digits"), "{k}: {err}");
+        }
+        for k in ["count", "read_at", "my-key", "K2", " padded "] {
+            assert!(check_key_value(k, Some("x")).is_ok(), "{k}");
+        }
+    }
+
+    #[test]
+    fn the_charset_check_does_not_hide_the_reserved_refusal() {
+        let err = check_key_value("page-slug", Some("x")).unwrap_err();
+        assert!(err.contains("reserved"), "{err}");
     }
 }

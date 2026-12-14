@@ -22,6 +22,8 @@ use crate::plugin_dto::{PluginPageViewDto, PluginRunDto};
 use crate::plugin_service::{
     BridgeCommandOutcome, PluginRequest, ReadLaterCache, SyncHooksOutcome,
 };
+use crate::read_later::Delivery;
+use crate::state::ERR_LOADING;
 
 /// The plugin thread's event loop. Owns the `PluginHost` (and thus the
 /// Boa `Context`) for its entire lifetime — nothing here ever moves the
@@ -399,15 +401,19 @@ fn run_read_later<R: StorageRootProvider>(
     storage_root: &R,
     hlc: &HlcGenerator,
     event: &ReadLaterEvent,
-) -> Result<ReadLaterVerdict, String> {
+) -> Result<Delivery, String> {
     let mut guard = workspace.lock();
     let Some(ws) = guard.as_mut() else {
-        return Err("workspace_loading".to_string());
+        return Err(ERR_LOADING.to_string());
     };
-    let verdict = host
+    let before = ws.log().len();
+    let dispatched = host
         .dispatch_read_later(ws, hlc, event)
-        .map_err(|e| e.to_string())?;
-    if verdict == ReadLaterVerdict::Handled {
+        .map_err(|e| e.to_string());
+    // Whatever the verdict, and before the `?`: a hook whose writes were
+    // only partly applied answers `Fallback` with part of its work already
+    // in the op log, and the `.md` has to agree with the log.
+    if ws.log().len() != before {
         for failure in reproject(ws, storage_root) {
             warn!(
                 "markdown projection failed after read-later: {}",
@@ -415,7 +421,18 @@ fn run_read_later<R: StorageRootProvider>(
             );
         }
     }
-    Ok(verdict)
+    let verdict = dispatched?;
+    // One pass over the tree, once per declined capture, never polled. Asked
+    // after the hook ran, because a partial write may now mention the asset.
+    let asset_in_use = verdict == ReadLaterVerdict::Fallback
+        && event
+            .asset_path
+            .as_deref()
+            .is_some_and(|rel| outl_actions::asset::is_asset_referenced(ws, rel));
+    Ok(Delivery {
+        verdict,
+        asset_in_use,
+    })
 }
 
 /// Dispatch the `onOp` sweep under the workspace lock, re-projecting if a

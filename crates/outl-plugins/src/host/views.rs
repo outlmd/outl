@@ -2,8 +2,12 @@
 //! that are not "run a command" or "an op happened".
 //!
 //! - A **page view** is a plugin function from a page (slug, title, props and
-//!   blocks) to a document a client shows in place of the outline. It is
-//!   rendered against that one page only; it never sees the whole graph.
+//!   blocks) to a document a client shows in place of the outline. The page
+//!   arrives as the function's argument, but the view is **not** sandboxed to
+//!   it: its `ctx` reads the same read model as any turn (every page with its
+//!   props, every block with its text, and the templates, see
+//!   `build_read_model`). Its scope is "one page as the argument", not "one
+//!   page visible".
 //! - The **bridge** is how an interactive (rich) view asks the host to run one
 //!   of the plugin's own commands. [`PluginHost::run_bridge_command`] is the
 //!   single owner of what the bridge accepts, so a client cannot widen it.

@@ -162,8 +162,9 @@ Three additions, each with one owner and each a place a client could widen what 
 
 **Reserved property keys are refused on write and hidden on read.**
 `host::props::is_reserved_prop_key` is the single predicate: the page model's book-keeping (`outl_actions::tree::is_page_model_key`), `outl-backlinks-*`, `outl-section-fold-*`, `from-template` and `source-hash`, compared case-insensitively.
-`check_key_value` also refuses an empty key, a key with `::` or whitespace, and a value with a newline, because a property is a line in the user's `.md`.
-`snapshot_value` applies the same predicate to what the snapshot shows, so what a plugin may read matches what it may write.
+`check_key_value` also refuses an empty key, a key outside `[A-Za-z0-9_-]+` and a value with a newline, because a property is a line in the user's `.md` and anything else in a key parses somewhere the plugin did not mean.
+Reading is wider than writing on purpose: `snapshot_value` only hides reserved keys.
+`snapshot_value` applies the same predicate to what the snapshot shows, so what a plugin may read about reserved keys matches what it may write.
 Adding a hand-written second key list is the thing to refuse in review: a plugin that can write `page-slug` can forge a page's identity, and one that can write `outl-backlinks-filter` can rewrite a view that converges across devices.
 Guarded by `every_reserved_family_is_refused` and `keys_and_values_that_would_corrupt_the_md_are_refused` (`host/props.rs`), and `a_reserved_key_is_refused_with_a_turn_error_for_every_family`, `set_prop_is_denied_without_write_page` (`host_tests_v11.rs`).
 
@@ -245,7 +246,7 @@ It is a second fetch path with a different question per hop.
 - **Every hop is re-vetted, and the client connects only to the address that was vetted.**
   The host is resolved with `ToSocketAddrs` on a bounded thread, any non-public answer refuses the host, and the client is built per hop with `resolve(host, vetted_addr)` so a second lookup cannot answer differently (DNS rebinding).
   An IP-literal host is vetted directly; `http://2130706433/` is already `127.0.0.1` by the time the URL parser hands it over.
-- **"Public" is `ip::is_public`:** refuses loopback, RFC 1918, link-local (`169.254/16`, `fe80::/10`), CGNAT (`100.64/10`), unspecified, broadcast, multicast, `0/8`, `240/4`, ULA (`fc00::/7`), documentation ranges, and IPv6 that wraps IPv4 (`::ffff:`, `::a.b.c.d`, `64:ff9b::/96`, `2002::/16`) judged as the IPv4 it carries.
+- **"Public" is `ip::is_public`:** refuses loopback, RFC 1918, link-local (`169.254/16`, `fe80::/10`), CGNAT (`100.64/10`), unspecified, broadcast, multicast, `0/8`, `240/4`, ULA (`fc00::/7`), IPv6 site-local (`fec0::/10`), Teredo (`2001::/32`), the discard prefix (`100::/64`), documentation ranges, and IPv6 that wraps IPv4 (`::ffff:`, `::a.b.c.d`, `64:ff9b::/96`, `2002::/16`) judged as the IPv4 it carries.
   Hand-rolled because `IpAddr::is_global` is still unstable.
 - **Redirects are driven in `fetch::get_html`, never by a reqwest `Policy`**, for the reason in non-negotiable 6.
   Max 10 hops, https to http refused, non-http schemes refused, one 60 s deadline across all hops.
