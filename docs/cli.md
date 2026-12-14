@@ -398,7 +398,7 @@ Each block hit carries its page, its full id and the `blk-` handle, which is wha
 A property filter takes `key=value` or a bare `key` for "carries this property at all"; `key=` with nothing after it is rejected rather than read as a wildcard, because `--not-prop status=` meaning "drop every page with a status" is not what anyone typed it for.
 The MCP tool spells the two as the arrays `not_tags` / `not_props` (a bare string works as a one-element list).
 
-**`outl query` filters pages; the ` ```query ` fence filters blocks** ([`query.md`](query.md)).
+**`outl query` filters pages; the ` ```query ` fence filters blocks** ([`query.md`](query.md)), and the fence skips blocks on template pages unless it says `templates: include`.
 They share a name and not a matcher, in three ways worth knowing before you trust a negative:
 
 - `--tag=ops` matches `#ops` **exactly and case-sensitively** — `#ops/deploy` and `#Ops` are different tags. The fence's `tag: ops` matches both. A leading `#` is accepted on either (`--tag '#ops'`).

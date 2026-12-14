@@ -233,6 +233,45 @@ fn derive_reads_page_metadata_off_the_tree() {
 }
 
 #[test]
+fn derive_flags_template_pages_like_the_disk_build() {
+    let mut f = Fixture::new();
+    let tpl = f.page("templates-x", "templates/x");
+    set_property(
+        &mut f.workspace,
+        &f.hlc,
+        tpl,
+        "template",
+        Some(PropValue::Text("x".into())),
+    )
+    .unwrap();
+    let blank = f.page("blank", "Blank");
+    set_property(
+        &mut f.workspace,
+        &f.hlc,
+        blank,
+        "template",
+        Some(PropValue::Text("  ".into())),
+    )
+    .unwrap();
+    let plain = f.page("plain", "Plain");
+    for p in [tpl, blank, plain] {
+        f.block(p, "TODO a");
+        f.project(p);
+    }
+
+    let derived = f.derived();
+    let disk = WorkspaceIndex::build(f.root());
+    for (slug, want) in [("templates-x", true), ("blank", false), ("plain", false)] {
+        assert_eq!(
+            derived.by_slug(slug).unwrap().is_template,
+            want,
+            "derive {slug}"
+        );
+        assert_eq!(disk.by_slug(slug).unwrap().is_template, want, "disk {slug}");
+    }
+}
+
+#[test]
 fn derive_skips_root_children_that_are_not_pages() {
     let mut f = Fixture::new();
     let page = f.page("notes", "Notes");

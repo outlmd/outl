@@ -223,6 +223,14 @@ fn js_value_to_query_params(
     ] {
         *slot = optional_string(&obj, key, ctx)?;
     }
+    let flag = obj
+        .get(js_string!("includeTemplates"), ctx)
+        .map_err(|e| e.to_string())?;
+    if !flag.is_undefined() && !flag.is_null() {
+        params.include_templates = flag
+            .as_boolean()
+            .ok_or("outl.query: `includeTemplates` must be a boolean")?;
+    }
     params.not_tag = string_list(&obj, "notTag", ctx)?;
     params.prop = string_list(&obj, "prop", ctx)?;
     params.not_prop = string_list(&obj, "notProp", ctx)?;
@@ -384,6 +392,18 @@ mod tests {
             .eval(Source::from_bytes(src))
             .expect("the literal evaluates");
         js_value_to_query_params(&val, &mut ctx)
+    }
+
+    #[cfg(feature = "lang-query")]
+    #[test]
+    fn include_templates_is_a_strict_boolean() {
+        assert!(!params_from("({})").unwrap().include_templates);
+        assert!(
+            params_from("({ includeTemplates: true })")
+                .unwrap()
+                .include_templates
+        );
+        assert!(params_from("({ includeTemplates: 'yes' })").is_err());
     }
 
     #[cfg(feature = "lang-query")]

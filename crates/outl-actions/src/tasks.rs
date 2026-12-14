@@ -136,6 +136,7 @@ mod tests {
                 title: (*slug).to_string(),
                 icon: None,
                 is_journal: *is_journal,
+                is_template: false,
                 pinned: false,
                 page_type: None,
                 aliases: Vec::new(),

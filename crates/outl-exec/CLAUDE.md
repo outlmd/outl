@@ -119,7 +119,10 @@ The `query` runtime (`runtimes/query/`, split `mod.rs` / `dsl.rs` / `engine.rs`)
   `run_query_dsl_with_index` is the injected-index entry point.
 - **DSL parser** (`runtimes/query/dsl.rs`): line-by-line `key: value` directives, implicitly ANDed.
   Filters: `status`, `tag`, `prop`, `kind`, `since`, `text` — each also spelled `not-<key>`.
-  Controls: `sort`, `limit` (not negatable).
+  Controls: `sort`, `limit`, `templates` (not negatable).
+- **Blocks on template pages are excluded by default.**
+  `PageEntry::is_template` (non-empty trimmed `template::`, a mirror of `outl_actions::template::list`, set by both the disk index and `outl_actions::index::derive`) is checked in `engine::run` before filters, so `sort`/`limit` see only visible blocks.
+  `templates: include` / `QueryParams::include_templates` / JS `includeTemplates` opt in.
 - **Negation is one variant, not one per filter** (root `CLAUDE.md` invariant 14).
   `not-<key>` is parsed by parsing `<key>` and wrapping the result in `Filter::Not(Box<Filter>)`; the engine's only negative arm is `Filter::Not(inner) => !matches(inner, …)`.
   So `tag: x` together with `not-tag: x` cannot return anything, and **a new directive is negatable the moment its variant and match arm exist** — there is no negative-filter work to remember.

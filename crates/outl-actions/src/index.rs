@@ -91,6 +91,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use outl_core::id::NodeId;
+use outl_core::property::PropValue;
 use outl_core::workspace::Workspace;
 use outl_md::block_index::IdentifiedNode;
 use outl_md::index::{PageEntry, WorkspaceIndex};
@@ -163,7 +164,8 @@ pub fn derive(workspace: &Workspace, root: &Path) -> WorkspaceIndex {
         let path = page_md_path(root, &meta);
         let blocks = project_identified(workspace, page_root, &children, &properties);
 
-        idx.insert_page(page_entry(&meta, &path));
+        let is_template = is_template_page(workspace, page_root);
+        idx.insert_page(page_entry(&meta, &path, is_template));
         idx.collect_page_blocks_from_tree(&meta.slug, &path, &blocks);
     }
 
@@ -224,6 +226,16 @@ fn canonical_pages(workspace: &Workspace, children: &ChildrenIndex) -> Vec<(Node
     pages
 }
 
+/// Whether the page root carries a non-empty `template::` value, the
+/// rule `template::list` uses. Read from the tree here, once per page,
+/// so the derived index agrees with the one `outl-md` builds from disk.
+fn is_template_page(workspace: &Workspace, page: NodeId) -> bool {
+    matches!(
+        workspace.tree().property(page, crate::template::TEMPLATE_KEY),
+        Some(PropValue::Text(t)) if !t.trim().is_empty()
+    )
+}
+
 /// Translate a [`PageMeta`] into the index's [`PageEntry`].
 ///
 /// The two structs describe the same page-level facts (title, icon,
@@ -231,13 +243,14 @@ fn canonical_pages(workspace: &Workspace, children: &ChildrenIndex) -> Vec<(Node
 /// the other against the `.md`. This function is the seam where that
 /// duplication is paid off; collapsing them into one type is tracked
 /// separately so this change stays reviewable.
-fn page_entry(meta: &PageMeta, path: &Path) -> PageEntry {
+fn page_entry(meta: &PageMeta, path: &Path, is_template: bool) -> PageEntry {
     PageEntry {
         path: path.to_path_buf(),
         slug: meta.slug.clone(),
         title: meta.title.clone(),
         icon: meta.icon.clone(),
         is_journal: matches!(meta.kind, PageKind::Journal),
+        is_template,
         pinned: meta.pinned,
         page_type: meta.page_type.clone(),
         aliases: meta.aliases.clone(),

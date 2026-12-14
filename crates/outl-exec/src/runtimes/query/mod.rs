@@ -75,6 +75,9 @@ pub struct QueryParams {
     pub sort: Vec<String>,
     /// Maximum number of results.
     pub limit: Option<usize>,
+    /// Also return blocks hosted by template pages (`template::` set).
+    /// Default `false`: template blocks are placeholders.
+    pub include_templates: bool,
 }
 
 /// One query result — structured, typed, no markdown.
@@ -191,6 +194,7 @@ fn build_query_from_params(p: &QueryParams) -> Result<dsl::Query, String> {
         filters,
         sort,
         limit: p.limit,
+        include_templates: p.include_templates,
     })
 }
 
@@ -337,6 +341,7 @@ mod tests {
             title: "Notes".to_string(),
             icon: None,
             is_journal: false,
+            is_template: false,
             pinned: false,
             page_type: None,
             aliases: Vec::new(),
