@@ -31,6 +31,9 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Fixed
 
+- **The desktop sidebar calendar's previous/next arrows and month label work again while a journal page is open.**
+  Each click used to snap the calendar straight back to the open day's month, so you could not browse to another month from a journal page.
+  The calendar now follows the open journal only when you open a different day ([#665](https://github.com/outlmd/outl/issues/665)).
 - **A ` ```query ` fence no longer returns the placeholder blocks of template pages.**
   A task list built on `status: todo` was filled with the `TODO` questions of `templates/entrevista`.
   Blocks created from a template still appear.

@@ -128,35 +128,43 @@ export function Sidebar(props: {
   // ── calendar state ────────────────────────────────────────────
 
   /**
-   * Date the calendar header is anchored on. Tracks the active
-   * journal's date when one is open; otherwise stays on today.
-   * `viewedMonth` is what we render — derived but `setViewedMonth`
-   * is exposed so prev/next month buttons can shift it without
-   * changing the active page.
+   * Slug of the open journal day, or `undefined` on any other page.
+   * Keyed through `createPageKey` so a commit that hands the store a
+   * fresh `PageMeta` for the same day does not count as a change.
    */
-  const activeJournalDate = createMemo(() => {
-    const page = appState.page;
-    if (page?.kind !== "journal") return null;
-    return journalSlugToDate(page.slug);
-  });
+  const activeJournalSlug = createPageKey(
+    () => appState.page,
+    (p) => (p.kind === "journal" ? p.slug : null),
+  );
+
+  /**
+   * Date the calendar header starts on: the open journal's day, or
+   * today. `viewedMonth` is what we render, and `setViewedMonth` lets
+   * the prev/next buttons shift it without changing the active page.
+   */
+  const activeJournalDate = createMemo(() =>
+    journalSlugToDate(activeJournalSlug()),
+  );
 
   const [viewedMonth, setViewedMonth] = createSignal<Date>(
     activeJournalDate() ?? new Date(),
   );
 
-  // Snap the calendar header to the active journal's month whenever
-  // it changes (user clicked a different day → calendar follows).
-  createEffect(() => {
-    const active = activeJournalDate();
-    if (!active) return;
-    const cur = viewedMonth();
-    if (
-      cur.getFullYear() !== active.getFullYear() ||
-      cur.getMonth() !== active.getMonth()
-    ) {
-      setViewedMonth(new Date(active.getFullYear(), active.getMonth(), 1));
-    }
-  });
+  // Re-anchor the calendar when the open journal day changes (another
+  // day, or arriving from a non-journal page). This must depend on the
+  // slug alone: reading `viewedMonth` here made every month step on a
+  // journal page get undone in the same tick (#665).
+  createEffect(
+    on(
+      activeJournalSlug,
+      () => {
+        const active = activeJournalDate();
+        if (!active) return;
+        setViewedMonth(new Date(active.getFullYear(), active.getMonth(), 1));
+      },
+      { defer: true },
+    ),
+  );
 
   /** Set of `YYYY-MM-DD` slugs that have a journal page. */
   const journalSlugSet = createMemo(() => {
