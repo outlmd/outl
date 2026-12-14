@@ -137,6 +137,12 @@ pub(crate) struct AppState {
     /// read and cleared by the three `deep_link_append_*` commands; the
     /// webview only ever holds its nonce.
     pub pending_link_append: outl_actions::link_append::PendingLinkAppend,
+
+    /// What the capture drain does with a read-later link: the plugin
+    /// handler, the verdicts waiting for the next drain, and the wake that
+    /// asks the webview to drain again. `None` makes every link a plain
+    /// line. See [`outl_tauri_shared::read_later`].
+    pub read_later: Option<outl_tauri_shared::read_later::ReadLaterJobs>,
 }
 
 /// The desktop's projection onto the shared command surface. The one
@@ -198,5 +204,9 @@ impl AppHost for AppState {
 
     fn pending_link_append(&self) -> Option<&outl_actions::link_append::PendingLinkAppend> {
         Some(&self.pending_link_append)
+    }
+
+    fn read_later(&self) -> Option<&outl_tauri_shared::read_later::ReadLaterJobs> {
+        self.read_later.as_ref()
     }
 }

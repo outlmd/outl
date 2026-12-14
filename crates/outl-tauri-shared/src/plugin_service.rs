@@ -28,19 +28,20 @@
 //! Best-effort end to end: a host that can't be built, a plugin that
 //! fails to load, or a re-projection error never blocks the editor.
 
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::Arc;
 use std::thread;
 
 use outl_core::hlc::HlcGenerator;
 use outl_core::workspace::Workspace;
-use outl_plugins::{ClientCapabilities, MarketplaceItem};
+use outl_plugins::{ClientCapabilities, MarketplaceItem, ReadLaterEvent, ReadLaterVerdict};
 use parking_lot::Mutex;
 
 use crate::host::StorageRootProvider;
 use crate::plugin_dto::{
-    PluginCommandDto, PluginKeybindingDto, PluginRunDto, ToolbarButtonDto, TransformResultDto,
-    TransformerDto,
+    PluginCommandDto, PluginKeybindingDto, PluginPageViewDto, PluginRunDto, ToolbarButtonDto,
+    TransformResultDto, TransformerDto,
 };
 use crate::plugin_thread::run_plugin_thread;
 
@@ -118,6 +119,72 @@ pub(crate) enum PluginRequest {
     /// Force the host to reload from the lockfile before the next request —
     /// used after a config edit so the running plugin picks up the new config.
     Reload { reply: Sender<Result<(), String>> },
+    /// Render `slug` through the plugin that declared a view for its
+    /// `type::`. `None` is "show the outline": no plugin, no such page, no
+    /// matching type, or the plugin declined or failed.
+    PageView {
+        slug: String,
+        reply: Sender<Option<PluginPageViewDto>>,
+    },
+    /// Run a command a rich page view asked for over the bridge, then
+    /// re-render the view. `PluginHost::run_bridge_command` owns every check.
+    BridgeCommand {
+        plugin_id: String,
+        slug: String,
+        command: String,
+        args_json: String,
+        reply: Sender<Result<BridgeCommandOutcome, String>>,
+    },
+    /// Whether a loaded plugin handles read-later captures. Loads the host
+    /// first, which is the point: it fills [`ReadLaterCache`].
+    HasReadLaterHandler { reply: Sender<bool> },
+    /// Hand a prepared read-later capture to the plugins that handle it.
+    ReadLater {
+        event: ReadLaterEvent,
+        reply: Sender<Result<ReadLaterVerdict, String>>,
+    },
+}
+
+/// What a bridge command produced: the run, and the view after it.
+#[derive(Debug, Clone)]
+pub struct BridgeCommandOutcome {
+    pub run: PluginRunDto,
+    pub view: Option<PluginPageViewDto>,
+}
+
+/// "Does a loaded plugin handle read-later captures", answered without a
+/// round trip. Written by the plugin thread whenever it (re)loads, read by
+/// the capture drain, which runs on the IPC thread and so must never wait
+/// behind a plugin that is busy running JS.
+///
+/// Three states rather than a bool, because "not loaded yet" is not "no":
+/// answering `false` there would land every link saved before the first
+/// plugin request as a bare URL.
+#[derive(Clone, Default)]
+pub(crate) struct ReadLaterCache(Arc<AtomicU8>);
+
+impl ReadLaterCache {
+    const NO: u8 = 1;
+    const YES: u8 = 2;
+
+    pub(crate) fn get(&self) -> Option<bool> {
+        match self.0.load(Ordering::Acquire) {
+            Self::NO => Some(false),
+            Self::YES => Some(true),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn set(&self, handles: bool) {
+        let v = if handles { Self::YES } else { Self::NO };
+        self.0.store(v, Ordering::Release);
+    }
+
+    /// Forget the answer: the host is about to be rebuilt, and the next
+    /// load writes the new one.
+    pub(crate) fn clear(&self) {
+        self.0.store(0, Ordering::Release);
+    }
 }
 
 /// What a `SyncHooks` sweep produced: how many intents the op-hooks
@@ -138,6 +205,7 @@ pub struct SyncHooksOutcome {
 #[derive(Clone)]
 pub struct PluginService {
     tx: Sender<PluginRequest>,
+    read_later: ReadLaterCache,
 }
 
 impl PluginService {
@@ -161,13 +229,23 @@ impl PluginService {
         hlc: HlcGenerator,
     ) -> Self {
         let (tx, rx) = mpsc::channel::<PluginRequest>();
+        let read_later = ReadLaterCache::default();
+        let cache = read_later.clone();
         thread::Builder::new()
             .name("outl-plugin-host".into())
             .spawn(move || {
-                run_plugin_thread(rx, client, capabilities, workspace, storage_root, hlc)
+                run_plugin_thread(
+                    rx,
+                    client,
+                    capabilities,
+                    workspace,
+                    storage_root,
+                    hlc,
+                    cache,
+                )
             })
             .expect("spawn plugin host thread");
-        Self { tx }
+        Self { tx, read_later }
     }
 
     /// List plugin-contributed commands. Returns an empty vec if the
@@ -324,6 +402,83 @@ impl PluginService {
         let (reply, rx) = mpsc::channel();
         self.tx
             .send(PluginRequest::Reload { reply })
+            .map_err(|_| "plugin host unavailable".to_string())?;
+        rx.recv()
+            .map_err(|_| "plugin host did not reply".to_string())?
+    }
+
+    /// The page's view, when a plugin declared one for its `type::`.
+    ///
+    /// `None` means "show the outline", and covers every way that can
+    /// happen: nothing loaded, no plugin with `page-view`, a page of another
+    /// type, a plugin that declined or threw, a dead plugin thread. Opening
+    /// a page never fails because of this. The caller must NOT hold the
+    /// workspace `Mutex` — the plugin thread locks it to render.
+    pub fn page_view(&self, slug: String) -> Option<PluginPageViewDto> {
+        let (reply, rx) = mpsc::channel();
+        self.tx.send(PluginRequest::PageView { slug, reply }).ok()?;
+        rx.recv().ok().flatten()
+    }
+
+    /// Run `command` for a rich page view's bridge message and return the
+    /// run plus the re-rendered view. A refusal (a plugin without
+    /// `page-view`, an undeclared command, oversized or non-object args)
+    /// is an `Err` and nothing ran.
+    pub fn bridge_command(
+        &self,
+        plugin_id: String,
+        slug: String,
+        command: String,
+        args_json: String,
+    ) -> Result<BridgeCommandOutcome, String> {
+        let (reply, rx) = mpsc::channel();
+        self.tx
+            .send(PluginRequest::BridgeCommand {
+                plugin_id,
+                slug,
+                command,
+                args_json,
+                reply,
+            })
+            .map_err(|_| "plugin host unavailable".to_string())?;
+        rx.recv()
+            .map_err(|_| "plugin host did not reply".to_string())?
+    }
+
+    /// Whether a loaded plugin handles read-later captures, from the
+    /// answer the plugin thread cached at its last load; `None` before
+    /// the first load. Never blocks, which is the whole reason it exists.
+    pub fn read_later_handler_cached(&self) -> Option<bool> {
+        self.read_later.get()
+    }
+
+    /// [`Self::read_later_handler_cached`], asking the plugin thread when
+    /// nothing is cached yet. **Blocks** until the thread has loaded the
+    /// host, so never call it from the IPC thread. `false` when the thread
+    /// is gone.
+    pub fn has_read_later_handler(&self) -> bool {
+        if let Some(known) = self.read_later.get() {
+            return known;
+        }
+        let (reply, rx) = mpsc::channel();
+        if self
+            .tx
+            .send(PluginRequest::HasReadLaterHandler { reply })
+            .is_err()
+        {
+            return false;
+        }
+        rx.recv().unwrap_or(false)
+    }
+
+    /// Deliver a prepared read-later capture. `Ok(Handled)`: a plugin took
+    /// it and its intents are applied. `Ok(Fallback)`: nobody handled it,
+    /// or a hook threw, so the plain line should land. `Err` means nothing
+    /// was decided (thread gone, no workspace) and the capture must stay.
+    pub fn read_later(&self, event: ReadLaterEvent) -> Result<ReadLaterVerdict, String> {
+        let (reply, rx) = mpsc::channel();
+        self.tx
+            .send(PluginRequest::ReadLater { event, reply })
             .map_err(|_| "plugin host unavailable".to_string())?;
         rx.recv()
             .map_err(|_| "plugin host did not reply".to_string())?

@@ -1,7 +1,7 @@
-//! Sidebar and backlinks toggles. Same owner as `defaults.rs`, split out
+//! Sidebar, backlinks and plugin page view toggles. Same owner as `defaults.rs`, split out
 //! only because that file sits at its size ceiling.
 
-use super::chords::{key, shift, shift_ctrl_ch, shift_meta_ch};
+use super::chords::{key, pair, shift, shift_ctrl_ch, shift_meta_ch};
 use crate::action::Action;
 use crate::binding::{Binding, Mode};
 use crate::Key;
@@ -50,6 +50,15 @@ pub(super) fn bindings() -> Vec<Binding> {
             Mode::Global,
             Action::ToggleBacklinks,
             backlinks,
+        ),
+        // `g w` ("go window"): the TUI's switch between a plugin's page
+        // view and the outline. The GUI clients use a header button,
+        // which `support()` records.
+        Binding::new(
+            pair('g', 'w'),
+            Mode::Normal,
+            Action::TogglePluginPageView,
+            "Toggle the plugin's page view (chord)",
         ),
     ]
 }

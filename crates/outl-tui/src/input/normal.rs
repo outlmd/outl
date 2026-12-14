@@ -290,6 +290,10 @@ pub(crate) fn handle_normal_key(app: &mut App, key: KeyEvent) -> Result<bool> {
                 app.open_backlink_context();
                 return Ok(false);
             }
+            ('g', KeyCode::Char('w')) => {
+                app.toggle_plugin_page_view(); // `g w`: show / hide the plugin's page view
+                return Ok(false);
+            }
             ('g', KeyCode::Char('n')) => {
                 // `g n` = open the reminders overlay. "go
                 // notifications". The issue's sketch put this on

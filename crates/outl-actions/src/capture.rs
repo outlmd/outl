@@ -35,6 +35,9 @@ use crate::error::ActionError;
 use crate::page::open_journal;
 use crate::tree::position_for_new_last_child;
 
+mod read_later;
+pub use read_later::{write_read_later, CaptureKind, ReadLaterVerdict};
+
 /// Environment variable the iOS shell sets to the inbox folder before the
 /// app reads it. Unset (no App Group, desktop, tests) means no inbox.
 pub const CAPTURE_INBOX_ENV: &str = "OUTL_CAPTURE_INBOX";
@@ -54,6 +57,16 @@ pub struct CaptureRecord {
     /// `CaptureSource` on the Swift side and emitted by nobody — both
     /// platforms' widgets open `outl://capture` instead of writing.)
     pub source: String,
+    /// What the capture is. Absent in every file written before
+    /// read-later existed and in every Swift-written one, which is a
+    /// plain line: see [`CaptureKind`] for the compatibility rule.
+    #[serde(default, skip_serializing_if = "CaptureKind::is_line")]
+    pub kind: CaptureKind,
+    /// The link of a [`CaptureKind::ReadLater`] capture. Omitted from a
+    /// line capture, so that file is byte-identical to what it was
+    /// before this field existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
 }
 
 /// A capture file found in the inbox, not yet landed.
@@ -236,13 +249,24 @@ pub fn write_capture(
     if body.is_empty() {
         return Err(ActionError::EmptyCapture);
     }
-    let id = Ulid::from_datetime(capture_instant(captured_at_ms));
-    let record = CaptureRecord {
-        text: body.to_string(),
-        captured_at_ms,
-        source: source.to_string(),
-    };
-    let bytes = serde_json::to_vec(&record).map_err(|e| ActionError::Io(e.into()))?;
+    publish(
+        dir,
+        &CaptureRecord {
+            text: body,
+            captured_at_ms,
+            source: source.to_string(),
+            kind: CaptureKind::Line,
+            url: None,
+        },
+    )
+}
+
+/// Publish `record` into `dir` as `<ULID>.json`, the ULID taken from its
+/// capture time. The one place a capture file is written, so a line and
+/// a read-later link cannot differ in how they reach the disk.
+fn publish(dir: &Path, record: &CaptureRecord) -> Result<PathBuf, ActionError> {
+    let id = Ulid::from_datetime(capture_instant(record.captured_at_ms));
+    let bytes = serde_json::to_vec(record).map_err(|e| ActionError::Io(e.into()))?;
 
     fs::create_dir_all(dir)?;
     let final_path = dir.join(format!("{id}.json"));
@@ -392,6 +416,25 @@ pub fn land_capture(
 pub fn drain_captures<E>(
     dir: &Path,
     day_of: impl Fn(i64) -> NaiveDate,
+    land: impl FnMut(&PendingCapture, NaiveDate) -> Result<NodeId, E>,
+) -> Result<DrainReport, E> {
+    drain_captures_with_read_later(dir, day_of, &mut |_| ReadLaterVerdict::Fallback, land)
+}
+
+/// [`drain_captures`] with a say for [`CaptureKind::ReadLater`] records.
+///
+/// `read_later` is asked about those records and no others, and its
+/// [`ReadLaterVerdict`] decides what happens to the file: `Handled`
+/// deletes it without landing a line (the caller did the work),
+/// `Fallback` lands the `text` line like any capture, and `Keep` leaves
+/// the file for the next drain and counts it in
+/// [`DrainReport::skipped`]. `Handled` deletes only after the callback
+/// returned, so a crash in between asks again; the callback has to be
+/// safe to repeat, the way landing is.
+pub fn drain_captures_with_read_later<E>(
+    dir: &Path,
+    day_of: impl Fn(i64) -> NaiveDate,
+    read_later: &mut dyn FnMut(&PendingCapture) -> ReadLaterVerdict,
     mut land: impl FnMut(&PendingCapture, NaiveDate) -> Result<NodeId, E>,
 ) -> Result<DrainReport, E> {
     let (pending, skipped) = pending_captures(dir);
@@ -400,20 +443,37 @@ pub fn drain_captures<E>(
         ..DrainReport::default()
     };
     for capture in &pending {
+        if capture.kind() == CaptureKind::ReadLater {
+            match read_later(capture) {
+                ReadLaterVerdict::Handled => {
+                    remove_capture(capture, "handled");
+                    continue;
+                }
+                ReadLaterVerdict::Keep => {
+                    report.skipped += 1;
+                    continue;
+                }
+                ReadLaterVerdict::Fallback => {}
+            }
+        }
         if capture.line().is_empty() {
             let _ = fs::remove_file(&capture.path);
             continue;
         }
         let page = land(capture, day_of(capture.record.captured_at_ms))?;
-        if let Err(e) = fs::remove_file(&capture.path) {
-            tracing::warn!(
-                "capture inbox: landed but kept {}: {e}",
-                capture.path.display()
-            );
-        }
+        remove_capture(capture, "landed");
         report.landed.push((page, NodeId(capture.id)));
     }
     Ok(report)
+}
+
+fn remove_capture(capture: &PendingCapture, what: &str) {
+    if let Err(e) = fs::remove_file(&capture.path) {
+        tracing::warn!(
+            "capture inbox: {what} but kept {}: {e}",
+            capture.path.display()
+        );
+    }
 }
 
 /// [`drain_captures`] against a workspace the caller already holds — the

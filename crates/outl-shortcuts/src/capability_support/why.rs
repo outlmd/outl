@@ -321,3 +321,9 @@ pub const TUI_OPEN_FAILURE_EXITS: &str =
 pub const MOBILE_OPEN_FAILURE_NEEDS_RELAUNCH: &str =
     "If the workspace can't be opened, outl shows why. Quit and reopen outl to try again. \
      There is no retry button here yet.";
+
+/// The terminal paints text, so a plugin view that only has a rich
+/// (HTML) form shows as a one-line note and the outline stays.
+pub const TUI_TEXT_VIEWS_ONLY: &str =
+    "The terminal shows a plugin's text views only. A rich view shows a note instead; open \
+     the page in the desktop or mobile app to see it.";

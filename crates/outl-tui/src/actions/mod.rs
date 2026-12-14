@@ -43,6 +43,7 @@ pub(crate) mod page_rename;
 #[cfg(test)]
 pub(crate) mod page_test_support;
 pub(crate) mod paste;
+pub(crate) mod plugin_page_view;
 pub(crate) mod plugins;
 pub(crate) mod properties;
 pub(crate) mod property_write;

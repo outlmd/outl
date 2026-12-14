@@ -133,3 +133,43 @@ More in [mobile-troubleshooting.md](mobile-troubleshooting.md).
 `outl capture "your line"` writes to the same kind of inbox and lands the next time a client opens that workspace.
 See [cli.md → Capture](cli.md#capture).
 Per-client coverage is the `CaptureOutsideTheApp` row in [`client-parity.md`](client-parity.md), and the design is [RFC 0363](rfcs/0363-ios-quick-capture.md).
+
+---
+
+## The capture file format
+
+Each capture is one `<ULID>.json` file in the inbox: `text`, `captured_at_ms` and `source`.
+Two optional keys exist for links saved to read later:
+
+| Key | When it is present | Meaning |
+|---|---|---|
+| `kind` | only `"read-later"` | A link a client may fetch before it lands. Absent means a plain line capture. |
+| `url` | only with `kind: "read-later"` | The `http` / `https` link. |
+
+**Compatibility rule: `text` always holds the line the capture becomes.**
+A file with no `kind` is a line.
+A read-later file is written with `text` equal to `url`, so a reader that does not know `kind` ignores both keys and lands the link as an ordinary journal line.
+A line capture is written without either key, byte-identical to the format before they existed, and the Swift writer needs no change.
+
+---
+
+## Read-later links
+
+A read-later capture is a link saved so that outl can fetch and file the article, not only note the address.
+Today one thing writes it: `outl capture --read <url>` ([cli.md → Capture](cli.md#capture)).
+Neither share sheet saves a read-later link yet: both write the line format, so a link shared from them lands as a plain journal line, exactly as before.
+Android writes through Rust (`outl_actions::capture`), so adding the option there is one call to `write_read_later`; iOS writes the record from Swift.
+
+What happens to a read-later record depends on the client that drains it:
+
+- **A plugin that handles read-later is installed** (capability `capture:read-later`): the client leaves the file where it is and fetches the page in the background.
+  It hands the extracted article to the plugin and deletes the file only after the plugin's writes landed.
+  Nothing waits on the network at launch.
+- **No such plugin, or the plugin's hook failed:** the link lands as the journal line it was always going to be (`text` is the URL), and the file is deleted.
+- **A client that does not know the keys** lands the same line, because `text` always holds it.
+
+A **"Read later" option in the iOS share extension** is a follow-up.
+It needs a choice in the share sheet (line or link to read later) and the Swift writer to add the two optional keys, and the share extension has no options UI today.
+Android uses the Rust writer, so it needs the choice and nothing else.
+The record is already compatible: `CaptureInbox.swift` ignores keys it does not know, and a line capture stays byte-identical.
+Per-capability detail is in [Plugins → What read-later fetches](plugins.md#what-read-later-fetches), and the reasoning in [RFC 0723](rfcs/0723-plugin-api-1-1.md).

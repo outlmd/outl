@@ -22,6 +22,7 @@ import type {
   PluginTransformResult,
   RegistryItem,
 } from "./types";
+import type { PluginPageCommandReply, PluginPageViewDto } from "./plugins";
 
 // ── Plugin host ─────────────────────────────────────────────────────
 // Both GUI clients register identical `plugin_list` / `plugin_run` /
@@ -109,6 +110,33 @@ export function pluginTransform(
     pluginId,
     lang,
     input,
+  });
+}
+
+/**
+ * Ask the plugins whether one draws the page `slug`. Resolves to `null`
+ * when none does (the common case: the caller keeps the outline).
+ */
+export function pluginPageView(slug: string): Promise<PluginPageViewDto | null> {
+  return invoke<PluginPageViewDto | null>("plugin_page_view", { slug });
+}
+
+/**
+ * Run `command` of plugin `pluginId` on behalf of its page view. `argsJson`
+ * is the JSON text of the arguments object. The reply carries the run
+ * outcome and the refreshed view.
+ */
+export function pluginPageCommand(
+  pluginId: string,
+  slug: string,
+  command: string,
+  argsJson: string,
+): Promise<PluginPageCommandReply> {
+  return invoke<PluginPageCommandReply>("plugin_page_command", {
+    pluginId,
+    slug,
+    command,
+    argsJson,
   });
 }
 

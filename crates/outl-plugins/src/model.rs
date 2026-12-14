@@ -33,6 +33,11 @@ pub struct ReadModel {
     /// The op currently being dispatched, when inside an `onOp` turn.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub op: Option<LogOpView>,
+    /// Today's journal slug (`YYYY-MM-DD`, local date), the answer behind
+    /// `ctx.page.today()`. Computed once per snapshot by the same owner the
+    /// clients use for "today's journal".
+    #[serde(default)]
+    pub today: String,
 }
 
 /// A block as the JS side sees it. `id` is an opaque ULID string the plugin
@@ -53,6 +58,11 @@ pub struct BlockView {
     pub parent: Option<String>,
     /// Slug of the page this block belongs to.
     pub page: String,
+    /// The block's properties (`key:: value`), minus keys outl keeps for
+    /// itself. Omitted from the JSON when empty so a snapshot of a graph with
+    /// few properties costs nothing extra.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub props: std::collections::BTreeMap<String, String>,
 }
 
 /// A page as the JS side sees it.
@@ -64,6 +74,10 @@ pub struct PageView {
     pub title: String,
     /// `"page"` or `"journal"`.
     pub kind: String,
+    /// The page's properties (`key:: value`), minus keys outl keeps for
+    /// itself. Omitted from the JSON when empty.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub props: std::collections::BTreeMap<String, String>,
 }
 
 /// A template page as the JS side sees it.
@@ -162,6 +176,92 @@ pub enum HostIntent {
         /// Forest of nodes to create, in order.
         tree: Vec<TreeNode>,
     },
+    /// Set (or clear, with `value: None`) one property on a page or a block.
+    /// Keys outl keeps for itself are refused by the host with a recorded turn
+    /// error (see `host::props::is_reserved_prop_key`).
+    SetProp {
+        /// The page (by slug) or block (by id) to write.
+        target: PropTarget,
+        /// Property key.
+        key: String,
+        /// New value; `None` clears the property.
+        value: Option<String>,
+    },
+}
+
+/// What a [`HostIntent::SetProp`] writes to. Untagged so the SDK emits a bare
+/// `{ page }` / `{ block }` object.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum PropTarget {
+    /// A page, by slug.
+    Page {
+        /// Page slug.
+        page: String,
+    },
+    /// A block, by id.
+    Block {
+        /// Block id.
+        block: String,
+    },
+}
+
+/// What a page-view function returned: how to render a whole page.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum PageViewResult {
+    /// HTML a GUI client runs in a persistent sandboxed iframe.
+    Rich {
+        /// The document.
+        html: String,
+    },
+    /// Plain text/markdown every client can show (the TUI renders only this).
+    Text {
+        /// The content.
+        content: String,
+    },
+}
+
+/// What the host hands a `ctx.capture.onReadLater` hook: the captured URL after
+/// the **host** fetched and extracted it. The plugin never chooses the URL and
+/// never touches the network.
+///
+/// On a fetch or extract failure `error` is set, the article fields are absent
+/// and `url` is still the captured one.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReadLaterEvent {
+    /// Opaque, stable id of the capture (the inbox file's ULID). A replay after
+    /// a failed delete delivers the same id, so a plugin dedupes on it.
+    pub capture_id: String,
+    /// The URL the user captured.
+    pub url: String,
+    /// Article title.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// Article byline.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub byline: Option<String>,
+    /// Site name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub site_name: Option<String>,
+    /// Short excerpt.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub excerpt: Option<String>,
+    /// Words in the extracted text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub word_count: Option<u64>,
+    /// Workspace-relative path of the content-addressed asset holding the
+    /// cleaned text (`assets/<sha256>.md`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub asset_path: Option<String>,
+    /// When the capture was made, ms since the epoch.
+    pub captured_at_ms: i64,
+    /// Slug of the journal page of the capture day.
+    pub journal: String,
+    /// Why the fetch or the extraction failed, when it did.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
 }
 
 /// A node in a tree passed to [`HostIntent::AppendTree`]: its text plus an

@@ -25,6 +25,7 @@ pub mod peer_qr;
 pub mod plugin;
 pub mod plugin_init;
 pub mod plugin_source;
+pub mod plugin_view;
 pub mod prop;
 pub mod query;
 pub mod reconcile;

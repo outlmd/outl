@@ -30,6 +30,17 @@ fn client_declares_content_transformer_caps_so_transformers_are_not_gated_out() 
     assert!(caps.contains(&Capability::ContentTransformerRich));
 }
 
+#[test]
+fn client_declares_page_view_and_read_later_so_neither_is_gated_out() {
+    // `page_views()` lists only plugins granted `page-view`, and a read-later
+    // hook only runs for plugins granted `capture:read-later`; both grants
+    // are the client ∩ plugin intersection. Dropping either leaves the
+    // feature registered in the plugin and silently absent on this client.
+    let caps = client_capabilities();
+    assert!(caps.contains(&Capability::PageView));
+    assert!(caps.contains(&Capability::CaptureReadLater));
+}
+
 /// A dev-mode plugin (no lockfile — `_dev/` grants permissions
 /// implicitly) that contributes a slash command and an `onOp` hook.
 const BUNDLE: &str = r#"

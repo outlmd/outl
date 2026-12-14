@@ -14,6 +14,7 @@ use outl_plugins::KeyringStore;
 use crate::helpers::{build_page_view, parse_node_id, with_ws};
 use crate::history_external::{page_before, record_plugin_step};
 use crate::host::AppHost;
+use crate::plugin_dto::{PluginPageViewDto, PluginRunDto};
 use crate::plugin_service::PluginService;
 use crate::state::PageView;
 
@@ -36,6 +37,17 @@ pub struct PluginRunReply {
     /// the `ui-render` capability). The frontend plays each as an
     /// ephemeral sandboxed iframe overlay — untrusted plugin output.
     pub views: Vec<String>,
+}
+
+/// Reply for `plugin_page_command`: what the command did (the same shape
+/// `plugin_run` answers, with the page's refreshed [`PageView`]) and the
+/// plugin's re-rendered view. `view` is `null` on the wire (never absent)
+/// when the plugin no longer renders one for the page, which tells the
+/// client to show the outline.
+#[derive(Debug, Clone, Serialize)]
+pub struct PluginPageCommandReply {
+    pub run: PluginRunReply,
+    pub view: Option<PluginPageViewDto>,
 }
 
 /// Reply for `plugin_sync_hooks`: the refreshed [`PageView`] when an
@@ -66,7 +78,53 @@ pub fn run<S: AppHost>(
     page_id: Option<String>,
 ) -> Result<PluginRunReply, String> {
     let before = page_before(state, page_id.as_deref());
-    let mut run = plugins.run_command(plugin_id, command_id)?;
+    let run = plugins.run_command(plugin_id, command_id)?;
+    run_reply(state, before, run, page_id)
+}
+
+/// A plugin's page view, or `None` to show the outline. Never an error: a
+/// page opens whatever the plugin does. Blocks on the plugin thread, so
+/// call it from the blocking pool and with no workspace lock held.
+pub fn page_view(plugins: &PluginService, slug: String) -> Option<PluginPageViewDto> {
+    plugins.page_view(slug)
+}
+
+/// Run a command a rich page view asked for over the bridge.
+///
+/// The checks on `plugin_id`, `command` and `args_json` are
+/// `PluginHost::run_bridge_command`'s and nothing here repeats them, so
+/// this body cannot widen what the bridge accepts. The `run` half is built
+/// exactly like `plugin_run`'s, against the page the slug names.
+pub fn page_command<S: AppHost>(
+    state: &S,
+    plugins: &PluginService,
+    plugin_id: String,
+    slug: String,
+    command: String,
+    args_json: String,
+) -> Result<PluginPageCommandReply, String> {
+    let page_id = with_ws(state, |ws| {
+        Ok(outl_actions::page::find_by_slug(ws, &slug).map(|id| id.to_string()))
+    })
+    .unwrap_or(None);
+    let before = page_before(state, page_id.as_deref());
+    let outcome = plugins.bridge_command(plugin_id, slug, command, args_json)?;
+    let run = run_reply(state, before, outcome.run, page_id)?;
+    Ok(PluginPageCommandReply {
+        run,
+        view: outcome.view,
+    })
+}
+
+/// What both `plugin_run` and `plugin_page_command` do with a finished
+/// run: record the undo step, drop the backlink index, and re-render the
+/// page on screen so the frontend does not need a second round trip.
+fn run_reply<S: AppHost>(
+    state: &S,
+    before: Option<(outl_core::id::NodeId, String)>,
+    mut run: PluginRunDto,
+    page_id: Option<String>,
+) -> Result<PluginRunReply, String> {
     if run.applied > 0 {
         record_plugin_step(state, before);
     }

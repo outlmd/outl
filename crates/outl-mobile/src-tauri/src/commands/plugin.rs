@@ -12,9 +12,11 @@ use tauri::State;
 
 use crate::state::AppState;
 use outl_plugins::{MarketplaceItem, SettingsField};
-use outl_tauri_shared::commands::plugin::{self as shared, PluginRunReply, PluginSyncHooksReply};
+use outl_tauri_shared::commands::plugin::{
+    self as shared, PluginPageCommandReply, PluginRunReply, PluginSyncHooksReply,
+};
 use outl_tauri_shared::plugin_dto::{
-    PluginCommandDto, ToolbarButtonDto, TransformResultDto, TransformerDto,
+    PluginCommandDto, PluginPageViewDto, ToolbarButtonDto, TransformResultDto, TransformerDto,
 };
 use outl_tauri_shared::PluginService;
 
@@ -100,6 +102,44 @@ pub(crate) fn plugin_run(
         plugin_id,
         command_id,
         page_id,
+    )
+}
+
+/// The page `slug` as a plugin draws it, or `None` to keep the outline
+/// (no plugin declared a view for the page's `type::`, or the plugin
+/// declined or failed). The frontend asks when it opens a page; it is
+/// never an error, because a page must open whatever the plugin does.
+#[tauri::command]
+pub(crate) async fn plugin_page_view(
+    slug: String,
+    plugins: State<'_, PluginService>,
+) -> Result<Option<PluginPageViewDto>, String> {
+    let plugins = plugins.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || shared::page_view(&plugins, slug))
+        .await
+        .map_err(|e| format!("plugin task join: {e}"))
+}
+
+/// Run a command a rich page view asked for over its bridge, then return
+/// the run outcome and the re-rendered view. Every check on what the
+/// bridge may run lives in `PluginHost::run_bridge_command`; this wrapper
+/// adds none and removes none.
+#[tauri::command]
+pub(crate) fn plugin_page_command(
+    plugin_id: String,
+    slug: String,
+    command: String,
+    args_json: String,
+    plugins: State<'_, PluginService>,
+    state: State<'_, AppState>,
+) -> Result<PluginPageCommandReply, String> {
+    shared::page_command(
+        state.inner(),
+        plugins.inner(),
+        plugin_id,
+        slug,
+        command,
+        args_json,
     )
 }
 

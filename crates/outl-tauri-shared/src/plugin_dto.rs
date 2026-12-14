@@ -7,7 +7,8 @@
 //! chord surface), but the shape is owned here so it can't fork.
 
 use outl_plugins::{
-    CommandEntry, PluginBinding, PluginRun, ToolbarButtonEntry, TransformResult, TransformerEntry,
+    CommandEntry, PageViewEntry, PageViewResult, PluginBinding, PluginRun, ToolbarButtonEntry,
+    TransformResult, TransformerEntry,
 };
 use outl_shortcuts::{ChordSequence, Mode};
 use serde::Serialize;
@@ -125,6 +126,46 @@ impl From<TransformResult> for TransformResultDto {
         Self {
             kind: r.kind,
             content: r.content,
+        }
+    }
+}
+
+/// A page a plugin renders as a document in place of the outline.
+///
+/// `kind` is `"rich"` (`html` is untrusted plugin output for a sandboxed
+/// iframe, never injected into the app DOM) or `"text"` (`content` is
+/// markdown every client can show); the field that does not apply is
+/// omitted. `commands` is the declared-command list: the only command
+/// ids a rich view may ask the host to run over the bridge, and the list
+/// `PluginHost::run_bridge_command` enforces again on its side.
+#[derive(Debug, Clone, Serialize)]
+pub struct PluginPageViewDto {
+    pub plugin_id: String,
+    /// The `type::` value (lowercase) the plugin declared this view for.
+    pub page_type: String,
+    /// `"rich"` or `"text"`.
+    pub kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub html: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub content: Option<String>,
+    pub commands: Vec<String>,
+}
+
+impl PluginPageViewDto {
+    /// The wire shape of `view`, as rendered by the plugin `entry` names.
+    pub fn new(entry: PageViewEntry, view: PageViewResult) -> Self {
+        let (kind, html, content) = match view {
+            PageViewResult::Rich { html } => ("rich", Some(html), None),
+            PageViewResult::Text { content } => ("text", None, Some(content)),
+        };
+        Self {
+            plugin_id: entry.plugin_id,
+            page_type: entry.page_type,
+            kind: kind.to_string(),
+            html,
+            content,
+            commands: entry.commands,
         }
     }
 }

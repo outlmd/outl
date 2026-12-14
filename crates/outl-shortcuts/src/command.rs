@@ -136,6 +136,7 @@ pub fn command_name(action: Action) -> &'static str {
         Action::OpenProperties => "open-properties",
         // `pin` is the TUI's `PinCommand`.
         Action::TogglePin => "pin",
+        Action::TogglePluginPageView => "toggle-plugin-page-view",
         Action::CutBlock => "cut-block",
         Action::CopyBlock => "copy-block",
         Action::PasteBlock => "paste-block",

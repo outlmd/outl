@@ -45,6 +45,12 @@ reqwest = { version = "0.13", default-features = false, features = [
     "rustls",
 ], optional = true }
 
+# Readability port used by the host-side read-later fetch (`read_later`). Pure
+# Rust, no C deps, no JIT, so it builds for iOS; optional so a client that must
+# stay small opts out with `default-features` off or by not enabling the
+# `read-later` feature.
+dom_smoothie = { workspace = true, optional = true }
+
 # Used by `registry::install_official` to stage a downloaded bundle before
 # handing it to `install_from_dir`.
 tempfile = { workspace = true, optional = true }
@@ -74,6 +80,10 @@ js = ["dep:boa_engine", "dep:reqwest", "dep:base64"]
 # engine. Registry parsing + search are always available; only the network
 # fetch needs this.
 registry = ["dep:reqwest", "dep:tempfile"]
+# Host-side fetch + readability extraction for read-later captures. Without it
+# `read_later::prepare` reports "unsupported" and the drain falls back to the
+# journal line, so callers need no `cfg`.
+read-later = ["js", "dep:dom_smoothie"]
 
 [dev-dependencies]
 tempfile.workspace = true

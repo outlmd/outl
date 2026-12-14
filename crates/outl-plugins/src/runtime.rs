@@ -43,9 +43,39 @@ pub trait PluginEngine {
     fn load(&mut self, source: &str) -> Result<(), EngineError>;
 
     /// Invoke a registered command by id, against a fresh read model + config.
+    /// `args` is the optional JSON object a page-view bridge message carried;
+    /// a handler that declares no parameter simply ignores it.
     fn run_command(
         &mut self,
         id: &str,
+        args: Option<&Value>,
+        read_model: &ReadModel,
+        config: &Value,
+    ) -> Result<TurnOutput, EngineError>;
+
+    /// Render the page view registered for `page_type` against `page` (slug,
+    /// title, props, blocks), returning the descriptor JSON (`{kind, ...}`), or
+    /// `None` when the plugin has no view for that type or declined. It runs
+    /// against the same read model a command turn gets, so `ctx.page.today()`
+    /// and `ctx.blocks.*` answer inside a view.
+    fn render_page_view(
+        &mut self,
+        page_type: &str,
+        page: &Value,
+        read_model: &ReadModel,
+        config: &Value,
+    ) -> Result<Option<String>, EngineError>;
+
+    /// Whether the plugin registered a `ctx.capture.onReadLater` hook.
+    fn has_read_later_handler(&mut self) -> bool;
+
+    /// Deliver one read-later capture (a serialized
+    /// [`ReadLaterEvent`](crate::model::ReadLaterEvent)) to the plugin's hooks.
+    /// An uncaught throw, or a rejected promise from an async hook, is an
+    /// `Err`, which the drain turns into the journal-line fallback.
+    fn dispatch_read_later(
+        &mut self,
+        event: &Value,
         read_model: &ReadModel,
         config: &Value,
     ) -> Result<TurnOutput, EngineError>;

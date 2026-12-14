@@ -278,6 +278,12 @@ pub enum Action {
     /// — which is how it ended up colliding with `g p` in the first
     /// place.
     TogglePin,
+    /// Flip the open page between its plugin-rendered view and the
+    /// outline, for a page whose `type::` a plugin declares a view for.
+    ///
+    /// The TUI draws only the `text` kind; the GUI clients reach the
+    /// same switch from a button in the page header, never a chord.
+    TogglePluginPageView,
 
     // ── block clipboard (view-mode cut / copy / paste of a block) ─
     //
@@ -444,6 +450,7 @@ impl Action {
         Action::AddProperty,
         Action::OpenProperties,
         Action::TogglePin,
+        Action::TogglePluginPageView,
         Action::CutBlock,
         Action::CopyBlock,
         Action::PasteBlock,

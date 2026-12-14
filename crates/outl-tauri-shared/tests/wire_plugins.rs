@@ -17,9 +17,12 @@ mod ts_parser;
 mod wire_fixtures;
 mod wire_pin;
 
-use outl_tauri_shared::commands::plugin::{PluginRunReply, PluginSyncHooksReply};
+use outl_plugins::{PageViewEntry, PageViewResult};
+use outl_tauri_shared::commands::plugin::{
+    PluginPageCommandReply, PluginRunReply, PluginSyncHooksReply,
+};
 use outl_tauri_shared::plugin_dto::{
-    PluginCommandDto, ToolbarButtonDto, TransformResultDto, TransformerDto,
+    PluginCommandDto, PluginPageViewDto, ToolbarButtonDto, TransformResultDto, TransformerDto,
 };
 
 use wire_fixtures::page_view;
@@ -117,4 +120,91 @@ fn registry_item_matches_its_interface() {
         enabled: true,
     };
     assert_wire_shape(&dto, "RegistryItem", &[]);
+}
+
+fn page_view_entry() -> PageViewEntry {
+    PageViewEntry {
+        plugin_id: "app.outl.demo".into(),
+        page_type: "reading".into(),
+        commands: vec!["demo.archive".into()],
+    }
+}
+
+#[test]
+fn plugin_page_view_matches_its_interface() {
+    // A real view carries `html` or `content`, never both, so the shape is
+    // pinned from a literal that sets every field the interface declares.
+    let dto = PluginPageViewDto {
+        plugin_id: "app.outl.demo".into(),
+        page_type: "reading".into(),
+        kind: "rich".into(),
+        html: Some("<p>hi</p>".into()),
+        content: Some("hi".into()),
+        commands: vec!["demo.archive".into()],
+    };
+    assert_wire_shape(&dto, "PluginPageViewDto", &[]);
+}
+
+#[test]
+fn a_page_view_carries_only_the_field_its_kind_uses() {
+    let rich = PluginPageViewDto::new(
+        page_view_entry(),
+        PageViewResult::Rich {
+            html: "<p>hi</p>".into(),
+        },
+    );
+    let rich = serde_json::to_value(&rich).unwrap();
+    assert_eq!(rich["kind"], "rich");
+    assert_eq!(rich["html"], "<p>hi</p>");
+    assert!(rich.get("content").is_none(), "None is omitted, not null");
+    assert_eq!(rich["commands"], serde_json::json!(["demo.archive"]));
+
+    let text = PluginPageViewDto::new(
+        page_view_entry(),
+        PageViewResult::Text {
+            content: "hi".into(),
+        },
+    );
+    let text = serde_json::to_value(&text).unwrap();
+    assert_eq!(text["kind"], "text");
+    assert_eq!(text["content"], "hi");
+    assert!(text.get("html").is_none());
+}
+
+#[test]
+fn plugin_page_command_reply_matches_its_interface() {
+    let run = PluginRunReply {
+        applied: 1,
+        notifications: Vec::new(),
+        errors: Vec::new(),
+        view: Some(page_view()),
+        views: Vec::new(),
+    };
+    let dto = PluginPageCommandReply {
+        run,
+        view: Some(PluginPageViewDto::new(
+            page_view_entry(),
+            PageViewResult::Text {
+                content: "hi".into(),
+            },
+        )),
+    };
+    assert_wire_shape(&dto, "PluginPageCommandReply", &[]);
+}
+
+#[test]
+fn a_reply_without_a_view_says_null() {
+    // The interface types it `PluginPageViewDto | null`, so absent would
+    // reach the client as `undefined` and miss its `=== null` branch.
+    let dto = PluginPageCommandReply {
+        run: PluginRunReply {
+            applied: 0,
+            notifications: Vec::new(),
+            errors: Vec::new(),
+            view: None,
+            views: Vec::new(),
+        },
+        view: None,
+    };
+    assert!(serde_json::to_value(&dto).unwrap()["view"].is_null());
 }

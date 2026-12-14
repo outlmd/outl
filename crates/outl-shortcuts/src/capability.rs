@@ -428,6 +428,12 @@ pub enum Capability {
     /// cannot (mobile's root is fixed, the terminal exits) can only say
     /// why and what to do next.
     RecoverFailedWorkspaceOpen,
+    /// A plugin's own rendering of a page whose `type::` it declares a
+    /// view for, in place of the outline. Desktop and mobile draw the
+    /// rich (HTML) and the text kind; the terminal draws the text kind
+    /// only. The chord that flips it on the terminal is
+    /// `Action::TogglePluginPageView`; this row is the capability.
+    PluginPageView,
 }
 
 impl Capability {
@@ -476,6 +482,7 @@ impl Capability {
         Capability::ImageViewer,
         Capability::JournalStream,
         Capability::RecoverFailedWorkspaceOpen,
+        Capability::PluginPageView,
     ];
 }
 
@@ -487,7 +494,7 @@ mod tests {
     /// what makes forgetting impossible: it will not compile once a
     /// new variant exists until this function's `match` grows an arm
     /// for it too.
-    const EXPECTED_36: usize = 36;
+    const EXPECTED_37: usize = 37;
 
     fn name(cap: Capability) -> &'static str {
         match cap {
@@ -527,6 +534,7 @@ mod tests {
             Capability::ImageViewer => "ImageViewer",
             Capability::JournalStream => "JournalStream",
             Capability::RecoverFailedWorkspaceOpen => "RecoverFailedWorkspaceOpen",
+            Capability::PluginPageView => "PluginPageView",
         }
     }
 
@@ -543,9 +551,9 @@ mod tests {
         );
         assert_eq!(
             names.len(),
-            EXPECTED_36,
-            "Capability::ALL has {} entries but the enum has {EXPECTED_36} variants \
-             : add the new variant to Capability::ALL (and bump EXPECTED_36)",
+            EXPECTED_37,
+            "Capability::ALL has {} entries but the enum has {EXPECTED_37} variants \
+             : add the new variant to Capability::ALL (and bump EXPECTED_37)",
             names.len(),
         );
     }

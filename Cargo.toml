@@ -54,6 +54,9 @@ outl-tauri-shared = { path = "crates/outl-tauri-shared", version = "0.14.0" }
 outl-ws = { path = "crates/outl-ws", version = "0.14.0" }
 outl-tui = { path = "crates/outl-tui", version = "0.14.0" }
 
+# Readability extraction for the plugin read-later capture (host side, pure Rust).
+dom_smoothie = "0.20"
+
 # IDs and time
 ulid = { version = "3", features = ["serde"] }
 

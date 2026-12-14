@@ -41,6 +41,7 @@ Drop `--yes` to see the permission prompt and answer it by hand.
   If the file changes underneath (Finder, iCloud, a half-synced copy), the plugin refuses to load.
 - **Reach the network without a grant.**
   Network access is per domain, approved by you, and re-checked on every redirect.
+  The one fetch you do not approve per domain is a link **you** saved to read later, and the host makes it, not the plugin: see [What read-later fetches](#what-read-later-fetches).
 - **Read another plugin's secrets.**
   Secrets live in your OS keychain, namespaced by plugin id.
 - **Hang the app.**
@@ -220,6 +221,23 @@ What it does not do: it matches host **names**.
 A plugin author who controls DNS for an approved domain can point it at `127.0.0.1`.
 Approve `network:` grants only for authors you would trust with a local service.
 
+### What read-later fetches
+
+`capture:read-later` is **not** a network permission, and it adds none.
+`network:*` stays rejected, `ctx.net` is unchanged, and a plugin with this capability cannot make a request.
+The **host** fetches, and only a URL you captured yourself (`outl capture --read`, a share sheet, a capture record): the plugin never chooses the address.
+
+Because nobody approved that URL per domain, the fetch asks a different question on every hop: is this address public?
+
+- It refuses private, loopback, link-local and CGNAT addresses, and every other non-public range, so a link cannot aim outl at your router, a local service or a cloud metadata endpoint.
+- It connects only to the address it vetted, so a name that answers differently the second time cannot slip through.
+- It refuses an `https` to `http` downgrade and any scheme but `http` and `https`.
+- It sends no cookies, no credentials and no header but a fixed `User-Agent`, and ignores any proxy.
+- It stops after 60 seconds and 10 redirects, and refuses an HTML body over 8 MiB or anything that is not HTML.
+
+What the plugin gets back is a title, a byline, an excerpt, a word count and the path of the cleaned article stored in `assets/` (see [Plugin API → Read-later hook](plugin-api.md#read-later-hook-api-11)).
+The reasoning, and the options rejected, are in [RFC 0723](rfcs/0723-plugin-api-1-1.md).
+
 > **Read the read-side honestly.**
 > Today `read-page` and `read-op-log` are listed and approved but not enforced at run time: a plugin without `read-page` can still query blocks, and `onOp` is gated by the `op-hook` capability, not by `read-op-log`.
 > Treat a plugin as able to read your whole workspace if it asks for any read or write permission, and decide on that basis.
@@ -358,7 +376,15 @@ The loader keeps the intersection: a capability your client cannot honor loads p
 | `content-transformer:text` | yes, inline | yes | yes | not applicable |
 | `content-transformer:rich` | not drawn | yes, sandboxed iframe | yes, sandboxed iframe | not applicable |
 | `ui-render` | not drawn | yes, overlay | yes, overlay | not applicable |
+| `page-view` | the `text` kind only, `g w` | yes, a sandboxed iframe, toggle in the page header | yes, a sandboxed iframe, toggle in the page header | the `text` kind, `plugin view` |
+| `capture:read-later` | yes, if the build has the `read-later` feature (see below) | yes | yes | not applicable (`outl capture --read` only saves the link) |
 | `sync-transport` | core only | core only | core only | core only |
+
+`page-view` and `capture:read-later` arrive with plugin API 1.1.
+A `page-view` plugin draws the page whose `type::` it declared in place of the outline, and the user flips between the view and the outline.
+A view that returns only the `rich` form shows a one-line note in the TUI and exits non-zero from `plugin view`, so write a `text` form when the page should work everywhere.
+`capture:read-later` hands the plugin a saved link the host already fetched and cleaned.
+The fetch needs the `read-later` cargo feature, which the desktop, mobile and TUI builds enable: a build without it still calls the hook, with `error` set and no article.
 
 `sync-transport` works in the host (`ctx.sync.register` is live and convergence is tested), but no client calls it on a timer yet.
 Treat it as roadmap when you pick a plugin.

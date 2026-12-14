@@ -56,6 +56,7 @@ export type Action =
   | { kind: "CycleRegionFocus" }
   | { kind: "ToggleBacklinks" }
   | { kind: "QuickCapture" }
+  | { kind: "TogglePluginPageView" }
   | { kind: "ExportMarkdown" }
   | { kind: "ToggleFocusMode" }
   // The graph view (read-only, desktop-only today, no chord in v1).

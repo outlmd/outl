@@ -118,6 +118,8 @@ Capture from outside the app (RFC 0363) — catalog: `docs/primitives-actions.md
 | Write one capture into an inbox (create-temp, fsync, rename) | `outl_actions::capture::write_capture` | `crates/outl-actions/src/capture.rs` |
 | Share sheet text + URL → the one line that goes in. THE single owner; mirrored only in `SharedLine.swift` | `outl_actions::capture::shared_line` | `crates/outl-actions/src/capture.rs` |
 | **Land every waiting capture into the op log.** THE single owner of the drain loop; the per-capture step is a closure, because the Tauri clients lock per capture and the TUI does not | `outl_actions::capture::drain_captures` / `drain_capture_dir` | `crates/outl-actions/src/capture.rs` |
+| Write a link to read later (`kind: read-later`, `url`, `text = url`; `http` / `https` only) | `outl_actions::capture::write_read_later` | `crates/outl-actions/src/capture/read_later.rs` |
+| Drain with a per-record say over read-later captures (`ReadLaterVerdict::{Handled, Fallback, Keep}`); `drain_captures` delegates with an always-`Fallback` callback | `outl_actions::capture::drain_captures_with_read_later` | `crates/outl-actions/src/capture.rs` |
 | Which inbox: the one a mobile shell exported, or the workspace's `.outl/captures` | `outl_actions::capture::inbox_from_env` / `inbox_in_workspace` | `crates/outl-actions/src/capture.rs` |
 | The day a capture belongs to — when it was **made**, in the configured timezone | `outl_actions::capture::capture_day` | `crates/outl-actions/src/capture.rs` |
 | Drain on mount / foreground / native nudge, in a GUI client | `@outl/shared` `installForegroundRefresh` | `crates/outl-frontend-shared/src/capture/index.ts` |

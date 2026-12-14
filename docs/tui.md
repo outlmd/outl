@@ -272,6 +272,7 @@ Details, including SSH and tmux behaviour, are in [Clipboard](#clipboard).
 | `:` | Command line |
 | `g p` | Property editor for the block |
 | `g P` | Pin or unpin the page (`pinned::`) |
+| `g w` | Show or hide a plugin's view of this page, drawn above the outline (see [Plugins](plugins.md)); a view with only a rich form shows a note on the outline's title instead |
 | `g d` | Delete the page, after a `y/n` |
 | `g x` | Run the code block under the cursor, or open the link under it |
 | `Ctrl+E` | Show or hide the sidebar |

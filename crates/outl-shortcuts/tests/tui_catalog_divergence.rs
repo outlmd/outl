@@ -341,6 +341,8 @@ const AGREED: &[(&str, Mode, Action)] = &[
     // Agreed by construction: the TUI's `g o` arm lands with the catalog row
     // (`input/normal.rs`, `Focus::Backlink` only).
     ("g o", Mode::Normal, Action::OpenBacklinkContext),
+    // The TUI's `g w` arm lands with the catalog row (`input/normal.rs`).
+    ("g w", Mode::Normal, Action::TogglePluginPageView),
     ("g r", Mode::Normal, Action::InsertRemind),
     ("g Shift+r", Mode::Normal, Action::InsertRemindNag),
     ("g n", Mode::Normal, Action::OpenReminders),

@@ -19,10 +19,11 @@ use outl_actions::page::{self, PageKind};
 use outl_actions::template as tpl_actions;
 use outl_core::hlc::HlcGenerator;
 use outl_core::id::NodeId;
+use outl_core::property::PropValue;
 use outl_core::workspace::Workspace;
 
 use crate::error::{PluginError, Result};
-use crate::model::{HostIntent, MoveTarget, TreeNode};
+use crate::model::{HostIntent, MoveTarget, PropTarget, TreeNode};
 use crate::permission::PermissionSet;
 
 use super::project::page_slug_of;
@@ -113,6 +114,26 @@ fn apply_one(workspace: &mut Workspace, hlc: &HlcGenerator, intent: &HostIntent)
                 }
             };
             append_tree(workspace, hlc, parent, tree).map_err(act)
+        }
+        HostIntent::SetProp { target, key, value } => {
+            super::props::check_key_value(key, value.as_deref()).map_err(PluginError::Engine)?;
+            let node = match target {
+                PropTarget::Page { page: slug } => page::find_by_slug(workspace, slug)
+                    .ok_or_else(|| PluginError::Engine(format!("no page `{slug}`")))?,
+                PropTarget::Block { block } => {
+                    let id = parse_node(block)?;
+                    // A page node is not addressable as a block: its
+                    // book-keeping lives on the same node.
+                    if page::page_meta(workspace, id).is_some()
+                        || workspace.block_text(id).is_none()
+                    {
+                        return Err(PluginError::BadNodeId(block.clone()));
+                    }
+                    id
+                }
+            };
+            let value = value.as_ref().map(|v| PropValue::Text(v.clone()));
+            page::set_property(workspace, hlc, node, key.trim(), value).map_err(act)
         }
     }
 }

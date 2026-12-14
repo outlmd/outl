@@ -27,7 +27,9 @@
 mod contributions;
 mod intents;
 mod project;
+pub(crate) mod props;
 mod sync;
+mod views;
 
 use std::rc::Rc;
 
@@ -48,6 +50,7 @@ use self::intents::apply_intents;
 use self::project::{build_read_model, project_op};
 
 pub use self::contributions::{CommandEntry, PluginBinding, ToolbarButtonEntry, TransformerEntry};
+pub use self::views::{BridgeOutcome, PageViewEntry, ReadLaterVerdict, MAX_BRIDGE_ARGS_BYTES};
 
 /// One loaded, activated plugin.
 /// What an engine needs wired before it runs a turn of plugin JS.
@@ -319,25 +322,33 @@ impl PluginHost {
         plugin_id: &str,
         command_id: &str,
     ) -> Result<PluginRun> {
-        let idx = self
-            .plugins
-            .iter()
-            .position(|p| p.manifest.id == plugin_id)
-            .ok_or_else(|| PluginError::Manifest(format!("no such plugin `{plugin_id}`")))?;
+        self.run_command_with_args(workspace, hlc, plugin_id, command_id, None)
+    }
+
+    /// [`run_command`](Self::run_command) with the optional JSON `args` a
+    /// page-view bridge message carried. A handler that takes no parameter
+    /// ignores them.
+    pub fn run_command_with_args(
+        &mut self,
+        workspace: &mut Workspace,
+        hlc: &HlcGenerator,
+        plugin_id: &str,
+        command_id: &str,
+        args: Option<&Value>,
+    ) -> Result<PluginRun> {
+        let idx = self.index_of(plugin_id)?;
 
         let read_model = build_read_model(workspace);
         self.prepare_turn(idx);
-        let (config, turn) = {
+        let turn = {
             let p = &mut self.plugins[idx];
             let config = p.config.clone();
-            let turn = p
-                .engine
-                .run_command(command_id, &read_model, &config)
-                .map_err(|e| PluginError::Engine(e.to_string()))?;
-            (config, turn)
+            p.engine.run_command(command_id, args, &read_model, &config)
         };
-        let _ = config;
+        // Before the `?`: a write to `ctx.storage` made before the handler
+        // threw would otherwise be discarded by the next `prepare_turn`.
         self.finish_turn(idx);
+        let turn = turn.map_err(|e| PluginError::Engine(e.to_string()))?;
 
         let perms = self.plugins[idx].perms.clone();
         let has_ui = self.plugins[idx].has(Capability::UiRender);
@@ -351,6 +362,13 @@ impl PluginHost {
         // Command-applied ops should not re-fire op hooks on the next sweep.
         self.last_seen = workspace.log().len();
         Ok(run)
+    }
+
+    fn index_of(&self, plugin_id: &str) -> Result<usize> {
+        self.plugins
+            .iter()
+            .position(|p| p.manifest.id == plugin_id)
+            .ok_or_else(|| PluginError::Manifest(format!("no such plugin `{plugin_id}`")))
     }
 
     /// Dispatch every op applied since the last sweep to plugins' `onOp` hooks,
@@ -437,3 +455,7 @@ fn new_engine() -> Result<Box<dyn PluginEngine>> {
 #[cfg(all(test, feature = "js"))]
 #[path = "host_tests.rs"]
 mod tests;
+
+#[cfg(all(test, feature = "js"))]
+#[path = "host_tests_v11.rs"]
+mod tests_v11;

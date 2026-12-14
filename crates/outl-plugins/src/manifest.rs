@@ -104,6 +104,20 @@ pub struct Contributes {
     /// fences no plugin transforms.
     #[serde(default)]
     pub transformers: Vec<TransformerDecl>,
+    /// Page types the plugin renders as a persistent view (capability
+    /// `page-view`). The plugin registers the matching function in JS via
+    /// `ctx.views.register(pageType, fn)`.
+    #[serde(default, rename = "pageViews")]
+    pub page_views: Vec<PageViewDecl>,
+}
+
+/// One page type a plugin renders as a view: a page whose `type::` property
+/// equals `page_type` (case-insensitive) opens as the plugin's view.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PageViewDecl {
+    /// The `type::` value this view handles (e.g. `"demo-card"`).
+    #[serde(rename = "pageType")]
+    pub page_type: String,
 }
 
 /// One content transformer a plugin declares. The plugin registers the matching
@@ -264,6 +278,36 @@ impl PluginManifest {
                 return Err(PluginError::Manifest(format!(
                     "toolbar button references unknown command `{}`",
                     tb.command
+                )));
+            }
+        }
+        self.validate_page_views()
+    }
+
+    /// `pageViews` needs the `page-view` capability, and each `pageType` must
+    /// be non-empty and unique (case-insensitively, the way the host matches).
+    fn validate_page_views(&self) -> Result<()> {
+        if self.contributes.page_views.is_empty() {
+            return Ok(());
+        }
+        if !self
+            .capabilities
+            .contains(&crate::capability::Capability::PageView)
+        {
+            return Err(PluginError::Manifest(
+                "`contributes.pageViews` requires the `page-view` capability".into(),
+            ));
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        for v in &self.contributes.page_views {
+            let t = v.page_type.trim().to_lowercase();
+            if t.is_empty() {
+                return Err(PluginError::Manifest("pageViews: empty `pageType`".into()));
+            }
+            if !seen.insert(t) {
+                return Err(PluginError::Manifest(format!(
+                    "pageViews: duplicate `pageType` `{}`",
+                    v.page_type
                 )));
             }
         }

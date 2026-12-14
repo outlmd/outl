@@ -58,10 +58,11 @@ The host-API methods are thin wrappers over `outl-actions` — the crate re-impl
 This is the heart of the system, and the reason it runs unchanged on iOS (Boa is pure-Rust, no JIT).
 
 The JS engine **never holds `&mut Workspace`.**
-A "turn" is one unit of plugin work — running a command, or dispatching one applied op to an `onOp` hook — and it has three phases:
+A "turn" is one unit of plugin work — running a command, dispatching one applied op to an `onOp` hook, rendering a page view, or delivering a read-later capture — and it has three phases:
 
 1. **Describe.**
-   Before invoking the plugin, the host computes a read-only `ReadModel`: every block (`{id, text, parent, todo?, page}`), every page (`{slug, title, kind}`) and every template in the workspace, plus the plugin's config.
+   Before invoking the plugin, the host computes a read-only `ReadModel`: every block (`{id, text, parent, todo?, page, props?}`), every page (`{slug, title, kind, props?}`) and every template in the workspace, today's journal slug and the plugin's config.
+   The properties come from one pass over the property map the tree already holds, grouped by node, and an empty map is left out of the JSON.
    It hands that snapshot to the engine.
 2. **Run.**
    The plugin's handler runs in JS-land.
@@ -79,7 +80,7 @@ flowchart TB
 ```
 
 Plugin handlers live in JS-land on `globalThis.__OUTL` (the `commands` map and the `opHooks` list).
-The Rust side never stores a `JsFunction`; it only calls dispatch entry points (`__outl_dispatchCommand`, `__outl_dispatchOp`) by id.
+The Rust side never stores a `JsFunction`; it only calls dispatch entry points (`__outl_dispatchCommand`, `__outl_dispatchOp`, `__outl_dispatchPageView`, `__outl_dispatchReadLater`) by id.
 That's what keeps the Boa `Context` self-contained and the seam clean.
 
 ### The consequence you must internalize
@@ -148,10 +149,48 @@ The architectural summary of what each one *means* and its implementation status
 | `content-transformer:text` | Render a fenced block as text / markdown (`ctx.content.register`). | **Works** — TUI (inline), desktop, mobile. The CLI has no read surface. |
 | `content-transformer:rich` | Render a fenced block as HTML in a sandboxed iframe inline in the block. | **Works on the GUIs** — desktop and mobile. The TUI/CLI drop a `rich` descriptor. |
 | `ui-render` | `ctx.ui.render(html)` hands author-written HTML to the client, which plays it in a sandboxed iframe overlay. | **Works on the GUIs** (desktop, mobile). The TUI and CLI drop it. |
+| `page-view` | `ctx.views.register(pageType, fn)` renders a whole page of a declared `type::`. The view is **read-only**: it sees only that page's subtree, and acts through the bridge. | **Works** — desktop and mobile (persistent sandboxed iframe), TUI (`text` kind only, `g w`), CLI (`outl plugin view`). |
+| `capture:read-later` | `ctx.capture.onReadLater(cb)` receives a saved link after the **host** fetched and extracted it. Grants no network access. | **Works** — desktop and mobile; the TUI calls it too, but only a build with the `read-later` cargo feature fetches. Not applicable to the CLI, which only writes the record. |
 | `sync-transport` | Provide a sync transport via `ctx.sync.register({ push, pull })`. | **Core ready** — the host serializes/applies ops through the transport and convergence is tested; **no client polls it on a timer yet** (roadmap). |
 
 A query engine is **not** a separate capability: a plugin that wants to answer query blocks registers a `content-transformer` for the `query` fence language.
 Inline `{{query}}` would need a new markdown token the parser defers.
+
+### Page views and the bridge
+
+A page view is a turn like any other, with one difference: the snapshot is **one page**, not the graph.
+`PluginHost::render_page_view` projects the page's subtree (`project_page`), reads its `type::` straight off that node, and calls the plugin's function only when the manifest declared that type.
+Opening a page therefore costs the page, and a page with no declared type costs one property lookup.
+
+A rich view is an iframe with `sandbox="allow-scripts"` and no `allow-same-origin`, so the only way out is `postMessage`.
+`PluginHost::run_bridge_command` is the single owner of what the bridge accepts, and the clients add no rule of their own:
+
+```mermaid
+flowchart LR
+    frame["view iframe<br/>postMessage outl:command"] -->|source is this frame? declared command? args object, 16 KiB?| client["client gate<br/>acceptBridgeMessage"]
+    client -->|plugin_page_command| host["PluginHost::run_bridge_command<br/>capability, declared command, args size + shape"]
+    host -->|run_command_with_args| turn["command turn<br/>describe, apply"]
+    turn --> render["render_page_view<br/>new descriptor"]
+    render -->|view| frame
+```
+
+The Tauri clients expose it as two commands.
+`plugin_page_view(slug)` returns the view for a page, or none, and is never an error: a page opens whatever the plugin does.
+`plugin_page_command(plugin_id, slug, command, args_json)` is the bridge, answered with the command's run and the re-rendered view.
+
+### Read-later: the host fetches, the plugin files
+
+A read-later capture crosses three owners, and none does another's job:
+
+1. **`outl_actions::capture`** owns the inbox record (`kind: read-later`, `url`) and the drain loop.
+   A drain asks a callback for each read-later record: `Handled` (delete, land nothing), `Fallback` (land the plain line) or `Keep` (leave the file).
+2. **`outl_plugins::read_later::prepare`** owns the fetch and the extraction.
+   It is blocking, so a client runs it on a worker thread, never under the workspace lock, and parks the verdict for the **next** drain.
+3. **`PluginHost::dispatch_read_later`** hands the resulting `ReadLaterEvent` to the plugins holding `capture:read-later` and applies the intents they emit through the usual gate.
+
+A hook that throws drops that turn's intents and answers `Fallback`.
+A hook that succeeds answers `Handled`, and the file is deleted after the host applied the writes, so a crash in between delivers the same `captureId` again.
+That is why the delivery is at-least-once and the plugin dedupes.
 
 ### How a mutation flows, end to end
 
@@ -256,6 +295,8 @@ Mobile registers the subset its capabilities allow — no `keybinding`, since th
 | `plugin_toolbar` | `Vec<ToolbarButtonDto>` (`plugin_id`, `command_id`, `icon`, `title?`) | Plugin-contributed desktop chrome buttons (best-effort; empty until plugins load) |
 | `plugin_transformers` | `Vec<TransformerDto>` (`plugin_id`, `lang`, `kind`) | Content transformers a plugin declared for a code-fence language (best-effort; empty until plugins load) |
 | `plugin_transform(plugin_id, lang, input)` | `Option<TransformResultDto>` (`kind`, `content`) | Runs the content transformer for `lang` against a fence body. **Read-only** — never mutates the workspace, no re-projection. `None` when the transformer declined or no plugin owns `lang` |
+| `plugin_page_view(slug)` | `Option<PluginPageViewDto>` (`plugin_id`, `page_type`, `kind`, `html?`, `content?`, `commands`) | The plugin view for a page, or `None` to show the outline. Never an error |
+| `plugin_page_command(plugin_id, slug, command, args_json)` | `PluginPageCommandReply` (the `plugin_run` shape plus `view`, `null` when the plugin no longer renders one) | The bridge. Checks are `PluginHost::run_bridge_command`'s; the wrapper adds none |
 
 ## Where the code lives
 
@@ -273,6 +314,9 @@ Mobile registers the subset its capabilities allow — no `keybinding`, since th
 | Intent apply (the only host-side mutation) | `crates/outl-plugins/src/host/intents.rs` |
 | `contributes` → palette / chords / toolbar | `crates/outl-plugins/src/host/contributions.rs` |
 | `sync-transport` push + pull (+ HLC skew gate) | `crates/outl-plugins/src/host/sync.rs` |
+| Page views, the bridge, the read-later hook | `crates/outl-plugins/src/host/views.rs` |
+| Property key rules (reserved keys, one-line values) | `crates/outl-plugins/src/host/props.rs` |
+| Host-side read-later fetch + extraction | `crates/outl-plugins/src/read_later/` |
 | Disk loader + `install_from_dir` | `crates/outl-plugins/src/loader.rs` |
 
 The full crate context, invariants, and current status live in `crates/outl-plugins/CLAUDE.md`.

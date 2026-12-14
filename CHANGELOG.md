@@ -17,6 +17,29 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
   READMEs and docs trees keep their headings, lists, tables and code as blocks, and `key:: value` lines and `#123`, `issue#12` or `#include` stay text instead of becoming properties and tags.
   Files that would share a page title (many `README.md`) get distinct titles, a file that is not UTF-8 is decoded with replacement characters and named in the report, and `auto` still never picks this source ([Plain Markdown folders](docs/import.md#plain-markdown-folders-markdown)).
 
+- **A plugin can draw a whole page, and the page can act, with plugin API 1.1.**
+  A page whose `type::` a plugin declared (`contributes.pageViews`, capability `page-view`) opens as the plugin's view instead of the outline, with a button to flip back.
+  On the desktop and mobile apps the view is a sandboxed iframe whose buttons can run the plugin's own commands.
+  It posts `{ type: "outl:command", command, args }`, and outl runs only a declared command, from that frame, with a JSON object under 16 KiB.
+  The TUI shows the view's `text` form (`g w`, and a note when the view is rich only), and `outl plugin view <id> <slug>` prints it ([Plugin API → Page views](docs/plugin-api.md#page-views-api-11), [RFC 0723](docs/rfcs/0723-plugin-api-1-1.md)).
+
+- **Plugins can read and write properties and ask for today's journal.**
+  `ctx.page.setProp` and `ctx.blocks.setProp` set or clear one `key:: value` property (needs `write-page`), and blocks and pages in a plugin's snapshot carry a `props` map.
+  Keys outl keeps for itself (`page-*`, the backlinks view and section folds, `from-template`, `source-hash`) are refused, and a key or value that would break the `.md` is refused too.
+  `ctx.page.today()` answers with today's journal slug instead of throwing, and a command handler receives the `args` a page view sent ([Plugin API → Properties](docs/plugin-api.md#properties-api-11)).
+
+- **Save a link to read later, and a plugin files the article.**
+  `outl capture --read <url>` writes a link into the capture inbox.
+  The next time the desktop, mobile or TUI client drains it, outl fetches the page itself, extracts the article and stores the cleaned Markdown as `assets/<hash>.md`.
+  It then hands the article to a plugin that registered `ctx.capture.onReadLater` (capability `capture:read-later`).
+  With no such plugin, or if its hook fails, the link lands in the journal as a plain line, as before.
+  A plugin gets no network access from this: outl fetches only a link you saved.
+  It refuses private, loopback, link-local and CGNAT addresses and an `https` to `http` downgrade ([Plugins → What read-later fetches](docs/plugins.md#what-read-later-fetches)).
+  The iOS share extension's "Read later" option is not part of this change ([Mobile capture](docs/mobile-capture.md#read-later-links)).
+
+- **A new example plugin, [Page View Demo](docs/plugin-examples/page-view-demo.md),** shows all of the above.
+  It has a `demo-card` page view with a bump button, a command that writes `count::`, a line in today's journal, and a read-later hook that never files the same capture twice.
+
 - In the TUI, press `F6` or `Shift+F6` to return focus to the open sidebar after `Esc`.
 - On iPhone and iPad, Export as Markdown now opens the share sheet with a zip of the export, so you can save it to Files, put it in iCloud Drive or AirDrop it ([#571](https://github.com/outlmd/outl/issues/571)).
 

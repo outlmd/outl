@@ -325,6 +325,10 @@ pub fn run() {
             // workspace is open. See `plugin_service.rs`.
             let plugins =
                 spawn_plugin_service(workspace.clone(), storage_root.clone(), hlc.clone());
+            let wake = outl_tauri_shared::read_later::webview_drain_wake(app.handle().clone());
+            let read_later =
+                outl_tauri_shared::read_later::ReadLaterJobs::for_plugins(plugins.clone())
+                    .with_wake(wake);
 
             let projection_writer =
                 workspace_open::spawn_projection_writer(&workspace, &storage_root, app.handle());
@@ -349,6 +353,7 @@ pub fn run() {
                 workspace_ready,
                 calendar_week_start,
                 pending_link_append: Default::default(),
+                read_later: Some(read_later),
             });
             app.manage(plugins);
             app.manage(PendingDeepLink(parking_lot::Mutex::new(None)));
@@ -552,6 +557,8 @@ pub fn run() {
             plugin_list,
             plugin_run,
             plugin_sync_hooks,
+            plugin_page_view,
+            plugin_page_command,
             plugin_keybindings,
             plugin_toolbar,
             plugin_transformers,

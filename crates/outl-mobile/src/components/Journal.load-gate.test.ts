@@ -54,13 +54,16 @@ function only(source: string, re: RegExp, what: string): number {
   return found[0]!;
 }
 
-/** The `<section>` the skeleton stands in for, as [start, end). */
+/**
+ * The `<section>` the skeleton stands in for, as [start, end). The Journal
+ * writes it as `<PluginPageView>`, which renders that same `<section>`.
+ */
 function outlineSection(): [number, number] {
   const skeleton = only(JOURNAL, /<SkeletonOutline\b/g, "<SkeletonOutline />");
-  const start = indices(JOURNAL, /<section\b/g)
+  const start = indices(JOURNAL, /<(?:section|PluginPageView)\b/g)
     .filter((i) => i < skeleton)
     .pop();
-  const end = indices(JOURNAL, /<\/section>/g).find((i) => i > skeleton);
+  const end = indices(JOURNAL, /<\/(?:section|PluginPageView)>/g).find((i) => i > skeleton);
   expect(start, "the skeleton must stand inside a <section>").toBeDefined();
   expect(end, "that <section> must be closed").toBeDefined();
   return [start!, end!];

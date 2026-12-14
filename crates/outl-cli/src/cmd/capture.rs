@@ -27,7 +27,10 @@ use std::path::Path;
 use clap::Args;
 use serde_json::{json, Value};
 
-use outl_actions::capture::{inbox_in_workspace, pending_captures, shared_line, write_capture};
+use outl_actions::capture::{
+    inbox_in_workspace, pending_captures, shared_line, write_capture, write_read_later,
+};
+use outl_actions::ActionError;
 use outl_ws::layout::Paths;
 
 use crate::output::{codes, emit, ApiError};
@@ -39,6 +42,12 @@ pub struct CaptureArgs {
     /// macOS Service or an editor pipes the current selection in.
     /// Omit it with `--list`.
     pub text: Option<String>,
+
+    /// Save a link to read later instead of a line of text. Only
+    /// `http` and `https` links are accepted. Until a client fetches
+    /// it, it lands in the journal as the bare URL.
+    #[arg(long, value_name = "URL", conflicts_with_all = ["text", "list"])]
+    pub read: Option<String>,
 
     /// Show what is still waiting in the inbox instead of adding to it.
     #[arg(long)]
@@ -80,6 +89,9 @@ fn inbox(path: &Path) -> Result<std::path::PathBuf, ApiError> {
 
 fn add(args: &CaptureArgs, path: &Path) -> Result<Value, ApiError> {
     let dir = inbox(path)?;
+    if let Some(url) = args.read.as_deref() {
+        return add_read_later(&dir, url);
+    }
     let text = match args.text.as_deref() {
         None => {
             return Err(ApiError::new(
@@ -112,6 +124,26 @@ fn add(args: &CaptureArgs, path: &Path) -> Result<Value, ApiError> {
     Ok(json!({ "id": id, "path": file.to_string_lossy(), "source": "cli" }))
 }
 
+/// `--read <url>`: the same inbox and the same file naming as a line,
+/// with `kind: read-later` so a client that can fetch the page does.
+fn add_read_later(dir: &Path, url: &str) -> Result<Value, ApiError> {
+    let file =
+        write_read_later(dir, url, "cli", chrono::Utc::now().timestamp_millis()).map_err(|e| {
+            match e {
+                ActionError::InvalidReadLaterUrl(_) | ActionError::EmptyCapture => {
+                    ApiError::new(codes::INVALID_ARG, e.to_string())
+                }
+                e => ApiError::internal(e),
+            }
+        })?;
+    let id = file
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or_default()
+        .to_string();
+    Ok(json!({ "id": id, "path": file.to_string_lossy(), "source": "cli", "kind": "read-later" }))
+}
+
 fn read_stdin() -> Result<String, ApiError> {
     let mut buf = String::new();
     std::io::stdin()
@@ -129,6 +161,8 @@ fn list(path: &Path) -> Result<Value, ApiError> {
             "text": c.record.text,
             "captured_at_ms": c.record.captured_at_ms,
             "source": c.record.source,
+            "kind": c.kind(),
+            "url": c.url(),
         })).collect::<Vec<_>>(),
         "skipped": skipped,
         "inbox": dir.display().to_string(),

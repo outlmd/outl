@@ -2,7 +2,7 @@
 
 A gallery of small, self-contained example plugins, **one per capability**, so you can copy a working starting point instead of building from scratch.
 Each lives in [`examples/`](https://github.com/outlmd/outl/tree/main/examples) and has its own page below with the code, the manifest and how to run it.
-All twelve folders in `examples/` install cleanly with the CLI, and the ones with a plain command (`stats`, `greet`, `pick`, `pulse`, `todo-archive-done`) were run end to end.
+All thirteen folders in `examples/` install cleanly with the CLI, and the ones with a plain command (`stats`, `greet`, `pick`, `pulse`, `todo-archive-done`, `bump`) were run end to end.
 
 New to plugins?
 Read the [tutorial](plugin-tutorial.md) first, then the [API reference](plugin-api.md).
@@ -20,6 +20,8 @@ Read the [tutorial](plugin-tutorial.md) first, then the [API reference](plugin-a
 | `ui-render` | [Confetti](plugin-examples/confetti.md) | Throws confetti when a block is marked DONE |
 | `content-transformer:text` | [Box](plugin-examples/box.md) | A ` ```box ` fence wraps text in an ASCII box |
 | `content-transformer:rich` | [Bars](plugin-examples/bars.md) | A ` ```bars ` fence renders a mini bar chart |
+| `page-view` | [Page View Demo](plugin-examples/page-view-demo.md) | A page type drawn as an interactive view, with a bridge button that runs a command |
+| `capture:read-later` | [Page View Demo](plugin-examples/page-view-demo.md) | Files a saved link the host already fetched and cleaned, once, however often it is delivered |
 | `network` | [Inspire](plugin-examples/inspire.md) | Fetches a quote from an API |
 | `sync-transport` | [Echo Sync](plugin-examples/echo-sync.md) | A push/pull transport skeleton |
 | _several at once_ | [TODO Archiver](plugin-examples/todo-archiver.md) | op-hook + slash-command + keybinding + config-schema in one plugin |
@@ -50,6 +52,8 @@ Start from that repo, and see [Plugin API → Secrets, the full flow](plugin-api
 | Draw something when something happens | [Confetti](plugin-examples/confetti.md) |
 | Render a code fence as text (works in the TUI) | [Box](plugin-examples/box.md) |
 | Render a code fence as HTML (desktop and mobile) | [Bars](plugin-examples/bars.md) |
+| Draw a whole page yourself, with a button that acts | [Page View Demo](plugin-examples/page-view-demo.md) |
+| File the links the user saves to read later | [Page View Demo](plugin-examples/page-view-demo.md) |
 | Call a web API | [Inspire](plugin-examples/inspire.md), then [Excalidraw](plugin-examples/excalidraw.md) for secrets and a cache |
 | Build a sync backend | [Echo Sync](plugin-examples/echo-sync.md) (no client drives it yet) |
 

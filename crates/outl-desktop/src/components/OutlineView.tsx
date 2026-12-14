@@ -65,6 +65,7 @@ import { createCaretNavOps } from "./outline-caret-nav";
 import { createPasteOps } from "./outline-paste";
 import { createStructureOps } from "./outline-structure";
 import { PageHeader } from "./PageHeader";
+import { PluginPageView } from "./PluginPageView";
 import { LiveDayBody } from "./LiveDayBody";
 import { JournalStream } from "./JournalStream";
 import { streamEnabled } from "@outl/shared/journal-stream";
@@ -510,6 +511,28 @@ export function OutlineView() {
     />
   );
 
+  // A page with a `type::` may be drawn by a plugin. The wrapper asks the
+  // host and only takes over when a view comes back; until then (and when
+  // none does) it is the outline, still editable.
+  const pluginPageType = () => (appState.page?.page_type ?? "").trim().toLowerCase();
+  const pluginPageBody = () => (
+    <Show when={pluginPageType() ? appState.page : null} fallback={liveBody(false)}>
+      {(page) => (
+        <PluginPageView
+          slug={page().slug}
+          pageType={pluginPageType()}
+          onRun={(run) => {
+            if (run.errors.length > 0) setAppState("lastError", run.errors.join("; "));
+            if (run.view) applyView(run.view);
+            playPluginViews(run.views);
+          }}
+        >
+          {liveBody(false)}
+        </PluginPageView>
+      )}
+    </Show>
+  );
+
   const pageHeader = (o: { page?: PageMeta; readOnly: boolean; placement: "pinned" | "first" | "next" }) => (
     <PageHeader
       focus={focus}
@@ -561,7 +584,7 @@ export function OutlineView() {
               single live day (zoomed, not a journal, or the stream turned off). */}
           <Show
             when={streamActive()}
-            fallback={liveBody(false)}
+            fallback={pluginPageBody()}
           >
             <JournalStream scroller={() => scrollerRef} live={() => liveBody(true)} header={pageHeader} />
           </Show>

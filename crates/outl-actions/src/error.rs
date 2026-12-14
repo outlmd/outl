@@ -395,6 +395,13 @@ pub enum ActionError {
     #[error("there's nothing to save — the shared text is empty")]
     EmptyCapture,
 
+    /// [`crate::capture::write_read_later`] was handed something that is
+    /// not an `http` / `https` link. Refused at the writer: the file is
+    /// read by processes this crate does not run, and a `file:` or
+    /// `javascript:` target must never reach a fetcher.
+    #[error("only http and https links can be saved to read later — got `{0}`")]
+    InvalidReadLaterUrl(String),
+
     /// [`crate::link_append::append_to_daily`] was handed markdown with no
     /// block in it. The deep-link parser already refuses blank text, so
     /// this is the second line of defence for a caller that skipped it.

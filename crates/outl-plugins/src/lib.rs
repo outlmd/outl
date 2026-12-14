@@ -42,6 +42,7 @@ pub mod model;
 #[cfg(feature = "js")]
 mod net;
 pub mod permission;
+pub mod read_later;
 pub mod registry;
 pub mod runtime;
 pub mod secrets;
@@ -50,14 +51,18 @@ pub mod settings;
 pub use capability::{Capability, CapabilityMatch, ClientCapabilities};
 pub use error::{PluginError, Result};
 pub use host::{
-    CommandEntry, PluginBinding, PluginHost, PluginRun, ToolbarButtonEntry, TransformerEntry,
+    BridgeOutcome, CommandEntry, PageViewEntry, PluginBinding, PluginHost, PluginRun,
+    ReadLaterVerdict, ToolbarButtonEntry, TransformerEntry, MAX_BRIDGE_ARGS_BYTES,
 };
 pub use loader::{
     install_from_dir, load_installed, lockfile_path, plugins_dir, uninstall, LoadReport,
 };
 pub use lockfile::{bundle_hash, InstalledEntry, InstalledPlugins};
 pub use manifest::PluginManifest;
-pub use model::{HostIntent, LogOpView, MoveTarget, ReadModel, TransformResult};
+pub use model::{
+    HostIntent, LogOpView, MoveTarget, PageViewResult, PropTarget, ReadLaterEvent, ReadModel,
+    TransformResult,
+};
 pub use permission::{NetworkDomain, Permission, PermissionSet};
 #[cfg(feature = "registry")]
 pub use registry::{marketplace_install, marketplace_list};
@@ -76,15 +81,15 @@ pub use engine::BoaEngine;
 /// range does not match this is refused at load (`outl plugin install` and the
 /// in-client loader both check it). Bumped only on a breaking API change, never
 /// in a patch.
-pub const HOST_API_VERSION: semver::Version = semver::Version::new(1, 0, 0);
+pub const HOST_API_VERSION: semver::Version = semver::Version::new(1, 1, 0);
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn host_api_is_one_point_oh() {
-        assert_eq!(HOST_API_VERSION, semver::Version::new(1, 0, 0));
+    fn host_api_is_one_point_one() {
+        assert_eq!(HOST_API_VERSION, semver::Version::new(1, 1, 0));
     }
 
     #[test]
