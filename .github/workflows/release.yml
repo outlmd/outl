@@ -1646,7 +1646,7 @@ jobs:
           rustup target list --installed
 
       - name: Set up JDK 17
-        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "17"
@@ -2324,7 +2324,7 @@ jobs:
       # No `registry-url`: that input writes an `.npmrc` expecting
       # NODE_AUTH_TOKEN, and there is no token anymore. The default registry
       # is already registry.npmjs.org.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           package-manager-cache: false # never restore a cache into a publish
