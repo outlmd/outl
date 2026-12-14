@@ -23,6 +23,7 @@ fn index_with(blocks: &[Block], root: &Path) -> (WorkspaceIndex, Vec<NodeId>) {
         title: "Notes".to_string(),
         icon: None,
         is_journal: false,
+        is_template: false,
         pinned: false,
         page_type: None,
         aliases: Vec::new(),

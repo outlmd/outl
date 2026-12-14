@@ -31,6 +31,8 @@ pub struct Query {
     pub filters: Vec<Filter>,
     pub sort: Vec<SortKey>,
     pub limit: Option<usize>,
+    /// `templates: include`. Not a filter, so it cannot be negated.
+    pub include_templates: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -182,6 +184,7 @@ pub fn parse(source: &str) -> Result<Query, ParseError> {
     let mut filters = Vec::new();
     let mut sort = Vec::new();
     let mut limit = None;
+    let mut include_templates = false;
 
     for (i, raw) in source.lines().enumerate() {
         let line = raw.trim();
@@ -205,6 +208,10 @@ pub fn parse(source: &str) -> Result<Query, ParseError> {
             }
             "limit" => {
                 limit = Some(parse_usize(value, i)?);
+                continue;
+            }
+            "templates" => {
+                include_templates = parse_templates(value, i)?;
                 continue;
             }
             _ => {}
@@ -240,6 +247,7 @@ pub fn parse(source: &str) -> Result<Query, ParseError> {
         filters,
         sort,
         limit,
+        include_templates,
     })
 }
 
@@ -331,6 +339,17 @@ fn parse_sort_key(v: &str, line_idx: usize) -> Result<SortKey, ParseError> {
     }
 }
 
+fn parse_templates(v: &str, line_idx: usize) -> Result<bool, ParseError> {
+    match v {
+        "include" => Ok(true),
+        "exclude" => Ok(false),
+        _ => Err(ParseError {
+            line: line_idx + 1,
+            msg: format!("templates: must be 'include' or 'exclude', got '{v}'"),
+        }),
+    }
+}
+
 fn parse_usize(v: &str, line_idx: usize) -> Result<usize, ParseError> {
     v.parse::<usize>().map_err(|_| ParseError {
         line: line_idx + 1,
@@ -401,6 +420,17 @@ mod tests {
                 "{neg} must parse to a Not"
             );
         }
+    }
+
+    #[test]
+    fn templates_directive() {
+        assert!(!parse("status: todo").unwrap().include_templates);
+        assert!(parse("templates: include").unwrap().include_templates);
+        assert!(!parse("templates: exclude").unwrap().include_templates);
+        let e = parse("templates: bogus").unwrap_err();
+        assert!(e.msg.contains("'include' or 'exclude'"), "{}", e.msg);
+        let e = parse("not-templates: include").unwrap_err();
+        assert!(e.msg.contains("unknown key: 'not-templates'"), "{}", e.msg);
     }
 
     #[test]

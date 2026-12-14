@@ -152,6 +152,7 @@ A command in `contributes.commands` without `slash-command` is never listed, a k
 `sync-transport` is core-ready (the host serializes/applies ops through a registered transport) but no client polls it yet.
 A plugin that wants to be a query engine registers a `content-transformer` for the `query` fence language (` ```query `).
 Plugins and JS code blocks can also call `outl.query({ status: "todo", … })` to get structured `QueryHit[]` results — see [Query code blocks → Plugin SDK API](query.md#plugin-sdk-api-outlquery).
+Blocks on template pages are left out unless the call passes `includeTemplates: true`.
 
 ### `permissions[]`
 

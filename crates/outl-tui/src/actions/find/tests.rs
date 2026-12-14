@@ -539,6 +539,7 @@ fn a_ref_whose_source_matches_is_not_painted() {
         title: "src".into(),
         icon: None,
         is_journal: false,
+        is_template: false,
         pinned: false,
         page_type: None,
         aliases: Vec::new(),

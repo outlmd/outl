@@ -31,6 +31,10 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Fixed
 
+- **A ` ```query ` fence no longer returns the placeholder blocks of template pages.**
+  A task list built on `status: todo` was filled with the `TODO` questions of `templates/entrevista`.
+  Blocks created from a template still appear.
+  Add `templates: include` to the fence to see template pages again; plugins pass `includeTemplates: true` ([Template pages](docs/query.md#template-pages-are-excluded)).
 - **A workspace that fails to open no longer leaves the desktop on "Opening your workspace…" forever.**
   It now shows the folder and the reason, with Try again and Choose another folder; the phone shows the reason on its Retry state.
   Warnings and errors also reach the log file, which a Windows release build never had.

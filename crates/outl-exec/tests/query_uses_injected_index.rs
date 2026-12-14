@@ -32,6 +32,7 @@ fn index_with_one_todo(root: &Path) -> (WorkspaceIndex, NodeId) {
         title: "Notes".to_string(),
         icon: None,
         is_journal: false,
+        is_template: false,
         pinned: false,
         page_type: None,
         aliases: Vec::new(),

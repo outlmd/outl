@@ -44,6 +44,9 @@ pub struct PageEntry {
     pub icon: Option<String>,
     /// Whether the file lives in `journals/`.
     pub is_journal: bool,
+    /// The page carries a non-empty `template:: <name>` property, so its
+    /// blocks are placeholders. Computed once per page in `page_entry`.
+    pub is_template: bool,
     /// `pinned:: true` page-level property. Surfaces that ship a
     /// sidebar (TUI, future Tauri) list pinned pages prominently so
     /// frequently-touched notes are a single click away.
@@ -431,6 +434,10 @@ fn page_entry(
         title: prop("title").map_or_else(|| slug.to_string(), str::to_string),
         icon: prop("icon").map(str::to_string),
         is_journal,
+        // Mirrors `outl_actions::template::list` (non-empty, trimmed
+        // `template::`). A mirror, not a call: `outl-actions` sits above
+        // this crate, same as `Status` in the query engine.
+        is_template: prop("template").is_some(),
         pinned: page
             .properties
             .iter()

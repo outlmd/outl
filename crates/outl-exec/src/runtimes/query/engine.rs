@@ -52,6 +52,13 @@ pub fn run(index: &WorkspaceIndex, query: &Query) -> Vec<Hit> {
             let (status, body) = split_todo(&entry.text);
             let page = index.by_slug(&entry.source_slug);
 
+            // Template TODOs are placeholders; they would pollute every
+            // task list. Blocks *made from* a template live on ordinary
+            // pages and are not affected.
+            if !query.include_templates && page.is_some_and(|p| p.is_template) {
+                return None;
+            }
+
             for f in &query.filters {
                 if !matches(f, entry, status, page.map(|p| p.is_journal), &today) {
                     return None;

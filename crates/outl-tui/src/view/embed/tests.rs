@@ -120,6 +120,7 @@ fn index_with_page(
         title: title.to_string(),
         icon: icon.map(str::to_string),
         is_journal: false,
+        is_template: false,
         pinned: false,
         page_type: None,
         aliases: Vec::new(),

@@ -46,6 +46,7 @@ Blank lines and `#`-prefixed comments are ignored.
 | `text` | `text: deploy` | Every word in the block text, any order (case-insensitive) |
 | `sort` | `sort: page, status` | Sort criteria, applied left-to-right. Keys: `page`, `status`, `text` |
 | `limit` | `limit: 50` | Maximum number of results |
+| `templates` | `templates: include` | Also return blocks on template pages. Default `exclude`, see [Template pages](#template-pages-are-excluded) |
 
 Details the table cannot hold:
 
@@ -68,9 +69,32 @@ Details the table cannot hold:
   A block under a tagged parent does not inherit the tag; put the tag on the block you want back.
 
 Every **filter** above also exists as `not-<key>`, taking the same values: `not-status`, `not-tag`, `not-prop`, `not-kind`, `not-since`, `not-text`.
-`sort` and `limit` are not filters and have no negative — `not-sort` is rejected as an unknown key.
+`sort`, `limit` and `templates` are not filters and have no negative — `not-sort` and `not-templates` are rejected as unknown keys.
 
 Every directive is repeatable and every line ANDs, positives included: two `tag:` lines mean "carries both", two `not-tag:` lines mean "carries neither".
+
+### Template pages are excluded
+
+A page with a non-empty `template::` property is a template, and its blocks are placeholders.
+A query never returns them, so the `TODO` questions of a `templates/entrevista` page do not fill every task list.
+`templates/journal`, which `outl init` creates, is a template too.
+A blank `template::` value does not make a page a template.
+
+Blocks created from a template carry `from-template:: <name>` and live on an ordinary page, so they keep appearing.
+
+To see the template pages again, add one line:
+
+````
+```query
+status: todo
+templates: include
+```
+````
+
+On a workspace with one template page holding three `TODO` blocks and one ordinary `TODO`, `status: todo` returns 1 block and `status: todo` plus `templates: include` returns 4.
+`templates: exclude` is the default and is accepted for clarity.
+Any other value is a parse error.
+`sort` and `limit` apply after the exclusion, so `limit: 5` counts only visible blocks.
 
 ### Negative filters
 
@@ -220,6 +244,7 @@ The line number counts from the first line of the fence body.
 | `tag 'research # parked' contains ' '` | The DSL has no trailing comments, so the tail became part of the name | Put the comment on its own line, starting with `#` |
 | `prop 'status:' has no value` | A colon with nothing after it | Drop the colon to match any value |
 | `unknown key: 'not-sort'` | `sort` and `limit` have no negative | Remove the line |
+| `templates: must be 'include' or 'exclude'` | Any other value after `templates:` | Use one of the two |
 | `(0 blocks)` | Nothing matches every line. Lines AND together, so one wrong filter empties the list | Remove lines until results appear, then add them back one at a time |
 
 A query fence re-runs when its page loads, on the TUI, desktop and mobile alike, so no client needs a key press.
@@ -304,12 +329,13 @@ for (const t of tasks) {
 | `text` | `string` | Every word, any order (case-insensitive) |
 | `sort` | `string` | Sort key: `"page"`, `"status"`, `"text"` |
 | `limit` | `number` | Max results |
+| `includeTemplates` | `boolean` | Also return blocks on template pages (default `false`). Any non-boolean is an error |
 
 And one negative per filter, taking the same values: `notStatus`, `notTag`, `notProp`, `notKind`, `notSince`, `notText`.
 `prop`, `notTag` and `notProp` accept a string or an array of strings; the rest take one string.
 A non-string array entry is an error, not a silent drop — dropping one quietly hands back the rows the caller asked to exclude.
 
-All fields are optional — `outl.query({})` returns every block.
+All fields are optional — `outl.query({})` returns every block except those on template pages.
 
 ### Result shape
 
