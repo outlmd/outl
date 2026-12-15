@@ -12,6 +12,26 @@ So this document leads with a changelog and treats every entry as a promise.
 
 ## API changelog
 
+### API 1.1
+
+Additive: everything in 1.0 behaves exactly as before, and a plugin built against 1.0 needs no change.
+
+- **Capabilities (new):** `page-view` and `capture:read-later`.
+  `page-view` turns a page whose `type::` a plugin declared into a persistent view: an interactive sandboxed iframe on the **GUI clients** (desktop + mobile), a `text` descriptor in the **TUI**, and `outl plugin view <id> <slug>` on the CLI.
+  `capture:read-later` hands the plugin a link the user saved to read later, **after the host fetched and cleaned it**.
+- **Manifest (new):** `contributes.pageViews[]`, `{ pageType }`.
+- **Host namespaces (new):** `ctx.views.register(pageType, fn)` and `ctx.capture.onReadLater(cb)`.
+- **Host calls (new):** `ctx.page.setProp(slug, key, value | null)`, `ctx.blocks.setProp(id, key, value | null)` and `ctx.page.today()`.
+  `ctx.page.today()` was typed in 1.0 and threw; it now answers.
+- **Snapshot (new):** `props` on every `Block` and `Page` the host hands you, omitted when empty.
+- **Commands (new):** a command handler receives the `args` object a page view sent over the bridge, and `undefined` from the palette, the slash menu and `plugin run`.
+- **Permissions:** none new.
+  Writing a property is a write, so it needs `write-page` like every other mutation.
+  `network:*` stays rejected, and `capture:read-later` grants no network access: see [Read-later hook](#read-later-hook-api-11).
+
+A manifest asks for the 1.1 surface with `"api": "^1.1"`.
+The host reports `HOST_API_VERSION` `1.1.0`, and `@outl/plugin-sdk` exports the same constant.
+
 ### API 1.0
 
 The day-zero surface.
@@ -116,6 +136,7 @@ It's validated against [`plugin-v1.json`](schemas/plugin-v1.json) at install and
 | `contributes.keybindings[]` | — | `{ command, key, when? }`: default chord for a command. `key` is `Ctrl+Shift+A` or a two-chord sequence `Ctrl+G A` (three or more parts are skipped). `when` is `tui`, `desktop` or `mobile`. Needs the `keybinding` capability. |
 | `contributes.toolbar[]` | — | `{ command, icon, title?, when? }`: a chrome button. `icon` is a short glyph or emoji, `title` the tooltip, `when` is `desktop` or `mobile`. Needs the `toolbar-button` capability. |
 | `contributes.transformers[]` | — | `{ lang, kind? }`: a code-fence language the plugin renders, `kind` is `"text"` (default) or `"rich"`. Clients only call plugins that declare the language here, so `ctx.content.register` alone is not enough. Needs `content-transformer:text` or `:rich` to match. |
+| `contributes.pageViews[]` | — | `{ pageType }`: a `type::` value whose pages the plugin renders as a view (API 1.1). Needs the `page-view` capability, and `pageType` must be non-empty and unique, compared case-insensitively. |
 | `contributes.configSchema` | — | Path to a JSON Schema file (`config.schema.json`) for the user-editable config form. |
 | `author`, `license`, `homepage`, `repository`, `funding`, `locales`, `keywords`, `category` | — | Descriptive, none of it load-bearing. Read from the **top level** of `plugin.json` (`author` is a string like `"Name <mail>"` or `{ name, email?, url? }`). |
 
@@ -128,6 +149,7 @@ Validation at install and on every load, with the error you get:
 | `main` and `configSchema` are relative, with no `..`, no leading `/`, `\` or `~`, and no `:` | `invalid manifest: main must be a relative path inside the plugin` |
 | every keybinding and toolbar `command` names a declared command | `invalid manifest: keybinding references unknown command` |
 | capabilities and permissions are known strings, `network:*` is not allowed | `unknown permission`, `network:* is not allowed` |
+| `contributes.pageViews` needs the `page-view` capability, and each `pageType` is non-empty and unique | `invalid manifest: ` + ``contributes.pageViews` requires the `page-view` capability``, `pageViews: empty`, `pageViews: duplicate` |
 
 > **The shipped schema and the loader disagree about metadata.**
 > [`plugin-v1.json`](schemas/plugin-v1.json) groups `author`, `license` and friends under a `metadata` object, and the loader reads them from the top level.
@@ -145,7 +167,7 @@ Pattern: lowercase reverse-DNS, e.g. `com.avelino.todo-archiver`.
 The loader intersects what you declare with what the running client implements (see [Plugins → Capabilities per client](plugins.md#capabilities-per-client)).
 A capability the client can't honor lands in a warning, and the plugin still loads for the rest.
 
-Live capabilities: `op-hook`, `slash-command`, `keybinding`, `config-schema`, `toolbar-button`, `ui-render`, and `content-transformer:text` / `:rich`.
+Live capabilities: `op-hook`, `slash-command`, `keybinding`, `config-schema`, `toolbar-button`, `ui-render`, `content-transformer:text` / `:rich`, and, since API 1.1, `page-view` and `capture:read-later`.
 Declare the capability for each thing you contribute.
 A command in `contributes.commands` without `slash-command` is never listed, a keybinding without `keybinding` never binds, and so on.
 `query-provider` parses but nothing uses it.
@@ -170,7 +192,7 @@ Network must be scoped to a domain.
 
 | Permission | Enforced at run time |
 |---|---|
-| `write-page` | Yes. Every mutating call (`edit`, `create`, `createAfter`, `appendTree`, `move`, `toggleTodo`, `delete`, `page.create`, `template.instantiate`) is checked when the host applies it. A denied write is dropped, an error is recorded (``<id>: denied `write-page` for intent``) and the plugin keeps running. |
+| `write-page` | Yes. Every mutating call (`edit`, `create`, `createAfter`, `appendTree`, `move`, `toggleTodo`, `delete`, `setProp`, `page.create`, `template.instantiate`) is checked when the host applies it. A denied write is dropped, an error is recorded (``<id>: denied `write-page` for intent``) and the plugin keeps running. |
 | `storage:local` | Yes. `ctx.storage.*` throws without it. |
 | `secrets` | Yes. `ctx.secrets.get` throws without it. |
 | `network:<domain>` | Yes, per request and per redirect hop. |
@@ -243,21 +265,23 @@ The typed signatures live in `@outl/plugin-sdk`; the runtime ships the subset be
 | Namespace | Functions (what runs today) | Permission |
 |---|---|---|
 | `ctx.ops` | `onOp(cb: (op: LogOp) => void)` | `read-op-log` |
-| `ctx.blocks` | `query({ page?, todo?, textContains? }) → Block[]` (all fields optional and ANDed, `{}` matches every block; `textContains` ignores case and needs every word, in any order, and an empty string matches every block), `get(id) → Block \| null`, `edit(id, text)`, `create(parentId, text)`, `createAfter(afterId, text)`, `appendTree(parentId, tree)`, `move(id, { toPage } \| { toParent })`, `toggleTodo(id)`, `delete(id)` | `write-page` for the writes (`read-page` is declared for reads but not enforced, see [above](#permissions-what-is-enforced)) |
-| `ctx.page` | `list() → { slug, title, kind }[]` (`kind` is `"page"` or `"journal"`), `create(slug)` (idempotent), `appendTree(slug, tree)` | `write-page` for `create` and `appendTree` |
+| `ctx.blocks` | `query({ page?, todo?, textContains? }) → Block[]` (all fields optional and ANDed, `{}` matches every block; `textContains` ignores case and needs every word, in any order, and an empty string matches every block), `get(id) → Block \| null`, `edit(id, text)`, `create(parentId, text)`, `createAfter(afterId, text)`, `appendTree(parentId, tree)`, `move(id, { toPage } \| { toParent })`, `toggleTodo(id)`, `delete(id)`, `setProp(id, key, value \| null)` (1.1) | `write-page` for the writes (`read-page` is declared for reads but not enforced, see [above](#permissions-what-is-enforced)) |
+| `ctx.page` | `list() → { slug, title, kind, props? }[]` (`kind` is `"page"` or `"journal"`), `create(slug)` (idempotent), `appendTree(slug, tree)`, `setProp(slug, key, value \| null)` (1.1), `today() → slug` (1.1) | `write-page` for `create`, `appendTree` and `setProp` |
 | `ctx.template` | `list() → { name, slug, params? }[]`, `instantiate(name, blockId)` — stamp a structural template under a block (see [Templates](templates.md)) | `write-page` for `instantiate` |
-| `ctx.commands` | `register(id, handler)` | — (declared in `contributes.commands`) |
+| `ctx.commands` | `register(id, handler)`; the handler gets `(args?)`, see [Command arguments](#command-arguments-api-11) | — (declared in `contributes.commands`) |
 | `ctx.config` | `get<T>() → T` | — |
 | `ctx.content` | `register(lang, fn)` — `fn(body) → { kind: "text" \| "rich", content } \| null` renders a fenced block of language `lang` (e.g. ` ```query `) | capability `content-transformer:text` / `:rich` |
 | `ctx.storage` | `get(k) → v \| null`, `set(k, v)`, `delete(k)` — per-plugin KV at `<workspace>/.outl/plugins/<id>/storage.json`, local-only (never converges) | `storage:local` |
 | `ctx.secrets` | `get(k) → string \| null` — read the plugin's own secret from the **OS keychain** (namespaced `outl-plugin:<id>`, never on disk in the workspace). Set out-of-band by the user; the plugin only reads | `secrets` |
 | `ctx.net` | `fetch(url, { method?, headers?, body?, timeoutMs?, encoding? }) → { ok, status, headers, text(), json() }` (or `{ ok: false, error }` on a denied domain — it returns, it doesn't throw); **blocking** on the plugin thread | `network:<domain>` |
+| `ctx.views` | `register(pageType, fn)` — `fn(page) → { kind: "rich", html } \| { kind: "text", content } \| null` renders every page whose `type::` is `pageType` (1.1) | capability `page-view` |
+| `ctx.capture` | `onReadLater(cb)` — `cb(event)` receives a link the host already fetched and cleaned (1.1) | capability `capture:read-later` |
 | `ctx.sync` | `register({ push(opsJsonl), pull() → jsonl \| null })` — register a sync transport (core live; client polling is roadmap) | capability `sync-transport` |
 | `ctx.log` | `info(m)` / `warn(m)` / `error(m)` | — |
 | `ctx.ui` | `notify(m)` | — |
 | `ctx.ui` | `render(html)` — run author-written HTML/JS in a sandboxed iframe overlay (GUI only) | capability `ui-render` |
 
-`Block` is `{ id, text, parent, todo?, page }` — `text` has the task prefix stripped, `todo` is `"TODO" \| "DOING" \| "DONE"` or absent, and `parent` is the parent block id or `null` for a top-level child of the page (use it to reconstruct hierarchy from a `query`).
+`Block` is `{ id, text, parent, todo?, page, props? }` — `text` has the task prefix stripped, `todo` is `"TODO" \| "DOING" \| "DONE"` or absent, and `parent` is the parent block id or `null` for a top-level child of the page (use it to reconstruct hierarchy from a `query`).
 Branch on the state you care about and treat the rest as unfinished, rather than assuming `todo !== "DONE"` means `"TODO"`: a plugin written against two states counts every started block as neither.
 
 `TreeNode` (what `appendTree` takes) is `{ text, children? }`, recursive.
@@ -319,6 +343,152 @@ A few load-bearing notes:
     If your API needs the header after a cross-origin redirect, follow the redirect yourself with a second `fetch`.
 - **`ctx.sync.register({ push, pull })`** registers a sync transport: the host serializes local ops into `push(opsJsonl)` and applies whatever `pull()` returns through `Workspace::apply`.
   The core path is live and convergence is tested; what's missing is a client that calls `push`/`pull` on a timer — see [Roadmap](#roadmap-not-yet-available).
+
+### Properties (API 1.1)
+
+A property is a `key:: value` line in the user's `.md`, and the same value in the op log (`Op::SetProp`).
+Plugins read them from the snapshot and write them with `setProp`.
+
+- **Reading.**
+  `Block.props` and `Page.props` are `Record<string, string>` maps, omitted when the node has none, so a graph with few properties costs nothing extra.
+  Keys keep the case they were written with: compare them case-insensitively, as the `.md` dialect does.
+  Structured (list) values and the reserved keys below are left out.
+- **Writing.**
+  `ctx.page.setProp(slug, key, value)` and `ctx.blocks.setProp(id, key, value)` set one property, and `value` `null` clears it.
+  Like every write it is buffered and applied after your handler returns, so a read in the same turn does not see it, and it needs `write-page`.
+  A write on a page that does not exist yet needs `ctx.page.create(slug)` (or `appendTree`) earlier in the same turn: intents apply in order.
+- **A key is `[A-Za-z0-9_-]+` and a value is one line.**
+  An empty key, a key with any other character (`.`, `/`, `:`, whitespace, a non-ASCII letter), and a value with a newline are refused with a recorded error, because they would start a second line in the `.md` or parse as something other than the key you wrote.
+  Reading is not restricted: a property a user wrote as `my.key:: x` still shows up in `props`, you just cannot write that key back.
+- **Reserved keys are refused, and never shown.**
+  outl keeps these for itself: `page-slug`, `page-kind`, `page-source`, `page-frontmatter`, every `outl-backlinks-*` and `outl-section-fold-*` key, `from-template` and `source-hash`.
+  Writing or clearing one is a recorded error (``property key `x` is reserved by outl``), compared case-insensitively.
+- **A block target must be a block.**
+  A page node is not addressable through `ctx.blocks.setProp`: use `ctx.page.setProp`.
+
+`ctx.page.today()` returns today's journal slug (`YYYY-MM-DD`) in the calendar timezone the user configured, from the same owner the clients use for "today".
+It is computed once per snapshot, so it is a plain string and not a read.
+The journal page itself exists once a client has opened it; `appendTree` on a slug with no page creates a regular page.
+
+### Page views (API 1.1)
+
+A page view replaces the outline of a page with the plugin's own document.
+Three things connect it: the capability `page-view`, a `contributes.pageViews` entry, and a `ctx.views.register` call with the same `pageType`.
+A page opens as your view when its `type::` property equals `pageType`, compared case-insensitively.
+
+```ts
+ctx.views.register("demo-card", (page) => {
+  if (page.props?.view === "text") return { kind: "text", content: `# ${page.title}` };
+  return { kind: "rich", html: "<button id=b>Bump</button>…" };
+});
+```
+
+- **What the function gets.**
+  `{ slug, title, kind, props?, blocks }`: the page and every block under it, each with `parent` and `props?`.
+  The page argument is that page's subtree only.
+  The host also builds the workspace read model, so `ctx.page` and `ctx.blocks` reads inside the function work, but only for a page whose `type::` a plugin declared: one `O(blocks)` pass per view render and per bridge re-render, never per page open.
+- **What it returns.**
+  `{ kind: "rich", html }` runs in a persistent sandboxed iframe on desktop and mobile.
+  `{ kind: "text", content }` is plain text every client can show, and it is all the TUI draws.
+  `null` declines, and the client shows the normal outline.
+  The function is pure: return the descriptor and do not mutate.
+- **One return, one kind.**
+  A function cannot return both forms.
+  To serve every client, return `text` when the page asks for it (the demo keys off a `view:: text` property) or when your own logic says so, and `rich` otherwise.
+- **Ordinary pages stay ordinary.**
+  A page whose type no plugin declared, or a client without `page-view`, shows the outline.
+  The user can always flip between the view and the outline.
+
+#### The bridge
+
+A rich view is an iframe with `sandbox="allow-scripts"` and **no** `allow-same-origin`, so it has no access to the app or the workspace.
+The client also puts a Content-Security-Policy meta first in your document: `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'`.
+Inline script, inline style and `data:` images work; `fetch`, XHR, WebSocket and anything loaded from a URL (scripts, stylesheets, fonts, images) do not, so ship a self-contained document.
+If the document navigates away (a `location` assignment, a meta refresh, a link, a `location.reload()`), the client puts the original view back once.
+If it does it again, the client replaces the view with a short notice.
+CSP cannot block `RTCPeerConnection`, so do not put anything in the document you would not show a site you link to.
+It asks the host to do something by posting one message to its parent:
+
+```js
+parent.postMessage({ type: "outl:command", command: "bump", args: { page: "my-card" } }, "*");
+```
+
+The host runs the plugin's command handler with `args`, applies its writes, and re-renders the view, so the document you return next reflects the new state.
+
+| Rule | What happens otherwise |
+|---|---|
+| The message comes from **that iframe's window** | Dropped. Another window, or a frame that is not mounted, cannot reach the plugin. |
+| `type` is exactly `"outl:command"` | Dropped. |
+| `command` is one the manifest declares in `contributes.commands` | Dropped, and the backend refuses it again. |
+| `args` is a JSON object (or absent, meaning `{}`) | Dropped. An array, a string or `null` is refused. |
+| `args` is at most **16 KiB** of JSON | Dropped. |
+| The plugin holds `page-view` on this client | Refused. |
+| No more than **20** accepted messages per second per frame | The rest are dropped until the window moves on. Only accepted messages count. |
+
+The client drops a bad message before it spends an IPC round trip.
+`PluginHost::run_bridge_command` then re-checks the capability, the command and the args, so a client cannot widen what a view may ask for.
+Treat `args` as untrusted input in your handler: validate it the way you would a request body.
+
+#### Command arguments (API 1.1)
+
+```ts
+ctx.commands.register("bump", async (args) => {
+  const page = typeof args?.page === "string" ? args.page : undefined;
+  // …
+});
+```
+
+`args` is `undefined` when the command comes from the palette, the slash menu, a keybinding, a toolbar button or `outl plugin run`, and the object the view posted when it comes from the bridge.
+A handler that declares no parameter is unchanged.
+Declare the command in `contributes.commands` even if only the view calls it: that list is what the bridge checks.
+
+### Read-later hook (API 1.1)
+
+The user saves a link to read later (`outl capture --read <url>`, or the capture inbox record `kind: read-later`, see [mobile capture](mobile-capture.md#the-capture-file-format)).
+When a plugin with `capture:read-later` has registered a hook, a client hands the link to the **host** first.
+The host fetches the page, extracts the article, stores the cleaned Markdown as a content-addressed asset (`assets/<sha256>.md`), and calls your hook with the result.
+
+```ts
+ctx.capture.onReadLater(async (ev) => {
+  // ev: { captureId, url, title?, byline?, siteName?, excerpt?, wordCount?,
+  //       assetPath?, capturedAtMs, journal, error? }
+});
+```
+
+| Field | Meaning |
+|---|---|
+| `captureId` | Stable id of the capture (the inbox file's ULID). |
+| `url` | The URL the user captured. |
+| `title`, `byline`, `siteName`, `excerpt` | Article metadata, each present only when the page had it. |
+| `wordCount` | Words in the extracted text. |
+| `assetPath` | Workspace-relative path of the cleaned Markdown, `assets/<sha256>.md`. |
+| `capturedAtMs` | When the capture was made, milliseconds since the epoch. |
+| `journal` | Slug of the journal page of the capture day. |
+| `error` | Why the fetch or the extraction failed. |
+
+- **A failure is an event, not a lost capture.**
+  When the fetch or the extraction fails, `error` is set, `url` is still the captured one, and the article fields are absent.
+  Decide what a failed link is worth: the demo still files the page, with an `error::` property.
+- **Delivery is at-least-once.**
+  If the host applies your writes and then fails to delete the capture file, the next drain delivers the **same** `captureId`.
+  Dedupe on it: look for a page or block you already wrote for that id and do nothing if it exists.
+  The demo stores `capture-id::` on the page it creates and checks it first.
+- **A hook that took nothing falls back to the plain line.**
+  If your hook throws or rejects, the host drops the writes of that turn and lands the captured link as an ordinary journal line, so the capture is never lost and never half applied.
+  The same happens when the hook wrote nothing, or when a write was denied (no `write-page`) or failed: the host counts a capture as taken only when every write applied and at least one did.
+  A replay your hook dedupes away therefore also lands the line, which costs a line and never the link.
+  Without a registered hook (or without the capability on that client) the link lands as that line too.
+- **A delivery that keeps failing becomes the line after three tries.**
+  If the host cannot deliver (the plugin thread is gone, the hook cannot be called), the capture stays in the inbox and the next drain tries again, up to three attempts counted per capture file, across restarts.
+  After the third the host lands the captured link as a journal line.
+  If your hook applied some writes and others were refused, the verdict is the plain line too, and the writes that applied stay in the workspace and in the `.md`.
+  When the line lands and nothing references the stored article, the host deletes the `assets/<sha256>.md` it created.
+- **You never choose the URL and never touch the network.**
+  `capture:read-later` grants no network access, `network:*` stays rejected, and `ctx.net` is unchanged.
+  The host fetches only a URL the user captured and refuses private, loopback, link-local, CGNAT and other non-public addresses and an `https` to `http` downgrade; the rules are in [Plugins → What read-later fetches](plugins.md#what-read-later-fetches).
+- **The article is a file, not blocks.**
+  Link to `assetPath` from a block (`[Saved article](assets/….md)`) instead of copying the text into the op log.
+  The reason is [RFC 0723](rfcs/0723-plugin-api-1-1.md).
 
 ### Secrets — the full flow
 
@@ -399,7 +569,7 @@ These are typed in `@outl/plugin-sdk` and/or enumerated in the manifest schema s
 | Surface | State today | Notes |
 |---|---|---|
 | `sync-transport` client polling | **Core live, no client driver** | `ctx.sync.register` works and convergence is tested, but no client calls `push`/`pull` on a timer yet. |
-| `ctx.page.open(slug)` / `ctx.page.today()` | **Throws** | Typed in the SDK. The runtime defines both and they throw `ctx.page.open is not available yet in this outl version (roadmap)`. A plugin cannot read the cursor or the open page either: it addresses blocks by id from `query`. |
+| `ctx.page.open(slug)` | **Throws** | Typed in the SDK. The runtime defines it and it throws `ctx.page.open is not available yet in this outl version (roadmap)`. A plugin cannot read the cursor or the open page either: it addresses blocks by id from `query`. (`ctx.page.today()` answers since API 1.1.) |
 | `{{query}}` inline | **Parser defers it** | A fenced ` ```query ` block works natively (auto-run, embeds). Plugins can call `outl.query({ … })` for structured results. Inline `{{query}}` needs a new parser token the project defers. |
 
 `github:` install and `outl plugin init` ship today (see [Plugins → Install](plugins.md#install)).
@@ -412,15 +582,16 @@ The remaining tooling roadmap (`outl plugin update`, `.outlpkg` pack, dev hot-re
 There are **two independent semver axes**, and keeping them separate is what lets the plugin API stay stable while the binary moves fast.
 
 - **`api`** — the plugin's required range against the **plugin API surface** (the host API + capabilities described here), e.g. `^1.0`.
-  The host implements API `1.0.0` (`HOST_API_VERSION`).
+  The host implements API `1.1.0` (`HOST_API_VERSION`).
   `api` must parse as a semver range, and the matcher (`is_api_compatible`) is tested.
-  **The loader does not call it yet**: a plugin that asks for `^2.0` still loads on today's host.
+  **The loader does not call it yet**: a plugin that asks for `^2.0` still loads on today's host, and a plugin that asks for `^1.1` is not refused on a 1.0 host either, where `ctx.views` and `ctx.capture` do not exist and its `activate` throws.
   Pin your range honestly anyway, because the gate is the contract and the day it is wired, plugins that lied stop loading.
 - **`engines.outl`** — the minimum **binary** version, e.g. `>=0.8.0`.
   It parses and is recorded, and it is not checked at load either.
   This tracks the fast-moving binary; `api` tracks the slow, long-lived contract.
 
 A plugin built against API 1.0 keeps working on every host that still implements API 1.x, regardless of how many binary releases ship in between.
+A plugin that uses an addition (a 1.1 view, say) declares `"api": "^1.1"`, which is what tells a reader of the manifest it needs a host at least that new.
 
 ### Changelog discipline
 

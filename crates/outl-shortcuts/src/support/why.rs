@@ -53,6 +53,13 @@ pub const NO_MOBILE_LINK: &str =
     "There's no link button on the mobile toolbar — type `[label](url)` by hand, or use \
      the `[[` button to link another page in the workspace.";
 
+/// A plugin page view is a toggle in the page header on the GUI
+/// clients: there is no chord to press, so a chord that resolves
+/// there points at the button.
+pub const PLUGIN_VIEW_IS_A_BUTTON: &str =
+    "The plugin's page view is a button in the page header, not a key — use it to switch \
+     between the view and the outline.";
+
 /// The quick capture box is a GUI overlay (desktop global hotkey,
 /// mobile sheet). The terminal adds to today the ordinary way.
 pub const TUI_NO_CAPTURE: &str =

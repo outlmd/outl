@@ -337,6 +337,7 @@ Range is inclusive on both sides and emits one entry per day in the interval —
 | CLI                                   | MCP tool |
 |---------------------------------------|----------|
 | `outl capture <text>` (`-` = stdin)   | —        |
+| `outl capture --read <url>`           | —        |
 | `outl capture --list`                 | —        |
 
 Drops one line into the workspace's capture inbox (`<root>/.outl/captures/`) **without opening the workspace**.
@@ -348,8 +349,14 @@ This is the entry point for every scriptable capture gesture: a macOS Service or
 ```bash
 outl capture "ring the dentist"
 pbpaste | outl capture -          # whatever's on the clipboard, as one block
+outl capture --read https://example.com/post   # a link to read later
 outl capture --list               # what's still waiting
 ```
+
+`--read <url>` saves a link instead of a line (it conflicts with the positional text and with `--list`).
+Only `http` and `https` links are accepted: `ftp://`, `file:` and the like fail with `INVALID_ARG` and nothing is written.
+The record carries `kind: read-later` and `url`, and its `text` is the URL itself, so a client that does not fetch links lands it as an ordinary journal line.
+`--list` shows each waiting capture's `kind` (`line` or `read-later`) and `url`.
 
 **`outl capture` vs `outl daily append`** — they are not the same command with different spellings:
 
@@ -600,7 +607,7 @@ CLI exit code is `1` in that case; MCP returns the payload via the normal envelo
 | `outl compact [--apply] [--no-horizon] [--force]` | —                  |
 | `outl mcp serve [--workspace=…] [--standalone]` | —                    |
 | `outl peer pair\|qr\|list\|remove\|status\|revoke-all` | —                 |
-| `outl plugin init\|search\|list\|install\|run\|config\|secret\|enable\|disable\|remove` | — |
+| `outl plugin init\|search\|list\|install\|run\|view\|config\|secret\|enable\|disable\|remove` | — |
 | `outl sync`                                  | —                       |
 | `outl telemetry status\|on\|off`             | —                       |
 | `outl backup init\|now\|list\|restore\|status` | —                     |
@@ -624,6 +631,8 @@ A `github:` source is cloned at an immutable semver tag — the newest published
 It prints the permissions the manifest requests and asks for approval before copying the plugin in and freezing those permissions in the lockfile.
 Pass `--yes` to approve non-interactively (required when stdin is not a TTY).
 `run <PLUGIN_ID> <COMMAND_ID>` runs a contributed command and re-renders every page's `.md` afterwards, because the op log is the source of truth and the files are a projection.
+`view <PLUGIN_ID> <SLUG>` prints the plugin's **text** view of a page to stdout, rendered through the page's `type::`.
+A rich-only view, or a page the plugin renders no view for, prints one line to stderr and exits non-zero, so a script never reads an empty stdout as a blank view.
 `config show <ID>` / `config set <ID> <KEY> <VALUE>` read and write the plugin's plaintext config in the lockfile (value coerced to the field's schema type).
 `secret set <ID> <KEY> [--value <V>]` / `secret remove <ID> <KEY>` (alias `rm`) manage the plugin's secrets in the **OS keychain** — never in the workspace on disk.
 `secret set` prompts for the value on a hidden line when `--value` is omitted (prefer that: a `--value` on the command line lands in your shell history).

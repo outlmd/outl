@@ -91,16 +91,20 @@ src/
 ├── model.rs       # JS↔host data: ReadModel, BlockView, HostIntent, MoveTarget, TurnOutput
 ├── runtime.rs     # PluginEngine trait (engine seam: load / run_command / dispatch_op)
 ├── engine.rs      # BoaEngine (feature `js`): native bridge + JS prelude (describe→apply)
+├── read_later/    # host-side fetch + readability extraction of a captured URL (feature `read-later`)
+├── engine/prelude.js # the JS `ctx` object and the dispatch entry points (command, op, page view, read-later)
 ├── net.rs         # ctx.net.fetch: drives the redirect chain itself (non-negotiable 6)
 ├── net/
 │   ├── gate.rs          # one hop's rules as pure fns: scheme, host, downgrade, origin change, timeout clamp
 │   ├── tests.rs         # loopback servers; the deny cases assert on what the unapproved server received
 │   └── tests/body.rs    # what happens to the bytes after the gate allowed them: the cap, and `encoding: "base64"`
 ├── host.rs        # PluginHost: a plugin's lifetime — load, per-turn engine state, run_command, sync_hooks
-├── host/          # the four jobs with their own rules, split out of host.rs
+├── host/          # the jobs with their own rules, split out of host.rs
 │   ├── project.rs       # &Workspace -> ReadModel / LogOpView; read-only, one producer of the JS shapes
 │   ├── intents.rs       # the ONLY place the host mutates: permission-gated HostIntent -> outl-actions
 │   ├── contributions.rs # manifest.contributes -> palette / chords / toolbar / transformers, capability-gated
+│   ├── props.rs         # which property keys a plugin may write (reserved keys, one-line values) + what the snapshot shows
+│   ├── views.rs         # page views, the bridge (run_bridge_command) and the read-later hook (dispatch_read_later)
 │   └── sync.rs          # sync-transport push + pull, including the HLC skew gate (non-negotiable 7)
 ├── loader.rs      # disk loader + install_from_dir (.outl/plugins/<id>/ + installed.json + _dev)
 └── registry.rs    # registry index (fetch/search) + marketplace API (feature `registry`)
@@ -136,7 +140,10 @@ Ops a plugin produces advance `last_seen` too, so they never re-trigger `onOp` �
 
 **Every entry point that runs JS goes through `prepare_turn` / `finish_turn`.**
 A turn needs two things set up before the engine runs — the plugin's local KV (`ctx.storage`) and its keychain access (`ctx.secrets`) — and each used to be wired at the call site.
-There are **six** such entry points, and four wired only the keychain: `load_plugin` (whose `engine.load` also runs `activate(ctx)`), `transform_block`, `sync_push` and `sync_pull`.
+There are **eight** such entry points.
+They are `load_plugin` (whose `engine.load` also runs `activate(ctx)`), `run_command_with_args`, `sync_hooks`, `transform_block`, `sync_push` and `sync_pull`, and, since API 1.1, `render_page_view` and `dispatch_read_later`.
+When there were six, four wired only the keychain: `load_plugin`, `transform_block`, `sync_push` and `sync_pull`.
+A new way to run JS is a ninth call site, and it goes through `prepare_turn` / `finish_turn` like the rest.
 `ctx.storage.get` **throws** when it was never set up, with the same message it uses for a missing permission.
 So a content transformer reading a cache its own command had written failed with "needs the `storage:local` permission" *while holding that permission*.
 An uncaught throw costs the whole descriptor, so the fence then rendered as nothing at all and said nothing.
@@ -148,6 +155,39 @@ Pinned by `a_scene_fence_without_storage_permission_explains_itself` and `a_scen
 
 `PluginHost` is **not `Send`** (Boa `Context` is single-threaded).
 Fine for TUI/CLI; GUI clients run it on a dedicated plugin thread.
+
+## Page views, properties and the read-later hook (API 1.1)
+
+Three additions, each with one owner and each a place a client could widen what a plugin may do.
+
+**Reserved property keys are refused on write and hidden on read.**
+`host::props::is_reserved_prop_key` is the single predicate: the page model's book-keeping (`outl_actions::tree::is_page_model_key`), `outl-backlinks-*`, `outl-section-fold-*`, `from-template` and `source-hash`, compared case-insensitively.
+`check_key_value` also refuses an empty key, a key outside `[A-Za-z0-9_-]+` and a value with a newline, because a property is a line in the user's `.md` and anything else in a key parses somewhere the plugin did not mean.
+Reading is wider than writing on purpose: `snapshot_value` only hides reserved keys.
+`snapshot_value` applies the same predicate to what the snapshot shows, so what a plugin may read about reserved keys matches what it may write.
+Adding a hand-written second key list is the thing to refuse in review: a plugin that can write `page-slug` can forge a page's identity, and one that can write `outl-backlinks-filter` can rewrite a view that converges across devices.
+Guarded by `every_reserved_family_is_refused` and `keys_and_values_that_would_corrupt_the_md_are_refused` (`host/props.rs`), and `a_reserved_key_is_refused_with_a_turn_error_for_every_family`, `set_prop_is_denied_without_write_page` (`host_tests_v11.rs`).
+
+**The snapshot gains `props` and costs one pass.**
+`build_read_model` groups the tree's property map by node once (`props_by_node`) instead of filtering it per block, and `props` is `skip_serializing_if` empty, so a graph with few properties pays nothing on the JSON.
+`project_page` is scoped to one page's subtree and reads the page's type off one node, so a page with no declared view costs one node read.
+Only a page whose `type::` a plugin declared pays `build_read_model` (`O(blocks)`), once per view render and per bridge re-render, because the view function may call `ctx.*` reads (root invariant 15).
+A per-node `properties_of` inside the block loop is the thing to refuse: it filters the whole map once per block.
+
+**The bridge has one owner: `PluginHost::run_bridge_command`.**
+It refuses a plugin without `page-view`, a command the manifest does not declare in `contributes.commands`, `args` over `MAX_BRIDGE_ARGS_BYTES` (16 KiB) and `args` that are not a JSON object, with `PluginError::Refused`, and runs nothing.
+The clients re-check cheaply before they spend an IPC round trip (`acceptBridgeMessage` in `@outl/shared/plugin-bridge`), and `outl-tauri-shared::commands::plugin::page_command` adds no rule and removes none.
+A command the view asks for is the plugin's own declared command, run through the ordinary turn, so its writes pass the same permission gate as a palette run.
+Guarded by `the_bridge_refuses_an_undeclared_command_oversized_args_and_a_non_object` (`host_tests_v11.rs`), `the_bridge_runs_a_declared_command_with_its_args_and_rerenders`, `the_bridge_refuses_what_the_manifest_does_not_declare` (`tests/page_view_demo.rs`), and `a_bridge_command_runs_and_hands_back_the_view_after_it`, `the_bridge_refuses_what_the_host_refuses_and_runs_nothing` (`outl-tauri-shared/tests/plugin_page_view.rs`).
+The frame-side half is pinned by `"refuses a message from another window"`, `"refuses an undeclared or non-string command"`, `"refuses args that are not a plain object"` and `"refuses args over 16 KiB and keeps the limit inclusive"` (`outl-frontend-shared/src/plugin-bridge.test.ts`).
+
+**The read-later hook is at-least-once, and a throw falls back to the plain line.**
+`dispatch_read_later` answers `Handled` only when every hook ran; one throw (or a rejected promise) drops that turn's intents and answers `Fallback`, so a capture is never lost and never half applied.
+The file is deleted after the verdict, so a crash between the writes and the delete re-delivers the same `captureId`: a plugin dedupes on it, and the shipped example does (`capture-id::`).
+`capture:read-later` grants no network access, and the capability is never a reason to widen `ctx.net`: the fetch is `read_later::prepare`, below.
+Guarded by `a_read_later_event_creates_the_page_once_even_when_delivered_twice`, `a_failed_fetch_still_files_the_url_with_the_error`, `without_the_capability_the_capture_falls_back_to_the_journal_line` (`tests/page_view_demo.rs`), and `a_read_later_event_reaches_the_hook_and_is_handled` (`outl-tauri-shared/tests/plugin_page_view.rs`).
+
+`tests/page_view_demo.rs` runs the **shipped** `examples/page-view-demo` bundle through these paths, so the example cannot rot silently.
 
 ## Status
 
@@ -191,3 +231,33 @@ So the network suite is against real loopback servers (`net.rs` tests, no new de
 The JS engine setup (Boa context + console shim) already exists in `outl-exec`.
 When `BoaEngine` lands, extract the shared bits — do not write a second copy.
 Host-API methods wrap `outl-actions` functions; never re-implement block/page ops here.
+
+## Read-later fetch (host side)
+
+`read_later::prepare` is how a captured URL becomes an article: the **host** fetches it, extracts it with `dom_smoothie`, stores the Markdown as `assets/<sha256>.md` through `outl_actions::asset::import_asset_bytes`, and hands the plugin a `ReadLaterEvent`.
+The plugin never names a URL to fetch and never touches the network; `network:*` stays rejected and `ctx.net` is unchanged.
+The API is always compiled, and without the `read-later` feature it returns an event whose `error` says so, so callers carry no `cfg`.
+
+It is a second fetch path with a different question per hop.
+`ctx.net` asks "is this host granted?"; this asks "is this address public?", because the URL comes from a user's clipboard and nothing approved it.
+
+- **GET only, http/https only, no cookies, no credentials in the URL, no header but a fixed `User-Agent`, no proxy.**
+  A proxy resolves the name itself, which would turn the address check into decoration.
+- **Every hop is re-vetted, and the client connects only to the address that was vetted.**
+  The host is resolved with `ToSocketAddrs` on a bounded thread, any non-public answer refuses the host, and the client is built per hop with `resolve(host, vetted_addr)` so a second lookup cannot answer differently (DNS rebinding).
+  An IP-literal host is vetted directly; `http://2130706433/` is already `127.0.0.1` by the time the URL parser hands it over.
+- **"Public" is `ip::is_public`:** refuses loopback, RFC 1918, link-local (`169.254/16`, `fe80::/10`), CGNAT (`100.64/10`), unspecified, broadcast, multicast, `0/8`, `240/4`, ULA (`fc00::/7`), IPv6 site-local (`fec0::/10`), Teredo (`2001::/32`), the discard prefix (`100::/64`), documentation ranges, and IPv6 that wraps IPv4 (`::ffff:`, `::a.b.c.d`, `64:ff9b::/96`, `2002::/16`) judged as the IPv4 it carries.
+  Hand-rolled because `IpAddr::is_global` is still unstable.
+- **Redirects are driven in `fetch::get_html`, never by a reqwest `Policy`**, for the reason in non-negotiable 6.
+  Max 10 hops, https to http refused, non-http schemes refused, one 60 s deadline across all hops.
+  These are the **same functions** `net.rs` uses (`gate::check_scheme`, `gate::check_downgrade`, `net::redirect_target`, `net::read_capped`, `MAX_REDIRECTS`, `MAX_TIMEOUT_MS`), not copies; a change to one is a change to both.
+- **Only `text/html` and `application/xhtml+xml`, status 200, body capped at `MAX_RESPONSE_BYTES` (8 MiB)** by the same capped reader as `ctx.net`.
+- **The only way to reach a private address is `FetchPolicy::permissive()`, which exists under `#[cfg(test)]`.**
+  It admits loopback and nothing else private, so the redirect-to-private tests stay meaningful.
+  `prepare` always uses `FetchPolicy::STRICT`; adding a config key, env var or parameter that reaches the permissive path is the thing to refuse in review.
+- **A failure is an event, not a lost capture:** `error` set, `url` preserved, and the refusal logged with the origin only (a path or query is where tokens ride).
+
+Guarded by (`read_later/ip.rs`, `read_later/fetch.rs`, `read_later/extract.rs`, `read_later/mod.rs`):
+`non_public_addresses_are_refused`, `public_addresses_are_allowed`, `an_ip_literal_host_is_vetted_without_dns`, `a_name_that_resolves_to_loopback_is_refused`, `the_strict_policy_has_no_loopback_exemption`, `the_test_policy_admits_loopback_and_nothing_else_private`, `a_redirect_that_downgrades_https_to_http_is_refused`, `a_url_with_credentials_is_refused_before_any_connection`, `only_html_content_types_are_accepted`, `prepare_is_strict_and_a_failure_keeps_the_url`, `a_redirect_to_a_private_address_is_refused`, `a_redirect_to_a_non_http_scheme_is_refused`, `a_redirect_chain_that_never_ends_is_cut_off`, `a_non_html_response_is_refused`, `a_body_over_the_cap_is_refused`, `a_small_article_becomes_markdown_with_metadata`, `prepare_end_to_end_stores_the_article_as_an_asset`, `a_fetch_failure_returns_the_error_and_the_url`, and, with the feature off, `a_build_without_the_feature_reports_it_and_keeps_the_url`.
+
+Still open: the HTML is decoded as UTF-8 (lossy), with no charset sniffing, so a legacy-encoded page extracts with replacement characters.

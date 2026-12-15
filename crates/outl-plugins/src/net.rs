@@ -47,7 +47,7 @@ use serde_json::Value;
 
 use crate::permission::{NetGrant, NetworkDomain};
 
-mod gate;
+pub(crate) mod gate;
 
 use gate::{check_hop, check_host, check_scheme, clamp_timeout_ms, Hop};
 
@@ -58,13 +58,13 @@ use gate::{check_hop, check_host, check_scheme, clamp_timeout_ms, Hop};
 /// a multi-gigabyte body is an OOM that needs no attacker creativity, and on
 /// mobile it is a jetsam kill. 8 MiB is far past any JSON API response and far
 /// short of trouble.
-const MAX_RESPONSE_BYTES: u64 = 8 * 1024 * 1024;
+pub(crate) const MAX_RESPONSE_BYTES: u64 = 8 * 1024 * 1024;
 
 /// Ceiling on redirect hops.
 ///
 /// Without it an approved host bouncing a request around its own domain loops
 /// until the deadline — every hop legitimate, the chain never ending.
-const MAX_REDIRECTS: usize = 10;
+pub(crate) const MAX_REDIRECTS: usize = 10;
 
 /// Perform a gated blocking HTTP request. Returns a JSON string the JS side
 /// parses: `{ ok, status, body }` on success, `{ ok: false, status: 0, error }`
@@ -248,7 +248,7 @@ fn send_chain(
 
 /// Where a response wants us to go next, or `None` if it is not a redirect we
 /// follow. A 3xx with no usable `Location` is handed back as the answer.
-fn redirect_target(resp: &reqwest::blocking::Response, current: &Url) -> Option<Url> {
+pub(crate) fn redirect_target(resp: &reqwest::blocking::Response, current: &Url) -> Option<Url> {
     match resp.status() {
         StatusCode::MOVED_PERMANENTLY
         | StatusCode::FOUND
@@ -285,7 +285,7 @@ fn refuse(grant: &NetGrant, url: &str, reason: &str) -> String {
 /// anything local. The origin still says where the plugin tried to go,
 /// which is what makes the line actionable. An unparseable URL is logged
 /// as a placeholder, never verbatim, for the same reason.
-fn log_origin(url: &str) -> String {
+pub(crate) fn log_origin(url: &str) -> String {
     Url::parse(url).map_or_else(
         |_| "<invalid url>".to_string(),
         |u| u.origin().ascii_serialization(),
@@ -309,6 +309,23 @@ fn error_json(msg: &str) -> String {
 /// bounds a chunked or close-delimited body, whose size is not declared at all.
 /// The second one is the one that actually prevents the OOM.
 fn read_body_capped(resp: reqwest::blocking::Response, as_base64: bool) -> Result<String, String> {
+    let buf = read_capped(resp)?;
+    if as_base64 {
+        // The cap above is measured on the raw bytes, before this grows them
+        // by a third. So `encoding` cannot be used to pull a bigger *body*
+        // through the gate — though the string that holds it is 4N/3 long,
+        // which is a cost of asking for bytes at all, not a way around the cap.
+        return Ok(base64::Engine::encode(
+            &base64::engine::general_purpose::STANDARD,
+            &buf,
+        ));
+    }
+    Ok(String::from_utf8_lossy(&buf).into_owned())
+}
+
+/// The capped read itself, shared with the host-side read-later fetch so the
+/// cap and its two checks have one address.
+pub(crate) fn read_capped(resp: reqwest::blocking::Response) -> Result<Vec<u8>, String> {
     if let Some(len) = resp.content_length() {
         if len > MAX_RESPONSE_BYTES {
             return Err(format!(
@@ -327,17 +344,7 @@ fn read_body_capped(resp: reqwest::blocking::Response, as_base64: bool) -> Resul
             "response body exceeds the {MAX_RESPONSE_BYTES}-byte cap"
         ));
     }
-    if as_base64 {
-        // The cap above is measured on the raw bytes, before this grows them
-        // by a third. So `encoding` cannot be used to pull a bigger *body*
-        // through the gate — though the string that holds it is 4N/3 long,
-        // which is a cost of asking for bytes at all, not a way around the cap.
-        return Ok(base64::Engine::encode(
-            &base64::engine::general_purpose::STANDARD,
-            &buf,
-        ));
-    }
-    Ok(String::from_utf8_lossy(&buf).into_owned())
+    Ok(buf)
 }
 
 /// Render an error with its cause chain.
@@ -346,7 +353,7 @@ fn read_body_capped(resp: reqwest::blocking::Response, as_base64: bool) -> Resul
 /// request for url (…)") and leaves the detail in `source()`, so without the
 /// chain a plugin gets an error naming the URL it asked for and nothing about
 /// what actually went wrong.
-fn describe_causes(e: &(dyn std::error::Error + 'static)) -> String {
+pub(crate) fn describe_causes(e: &(dyn std::error::Error + 'static)) -> String {
     let mut out = e.to_string();
     let mut source = e.source();
     while let Some(cause) = source {

@@ -147,3 +147,31 @@ export interface RegistryItem {
   installed: boolean;
   enabled: boolean;
 }
+
+/**
+ * A page view a plugin draws for a page of its declared `type::`
+ * (`plugin_page_view`). `kind` decides the surface:
+ * - `"rich"` → `html` runs in a sandboxed `<iframe>` (untrusted plugin
+ *   output, never injected into the app DOM).
+ * - `"text"` → `content` is shown read-only as plain text.
+ *
+ * `commands` is the plugin's declared command list, and the allow-list the
+ * iframe bridge (`acceptBridgeMessage`) checks a message against.
+ */
+export interface PluginPageViewDto {
+  plugin_id: string;
+  page_type: string;
+  kind: "rich" | "text";
+  html?: string;
+  content?: string;
+  commands: string[];
+}
+
+/**
+ * Reply of `plugin_page_command`: the ordinary run outcome plus the page
+ * view as the command left it (`null` when the plugin no longer draws one).
+ */
+export interface PluginPageCommandReply {
+  run: PluginRunReply;
+  view: PluginPageViewDto | null;
+}

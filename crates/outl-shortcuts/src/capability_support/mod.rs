@@ -568,32 +568,18 @@ pub fn capability_support(cap: Capability) -> ClientSupport {
             desktop: Full,
             mobile: Partial(why::MOBILE_OPEN_FAILURE_NEEDS_RELAUNCH),
         },
+        // The plugin's own view of a page (a reading list, say), reached
+        // from a header button on the GUI clients, which draw both kinds.
+        Capability::PluginPageView => ClientSupport {
+            tui: Partial(why::TUI_TEXT_VIEWS_ONLY),
+            desktop: Full,
+            mobile: Full,
+        },
     }
 }
 
-/// Render the capability parity table that `docs/client-parity.md`
-/// carries below the [`Action`](crate::Action) one, so the doc is a
-/// projection of the code rather than a second copy of it.
-///
-/// Test-only, for the same reason as
-/// `support::parity_table_markdown`: this crate links into the
-/// mobile binary, so the doc generator does not belong in its public
-/// surface.
 #[cfg(test)]
-pub(crate) fn capability_parity_table_markdown() -> String {
-    let mut out = String::from("| Capability | TUI | Desktop | Mobile |\n|---|---|---|---|\n");
-    for cap in Capability::ALL {
-        let s = capability_support(*cap);
-        out.push_str(&format!(
-            "| `{:?}` | {} | {} | {} |\n",
-            cap,
-            crate::support::cell(s.tui),
-            crate::support::cell(s.desktop),
-            crate::support::cell(s.mobile),
-        ));
-    }
-    out
-}
+pub(crate) use tests::capability_parity_table_markdown;
 
 #[cfg(test)]
 mod tests;

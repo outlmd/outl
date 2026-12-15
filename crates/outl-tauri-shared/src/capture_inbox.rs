@@ -18,8 +18,10 @@
 use std::path::Path;
 
 use outl_actions::capture::{
-    capture_day, capture_page, drain_captures, inbox_in_workspace, land_capture,
+    capture_day, capture_page, drain_captures_with_read_later, inbox_in_workspace, land_capture,
+    ReadLaterVerdict,
 };
+use outl_actions::journal_slug;
 use serde::Serialize;
 
 use crate::commit::finish_in_page_with;
@@ -29,9 +31,10 @@ use crate::host::AppHost;
 /// What a drain did, for the frontend to refresh and say so.
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize)]
 pub struct CaptureDrainDto {
-    /// Captures that became blocks.
+    /// Captures that became blocks, plus read-later links a plugin took.
     pub landed: usize,
-    /// Files left in the inbox because they could not be read.
+    /// Files left in the inbox because they could not be read, or because
+    /// a read-later link is still being fetched.
     pub skipped: usize,
     /// Journal pages that gained blocks, in landing order, deduplicated.
     pub page_ids: Vec<String>,
@@ -97,26 +100,77 @@ fn mobile_inbox() -> Option<std::path::PathBuf> {
 
 /// [`drain_capture_inbox`] for an explicit folder.
 ///
-/// The loop is `outl_actions::capture::drain_captures`, which is also
-/// what the TUI's launch drain runs. Only the per-capture step differs
-/// and it is the reason this function exists: the workspace lock is
-/// taken per capture and the page is projected, where a client holding a
-/// plain `&mut Workspace` needs neither. Keeping a second copy of the
-/// loop here is how "which captures get skipped" starts differing
-/// between the phone and the terminal.
+/// The loop is `outl_actions::capture::drain_captures_with_read_later`,
+/// which is also what the TUI's launch drain runs (through
+/// `drain_captures`). Only the per-capture step differs and it is the
+/// reason this function exists: the workspace lock is taken per capture and
+/// the page is projected, where a client holding a plain `&mut Workspace`
+/// needs neither. Keeping a second copy of the loop here is how "which
+/// captures get skipped" starts differing between the phone and the
+/// terminal.
+///
+/// **A read-later link is never fetched here.** The drain is a command: it
+/// answers `Keep` for a link that needs fetching, hands it to
+/// [`crate::read_later::ReadLaterJobs`] and returns, so the file stays in
+/// the inbox (counted in `skipped`) until a worker has a verdict for the
+/// next drain to act on. A file is deleted only after `Handled` or
+/// `Fallback`. A host without jobs, or one whose plugins have no
+/// read-later handler, answers `Fallback`, which is the drain as it was.
 pub fn drain_capture_dir<S: AppHost>(state: &S, dir: &Path) -> Result<CaptureDrainDto, String> {
-    let report = drain_captures(dir, capture_day, |capture, day| {
-        let page = with_ws_mut(state, |ws| {
-            capture_page(ws, state.hlc(), day).map_err(|e| e.to_string())
-        })?;
-        finish_in_page_with(state, page, |ws| {
-            land_capture(ws, state.hlc(), page, capture)
-        })?;
-        Ok::<_, String>(page)
-    })?;
+    let jobs = state.read_later();
+    let _one_drain_at_a_time = jobs.map(|j| j.serialize_drain());
+    if let Some(jobs) = jobs {
+        jobs.forget_vanished();
+    }
+    let root = state.storage_root().ok();
+    let mut started = Vec::new();
+    let mut handled = 0;
+
+    let result = drain_captures_with_read_later(
+        dir,
+        capture_day,
+        &mut |capture| {
+            let Some(jobs) = jobs else {
+                return ReadLaterVerdict::Fallback;
+            };
+            let verdict = jobs.verdict_for(
+                capture,
+                root.is_some(),
+                || journal_slug(capture_day(capture.record.captured_at_ms)),
+                &mut started,
+            );
+            if verdict == ReadLaterVerdict::Handled {
+                handled += 1;
+            }
+            verdict
+        },
+        |capture, day| {
+            let page = with_ws_mut(state, |ws| {
+                capture_page(ws, state.hlc(), day).map_err(|e| e.to_string())
+            })?;
+            finish_in_page_with(state, page, |ws| {
+                land_capture(ws, state.hlc(), page, capture)
+            })?;
+            Ok::<_, String>(page)
+        },
+    );
+
+    // Before the `?`: a landing that failed must not leave a started
+    // capture marked as running with no worker behind it.
+    if let (Some(jobs), Some(root)) = (jobs, root) {
+        jobs.start(state.first_paint_gate(), root, started);
+    }
+    // Before the `?` as well: a plugin already wrote for every `Handled`
+    // capture, so a later landing that fails must not leave the index stale.
+    if handled > 0 {
+        // A plugin wrote to the workspace on the worker, where there is no
+        // host to drop the index through.
+        crate::commit::invalidate_backlink_index(state);
+    }
+    let report = result?;
 
     let mut out = CaptureDrainDto {
-        landed: report.landed.len(),
+        landed: report.landed.len() + handled,
         skipped: report.skipped,
         page_ids: Vec::new(),
     };

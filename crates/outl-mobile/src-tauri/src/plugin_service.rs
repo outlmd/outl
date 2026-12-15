@@ -34,8 +34,8 @@ const CLIENT: &str = "mobile";
 
 /// Capabilities the mobile client honors: slash commands (surfaced in
 /// the plugin sheet), op hooks, UI render, toolbar buttons, and both
-/// content-transformer kinds. Mirrors the desktop's set minus
-/// `keybinding`.
+/// content-transformer kinds, page views and read-later captures. Mirrors
+/// the desktop's set minus `keybinding`.
 fn client_capabilities() -> ClientCapabilities {
     // UiRender: the mobile webview can run a plugin's `ctx.ui.render` HTML in a
     // sandboxed iframe; without it the host gates those views out.
@@ -48,6 +48,11 @@ fn client_capabilities() -> ClientCapabilities {
     // entries out (the cap is gated on the client∩plugin intersection), so a
     // fenced block in a custom language renders as plain code instead of the
     // transformed view.
+    // PageView: the mobile webview draws a plugin's page view in place of the
+    // outline and answers its bridge messages through `plugin_page_command`.
+    // CaptureReadLater: the capture drain hands a fetched read-later link to
+    // the plugin's `onReadLater` hook; without it the link lands as a plain
+    // journal line.
     [
         Capability::SlashCommand,
         Capability::OpHook,
@@ -55,6 +60,8 @@ fn client_capabilities() -> ClientCapabilities {
         Capability::ToolbarButton,
         Capability::ContentTransformerText,
         Capability::ContentTransformerRich,
+        Capability::PageView,
+        Capability::CaptureReadLater,
     ]
     .into_iter()
     .collect()
@@ -95,6 +102,17 @@ mod tests {
         let caps = client_capabilities();
         assert!(caps.contains(&Capability::ContentTransformerText));
         assert!(caps.contains(&Capability::ContentTransformerRich));
+    }
+
+    #[test]
+    fn client_declares_page_view_and_read_later_so_neither_is_gated_out() {
+        // `page_views()` lists only plugins granted `page-view`, and a read-later
+        // hook only runs for plugins granted `capture:read-later`; both grants
+        // are the client ∩ plugin intersection. Dropping either leaves the
+        // feature registered in the plugin and silently absent on this client.
+        let caps = client_capabilities();
+        assert!(caps.contains(&Capability::PageView));
+        assert!(caps.contains(&Capability::CaptureReadLater));
     }
 
     /// A dev-mode plugin (no lockfile — `_dev/` grants permissions

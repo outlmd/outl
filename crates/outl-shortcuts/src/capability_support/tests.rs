@@ -158,7 +158,7 @@ fn every_client_declares_support_for_every_capability() {
             let _ = s.get(client);
         }
     }
-    assert_eq!(Capability::ALL.len(), 36, "Capability::ALL changed size");
+    assert_eq!(Capability::ALL.len(), 37, "Capability::ALL changed size");
 }
 
 #[test]
@@ -294,4 +294,27 @@ fn toggle_backlinks_states_each_client_honestly() {
         .mobile
         .nudge()
         .is_some_and(|why| why.contains("desktop app")));
+}
+
+/// Render the capability parity table that `docs/client-parity.md`
+/// carries below the [`Action`](crate::Action) one, so the doc is a
+/// projection of the code rather than a second copy of it.
+///
+/// Test-only, for the same reason as
+/// `support::parity_table_markdown`: this crate links into the
+/// mobile binary, so the doc generator does not belong in its public
+/// surface.
+pub(crate) fn capability_parity_table_markdown() -> String {
+    let mut out = String::from("| Capability | TUI | Desktop | Mobile |\n|---|---|---|---|\n");
+    for cap in Capability::ALL {
+        let s = capability_support(*cap);
+        out.push_str(&format!(
+            "| `{:?}` | {} | {} | {} |\n",
+            cap,
+            crate::support::cell(s.tui),
+            crate::support::cell(s.desktop),
+            crate::support::cell(s.mobile),
+        ));
+    }
+    out
 }

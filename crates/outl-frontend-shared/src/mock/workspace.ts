@@ -27,6 +27,14 @@ interface Seed {
 interface Page {
   meta: PageMeta;
   blocks: BlockNode[];
+  /** Page-level `key:: value` pairs, what `PageView.page_properties` carries. */
+  props: Array<[string, string]>;
+}
+
+/** What a page carries beyond its blocks: the `type::` and the property line. */
+export interface PageExtras {
+  page_type?: string;
+  props?: Array<[string, string]>;
 }
 
 let nextId = 1;
@@ -100,12 +108,35 @@ export class MockWorkspace {
     ], true);
     this.add("page", "design", [{ text: "Notes on the visual system" }]);
     this.add("page", "ana", [{ text: "type:: person" }], false, "Ana");
+    // The page the page-view demo plugin (`examples/page-view-demo`) draws.
+    this.add("page", "demo-card", [{ text: "A card a plugin draws" }, { text: "Bump it from the view" }], false, "Demo card", {
+      page_type: "demo-card",
+      props: [
+        ["type", "demo-card"],
+        ["count", "3"],
+      ],
+    });
   }
 
-  private add(kind: PageMeta["kind"], slug: string, seeds: Seed[], pinned = false, title = slug) {
+  private add(
+    kind: PageMeta["kind"],
+    slug: string,
+    seeds: Seed[],
+    pinned = false,
+    title = slug,
+    extras: PageExtras = {},
+  ) {
     this.pages.set(slug, {
-      meta: { id: newId(), slug, title, kind, ...(pinned ? { pinned } : {}) },
+      meta: {
+        id: newId(),
+        slug,
+        title,
+        kind,
+        ...(pinned ? { pinned } : {}),
+        ...(extras.page_type ? { page_type: extras.page_type } : {}),
+      },
       blocks: seeds.map(block),
+      props: extras.props ?? [],
     });
   }
 
@@ -142,7 +173,7 @@ export class MockWorkspace {
   }
 
   view(page: Page): PageView {
-    return { page: page.meta, outline: page.blocks, backlinks: [], backlinks_order: "newest", page_properties: [] };
+    return { page: page.meta, outline: page.blocks, backlinks: [], backlinks_order: "newest", page_properties: page.props };
   }
 
   /** Every block, depth first, with the page that owns it. */

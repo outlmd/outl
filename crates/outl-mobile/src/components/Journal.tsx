@@ -52,8 +52,7 @@ import { parkCaret, spliceText } from "../lib/textarea";
 import { withTimeout } from "../lib/async";
 import { savedMarks } from "../lib/saved";
 import {
-  type BlockSelection,
-  selectionIsLive,
+  type BlockSelection, selectionIsLive,
 } from "../lib/block-selection";
 
 /** Maximum time we wait for a single Tauri command to settle before
@@ -77,6 +76,7 @@ import { SettingsSheet } from "./SettingsSheet";
 import { JournalDeleteDialogs } from "./JournalDeleteDialogs";
 import { PluginSheet } from "./PluginSheet";
 import { PluginViewOverlay } from "./PluginViewOverlay";
+import { PluginPageView } from "./PluginPageView";
 import { PageSwitcher } from "./PageSwitcher";
 import type { MobileAction } from "../lib/palette-actions";
 import { PullToRefresh } from "./PullToRefresh";
@@ -1298,7 +1298,7 @@ export function Journal() {
             }}
           />
         </Show>
-        <section class="mt-1 pb-1">
+        <PluginPageView page={view()?.page} sink={pluginSink} class="mt-1 pb-1">
           <Show
             when={loaded() && view() && view()!.outline.length > 0}
             fallback={
@@ -1401,7 +1401,7 @@ export function Journal() {
               )}
             </For>
           </Show>
-        </section>
+        </PluginPageView>
 
         <PageSections
           backlinks={backlinks.loading ? undefined : backlinks()}

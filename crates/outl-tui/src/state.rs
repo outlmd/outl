@@ -954,6 +954,7 @@ pub(crate) struct App {
     /// being edited (cursor on it) renders raw regardless of an entry
     /// here, so the user always sees and edits the real fence source.
     pub(crate) transform_cache: HashMap<NodeId, String>,
+    pub(crate) plugin_view: crate::actions::plugin_page_view::PluginViewState,
 }
 
 impl Drop for App {

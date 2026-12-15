@@ -305,6 +305,7 @@ Clients also expose the action through their native page-list affordance.
 |---|---|---|---|
 | Delete the focused page (with confirmation) | `g d` (Normal mode) deletes the current page; sidebar `d` deletes the focused sidebar row | `g d` (Normal mode) + hover `×` button on the sidebar row | long-press the row in the page switcher |
 | Pin / unpin the current page (`pinned:: true`; pinned pages sit in the sidebar) | `g P` or `/pin` | _not on the desktop yet: pin from the TUI_ | pin toggle on the page's row in the page switcher |
+| Show / hide a plugin's view of the page (a plugin that declares a view for the page's `type::`) | `g w` (text views only; a rich view shows a note on the outline's title) | button in the page header | button in the page header |
 
 The desktop routes `g d` through the same `DeletePage` handler in `action-handlers.ts` (same `window.confirm` + `deletePage(slug)` flow as the `×` button).
 Mobile has no keyboard surface.

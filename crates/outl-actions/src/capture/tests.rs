@@ -12,7 +12,7 @@ use crate::dates::journal_slug;
 use crate::page::find_by_slug;
 use crate::tree::children_of;
 
-fn ws() -> (Workspace, HlcGenerator) {
+pub(super) fn ws() -> (Workspace, HlcGenerator) {
     let actor = ActorId::new();
     (
         Workspace::open_in_memory(actor).unwrap(),
@@ -21,9 +21,9 @@ fn ws() -> (Workspace, HlcGenerator) {
 }
 
 const DAY_MS: i64 = 86_400_000;
-const T0: i64 = 1_760_000_000_000;
+pub(super) const T0: i64 = 1_760_000_000_000;
 
-fn day_of(ms: i64) -> NaiveDate {
+pub(super) fn day_of(ms: i64) -> NaiveDate {
     chrono::DateTime::from_timestamp_millis(ms)
         .unwrap()
         .date_naive()
@@ -32,12 +32,12 @@ fn day_of(ms: i64) -> NaiveDate {
 /// Put one capture in the inbox through the real writer, so these tests
 /// read what an extension actually leaves behind rather than a second
 /// hand-written spelling of the same format.
-fn stage_capture(dir: &Path, ms: i64, text: &str) -> Ulid {
+pub(super) fn stage_capture(dir: &Path, ms: i64, text: &str) -> Ulid {
     let path = write_capture(dir, text, "intent", ms).unwrap();
     capture_id(&path).expect("the writer publishes a <ULID>.json name")
 }
 
-fn texts(w: &Workspace, page: NodeId) -> Vec<String> {
+pub(super) fn texts(w: &Workspace, page: NodeId) -> Vec<String> {
     children_of(w, page)
         .into_iter()
         .map(|(id, _)| w.block_text(id).unwrap_or_default())
@@ -163,6 +163,8 @@ fn a_written_capture_reads_back_whole() {
             text: "ring the dentist".to_string(),
             captured_at_ms: T0,
             source: "share".to_string(),
+            kind: CaptureKind::Line,
+            url: None,
         },
         "the writer trims and the reader sees every field"
     );
@@ -283,6 +285,8 @@ fn stage_raw_capture(dir: &Path, ms: i64, text: &str) -> Ulid {
         text: text.to_string(),
         captured_at_ms: ms,
         source: "share".to_string(),
+        kind: CaptureKind::Line,
+        url: None,
     };
     fs::create_dir_all(dir).unwrap();
     fs::write(
@@ -387,6 +391,8 @@ fn an_oversized_capture_is_counted_not_read() {
             text: fat,
             captured_at_ms: T0,
             source: "share".to_string(),
+            kind: CaptureKind::Line,
+            url: None,
         })
         .unwrap(),
     )

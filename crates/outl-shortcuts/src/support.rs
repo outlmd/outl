@@ -330,6 +330,14 @@ pub fn support(action: Action) -> ClientSupport {
         Action::OpenTaskList => row!(Missing(crate::capability_support::NO_TASK_LIST), Full, Full),
         Action::SnoozeReminder => row!(Full, Full, Full),
 
+        // The chord is the TUI's; the GUI clients switch from a header
+        // button, so a resolved chord there says where the button is.
+        Action::TogglePluginPageView => row!(
+            Full,
+            NotApplicable(why::PLUGIN_VIEW_IS_A_BUTTON),
+            NotApplicable(why::PLUGIN_VIEW_IS_A_BUTTON)
+        ),
+
         // ── properties ───────────────────────────────────────────
         Action::AddProperty => row!(Full, Full, Full),
         Action::OpenProperties => row!(Full, Full, Full),

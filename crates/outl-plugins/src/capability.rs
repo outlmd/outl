@@ -45,6 +45,14 @@ pub enum Capability {
     /// Contribute a toolbar button (GUI clients only).
     #[serde(rename = "toolbar-button")]
     ToolbarButton,
+    /// Render a whole page of a declared `type::` as a persistent interactive
+    /// view (GUI clients: a sandboxed iframe; TUI: the `text` kind only).
+    #[serde(rename = "page-view")]
+    PageView,
+    /// Receive read-later captures the **host** fetched and extracted.
+    /// Grants no network access: the plugin never chooses the URL.
+    #[serde(rename = "capture:read-later")]
+    CaptureReadLater,
 }
 
 /// The set of capabilities a given client implements. Each client builds this

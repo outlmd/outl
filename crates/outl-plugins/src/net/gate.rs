@@ -28,7 +28,7 @@ pub(super) const DEFAULT_TIMEOUT_MS: u64 = 10_000;
 /// there is no streaming case that needs minutes. The point of the ceiling is
 /// that the thread comes back on its own, with no user action, in bounded
 /// time.
-pub(super) const MAX_TIMEOUT_MS: u64 = 60_000;
+pub(crate) const MAX_TIMEOUT_MS: u64 = 60_000;
 
 /// Resolve the plugin's requested timeout against the default and the ceiling.
 pub(super) fn clamp_timeout_ms(requested: Option<u64>) -> u64 {
@@ -58,7 +58,7 @@ pub(super) enum Hop {
 /// `file:` and `data:` do not reach here at all: the URL spec normalises
 /// `file://localhost/x` to a hostless URL, so they fall out at the host check.
 /// That is an accident of the parser, not a rule, which is why this exists.
-pub(super) fn check_scheme(url: &Url) -> Result<(), String> {
+pub(crate) fn check_scheme(url: &Url) -> Result<(), String> {
     match url.scheme() {
         "http" | "https" => Ok(()),
         other => Err(format!(
@@ -91,13 +91,22 @@ pub(super) fn check_host(domains: &[NetworkDomain], url: &Url) -> Result<(), Str
 pub(super) fn check_hop(domains: &[NetworkDomain], from: &Url, to: &Url) -> Result<Hop, String> {
     check_scheme(to)?;
     check_host(domains, to)?;
+    check_downgrade(from, to)?;
+    Ok(origin_change(from, to))
+}
+
+/// Refuse a redirect that leaves https for plain http.
+///
+/// Its own function because the read-later fetch applies exactly this rule
+/// with no domain grants to consult.
+pub(crate) fn check_downgrade(from: &Url, to: &Url) -> Result<(), String> {
     if from.scheme() == "https" && to.scheme() == "http" {
         return Err(format!(
             "redirect from https to http on `{}` blocked (scheme downgrade)",
             to.host_str().unwrap_or("?")
         ));
     }
-    Ok(origin_change(from, to))
+    Ok(())
 }
 
 /// Whether the two URLs share an origin, using **reqwest's own definition**

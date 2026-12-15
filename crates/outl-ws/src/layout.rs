@@ -355,6 +355,20 @@ mod tests {
     use outl_core::device::DeviceStore;
     use tempfile::TempDir;
 
+    /// The watcher's gate: an imported `.md` attachment is under
+    /// `assets/`, which is neither `pages/` nor `journals/`.
+    #[test]
+    fn an_md_asset_is_not_a_workspace_page() {
+        let paths = Paths::at(std::path::PathBuf::from("/ws"));
+
+        assert!(is_workspace_md(&paths, Path::new("/ws/pages/a.md")));
+        assert!(is_workspace_md(
+            &paths,
+            Path::new("/ws/journals/2026-01-01.md")
+        ));
+        assert!(!is_workspace_md(&paths, Path::new("/ws/assets/0abc.md")));
+    }
+
     /// A workspace created by its own throwaway device, with both temp
     /// dirs handed back so neither is dropped mid-test.
     fn fresh_workspace() -> (TempDir, TempDir, Paths, DeviceStore) {

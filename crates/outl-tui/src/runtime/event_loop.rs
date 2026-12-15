@@ -93,6 +93,8 @@ pub(super) fn event_loop(
         // arrived from another device should be honoured on this tick,
         // not the next one.
         app.deliver_due_reminders();
+        // A read-later fetch the worker finished since the last tick.
+        app.poll_read_later();
         // Sweep expired toasts so they don't linger on screen past
         // their lifetime. Cheap O(n) over the small toast stack.
         app.prune_toasts();

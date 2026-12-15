@@ -34,7 +34,8 @@ const CLIENT: &str = "desktop";
 
 /// Capabilities the desktop honors: slash commands (command palette),
 /// op hooks, sandboxed `ui-render`, plugin-contributed `keybinding` +
-/// `toolbar-button` surfaces, and both content-transformer kinds.
+/// `toolbar-button` surfaces, both content-transformer kinds, page views
+/// and read-later captures.
 fn client_capabilities() -> ClientCapabilities {
     // UiRender: the desktop has a webview, so it can run a plugin's
     // `ctx.ui.render` HTML in a sandboxed iframe. Without it the host gates
@@ -52,6 +53,12 @@ fn client_capabilities() -> ClientCapabilities {
     // `ui-render`). The host filters transformer contributions by declared
     // capability before `transformers()` returns anything, so without these
     // the desktop would always see an empty list.
+    // PageView: the desktop draws a plugin's page view in place of the
+    // outline (a sandboxed iframe for `rich`), and answers the iframe's
+    // bridge messages through `plugin_page_command`.
+    // CaptureReadLater: the capture drain hands a fetched read-later link to
+    // the plugin's `onReadLater` hook; without it the link lands as a plain
+    // journal line.
     [
         Capability::SlashCommand,
         Capability::OpHook,
@@ -60,6 +67,8 @@ fn client_capabilities() -> ClientCapabilities {
         Capability::ToolbarButton,
         Capability::ContentTransformerText,
         Capability::ContentTransformerRich,
+        Capability::PageView,
+        Capability::CaptureReadLater,
     ]
     .into_iter()
     .collect()

@@ -419,7 +419,6 @@ fn net_fetch_refuses_unapproved_domain() {
 /// `examples/` gallery against bit-rot in one shot.
 #[test]
 fn every_shipped_example_plugin_loads() {
-    use crate::capability::Capability;
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples");
     let all_caps: ClientCapabilities = [
         Capability::OpHook,
@@ -432,6 +431,8 @@ fn every_shipped_example_plugin_loads() {
         Capability::ContentTransformerRich,
         Capability::QueryProvider,
         Capability::SyncTransport,
+        Capability::PageView,
+        Capability::CaptureReadLater,
     ]
     .into_iter()
     .collect();
@@ -461,7 +462,6 @@ fn every_shipped_example_plugin_loads() {
 
 #[test]
 fn storage_persists_across_turns_and_is_gated() {
-    use crate::capability::Capability;
     use crate::permission::Permission;
     let bundle = r#"
         globalThis.__outl_register({ activate(ctx) {

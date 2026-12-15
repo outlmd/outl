@@ -1,0 +1,39 @@
+{
+  "$schema": "https://outl.app/schemas/plugin-v1.json",
+  "id": "app.outl.examples.page-view-demo",
+  "name": "Page View Demo",
+  "version": "1.0.0",
+  "api": "^1.1",
+  "main": "index.js",
+  "description": "A page type with its own interactive view, a command that writes page properties, and a read-later hook. Demo of the page-view and capture:read-later capabilities.",
+  "author": "Avelino",
+  "license": "MIT",
+  "category": "productivity",
+  "capabilities": [
+    "slash-command",
+    "page-view",
+    "capture:read-later"
+  ],
+  "permissions": [
+    "read-page",
+    "write-page",
+    "submit-op"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "bump",
+        "title": "Demo card: bump the counter"
+      },
+      {
+        "id": "log-today",
+        "title": "Demo card: log a line to today's journal"
+      }
+    ],
+    "pageViews": [
+      {
+        "pageType": "demo-card"
+      }
+    ]
+  }
+}

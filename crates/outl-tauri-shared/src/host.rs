@@ -134,6 +134,15 @@ pub trait AppHost: Send + Sync {
     fn workspace_ready(&self) -> Option<&Arc<crate::boot_ready::WorkspaceReady>> {
         None
     }
+
+    /// The read-later state of the capture drain: the plugin handler, the
+    /// verdicts waiting for the next drain, the wake.
+    ///
+    /// `None` (the default) means a read-later capture is a plain line:
+    /// `drain_capture_inbox` lands its `text` as it always did.
+    fn read_later(&self) -> Option<&crate::read_later::ReadLaterJobs> {
+        None
+    }
 }
 
 /// Owned handle to "the current storage root" the plugin thread can move

@@ -50,6 +50,7 @@ pub mod plugin_dto;
 pub mod plugin_service;
 mod plugin_thread;
 pub mod projection;
+pub mod read_later;
 pub mod reconcile;
 pub mod reminder_runtime;
 pub mod state;

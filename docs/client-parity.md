@@ -120,6 +120,7 @@ It is the string the client shows when the user reaches for the action, so it is
 | `AddProperty` | ✅ | ✅ | ✅ |
 | `OpenProperties` | ✅ | ✅ | ✅ |
 | `TogglePin` | ✅ | ❌ Pinning a page isn't on the desktop yet — pin it from the TUI with `g P`. | ✅ |
+| `TogglePluginPageView` | ✅ | — _The plugin's page view is a button in the page header, not a key — use it to switch between the view and the outline._ | — _The plugin's page view is a button in the page header, not a key — use it to switch between the view and the outline._ |
 | `CutBlock` | ❌ Cutting a whole block isn't in the TUI yet — use `d d`, then paste. | ✅ | ⚠️ Mobile's cut duplicates the block with a fresh id instead of moving it, so any ((blk-…)) refs pointing at it go stale — copy the ref first (long-press → "Copy block ref") if something else links to it. |
 | `CopyBlock` | ❌ Copying a whole block + subtree isn't in the TUI yet — use `y y` for the block alone. | ✅ | ✅ |
 | `PasteBlock` | ❌ Block-clipboard paste isn't in the TUI yet — `p` pastes the OS clipboard. | ✅ | ✅ |
@@ -209,6 +210,7 @@ the drift this RFC exists to prevent.
 | `ImageViewer` | — _The terminal can't draw images, so a block shows a placeholder for one. Open the page in the desktop or mobile app to see it._ | ❌ Clicking an image doesn't open a viewer on the desktop yet. Open the file from the workspace's `assets/` folder in another app to see it larger. | ✅ |
 | `JournalStream` | ⚠️ The TUI shows one day at a time; moving past the last block continues into the previous day that has something written. | ✅ | ✅ |
 | `RecoverFailedWorkspaceOpen` | ⚠️ If the workspace can't be opened, outl prints why and exits. Fix the cause and run it again, or pass a different folder as the argument. | ✅ | ⚠️ If the workspace can't be opened, outl shows why. Quit and reopen outl to try again. There is no retry button here yet. |
+| `PluginPageView` | ⚠️ The terminal shows a plugin's text views only. A rich view shows a note instead; open the page in the desktop or mobile app to see it. | ✅ | ✅ |
 <!-- END GENERATED: capability-parity -->
 
 ## What this table does not cover

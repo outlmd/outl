@@ -58,6 +58,11 @@ pub enum PluginError {
     #[error("plugin engine unavailable: built without the `js` feature")]
     NoEngine,
 
+    /// A page-view bridge message was refused (undeclared command, oversized
+    /// args, plugin without the `page-view` capability).
+    #[error("bridge refused: {0}")]
+    Refused(String),
+
     /// A plugin referenced a block id that is not a valid node id.
     #[error("invalid node id `{0}`")]
     BadNodeId(String),

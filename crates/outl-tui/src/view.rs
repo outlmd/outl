@@ -11,6 +11,8 @@
 //! - `outline` — the current page's block tree.
 //! - `find` / `find_highlight` — the find-in-page bar, and the match
 //!   marks it paints on outline rows.
+//! - `plugin_page_view` — a plugin's text view of the page, above the
+//!   outline.
 //! - `backlinks` — the inline backlinks section below the outline.
 //! - `inline` — span-level markdown (used by `outline` and
 //!   `backlinks`).
@@ -35,6 +37,7 @@ mod inline;
 mod namespace;
 pub(crate) mod outline;
 pub(crate) mod overlays;
+mod plugin_page_view;
 mod properties;
 pub(crate) mod row_chrome;
 mod sidebar;
@@ -194,10 +197,19 @@ fn render_main(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut App) {
     let inner_width = body_area.width.saturating_sub(2);
     let (outline_lines, sel_outline, block_starts) =
         outline::render_outline(&app.page, app, inner_width);
-    let outline_len = outline_lines.len();
+    // A plugin's text view of the page sits above the outline, so every
+    // outline line index below is shifted down by its height.
+    let top_lines = plugin_page_view::section_lines(app, inner_width);
+    let top = top_lines.len();
+    let sel_outline = sel_outline.map(|n| n + top);
+    let block_starts: Vec<(usize, usize)> = block_starts
+        .into_iter()
+        .map(|(line, idx)| (line + top, idx))
+        .collect();
+    let outline_len = outline_lines.len() + top;
     let bl_panel = backlinks::panel(app, inner_width);
     let sel_bl = bl_panel.selected;
-    let bl_offset = outline_lines.len();
+    let bl_offset = outline_len;
     // Nested pages sit below the backlinks and carry no selection —
     // `j`/`k` stop at the backlinks section (recorded as
     // `Capability::NestedPages` → `Partial` for the TUI), so nothing
@@ -205,7 +217,7 @@ fn render_main(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut App) {
     let nested_lines = namespace::render_nested_pages(app, inner_width);
 
     let title = match &app.view {
-        View::Journal(_) | View::Page(_) => "Outline",
+        View::Journal(_) | View::Page(_) => plugin_page_view::outline_title(app),
     };
 
     // Pick the selected line based on where the focus currently is.
@@ -233,7 +245,7 @@ fn render_main(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut App) {
         }
     }
     // Clamp: never scroll past `last_line - viewport_h + 1`.
-    let total = (outline_lines.len() + bl_panel.lines.len() + nested_lines.len()) as u16;
+    let total = (outline_len + bl_panel.lines.len() + nested_lines.len()) as u16;
     if total > viewport_h {
         let max_scroll = total - viewport_h;
         if app.scroll_y > max_scroll {
@@ -246,7 +258,7 @@ fn render_main(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut App) {
     // Only the rows on screen are copied out of the memoised panel: the
     // whole body is `O(page + panel)` lines and a frame needs `viewport_h`.
     let visible = window::visible_window(
-        &[&outline_lines, &bl_panel.lines, &nested_lines],
+        &[&top_lines, &outline_lines, &bl_panel.lines, &nested_lines],
         app.scroll_y as usize,
         viewport_h as usize,
     );
@@ -255,7 +267,7 @@ fn render_main(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut App) {
             Block::default()
                 .borders(Borders::ALL)
                 .border_style(app.theme.border)
-                .title(title.to_string()),
+                .title(title),
         )
         .scroll((0, 0));
     // NB: no ratatui `.wrap(...)`. It expands one logical line into N

@@ -17,6 +17,15 @@
  * stays the single source of truth; the SDK just gives you a typed door to it.
  */
 
+/**
+ * The plugin API version this SDK describes (`major.minor.patch`).
+ *
+ * `1.1.0` adds page views, properties and read-later hooks on top of `1.0.0`;
+ * everything in 1.0 behaves as before. A manifest asks for a range with its
+ * `api` field (`^1.1` for a plugin that needs the 1.1 surface).
+ */
+export const HOST_API_VERSION = "1.1.0";
+
 // ---------------------------------------------------------------------------
 // Core identifiers and data shapes
 // ---------------------------------------------------------------------------
@@ -61,7 +70,25 @@ export interface Block {
   page: PageSlug;
   /** TODO state, or `null` when the block is not a task. */
   todo: TodoState | null;
+  /**
+   * The block's properties (`key:: value`), minus the keys outl keeps for
+   * itself. Absent when the block has none. API 1.1.
+   */
+  props?: Props;
 }
+
+/**
+ * A property map as the host hands it out: key to single-line text value.
+ * Structured (list) values and the keys outl reserves for itself are left out.
+ * API 1.1.
+ */
+export type Props = Record<string, string>;
+
+/**
+ * What `ctx.page.setProp` / `ctx.blocks.setProp` write to. The SDK builds it
+ * for you; it is exported so a host-side tool can name it. API 1.1.
+ */
+export type PropTarget = { page: PageSlug } | { block: BlockId };
 
 /**
  * Filter passed to `ctx.blocks.query`. All present fields are ANDed together;
@@ -225,6 +252,12 @@ export interface BlocksApi {
    * `ctx.page.appendTree(slug, tree)` instead.
    */
   appendTree(parent: BlockId, tree: TreeNode[]): Promise<void>;
+  /**
+   * Set (`value` a string) or clear (`value` `null`) one property on a block.
+   * Needs `write-page`. Same key and value rules as `ctx.page.setProp`.
+   * API 1.1.
+   */
+  setProp(id: BlockId, key: string, value: string | null): Promise<void>;
 }
 
 /**
@@ -249,10 +282,22 @@ export interface PageApi {
    */
   open(slug: PageSlug): Promise<void>;
   /**
-   * @roadmap Not wired yet — calling this throws at runtime in the current
-   * outl version. Slug of today's daily note (ISO `YYYY-MM-DD`).
+   * Set (`value` a string) or clear (`value` `null`) one property on a page.
+   * Needs `write-page`. Like every write it is buffered and applied after your
+   * handler returns, so a read in the same turn does not see it.
+   *
+   * The key is one token (no `::`, no whitespace) and the value one line.
+   * Keys outl keeps for itself (`page-*`, `outl-backlinks-*`,
+   * `outl-section-fold-*`, `from-template`, `source-hash`) are refused with a
+   * recorded error. API 1.1.
    */
-  today(): Promise<PageSlug>;
+  setProp(slug: PageSlug, key: string, value: string | null): Promise<void>;
+  /**
+   * Slug of today's journal page (ISO `YYYY-MM-DD`, the user's calendar
+   * timezone). Answered from the turn snapshot, so it is a plain string and
+   * costs nothing. API 1.1.
+   */
+  today(): PageSlug;
 }
 
 /**
@@ -265,6 +310,11 @@ export interface Page {
   title: string;
   /** `"page"` or `"journal"`. */
   kind: "page" | "journal";
+  /**
+   * The page's properties (`key:: value`), minus the keys outl keeps for
+   * itself. Absent when the page has none. API 1.1.
+   */
+  props?: Props;
 }
 
 /**
@@ -294,7 +344,18 @@ export interface Template {
  * one of them. The handler is fired by a slash menu or a keybinding.
  */
 export interface CommandsApi {
-  register(id: string, handler: () => void | Promise<void>): void;
+  /**
+   * Register the handler for a declared command.
+   *
+   * `args` is `undefined` when the command comes from the palette, the slash
+   * menu or `outl plugin run`, and the JSON object the view sent when it comes
+   * from a page view's bridge (see {@link ViewsApi}). Treat it as untrusted
+   * input. API 1.1 (a handler that takes no parameter is unchanged).
+   */
+  register(
+    id: string,
+    handler: (args?: Record<string, unknown>) => void | Promise<void>,
+  ): void;
 }
 
 /**
@@ -405,6 +466,8 @@ export interface PluginContext {
   net: NetApi;
   log: LogApi;
   ui: UiApi;
+  views: ViewsApi;
+  capture: CaptureApi;
 }
 
 /**
@@ -452,6 +515,114 @@ export interface TransformResult {
  */
 export interface ContentApi {
   register(lang: string, fn: (body: string) => TransformResult | null): void;
+}
+
+/**
+ * The page a view function is handed: the page itself plus every block under
+ * it. Scoped to that one page, never the whole graph. API 1.1.
+ */
+export interface PageViewPage {
+  /** Page slug. */
+  slug: PageSlug;
+  /** Human title. */
+  title: string;
+  /** `"page"` or `"journal"`. */
+  kind: "page" | "journal";
+  /** The page's properties, as in {@link Page.props}. */
+  props?: Props;
+  /** Every block on the page, in document order, with `parent` for hierarchy. */
+  blocks: Block[];
+}
+
+/**
+ * What a page view returns.
+ *
+ * - `"rich"` — `html` runs in a persistent sandboxed iframe on the GUI clients
+ *   (desktop, mobile). The document may post `{ type: "outl:command", command,
+ *   args }` to its parent to run one of the plugin's declared commands.
+ * - `"text"` — `content` is text/markdown every client can show. The TUI shows
+ *   only this kind.
+ * - `null` — decline: the client shows the normal outline.
+ *
+ * API 1.1.
+ */
+export type PageViewResult =
+  | { kind: "rich"; html: string }
+  | { kind: "text"; content: string }
+  | null;
+
+/**
+ * Page views (capability `page-view`). Register a function for a page type;
+ * a page whose `type::` property equals `pageType` (case-insensitive) opens as
+ * your view instead of the outline.
+ *
+ * Declare the same type under `contributes.pageViews` in `plugin.json`.
+ * Clients ask the manifest which plugin owns a type before they run any JS.
+ *
+ * **The bridge.** A rich view is an iframe with `sandbox="allow-scripts"`, so it
+ * cannot call the host. It asks by posting
+ * `parent.postMessage({ type: "outl:command", command: "bump", args: {} }, "*")`.
+ * The host accepts the message only from that iframe's window, only for a
+ * command the manifest declares in `contributes.commands`, with `args` a JSON
+ * object of at most 16 KiB. It then runs your command handler with `args`,
+ * applies its writes and re-renders the view. Anything else is dropped and
+ * logged.
+ *
+ * The view function is pure: return the descriptor, do not mutate. API 1.1.
+ */
+export interface ViewsApi {
+  register(pageType: string, fn: (page: PageViewPage) => PageViewResult): void;
+}
+
+/**
+ * A read-later capture, after the **host** fetched the URL and extracted the
+ * article. The plugin never chooses what is fetched and never touches the
+ * network. API 1.1.
+ *
+ * On a fetch or extraction failure `error` is set, `url` is still the captured
+ * one and the article fields are absent.
+ */
+export interface ReadLaterEvent {
+  /**
+   * Stable id of the capture. Delivery is at-least-once: a replay after a
+   * failed delete of the capture file carries the same id, so dedupe on it.
+   */
+  captureId: string;
+  /** The URL the user captured. */
+  url: string;
+  /** Article title. */
+  title?: string;
+  /** Article byline. */
+  byline?: string;
+  /** Site name. */
+  siteName?: string;
+  /** Short excerpt. */
+  excerpt?: string;
+  /** Words in the extracted text. */
+  wordCount?: number;
+  /**
+   * Workspace-relative path of the content-addressed asset holding the
+   * cleaned Markdown (`assets/<sha256>.md`).
+   */
+  assetPath?: string;
+  /** When the capture was made, milliseconds since the epoch. */
+  capturedAtMs: number;
+  /** Slug of the journal page of the capture day. */
+  journal: PageSlug;
+  /** Why the fetch or the extraction failed, when it did. */
+  error?: string;
+}
+
+/**
+ * Read-later hook (capability `capture:read-later`). Grants no network access.
+ *
+ * If your callback throws (or an async one rejects) the host drops the writes
+ * of that turn and falls back to the plain journal line, so the capture is
+ * never lost. Without a registered hook the capture lands as that line too.
+ * API 1.1.
+ */
+export interface CaptureApi {
+  onReadLater(cb: (event: ReadLaterEvent) => void | Promise<void>): void;
 }
 
 // ---------------------------------------------------------------------------

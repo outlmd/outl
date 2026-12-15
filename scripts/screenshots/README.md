@@ -27,6 +27,7 @@ That placeholder only exists in the fixture; it is expanded before the import.
 
 Platforms are `desktop`, `mobile-iphone`, `mobile-android` and `tui`.
 The shot list lives in `shots.mjs` (web) and `tui/*.tape` (TUI).
+`page-view-rendered` and `page-view-outline` open the `demo-card` page of the `?mock=1` backend: its plugin view is a static copy of what `examples/page-view-demo` renders (`mock/page-view-demo.ts` in `@outl/shared`), shown through the same iframe path as a real view, and with the toggle back to the outline.
 
 ## Running it locally
 

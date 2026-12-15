@@ -70,6 +70,14 @@ pub enum PluginCommand {
         /// Command id contributed by the plugin.
         command_id: String,
     },
+    /// Print a plugin's text view of a page to stdout. A rich-only view,
+    /// or no view for the page, prints one line to stderr and fails.
+    View {
+        /// Plugin id.
+        plugin_id: String,
+        /// Page slug.
+        slug: String,
+    },
     /// Enable a previously installed plugin.
     Enable {
         /// Plugin id.
@@ -148,11 +156,16 @@ pub enum SecretAction {
 }
 
 /// Capabilities the CLI client implements. The CLI can run slash-style
-/// commands and dispatch op hooks; it has no rich render surface.
-fn cli_capabilities() -> ClientCapabilities {
-    [Capability::SlashCommand, Capability::OpHook]
-        .into_iter()
-        .collect()
+/// commands, dispatch op hooks and print a page view's text kind; it has
+/// no rich render surface.
+pub(super) fn cli_capabilities() -> ClientCapabilities {
+    [
+        Capability::SlashCommand,
+        Capability::OpHook,
+        Capability::PageView,
+    ]
+    .into_iter()
+    .collect()
 }
 
 /// Run a `outl plugin …` invocation.
@@ -171,6 +184,7 @@ pub fn run(cmd: &PluginCommand, path: &Path) -> Result<()> {
             plugin_id,
             command_id,
         } => run_command(path, plugin_id, command_id),
+        PluginCommand::View { plugin_id, slug } => super::plugin_view::run(path, plugin_id, slug),
         PluginCommand::Enable { id } => set_enabled(path, id, true),
         PluginCommand::Disable { id } => set_enabled(path, id, false),
         PluginCommand::Remove { id } => remove(path, id),

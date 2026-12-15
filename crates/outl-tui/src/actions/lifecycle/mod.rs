@@ -132,6 +132,7 @@ impl App {
             id_by_flat: Vec::new(),
             hidden_by_collapse: Vec::new(),
             transform_cache: std::collections::HashMap::new(),
+            plugin_view: Default::default(),
         };
         // Raise the generator above every timestamp the log already holds,
         // before the repair below emits its first op. The generator is

@@ -16,12 +16,16 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use outl_actions::capture::{capture_day, capture_page, drain_captures, land_capture};
+use outl_actions::capture::{
+    capture_day, capture_page, drain_captures_with_read_later, land_capture, PendingCapture,
+    ReadLaterVerdict,
+};
 use outl_actions::{commit_page, ActionError, CommitHooks, SyncTransport};
 use outl_core::hlc::HlcGenerator;
 use outl_core::id::NodeId;
 use outl_core::workspace::Workspace;
 
+use crate::actions::plugin_page_view::Prepared;
 use crate::state::{App, ToastKind};
 
 /// The TUI's half of `commit_page` for a landing capture: guarded
@@ -89,6 +93,90 @@ impl App {
     /// failure leaves that file and the rest for the next launch, and
     /// what already landed is still refreshed and reported.
     pub(crate) fn drain_capture_inbox(&mut self) {
+        let handled = self
+            .plugin_host
+            .as_mut()
+            .is_some_and(|host| host.has_read_later_handler());
+        if !handled {
+            // No plugin takes read-later links: the plain line lands, as
+            // it always did.
+            self.drain_inbox(&mut |_| ReadLaterVerdict::Fallback, true);
+            return;
+        }
+        // A plugin takes them, and the fetch can run for a minute. Land
+        // the line captures now and leave each link in the inbox
+        // (`Keep`) for the worker below, so launch waits for nothing.
+        let mut jobs = Vec::new();
+        self.drain_inbox(
+            &mut |c| match c.url() {
+                Some(url) => {
+                    jobs.push((c.id.to_string(), url.to_string(), c.record.captured_at_ms));
+                    ReadLaterVerdict::Keep
+                }
+                // A hand-written record with no link has nothing to fetch.
+                None => ReadLaterVerdict::Fallback,
+            },
+            true,
+        );
+        self.spawn_read_later_fetches(jobs);
+    }
+
+    /// Run the fetches on one worker thread, in capture order, and send
+    /// each result to the event loop. Sequential on purpose: they share a
+    /// network, and the hook that consumes them runs one at a time anyway.
+    fn spawn_read_later_fetches(&mut self, jobs: Vec<(String, String, i64)>) {
+        if jobs.is_empty() {
+            return;
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        let root = self.workspace_root.clone();
+        let spawned = std::thread::Builder::new()
+            .name("read-later-fetch".into())
+            .spawn(move || {
+                for (capture_id, url, at_ms) in jobs {
+                    let journal = outl_actions::journal_slug(capture_day(at_ms));
+                    let event = outl_plugins::read_later::prepare(
+                        &root,
+                        &capture_id,
+                        &url,
+                        at_ms,
+                        &journal,
+                    );
+                    if tx.send(Prepared { capture_id, event }).is_err() {
+                        return;
+                    }
+                }
+            });
+        match spawned {
+            Ok(_) => self.plugin_view.read_later = Some(rx),
+            // The links stay in the inbox; the next launch retries.
+            Err(e) => tracing::warn!("read-later worker did not start: {e}"),
+        }
+    }
+
+    /// Settle one read-later capture by id: `Handled` deletes its file,
+    /// `Fallback` lands its line, and every other capture stays put.
+    pub(crate) fn drain_one_capture(&mut self, capture_id: &str, verdict: ReadLaterVerdict) {
+        self.drain_inbox(
+            &mut |c| {
+                if c.id.to_string() == capture_id {
+                    verdict
+                } else {
+                    ReadLaterVerdict::Keep
+                }
+            },
+            false,
+        );
+    }
+
+    /// The drain itself. `verdict` answers for read-later records only
+    /// (see `drain_captures_with_read_later`); `report_unreadable` is
+    /// false on the follow-up drains, which would repeat the notice.
+    fn drain_inbox(
+        &mut self,
+        verdict: &mut dyn FnMut(&PendingCapture) -> ReadLaterVerdict,
+        report_unreadable: bool,
+    ) {
         let dir = outl_actions::capture::inbox_in_workspace(&self.workspace_root);
         // `unreadable` is read here and reported below. A file the drain
         // cannot parse is left in the inbox, so without a word from this
@@ -97,6 +185,7 @@ impl App {
         // early on `waiting.is_empty()` alone was silent in exactly the
         // case where every file in the inbox is broken.
         let (waiting, unreadable) = outl_actions::capture::pending_captures(&dir);
+        let unreadable = if report_unreadable { unreadable } else { 0 };
         if waiting.is_empty() && unreadable == 0 {
             return;
         }
@@ -122,7 +211,7 @@ impl App {
         let hlc = &self.hlc;
         let mut landed = 0usize;
         let mut warnings = Vec::new();
-        let result = drain_captures(&dir, capture_day, |capture, day| {
+        let result = drain_captures_with_read_later(&dir, capture_day, verdict, |capture, day| {
             let page = capture_page(workspace, hlc, day)?;
             commit_page(workspace, &mut hooks, page, |ws| {
                 land_capture(ws, hlc, page, capture)

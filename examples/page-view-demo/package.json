@@ -1,0 +1,19 @@
+{
+  "name": "outl-page-view-demo",
+  "version": "1.0.0",
+  "description": "Example outl plugin: a page view with a bridge button, a prop-writing command and a read-later hook.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/index.ts --bundle --format=iife --platform=neutral --target=es2022 --outfile=index.js",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@outl/plugin-sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}

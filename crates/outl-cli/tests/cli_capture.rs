@@ -190,3 +190,57 @@ fn list_on_an_empty_inbox_succeeds() {
     assert_eq!(env["ok"], true);
     assert_eq!(env["data"]["waiting"].as_array().unwrap().len(), 0);
 }
+
+#[test]
+fn read_saves_a_link_as_a_read_later_capture() {
+    let ws = init_workspace();
+    let before = op_logs(&ws);
+
+    let env = ok(capture(&ws)
+        .args(["--read", "https://example.com/post", "--json"])
+        .output()
+        .unwrap());
+
+    assert_eq!(env["data"]["kind"], "read-later");
+    let listed = ok(capture(&ws).args(["--list", "--json"]).output().unwrap());
+    let waiting = &listed["data"]["waiting"][0];
+    assert_eq!(waiting["kind"], "read-later");
+    assert_eq!(waiting["url"], "https://example.com/post");
+    assert_eq!(
+        waiting["text"], "https://example.com/post",
+        "an older reader lands the link as a line"
+    );
+    assert_eq!(op_logs(&ws), before, "still no workspace boot");
+}
+
+#[test]
+fn read_refuses_a_link_that_is_not_http() {
+    let ws = init_workspace();
+
+    let out = capture(&ws)
+        .args(["--read", "ftp://example.com/file", "--json"])
+        .output()
+        .unwrap();
+
+    assert!(!out.status.success(), "an ftp link must not be saved");
+    let env: Value = serde_json::from_slice(&out.stdout).expect("a JSON envelope");
+    assert_eq!(env["error"]["code"], "INVALID_ARG");
+    assert!(env["error"]["message"]
+        .as_str()
+        .unwrap()
+        .contains("only http and https"));
+    let listed = ok(capture(&ws).args(["--list", "--json"]).output().unwrap());
+    assert_eq!(listed["data"]["waiting"].as_array().unwrap().len(), 0);
+}
+
+#[test]
+fn read_does_not_combine_with_text() {
+    let ws = init_workspace();
+
+    let out = capture(&ws)
+        .args(["a line", "--read", "https://example.com"])
+        .output()
+        .unwrap();
+
+    assert!(!out.status.success(), "a line and a link are two captures");
+}

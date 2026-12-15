@@ -38,6 +38,7 @@ mod tests {
             todo: todo.map(Into::into),
             parent: None,
             page: page.into(),
+            props: Default::default(),
         }
     }
 

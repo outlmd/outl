@@ -160,11 +160,11 @@ impl App {
             Capability::OpHook,
             Capability::Keybinding,
             Capability::ContentTransformerText,
-            // The terminal has no chrome bar, but a toolbar button is still a
-            // runnable command — we surface it in the slash menu instead of
-            // dropping it. (`ui-render` / `content-transformer:rich` are HTML,
-            // so they stay undeclared — nothing to draw in a terminal.)
+            // A toolbar button is still a runnable command: the slash menu
+            // carries it. `ui-render` / `…:rich` are HTML and stay undeclared.
             Capability::ToolbarButton,
+            Capability::PageView,
+            Capability::CaptureReadLater,
         ]
         .into_iter()
         .collect()
@@ -371,7 +371,7 @@ impl App {
     /// the workspace (`apply_all_pages_md`, the "we don't know which
     /// pages moved" path) before re-parsing the current view. Then
     /// `load_current` rebuilds the AST, id map, and collapsed mirror.
-    fn reproject_after_plugin(&mut self) {
+    pub(crate) fn reproject_after_plugin(&mut self) {
         let projection = outl_actions::apply_all_pages_md(&self.workspace, &self.workspace_root);
         for failure in projection.failures {
             self.toast(

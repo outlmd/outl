@@ -46,7 +46,7 @@ Functions **never**:
   This crate does touch the filesystem, each time for a reason of its own:
   - `.md` projection: `journal::write_md_atomic`, `ProjectionLock`, `history::restore_page_md`.
   - non-op bytes: `asset::import_asset` (`<root>/assets/<hash>.<ext>`, tmp file + rename), `backup::*` (a git repo), `export_md`.
-  - local state files: `capture::write_capture` / `drain_captures` (inbox), `merges` (`.outl/state/*.json`), `reminders::fired` (`reminders-fired.json`).
+  - local state files: `capture::write_capture` / `write_read_later` / `drain_captures` (inbox), `merges` (`.outl/state/*.json`), `reminders::fired` (`reminders-fired.json`).
   - read-only: `open_with::read_source`.
 
   Before adding a new filesystem user, answer "is this workspace state?".
@@ -299,6 +299,17 @@ One writer-side gap closed with it.
 `shared_line`'s `url` half used to only `trim()`, which held while callers passed something URL-shaped and broke when Android's share target started putting an arbitrary `EXTRA_TEXT` in that slot.
 The Swift twin takes a typed `URL?` and cannot express a newline, which is why `shared-line-cases.json` has no case for it and both parity suites passed.
 `a_multi_line_url_is_still_one_line` is the Rust-only pin.
+
+**The record format has two optional keys, and a compatibility rule that is not negotiable: `kind` absent means a line capture, and `text` always holds the line.**
+`kind: read-later` plus `url` (`write_read_later`, `http` / `https` only) is a link a client may fetch before it lands.
+`text` is the URL itself, so a reader that has never heard of `kind` (serde ignores unknown keys, and so does `CaptureInbox.swift`) lands a usable journal line, and a Line record serializes with neither key, byte-identical to the format before them.
+Never make `text` optional or move the line into `url`.
+A read-later capture may also have a `<ULID>.attempts` sibling (`read_later_attempts` / `record_read_later_attempt`, cap `MAX_READ_LATER_ATTEMPTS`): the GUI worker counts failed deliveries there so a restart does not reset them.
+`pending_captures` reads only `<ULID>.json`, and `remove_capture` deletes the sibling with the capture on every drain, so no client has to know it exists.
+`asset::is_asset_referenced` and `remove_unreferenced_read_later_asset` are the other half: the article a declined capture stored is deleted only when nothing references it.
+`drain_captures_with_read_later` is the only loop and `drain_captures` delegates to it with an always-`Fallback` callback; only read-later records reach the callback, and its verdict is `Handled` (delete, land nothing), `Fallback` (land `text`) or `Keep` (leave the file, counted in `skipped`).
+The callback must be safe to repeat: `Handled` deletes after it returns, so a crash between the two asks again.
+Guarded by: `a_capture_file_without_kind_lands_as_a_line`, `a_line_record_serializes_without_kind_or_url`, `a_read_later_file_carries_kind_url_and_the_url_as_text`, `only_http_and_https_links_are_written`, `a_read_later_fallback_lands_the_url_as_a_line`, `a_handled_read_later_is_deleted_without_landing`, `a_kept_read_later_stays_and_is_counted`, `replaying_a_read_later_drain_lands_one_block`, `the_plain_drain_treats_read_later_as_a_line` (`capture/read_later/tests.rs`), and `the_file_uses_the_keys_the_swift_writer_expects`.
 
 **"Present" is not "landed".**
 Landing is two independently fsynced ops (`Op::Create`, then `Op::Edit` with the text) and nothing batches them, so a process killed between the two replays with the block in the tree and empty.

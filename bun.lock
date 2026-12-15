@@ -179,6 +179,17 @@
         "typescript": "^7.0.2",
       },
     },
+    "examples/page-view-demo": {
+      "name": "outl-page-view-demo",
+      "version": "1.0.0",
+      "dependencies": {
+        "@outl/plugin-sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "esbuild": "^0.28.2",
+        "typescript": "^7.0.2",
+      },
+    },
     "examples/random-task": {
       "name": "outl-random-task",
       "version": "1.0.0",
@@ -988,6 +999,8 @@
     "outl-mobile": ["outl-mobile@workspace:crates/outl-mobile"],
 
     "outl-page-pulse": ["outl-page-pulse@workspace:examples/page-pulse"],
+
+    "outl-page-view-demo": ["outl-page-view-demo@workspace:examples/page-view-demo"],
 
     "outl-random-task": ["outl-random-task@workspace:examples/random-task"],
 

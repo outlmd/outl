@@ -32,7 +32,7 @@
     "api": {
       "type": "string",
       "description": "Plugin API range this plugin targets (semver range against the outl plugin API, NOT the binary version). A host whose plugin API major does not satisfy this range refuses to load the plugin.",
-      "examples": ["^1.0", "~1.2", "1.x"]
+      "examples": ["^1.0", "^1.1", "~1.2", "1.x"]
     },
     "main": {
       "type": "string",
@@ -68,7 +68,9 @@
           "content-transformer:rich",
           "query-provider",
           "sync-transport",
-          "toolbar-button"
+          "toolbar-button",
+          "page-view",
+          "capture:read-later"
         ]
       }
     },
@@ -202,6 +204,22 @@
                 "enum": ["text", "rich"],
                 "default": "text",
                 "description": "`text` (rendered on every client) or `rich` (HTML in a sandboxed iframe, GUI only)."
+              }
+            }
+          }
+        },
+        "pageViews": {
+          "type": "array",
+          "description": "Page types the plugin renders as a persistent view (capability `page-view`, plugin API 1.1). A page whose `type::` property equals `pageType` opens as the view; the plugin registers the matching function with ctx.views.register(pageType, fn).",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["pageType"],
+            "properties": {
+              "pageType": {
+                "type": "string",
+                "description": "The `type::` value this view handles (e.g. `demo-card`). Non-empty and unique within the plugin, compared case-insensitively.",
+                "minLength": 1
               }
             }
           }

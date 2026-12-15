@@ -6,6 +6,9 @@
 (() => {
   const fx = window.__OUTL_SHOTS__;
   if (!fx) return;
+  // A handler returns this to hand the command to the mock instead, for a
+  // page the CLI dump does not hold (the page-view demo card lives there).
+  const PASS = Symbol("pass");
   const view = (slug) => {
     const v = fx.views[slug];
     if (!v) throw new Error(`shots: no page ${slug}`);
@@ -50,11 +53,10 @@
     today_slug_cmd: () => fx.today,
     open_today_journal: () => view(fx.today),
     open_journal_for: (a) => view(a.slug),
-    open_page_by_slug: (a) => view(a.slug),
+    open_page_by_slug: (a) => (fx.views[a.slug] ? view(a.slug) : PASS),
     open_ref: (a) => {
       const p = bySlugOrTitle(a.target);
-      if (!p) throw new Error(`shots: no page ${a.target}`);
-      return view(p.slug);
+      return p ? view(p.slug) : PASS;
     },
     resolve_ref: (a) => bySlugOrTitle(a.target) ?? null,
     list_all_pages: () => fx.pages,
@@ -93,7 +95,8 @@
       const h = ours[cmd];
       if (h) {
         try {
-          return Promise.resolve(h(args));
+          const out = h(args);
+          if (out !== PASS) return Promise.resolve(out);
         } catch (e) {
           return Promise.reject(e instanceof Error ? e.message : String(e));
         }
