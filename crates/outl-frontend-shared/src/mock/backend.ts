@@ -2,6 +2,7 @@ import type { Backlink, BacklinkFilter, PageBacklinks, PageView, Palette, PageMe
 import presets from "./presets.json";
 import { matchesQuery, searchQuery } from "../search";
 import { DEMO_CARD_TYPE, demoCardView } from "./page-view-demo";
+import { readerCommandReply, readerView } from "./reader";
 import { journalSlug, MockWorkspace, shiftDay } from "./workspace";
 
 type Args = Record<string, unknown>;
@@ -361,8 +362,10 @@ export function createMockBackend(ws = new MockWorkspace(), today = new Date()) 
     ],
     list_reminders: () => [],
     plugin_list: () => [],
-    plugin_page_view: (a) => demoCard(a.slug),
+    plugin_page_view: (a) => demoCard(a.slug) ?? readerView(a.slug),
     plugin_page_command: (a) => {
+      const still = readerCommandReply(a.slug);
+      if (still) return still;
       const p = ws.bySlug(String(a.slug));
       if (!p || !demoCard(a.slug) || a.command !== "bump") {
         throw new Error(`mock: no command ${String(a.command)} on ${String(a.slug)}`);

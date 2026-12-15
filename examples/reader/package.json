@@ -1,0 +1,23 @@
+{
+  "name": "outl-reader",
+  "version": "1.0.0",
+  "description": "Example outl plugin: a read-later queue, a calm reader and highlights as blocks.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/index.ts --bundle --format=iife --platform=neutral --target=es2022 --outfile=index.js",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test",
+    "gen-mock": "bun scripts/gen-mock.ts"
+  },
+  "dependencies": {
+    "@outl/plugin-sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.0",
+    "esbuild": "^0.28.2",
+    "happy-dom": "catalog:",
+    "typescript": "^7.0.2"
+  }
+}

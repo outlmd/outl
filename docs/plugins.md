@@ -385,6 +385,7 @@ A `page-view` plugin draws the page whose `type::` it declared in place of the o
 A view that returns only the `rich` form shows a one-line note in the TUI and exits non-zero from `plugin view`, so write a `text` form when the page should work everywhere.
 `capture:read-later` hands the plugin a saved link the host already fetched and cleaned.
 The fetch needs the `read-later` cargo feature, which the desktop, mobile and TUI builds enable: a build without it still calls the hook, with `error` set and no article.
+The [Reader example](plugin-examples/reader.md) puts both together into a read-later queue and a calm reader.
 
 `sync-transport` works in the host (`ctx.sync.register` is live and convergence is tested), but no client calls it on a timer yet.
 Treat it as roadmap when you pick a plugin.

@@ -1,4 +1,5 @@
 import type { BlockNode, PageMeta, PageView, TodoState } from "../api/types";
+import { READER_PAGES } from "./reader";
 import { tokenize } from "./tokenize";
 
 /**
@@ -8,7 +9,7 @@ import { tokenize } from "./tokenize";
  * content and to click around.
  */
 
-interface Seed {
+export interface Seed {
   text: string;
   children?: Seed[];
   /**
@@ -116,6 +117,8 @@ export class MockWorkspace {
         ["count", "3"],
       ],
     });
+    // The pages `examples/reader` draws: a finished article and the queue.
+    for (const r of READER_PAGES) this.add("page", r.slug, r.seeds, false, r.title, r.extras);
   }
 
   private add(

@@ -60,7 +60,9 @@ pub fn remove_unreferenced_read_later_asset(root: &Path, rel: &str) -> io::Resul
     }
 }
 
-fn is_read_later_asset_path(rel: &str) -> bool {
+/// Whether `rel` has exactly the shape a read-later fetch stores:
+/// `assets/<64 lowercase hex>.md`, with nothing before, between or after.
+pub fn is_read_later_asset_path(rel: &str) -> bool {
     let Some(name) = rel.strip_prefix("assets/") else {
         return false;
     };

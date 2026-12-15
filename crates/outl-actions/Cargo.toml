@@ -38,6 +38,11 @@ zip = { version = "9", default-features = false, features = ["deflate-flate2-zli
 yrs = { workspace = true }
 ulid = { workspace = true }
 
+# `asset::read_text` only: the `O_NOFOLLOW` / `O_NONBLOCK` / `ELOOP` constants.
+# No call into libc, so `#![forbid(unsafe_code)]` still holds.
+[target.'cfg(unix)'.dependencies]
+libc = { workspace = true }
+
 [dev-dependencies]
 tempfile = { workspace = true }
 # `tests/outline_property_pass.rs` only. The invariant-15 ratchet there

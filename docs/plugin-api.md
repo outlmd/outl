@@ -25,12 +25,33 @@ Additive: everything in 1.0 behaves exactly as before, and a plugin built agains
   `ctx.page.today()` was typed in 1.0 and threw; it now answers.
 - **Snapshot (new):** `props` on every `Block` and `Page` the host hands you, omitted when empty.
 - **Commands (new):** a command handler receives the `args` object a page view sent over the bridge, and `undefined` from the palette, the slash menu and `plugin run`.
+- **Host calls (new):** `ctx.assets.readText(path)` reads the cleaned article a read-later capture stored, and returns `null` when the file is not on this device: see [Reading an asset](#reading-an-asset-api-11).
+- **Tree (new):** a `TreeNode` accepts `props`, so `appendTree` writes a node's properties in the same turn that creates it: see [Properties](#properties-api-11).
+- **Page views (new):** the page a view function receives carries `form`, `"rich"` or `"text"`, when the client says which form it can draw.
 - **Permissions:** none new.
   Writing a property is a write, so it needs `write-page` like every other mutation.
+  `ctx.assets.readText` is checked against `read-page`, which makes it the first call that permission gates at run time.
   `network:*` stays rejected, and `capture:read-later` grants no network access: see [Read-later hook](#read-later-hook-api-11).
 
 A manifest asks for the 1.1 surface with `"api": "^1.1"`.
 The host reports `HOST_API_VERSION` `1.1.0`, and `@outl/plugin-sdk` exports the same constant.
+
+**The 1.1 additions arrive together, in one release, and no 1.1 tag exists yet.**
+`ctx.assets.readText`, `TreeNode.props` and `PageViewPage.form` need a host from the same release as the rest of API 1.1.
+A host built before that release can have part of the surface (`ctx.views`, say) without the rest, and the manifest's `api` range is not checked at load (see [Versioning](#versioning)), so the plugin has to ask the host instead of assuming.
+Detect what you use and say so when it is missing:
+
+```ts
+if (typeof ctx.assets?.readText !== "function") {
+  // show a clear message ("this version of outl cannot show saved articles")
+  // instead of an empty view or a thrown error
+}
+```
+
+- `ctx.assets.readText`: the `typeof` check above.
+- `PageViewPage.form`: may be absent, so branch on it and keep a default (see [Page views](#page-views-api-11)).
+- `TreeNode.props`: there is no flag to test.
+  Do not assume `appendTree` wrote them on a host you have not seen: read the node back, or set the property with `ctx.blocks.setProp` once its id is known.
 
 ### API 1.0
 
@@ -196,7 +217,7 @@ Network must be scoped to a domain.
 | `storage:local` | Yes. `ctx.storage.*` throws without it. |
 | `secrets` | Yes. `ctx.secrets.get` throws without it. |
 | `network:<domain>` | Yes, per request and per redirect hop. |
-| `read-page` | **No.** `query`, `get`, `page.list` and `template.list` read the snapshot whatever you declared. Declare it anyway: users read the list to decide, and enforcement may arrive. |
+| `read-page` | **Only for `ctx.assets.readText`.** `query`, `get`, `page.list` and `template.list` read the snapshot whatever you declared. Declare it anyway: users read the list to decide, and enforcement may arrive. |
 | `read-op-log` | **No.** `onOp` is gated by the `op-hook` capability. Declare both. |
 | `submit-op` | **No.** Writes are checked against `write-page`. Declare both, as the examples do. |
 
@@ -276,6 +297,7 @@ The typed signatures live in `@outl/plugin-sdk`; the runtime ships the subset be
 | `ctx.net` | `fetch(url, { method?, headers?, body?, timeoutMs?, encoding? }) → { ok, status, headers, text(), json() }` (or `{ ok: false, error }` on a denied domain — it returns, it doesn't throw); **blocking** on the plugin thread | `network:<domain>` |
 | `ctx.views` | `register(pageType, fn)` — `fn(page) → { kind: "rich", html } \| { kind: "text", content } \| null` renders every page whose `type::` is `pageType` (1.1) | capability `page-view` |
 | `ctx.capture` | `onReadLater(cb)` — `cb(event)` receives a link the host already fetched and cleaned (1.1) | capability `capture:read-later` |
+| `ctx.assets` | `readText(path) → string \| null`: the text of a read-later article, synchronous, see [Reading an asset](#reading-an-asset-api-11) (1.1) | `read-page` |
 | `ctx.sync` | `register({ push(opsJsonl), pull() → jsonl \| null })` — register a sync transport (core live; client polling is roadmap) | capability `sync-transport` |
 | `ctx.log` | `info(m)` / `warn(m)` / `error(m)` | — |
 | `ctx.ui` | `notify(m)` | — |
@@ -284,7 +306,7 @@ The typed signatures live in `@outl/plugin-sdk`; the runtime ships the subset be
 `Block` is `{ id, text, parent, todo?, page, props? }` — `text` has the task prefix stripped, `todo` is `"TODO" \| "DOING" \| "DONE"` or absent, and `parent` is the parent block id or `null` for a top-level child of the page (use it to reconstruct hierarchy from a `query`).
 Branch on the state you care about and treat the rest as unfinished, rather than assuming `todo !== "DONE"` means `"TODO"`: a plugin written against two states counts every started block as neither.
 
-`TreeNode` (what `appendTree` takes) is `{ text, children? }`, recursive.
+`TreeNode` (what `appendTree` takes) is `{ text, props?, children? }`, recursive; `props` is described under [Properties](#properties-api-11).
 `LogOp` (what `onOp` receives) is `{ kind, node, text?, todo? }`, where `kind` is one of `"Create" | "Move" | "Edit" | "SetProp" | "SetCollapsed"`; `text` and `todo` are present only on `"Edit"`.
 The runtime does **not** send an `actor` field, and the SDK's `LogOp` type lists other `kind` strings and extra fields (`parent`, `target`, `actor`).
 Trust this paragraph over the type: branch on `kind === "Edit"`, and do not rely on `op.actor`.
@@ -365,6 +387,11 @@ Plugins read them from the snapshot and write them with `setProp`.
   Writing or clearing one is a recorded error (``property key `x` is reserved by outl``), compared case-insensitively.
 - **A block target must be a block.**
   A page node is not addressable through `ctx.blocks.setProp`: use `ctx.page.setProp`.
+- **A tree node can carry its properties.**
+  `appendTree` takes `{ text, props?, children? }`, where `props` is a `Record<string, string>` written onto the node it creates, so a block and its properties land in one turn.
+  This is how a plugin creates a block it cannot address yet, because it cannot read the id of a block it created this turn.
+  It needs `write-page`, like every other `appendTree`, and the same key and value rules as `setProp` apply.
+  The **whole tree is validated before anything is written**: one reserved key, one bad key or one value with a newline anywhere in it refuses the entire call with a recorded error, and no block of the tree is created.
 
 `ctx.page.today()` returns today's journal slug (`YYYY-MM-DD`) in the calendar timezone the user configured, from the same owner the clients use for "today".
 It is computed once per snapshot, so it is a plain string and not a read.
@@ -386,6 +413,8 @@ ctx.views.register("demo-card", (page) => {
 - **What the function gets.**
   `{ slug, title, kind, props?, blocks }`: the page and every block under it, each with `parent` and `props?`.
   The page argument is that page's subtree only.
+  It also carries `form`, `"rich"` on the GUI clients and `"text"` on the TUI and `outl plugin view`, when the host provides it, so a view can return the kind the client draws instead of guessing from a property.
+  `form` is absent when the host does not say, and a view should treat that as "unknown" and return what it returned before.
   The host also builds the workspace read model, so `ctx.page` and `ctx.blocks` reads inside the function work, but only for a page whose `type::` a plugin declared: one `O(blocks)` pass per view render and per bridge re-render, never per page open.
 - **What it returns.**
   `{ kind: "rich", html }` runs in a persistent sandboxed iframe on desktop and mobile.
@@ -490,6 +519,44 @@ ctx.capture.onReadLater(async (ev) => {
   Link to `assetPath` from a block (`[Saved article](assets/….md)`) instead of copying the text into the op log.
   The reason is [RFC 0723](rfcs/0723-plugin-api-1-1.md).
 
+### Reading an asset (API 1.1)
+
+A read-later capture leaves the cleaned article in `assets/<sha256>.md`, and a plugin that lists those articles needs their text.
+`ctx.assets.readText(path)` returns it:
+
+```ts
+const text = ctx.assets.readText("assets/3267372d4bf2ef40480c36fd87bca48c1dab8ed9aeb0ce2d09efc1283711bbc9.md");
+if (text === null) {
+  // the file is not on this device yet
+}
+```
+
+It is the one door from a path a plugin typed to a file on disk, so it is narrow on purpose.
+
+It exists only on a host from the same release as the rest of API 1.1: on an older one `ctx.assets` has no `readText`.
+Check `typeof ctx.assets?.readText === "function"` before calling it, and tell the user to update outl when it is missing.
+The host's size and UTF-8 refusals say `-byte limit` and `not valid UTF-8`, which lets a plugin tell "this file cannot be shown" from "this file is not synced yet" (`null`).
+
+| Rule | What happens otherwise |
+|---|---|
+| The permission `read-page` is granted | Throws. |
+| `path` is workspace-relative and is exactly `assets/` + 64 lowercase hex digits + `.md` | Throws. A `..`, an absolute path, another extension, another folder or an upper-case digit is refused. |
+| Neither the `assets` directory nor the file is a symlink, and the file's real path is still under `assets` | Throws. A link planted by a synced peer would otherwise turn "a file under assets" into any file the user can read. |
+| The file is opened without following a symlink, and what was opened is a regular file | Throws. A link swapped in after the check is refused at `open`, and a FIFO, a socket or a directory is refused from the open handle. |
+| The file is at most **2 MiB**, checked on the open handle and again while reading | Throws. |
+| The bytes are UTF-8 | Throws. |
+| The file exists | Returns `null`. This is not a failure: a peer has not synced the article yet, so show that. |
+
+- **It is synchronous**, like every read, and an `await` is free.
+  It reads the disk, not the turn snapshot, so a file stored this turn is visible.
+- **It reads text, never writes.**
+  There is no `ctx.assets.write`: the host stores an article through the read-later capture, and a plugin links to it with `asset::`.
+- **The host owns the check.**
+  `outl_actions::asset::read_read_later_asset_text` applies the shape, the symlink and the size rules, and `outl-plugins/src/assets.rs` gates it on `read-page`, so a client adds no rule of its own.
+  It needs the workspace root, which the loader derives from the plugins directory, so a host that was never told where the workspace is refuses the call the same way a missing `read-page` does.
+- **A saved article is data from a web page.**
+  Escape it before it reaches a view, and never put it in a property: a property is one line.
+
 ### Secrets — the full flow
 
 A secret (an API token, a webhook key) should never live in the lockfile or the
@@ -569,7 +636,7 @@ These are typed in `@outl/plugin-sdk` and/or enumerated in the manifest schema s
 | Surface | State today | Notes |
 |---|---|---|
 | `sync-transport` client polling | **Core live, no client driver** | `ctx.sync.register` works and convergence is tested, but no client calls `push`/`pull` on a timer yet. |
-| `ctx.page.open(slug)` | **Throws** | Typed in the SDK. The runtime defines it and it throws `ctx.page.open is not available yet in this outl version (roadmap)`. A plugin cannot read the cursor or the open page either: it addresses blocks by id from `query`. (`ctx.page.today()` answers since API 1.1.) |
+| `ctx.page.open(slug)` | **Throws** | Typed in the SDK. The runtime defines it and it throws `ctx.page.open is not available yet in this outl version (roadmap)`. A plugin cannot read the cursor or the open page either: it addresses blocks by id from `query`. (`ctx.page.today()` answers since API 1.1.) A page view cannot open a page either, because there is no `ctx.page.open` and no `outl:open` bridge message: a navigation message needs a verdict from each client, and the desktop and mobile mounts would need an `onOpenPage` they do not have today. The [Reader](plugin-examples/reader.md) shows each article's title and says to open it from the sidebar or search. |
 | `{{query}}` inline | **Parser defers it** | A fenced ` ```query ` block works natively (auto-run, embeds). Plugins can call `outl.query({ … })` for structured results. Inline `{{query}}` needs a new parser token the project defers. |
 
 `github:` install and `outl plugin init` ship today (see [Plugins → Install](plugins.md#install)).

@@ -39,6 +39,21 @@ pub fn plugins_dir(workspace_root: &Path) -> PathBuf {
     workspace_root.join(".outl").join("plugins")
 }
 
+/// The workspace root a [`plugins_dir`] belongs to: the inverse of
+/// [`plugins_dir`], accepted only when the path really ends in
+/// `.outl/plugins`. Any other directory (a test fixture, a hand-typed path)
+/// gives `None`, so the host never guesses a root by trimming components.
+pub fn workspace_root_of(plugins_dir: &Path) -> Option<PathBuf> {
+    if plugins_dir.file_name()? != "plugins" {
+        return None;
+    }
+    let dot_outl = plugins_dir.parent()?;
+    if dot_outl.file_name()? != ".outl" {
+        return None;
+    }
+    Some(dot_outl.parent()?.to_path_buf())
+}
+
 /// Path to the lockfile.
 pub fn lockfile_path(plugins_dir: &Path) -> PathBuf {
     plugins_dir.join("installed.json")
@@ -59,6 +74,10 @@ pub fn load_installed(host: &mut PluginHost, plugins_dir: &Path) -> LoadReport {
     }
     // So `ctx.storage` persists under <plugins_dir>/<id>/storage.json.
     host.set_storage_dir(plugins_dir.to_path_buf());
+    // So `ctx.assets.readText` can find `<root>/assets/` (with `read-page`).
+    if let Some(root) = workspace_root_of(plugins_dir) {
+        host.set_workspace_root(root);
+    }
 
     let lock = InstalledPlugins::load(&lockfile_path(plugins_dir)).unwrap_or_default();
     for (id, entry) in &lock.plugins {
@@ -266,6 +285,64 @@ mod tests {
         assert_eq!(report.loaded, vec!["app.outl.examples.hello"]);
         assert!(report.failed.is_empty());
         assert_eq!(h.commands().len(), 1);
+    }
+
+    #[test]
+    fn workspace_root_of_is_the_inverse_of_plugins_dir() {
+        let root = Path::new("/home/u/graph");
+        assert_eq!(
+            workspace_root_of(&plugins_dir(root)),
+            Some(root.to_path_buf())
+        );
+        for not_a_plugins_dir in [
+            "/home/u/graph/.outl",
+            "/home/u/graph/plugins",
+            "/home/u/graph/outl/plugins",
+            "/home/u/graph/.outl/plugins/x",
+            "/",
+            "plugins",
+        ] {
+            assert_eq!(
+                workspace_root_of(Path::new(not_a_plugins_dir)),
+                None,
+                "{not_a_plugins_dir}"
+            );
+        }
+    }
+
+    #[test]
+    fn load_installed_tells_the_host_where_the_workspace_is() {
+        let hash = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(tmp.path().join("assets")).unwrap();
+        std::fs::write(tmp.path().join(format!("assets/{hash}.md")), "corpo").unwrap();
+        let dev = plugins_dir(tmp.path()).join("_dev/reader");
+        std::fs::create_dir_all(&dev).unwrap();
+        std::fs::write(
+            dev.join("plugin.json"),
+            br#"{ "id": "run.x.reader", "name": "R", "version": "1.0.0", "api": "^1.1",
+                 "main": "index.js", "capabilities": ["slash-command"],
+                 "permissions": ["read-page"],
+                 "contributes": { "commands": [{ "id": "go", "title": "Go" }] } }"#,
+        )
+        .unwrap();
+        std::fs::write(
+            dev.join("index.js"),
+            format!(
+                "globalThis.__outl_register({{ activate(ctx) {{ ctx.commands.register('go', \
+                 () => ctx.log.info(ctx.assets.readText('assets/{hash}.md'))); }} }});"
+            ),
+        )
+        .unwrap();
+
+        let mut h = host();
+        let report = load_installed(&mut h, &plugins_dir(tmp.path()));
+        assert!(report.failed.is_empty(), "{:?}", report.failed);
+        let actor = outl_core::id::ActorId::new();
+        let mut ws = outl_core::workspace::Workspace::open_in_memory(actor).unwrap();
+        let hlc = outl_core::hlc::HlcGenerator::new(actor);
+        let run = h.run_command(&mut ws, &hlc, "run.x.reader", "go").unwrap();
+        assert_eq!(run.logs, ["corpo"]);
     }
 
     #[test]

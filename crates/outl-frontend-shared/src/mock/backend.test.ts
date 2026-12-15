@@ -118,6 +118,44 @@ describe("mock page view", () => {
     expect(view(fresh(), "outl")).toBeNull();
   });
 
+  it("draws the reader's article with its two highlights", () => {
+    const v = view(fresh(), "what-a-good-index-card-remembers");
+    expect(v?.kind).toBe("rich");
+    expect(v?.plugin_id).toBe("app.outl.examples.reader");
+    expect(v?.html).toContain("<!doctype html>");
+    expect(v?.html?.match(/<mark /g)).toHaveLength(2);
+    expect(v?.commands).toContain("highlight");
+  });
+
+  it("draws the reader's queue with the three demo articles", () => {
+    const v = view(fresh(), "reading-queue");
+    expect(v?.kind).toBe("rich");
+    for (const title of ["A Small Case for Slow Mail", "Notes on Keeping a Garden Ledger", "What a Good Index Card Remembers"]) {
+      expect(v?.html).toContain(title);
+    }
+  });
+
+  it("opens the reader pages with their type, the article with a highlight and its note", () => {
+    const call = fresh();
+    const article = call("open_page_by_slug", { slug: "what-a-good-index-card-remembers" }) as PageView;
+    expect(article.page.page_type).toBe("article");
+    expect(article.page_properties).toContainEqual(["reading", "done"]);
+    expect(article.outline.map((b) => b.properties)).toEqual([[["at", "3"]], [["at", "7:12-58"]]]);
+    expect(article.outline[1].children).toHaveLength(1);
+    expect((call("open_page_by_slug", { slug: "reading-queue" }) as PageView).page.page_type).toBe("reading-queue");
+  });
+
+  it("a reader command answers with the same view, since the mock runs no plugin", () => {
+    const call = fresh();
+    const reply = call("plugin_page_command", {
+      pluginId: "app.outl.examples.reader",
+      slug: "reading-queue",
+      command: "done",
+      argsJson: "{}",
+    }) as Reply;
+    expect(reply.view).toEqual(view(call, "reading-queue"));
+  });
+
   it("bump raises the count and returns the new view", () => {
     const call = fresh();
     const reply = call("plugin_page_command", {

@@ -41,6 +41,9 @@ const pageViewReady = async (page) => {
   await page.locator('iframe[title$="page view"]').waitFor();
   await page.waitForTimeout(600);
 };
+/** The reader example's finished article (two highlights, a note) and its queue, generated from the plugin itself. */
+const readerArticleLink = () => ({ kind: "page", slug: "what-a-good-index-card-remembers" });
+const readerQueueLink = () => ({ kind: "page", slug: "reading-queue" });
 const showOutline = async (page) => {
   await pageViewReady(page);
   await page.getByRole("button", { name: "Show outline", exact: true }).click();
@@ -51,6 +54,8 @@ export const desktopShots = [
   { name: "journal", act: seq(toggleSidebar, parkCursor) },
   { name: "page-view-rendered", link: pageViewLink, act: pageViewReady },
   { name: "page-view-outline", link: pageViewLink, act: showOutline },
+  { name: "reader-article", link: readerArticleLink, act: pageViewReady },
+  { name: "reader-queue", link: readerQueueLink, act: pageViewReady },
   { name: "project", act: seq(clickRef("Project Atlas"), parkCursor) },
   { name: "person-backlinks", act: seq(clickRef("@Ana Costa"), parkCursor) },
   { name: "checklist", link: daily(3), act: seq(clickRef("Atlas/Launch checklist"), parkCursor) },
@@ -81,6 +86,8 @@ export const mobileShots = [
   { name: "journal" },
   { name: "page-view-rendered", link: pageViewLink, act: pageViewReady },
   { name: "page-view-outline", link: pageViewLink, act: showOutline },
+  { name: "reader-article", link: readerArticleLink, act: pageViewReady },
+  { name: "reader-queue", link: readerQueueLink, act: pageViewReady },
   { name: "project", link: () => ({ kind: "page", slug: "project-atlas" }) },
   { name: "person-backlinks", link: () => ({ kind: "page", slug: "ana-costa" }) },
   { name: "checklist", link: () => ({ kind: "page", slug: "atlas-launch-checklist" }) },

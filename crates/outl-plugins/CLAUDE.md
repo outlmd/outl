@@ -91,6 +91,7 @@ src/
 ├── model.rs       # JS↔host data: ReadModel, BlockView, HostIntent, MoveTarget, TurnOutput
 ├── runtime.rs     # PluginEngine trait (engine seam: load / run_command / dispatch_op)
 ├── engine.rs      # BoaEngine (feature `js`): native bridge + JS prelude (describe→apply)
+├── assets.rs      # ctx.assets.readText: the plugin's gate (`read-page`, the 2 MiB cap) around outl_actions::asset::read_read_later_asset_text
 ├── read_later/    # host-side fetch + readability extraction of a captured URL (feature `read-later`)
 ├── engine/prelude.js # the JS `ctx` object and the dispatch entry points (command, op, page view, read-later)
 ├── net.rs         # ctx.net.fetch: drives the redirect chain itself (non-negotiable 6)
@@ -189,6 +190,32 @@ Guarded by `a_read_later_event_creates_the_page_once_even_when_delivered_twice`,
 
 `tests/page_view_demo.rs` runs the **shipped** `examples/page-view-demo` bundle through these paths, so the example cannot rot silently.
 
+**`ctx.assets.readText` is the one door from a path a plugin typed to a file, and the shape is the allowlist.**
+`assets::read_asset_for_plugin` hands the engine a workspace root only when the plugin holds `read-page`, so without the permission (or a host never told where the workspace is) the call throws.
+It is the first call `read-page` gates at run time, and the rest of the read side is still the snapshot.
+The path rules are not here: they are `outl_actions::asset::read_read_later_asset_text`.
+It accepts only `assets/<64 lowercase hex>.md`.
+It refuses traversal, absolute paths, other extensions, a symlink on the file or on `assets`, and a canonical path that leaves `assets`.
+It caps the size before and while reading, and requires UTF-8.
+A file that is not there is `null`, because a peer has not synced it, and everything else wrong is a throw.
+A second copy of the shape check here is the thing to refuse in review: a plugin that can read `assets/../x`, or a link a peer planted, reads any file the user can.
+The root comes from the loader, which derives it from the plugins directory, so the loader is where "which workspace" is decided.
+Guarded by `assets_read_text_returns_the_stored_article`, `assets_read_text_throws_without_read_page_even_with_a_root`,
+`assets_read_text_throws_when_the_host_has_no_workspace_root` and `assets_read_text_refuses_any_path_that_is_not_a_read_later_article` (`host_tests_reader_api.rs`).
+In `outl-actions` the shape is guarded by `a_symlinked_file_is_refused_even_when_it_points_inside_the_workspace`, `a_symlinked_assets_dir_pointing_outside_the_root_is_refused`,
+`parent_traversal_is_refused`, `a_file_over_the_cap_is_refused_and_one_at_the_cap_is_read` and `content_that_is_not_utf8_is_refused`.
+
+**`TreeNode.props` validates the whole tree before it writes any of it.**
+`intents::check_tree_props` runs `props::check_key_value`, the same predicate `setProp` uses, over every node depth first before the page or any block is created.
+So one reserved key or one value with a newline refuses the intent and leaves nothing half built.
+A second key check inside `append_tree` is the thing to refuse in review.
+Guarded by `append_tree_props_land_on_the_created_blocks`, `a_reserved_key_deep_in_the_tree_refuses_the_whole_intent_and_creates_nothing`,
+`a_multi_line_prop_value_refuses_the_whole_intent` and `append_tree_props_need_write_page` (`host_tests_reader_api.rs`).
+`PageViewPage.form` is `"rich"` when the client has a rich surface and `"text"` otherwise (`the_view_argument_says_rich_on_a_client_with_a_rich_surface_and_text_otherwise`).
+
+`examples/reader` is the larger consumer of all of this: a queue, a reader and highlights stored as blocks.
+It opens no page, because there is no `ctx.page.open`, so its queue names the article and says where to open it.
+
 ## Status
 
 - **Done:** manifest, capability, permission, lockfile, model, `BoaEngine`,
@@ -225,6 +252,11 @@ So the network suite is against real loopback servers (`net.rs` tests, no new de
 - `gate.rs`'s unit tests cover what a loopback server cannot: the `https → http` downgrade, the `http → https` upgrade that must still be followed, the port-change origin rule, and the `timeoutMs` clamp.
 
 `tests/sync_skew_gate.rs` is the same discipline for non-negotiable 7: it pins that an op past the window is dropped, that the local clock did **not** move (the part that makes the bug permanent), and — the allow — that an op at the very edge of the window still applies.
+
+`ctx.assets.readText` follows the same rule, deny before allow.
+The deny cases are a missing `read-page` even when the host has a root (`assets_read_text_throws_without_read_page_even_with_a_root`), a host with no root, and every path outside `assets/<64 hex>.md`.
+They also cover a symlinked file that points *inside* the workspace, a symlinked `assets` directory that points outside it, and a file over the cap.
+The allow cases are the load-bearing half: a stored article comes back, a missing one is `null` and a file of exactly the cap is read, because a gate that refuses everything passes every deny test.
 
 ## Reuse-first
 

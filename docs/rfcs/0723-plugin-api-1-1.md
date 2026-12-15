@@ -220,7 +220,8 @@ A fetch costs up to 60 s of a worker thread per link, sequentially.
 ## Scope
 
 - **The reader plugin is not built here.**
-  The example files a page and links the asset; a reader that opens, lays out and annotates the article is a separate plugin.
+  The Page View Demo files a page and links the asset; a reader that opens, lays out and annotates the article is a separate plugin, and it is [`examples/reader`](../plugin-examples/reader.md).
+  It needed three additions to API 1.1 that this RFC did not plan, all additive: `ctx.assets.readText`, `props` on a `TreeNode` and `PageViewPage.form` ([Plugin API](../plugin-api.md#reading-an-asset-api-11)).
 - **`ctx.page.open` stays roadmap.**
   A plugin still cannot move the user to a page, so a view cannot navigate.
 - **Charset detection is lossy.**
