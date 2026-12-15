@@ -121,7 +121,7 @@ The `host/` cut is by **responsibility, not size**, and two of the four exist so
 `registry.rs` owns the shared marketplace surface so the desktop and mobile Tauri layers stay thin shims (the bug this prevents: the same `registry ∩ lockfile` mapping written once per client and drifting).
 All four take a `&Path` storage root; the desktop resolves its `Arc<Mutex<Option<PathBuf>>>` to a `&Path` at the call site, mobile passes its owned `PathBuf` directly.
 
-- `MarketplaceItem` — a registry entry + local `installed`/`enabled` state (the serialized row both clients render), plus `compatible` / `incompatible_reason` (always serialized, `null` reason when compatible).
+- `MarketplaceItem` - a registry entry + local `installed`/`enabled` state (the serialized row both clients render), plus `compatible` / `incompatible_reason` (always serialized, `null` reason when compatible).
   `RegistryEntry::incompatible_reason` owns the verdict: a capability string `Capability::from_name` does not know, or an `api` range `HOST_API_VERSION` does not match.
   `Capability` stays a closed enum on purpose: a catch-all would half-load a plugin whose `activate` calls an API this host lacks.
 - `RegistryIndex::parse` skips an entry that does not deserialize and records it in `skipped` (`SkippedEntry`); it fails only when the top level is not an object.
