@@ -12,7 +12,7 @@ import {
   UNREADABLE_NOTE,
   UNSUPPORTED_NOTE,
 } from "../src/article-text";
-import { themeCss } from "../src/style";
+import { articleCss, themeCss } from "../src/style";
 import { DEFAULT_PREFS } from "../src/prefs";
 import { block, fakeCtx } from "./fake-ctx";
 
@@ -187,6 +187,19 @@ describe("helpers", () => {
     expect(failedHint("https://e.x/a")).toContain("outl capture --read 'https://e.x/a'");
     expect(failedHint("https://e.x/it's")).toContain("'https://e.x/it'\\''s'");
     expect(failedHint("")).toContain("<url>");
+  });
+
+  test("the top bar is opaque, ruled and under the progress line", () => {
+    const css = articleCss();
+    const top = /#top\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    const bar = /#bar\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(top).toContain("background:var(--bg)");
+    expect(top).not.toContain("opacity");
+    expect(top).toContain("var(--rule)");
+    const z = (rule: string) => Number(/z-index:(\d+)/.exec(rule)?.[1]);
+    expect(z(bar)).toBeGreaterThan(z(top));
+    const pad = Number(/scroll-padding-top:(\d+)px/.exec(css)?.[1]);
+    expect(pad).toBeGreaterThanOrEqual(47);
   });
 
   test("themeCss defines light, dark and sepia, and the size and width", () => {

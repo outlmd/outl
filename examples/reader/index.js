@@ -1138,9 +1138,11 @@ button:hover{background:var(--rule)}
 button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 button[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
 [hidden]{display:none!important}
+/* Bar 3px + top row 44px = 47px; the padding keeps scrolled-to blocks below it. */
+html{scroll-padding-top:56px}
 #bar{position:fixed;inset:0 0 auto 0;height:3px;background:var(--rule);z-index:5}
 #fill{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
-#top{position:fixed;inset:3px 0 auto 0;height:44px;display:flex;align-items:center;gap:8px;padding:0 max(8px,env(safe-area-inset-left));font:13px/1 ${UI};color:var(--muted);background:var(--bg);opacity:.94;z-index:4}
+#top{position:fixed;inset:3px 0 auto 0;height:44px;display:flex;align-items:center;gap:8px;padding:0 max(8px,env(safe-area-inset-left));font:13px/1 ${UI};color:var(--muted);background:var(--bg);box-shadow:0 1px 0 var(--rule);z-index:4}
 #top .sp{flex:1}
 #top button{border-color:transparent;color:var(--muted)}
 .chip{padding:4px 9px;border:1px solid var(--rule);border-radius:99px;font-size:12px}
