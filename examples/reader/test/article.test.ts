@@ -239,3 +239,41 @@ describe("text form", () => {
     expect(r?.kind === "text" && r.content.includes("Highlights (2)")).toBe(true);
   });
 });
+
+describe("a title repeated by the article", () => {
+  const TITLE = "What a Good Index Card Remembers";
+  const md = (h: string) => `# ${h}\n\nFirst paragraph here.\n\nSecond one.\n`;
+  const ctxFor = (h: string): PluginContext => ctxWith((path) => (path === ASSET ? md(h) : null)).ctx;
+
+  test("rich view prints it once, in the header", () => {
+    const html = rich(pageOf({ title: TITLE }), ctxFor(TITLE));
+    const art = html.slice(html.indexOf('<article id="art">'), html.indexOf("</article>"));
+    expect(art).not.toContain("<h1");
+    expect(art).not.toContain(TITLE);
+    expect(html).toContain(`<h1 class="title">${TITLE}</h1>`);
+    expect(art).toContain('<p data-i="1">First paragraph here.</p>');
+  });
+
+  test("rich view keeps a different first heading", () => {
+    const html = rich(pageOf({ title: TITLE }), ctxFor("Introduction"));
+    expect(html).toContain('<h1 data-i="0">Introduction</h1>');
+  });
+
+  test("a highlight after the dropped heading paints on the same paragraph", () => {
+    const html = rich(pageOf({ title: TITLE }, [hl("h1", "> First", "1:0-5")]), ctxFor(TITLE));
+    expect(html).toContain('<p data-i="1"><mark data-h="h1">First</mark> paragraph here.</p>');
+  });
+
+  test("text form prints it once and keeps the highlight index", () => {
+    const r = articleText(pageOf({ title: TITLE }, [hl("h1", "> First", "1:0-5")]), ctxFor(TITLE));
+    if (r === null || r.kind !== "text") throw new Error("expected text");
+    expect(r.content.split(TITLE).length - 1).toBe(1);
+    expect(r.content).toContain("First paragraph here.\n\nSecond one.");
+    expect(r.content).toContain("- 1: First");
+  });
+
+  test("text form keeps a different first heading", () => {
+    const r = articleText(pageOf({ title: TITLE }), ctxFor("Introduction"));
+    expect(r?.kind === "text" && r.content.includes("Introduction\n\nFirst paragraph here.")).toBe(true);
+  });
+});

@@ -53,8 +53,8 @@ export function jsonForScript(v: unknown): string {
     .replace(/\u2029/g, "\\u2029");
 }
 
-function body(article: Loaded, marks: ReadonlyMap<number, readonly Mark[]>): { html: string; paragraphs: string[] } {
-  if (article.kind === "ok") return renderMarkdown(article.md, marks);
+function body(article: Loaded, marks: ReadonlyMap<number, readonly Mark[]>, title: string): { html: string; paragraphs: string[] } {
+  if (article.kind === "ok") return renderMarkdown(article.md, marks, { title });
   if (article.kind === "missing") return { html: `<div class="note">${esc(MISSING_NOTE)}</div>`, paragraphs: [] };
   return {
     html: `<div class="note">${esc(failedHint(article.url))}<br><small>${esc(article.error)}</small></div>`,
@@ -100,9 +100,9 @@ function richView(page: PageViewPage, ctx: PluginContext): PageViewResult {
   const progress = progressOf(page.props);
   const article = loadArticle(page, ctx);
   const highlights = inReadingOrder(readHighlights(page.blocks));
-  const { html, paragraphs } = body(article, marksByParagraph(page.blocks));
-  const words = wordCount(paragraphs);
   const title = titleOf(page);
+  const { html, paragraphs } = body(article, marksByParagraph(page.blocks), title);
+  const words = wordCount(paragraphs);
   const site = (prop(page.props, K.site) ?? "").trim() || hostOf(prop(page.props, K.url) ?? "");
   const meta = [site, prop(page.props, K.author), prop(page.props, K.saved), words > 0 ? `${minutesFor(words)} min read` : ""]
     .map((s) => (s ?? "").trim())

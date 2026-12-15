@@ -802,7 +802,14 @@
       }
     }
   }
-  function renderMarkdown(md, marks) {
+  function normTitle(s) {
+    return s.replace(/\s+/g, " ").toLowerCase().replace(/[\p{P}\s]+$/u, "").trim();
+  }
+  function sameTitle(a, b) {
+    const n = normTitle(a);
+    return n !== "" && n === normTitle(b);
+  }
+  function renderMarkdown(md, marks, opts) {
     const items = [];
     try {
       parseBlocks(String(md).replace(/\r\n?/g, "\n").split("\n"), items, 0);
@@ -810,6 +817,8 @@
       items.length = 0;
     }
     liftImages(items);
+    const first = items[0];
+    const titleDropped = opts?.title !== void 0 && first?.t === "text" && /^h[1-6]$/.test(first.tag) && sameTitle(segsText(first.segs), opts.title);
     const paragraphs = [];
     let html = "";
     for (const it of items) {
@@ -818,12 +827,16 @@
         continue;
       }
       const n = paragraphs.length;
+      if (titleDropped && n === 0) {
+        paragraphs.push("");
+        continue;
+      }
       paragraphs.push(segsText(it.segs));
       const inner = paintSegments(it.segs, marks?.get(n) ?? []);
       const body2 = it.tag === "pre" ? `<code>${inner}</code>` : inner;
       html += `<${it.tag} data-i="${n}"${it.attr}>${body2}</${it.tag}>`;
     }
-    return { html, paragraphs };
+    return { html, paragraphs, titleDropped };
   }
 
   // src/article-text.ts
@@ -902,7 +915,8 @@
   function articleText(page, ctx) {
     const title = titleOf(page);
     const article = loadArticle(page, ctx);
-    const paragraphs = article.kind === "ok" ? renderMarkdown(article.md).paragraphs : [];
+    const rendered = article.kind === "ok" ? renderMarkdown(article.md, void 0, { title }) : null;
+    const paragraphs = rendered ? rendered.paragraphs.slice(rendered.titleDropped ? 1 : 0) : [];
     const out = [
       title,
       "=".repeat(Math.min(Math.max(title.length, 3), 72)),
@@ -1078,8 +1092,8 @@ mark{background:var(--mark);color:inherit;border-radius:3px;padding:.05em 0;curs
   function jsonForScript(v) {
     return JSON.stringify(v).replace(/</g, "\\u003c").replace(/>/g, "\\u003e").replace(/&/g, "\\u0026").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
   }
-  function body(article, marks) {
-    if (article.kind === "ok") return renderMarkdown(article.md, marks);
+  function body(article, marks, title) {
+    if (article.kind === "ok") return renderMarkdown(article.md, marks, { title });
     if (article.kind === "missing") return { html: `<div class="note">${escapeHtml(MISSING_NOTE)}</div>`, paragraphs: [] };
     return {
       html: `<div class="note">${escapeHtml(failedHint(article.url))}<br><small>${escapeHtml(article.error)}</small></div>`,
@@ -1120,9 +1134,9 @@ mark{background:var(--mark);color:inherit;border-radius:3px;padding:.05em 0;curs
     const progress2 = progressOf(page.props);
     const article = loadArticle(page, ctx);
     const highlights = inReadingOrder(readHighlights(page.blocks));
-    const { html, paragraphs } = body(article, marksByParagraph(page.blocks));
-    const words = wordCount(paragraphs);
     const title = titleOf(page);
+    const { html, paragraphs } = body(article, marksByParagraph(page.blocks), title);
+    const words = wordCount(paragraphs);
     const site = (prop(page.props, K.site) ?? "").trim() || hostOf(prop(page.props, K.url) ?? "");
     const meta = [site, prop(page.props, K.author), prop(page.props, K.saved), words > 0 ? `${minutesFor(words)} min read` : ""].map((s) => (s ?? "").trim()).filter((s) => s !== "");
     const doneBtn = state === "done" ? '<button data-act="unread">Mark unread</button>' : '<button data-act="done">Mark done</button>';

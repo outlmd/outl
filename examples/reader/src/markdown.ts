@@ -15,6 +15,11 @@
  * `textContent` of the element carrying `data-i="N"`, in UTF-16 code units:
  * the unit an `at::` range is measured in.
  *
+ * A leading heading that repeats the page title is not drawn (the view prints
+ * the title itself), but it still takes index 0: `paragraphs[0]` is `""`, no
+ * element carries `data-i="0"` and the next one is `data-i="1"`. Counting it
+ * keeps every `at::` saved before the drop pointing at the same passage.
+ *
  * Every pass is linear in the input, apart from emphasis matching, which is
  * bounded by a nesting depth and skipped for a single paragraph over
  * `MAX_INLINE` characters. Junk input never throws.
@@ -378,6 +383,17 @@ function liftImages(items: Item[]): void {
   }
 }
 
+/** Trim, collapse whitespace, ignore case and trailing punctuation. */
+function normTitle(s: string): string {
+  return s.replace(/\s+/g, " ").toLowerCase().replace(/[\p{P}\s]+$/u, "").trim();
+}
+
+/** True when two titles are the same up to case, spacing and trailing punctuation. */
+export function sameTitle(a: string, b: string): boolean {
+  const n = normTitle(a);
+  return n !== "" && n === normTitle(b);
+}
+
 /**
  * Render `md` to HTML. `marks` maps a paragraph index to the highlights to
  * paint inside it. `paragraphs[N]` is the text of the element with `data-i="N"`.
@@ -385,7 +401,8 @@ function liftImages(items: Item[]): void {
 export function renderMarkdown(
   md: string,
   marks?: ReadonlyMap<number, readonly Mark[]>,
-): { html: string; paragraphs: string[] } {
+  opts?: { title?: string },
+): { html: string; paragraphs: string[]; titleDropped: boolean } {
   const items: Item[] = [];
   try {
     parseBlocks(String(md).replace(/\r\n?/g, "\n").split("\n"), items, 0);
@@ -393,6 +410,12 @@ export function renderMarkdown(
     items.length = 0;
   }
   liftImages(items);
+  const first = items[0];
+  const titleDropped =
+    opts?.title !== undefined &&
+    first?.t === "text" &&
+    /^h[1-6]$/.test(first.tag) &&
+    sameTitle(segsText(first.segs), opts.title);
   const paragraphs: string[] = [];
   let html = "";
   for (const it of items) {
@@ -401,10 +424,14 @@ export function renderMarkdown(
       continue;
     }
     const n = paragraphs.length;
+    if (titleDropped && n === 0) {
+      paragraphs.push("");
+      continue;
+    }
     paragraphs.push(segsText(it.segs));
     const inner = paintSegments(it.segs, marks?.get(n) ?? []);
     const body = it.tag === "pre" ? `<code>${inner}</code>` : inner;
     html += `<${it.tag} data-i="${n}"${it.attr}>${body}</${it.tag}>`;
   }
-  return { html, paragraphs };
+  return { html, paragraphs, titleDropped };
 }

@@ -137,8 +137,14 @@ export function articleText(
 ): PageViewResult {
   const title = titleOf(page);
   const article = loadArticle(page, ctx);
-  const paragraphs =
-    article.kind === "ok" ? renderMarkdown(article.md).paragraphs : [];
+  const rendered =
+    article.kind === "ok"
+      ? renderMarkdown(article.md, undefined, { title })
+      : null;
+  // A dropped title still holds index 0, so the text starts after it.
+  const paragraphs = rendered
+    ? rendered.paragraphs.slice(rendered.titleDropped ? 1 : 0)
+    : [];
   const out = [
     title,
     "=".repeat(Math.min(Math.max(title.length, 3), 72)),

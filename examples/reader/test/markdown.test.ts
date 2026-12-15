@@ -197,7 +197,7 @@ describe("the data-i contract", () => {
   });
 
   test("an empty or whitespace document has no paragraphs", () => {
-    expect(renderMarkdown("")).toEqual({ html: "", paragraphs: [] });
+    expect(renderMarkdown("")).toEqual({ html: "", paragraphs: [], titleDropped: false });
     expect(renderMarkdown("\n\n   \n").paragraphs).toEqual([]);
   });
 
@@ -239,5 +239,49 @@ describe("junk input", () => {
     expect(paragraphs[19_999]).toBe("Line 19999 with star and l.");
     const one = renderMarkdown("*a ".repeat(100_000));
     expect(one.paragraphs.length).toBe(1);
+  });
+});
+
+describe("leading title", () => {
+  const T = "What a Good Index Card Remembers";
+  const md = `# ${T}\n\nBody`;
+
+  test("a first heading that repeats the title is dropped but still takes index 0", () => {
+    const r = renderMarkdown(md, undefined, { title: "what a good  index card remembers." });
+    expect(r.html).not.toContain("<h1");
+    expect(r.html).toBe('<p data-i="1">Body</p>');
+    expect(r.paragraphs).toEqual(["", "Body"]);
+    expect(r.titleDropped).toBe(true);
+  });
+
+  test("inline markup in the heading still matches", () => {
+    expect(renderMarkdown("# What a *Good* Card\n\nx", undefined, { title: "What a Good Card" }).titleDropped).toBe(true);
+  });
+
+  test("a different first heading is kept", () => {
+    const r = renderMarkdown("# Introduction\n\nBody", undefined, { title: T });
+    expect(r.html).toContain('<h1 data-i="0">Introduction</h1>');
+    expect(r.titleDropped).toBe(false);
+  });
+
+  test("only the first block counts, and only a heading", () => {
+    expect(renderMarkdown(`Intro\n\n# ${T}`, undefined, { title: T }).titleDropped).toBe(false);
+    expect(renderMarkdown(T, undefined, { title: T }).titleDropped).toBe(false);
+  });
+
+  test("no title, or a blank one, drops nothing and leaves the output unchanged", () => {
+    const plain = renderMarkdown(md);
+    expect(plain.html).toContain('<h1 data-i="0">');
+    expect(renderMarkdown(md, undefined, { title: "" }).titleDropped).toBe(false);
+    expect(renderMarkdown("# !\n\nx", undefined, { title: "?" }).titleDropped).toBe(false);
+    expect(renderMarkdown(md, undefined, { title: "x" }).html).toBe(plain.html);
+  });
+
+  test("indexes after the dropped title match the render without a title", () => {
+    const body = "# T\n\none\n\n- two\n\nthree";
+    const a = renderMarkdown(body);
+    const b = renderMarkdown(body, undefined, { title: "T" });
+    expect(b.paragraphs.slice(1)).toEqual(a.paragraphs.slice(1));
+    expect(b.html).toBe(a.html.replace(/^<h1 data-i="0">T<\/h1>/, ""));
   });
 });

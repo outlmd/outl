@@ -33,7 +33,12 @@ function richHtml(
   md?: string,
   store: Record<string, unknown> = {},
 ): string {
-  const r: PageViewResult = articleView(demoPage(over, hl), demoCtx(store, md));
+  // The page title differs from the article's own heading on purpose: these
+  // tests count paragraphs from data-i 0, and a repeated title would be dropped.
+  const r: PageViewResult = articleView(
+    demoPage({ title: "Frame fixture", ...over }, hl),
+    demoCtx(store, md),
+  );
   if (r === null || r.kind !== "rich") throw new Error("expected a rich view");
   return r.html;
 }
