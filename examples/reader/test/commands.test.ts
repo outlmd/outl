@@ -332,6 +332,47 @@ describe("highlights", () => {
     expect(f.writes).toEqual([]);
   });
 
+  test("article markup in a quote is written as code spans, at:: untouched", () => {
+    const f = fakeCtx({ pages });
+    highlight(f.ctx, {
+      page: A,
+      quote: "see [[x]] and #tag, ![[page]] ((blk-abc123))",
+      at: "3:4-60",
+    });
+    expect(f.writes).toEqual([
+      {
+        op: "appendTree",
+        slug: A,
+        tree: [
+          {
+            text: "> see `[[x]]` and `#tag`, `![[page]]` `((blk-abc123))`",
+            props: { at: "3:4-60" },
+          },
+        ],
+      },
+    ]);
+  });
+
+  test("a neutralized quote sent twice is written once", () => {
+    const f = fakeCtx({
+      pages,
+      blocks: [hl("h1", "3:4-60", "> see `[[x]]`")],
+    });
+    highlight(f.ctx, { page: A, quote: "see [[x]]", at: "3:4-60" });
+    expect(f.writes).toEqual([]);
+  });
+
+  test("a typed note keeps its markup", () => {
+    const f = fakeCtx({
+      pages,
+      blocks: [hl("h1", "1", "> a passage")],
+    });
+    note(f.ctx, { page: A, highlight: "h1", text: "see [[x]] #later" });
+    expect(f.writes).toEqual([
+      { op: "blockAppendTree", parent: "h1", tree: [{ text: "see [[x]] #later" }] },
+    ]);
+  });
+
   test("an article stops taking highlights at the cap", () => {
     const blocks = Array.from({ length: 500 }, (_, i) =>
       hl(`h${i}`, String(i)),

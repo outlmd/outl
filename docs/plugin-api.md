@@ -36,6 +36,23 @@ Additive: everything in 1.0 behaves exactly as before, and a plugin built agains
 A manifest asks for the 1.1 surface with `"api": "^1.1"`.
 The host reports `HOST_API_VERSION` `1.1.0`, and `@outl/plugin-sdk` exports the same constant.
 
+**The 1.1 additions arrive together, in one release, and no 1.1 tag exists yet.**
+`ctx.assets.readText`, `TreeNode.props` and `PageViewPage.form` need a host from the same release as the rest of API 1.1.
+A host built before that release can have part of the surface (`ctx.views`, say) without the rest, and the manifest's `api` range is not checked at load (see [Versioning](#versioning)), so the plugin has to ask the host instead of assuming.
+Detect what you use and say so when it is missing:
+
+```ts
+if (typeof ctx.assets?.readText !== "function") {
+  // show a clear message ("this version of outl cannot show saved articles")
+  // instead of an empty view or a thrown error
+}
+```
+
+- `ctx.assets.readText`: the `typeof` check above.
+- `PageViewPage.form`: may be absent, so branch on it and keep a default (see [Page views](#page-views-api-11)).
+- `TreeNode.props`: there is no flag to test.
+  Do not assume `appendTree` wrote them on a host you have not seen: read the node back, or set the property with `ctx.blocks.setProp` once its id is known.
+
 ### API 1.0
 
 The day-zero surface.
@@ -516,12 +533,17 @@ if (text === null) {
 
 It is the one door from a path a plugin typed to a file on disk, so it is narrow on purpose.
 
+It exists only on a host from the same release as the rest of API 1.1: on an older one `ctx.assets` has no `readText`.
+Check `typeof ctx.assets?.readText === "function"` before calling it, and tell the user to update outl when it is missing.
+The host's size and UTF-8 refusals say `-byte limit` and `not valid UTF-8`, which lets a plugin tell "this file cannot be shown" from "this file is not synced yet" (`null`).
+
 | Rule | What happens otherwise |
 |---|---|
 | The permission `read-page` is granted | Throws. |
 | `path` is workspace-relative and is exactly `assets/` + 64 lowercase hex digits + `.md` | Throws. A `..`, an absolute path, another extension, another folder or an upper-case digit is refused. |
 | Neither the `assets` directory nor the file is a symlink, and the file's real path is still under `assets` | Throws. A link planted by a synced peer would otherwise turn "a file under assets" into any file the user can read. |
-| The file is at most **2 MiB**, checked before reading and again while reading | Throws. |
+| The file is opened without following a symlink, and what was opened is a regular file | Throws. A link swapped in after the check is refused at `open`, and a FIFO, a socket or a directory is refused from the open handle. |
+| The file is at most **2 MiB**, checked on the open handle and again while reading | Throws. |
 | The bytes are UTF-8 | Throws. |
 | The file exists | Returns `null`. This is not a failure: a peer has not synced the article yet, so show that. |
 

@@ -14,7 +14,7 @@ import type { PageViewPage, PageViewResult, PluginContext } from "@outl/plugin-s
 import { formatAt } from "./at";
 import { FRAME_JS } from "./article-frame";
 import {
-  MISSING_NOTE,
+  noteFor,
   articleText,
   failedHint,
   readHighlights,
@@ -55,7 +55,7 @@ export function jsonForScript(v: unknown): string {
 
 function body(article: Loaded, marks: ReadonlyMap<number, readonly Mark[]>, title: string): { html: string; paragraphs: string[] } {
   if (article.kind === "ok") return renderMarkdown(article.md, marks, { title });
-  if (article.kind === "missing") return { html: `<div class="note">${esc(MISSING_NOTE)}</div>`, paragraphs: [] };
+  if (article.kind !== "failed") return { html: `<div class="note">${esc(noteFor(article))}</div>`, paragraphs: [] };
   return {
     html: `<div class="note">${esc(failedHint(article.url))}<br><small>${esc(article.error)}</small></div>`,
     paragraphs: [],

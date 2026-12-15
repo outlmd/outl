@@ -6,12 +6,16 @@ A read-later queue, a calm reader and highlights that are ordinary blocks.
 A link you save becomes a page you read in a quiet column, and what you mark while reading stays in your outline.
 It targets plugin API 1.1 (`"api": "^1.1"`) and is the larger companion of [Page View Demo](page-view-demo.md): use that one to learn each piece, and this one to see them hold together.
 
+It needs a host from the same release as the rest of API 1.1, because it uses `ctx.assets.readText`, `TreeNode.props` and `PageViewPage.form` (no 1.1 tag exists yet).
+On a host without `readText` the reader says so instead of failing: see [what the reader says when it cannot show an article](#when-the-article-cannot-be-shown).
+
 ## What it does
 
 **Saves.**
 `outl capture --read <url>` (or a share sheet that writes the record) saves a link.
 The **host** fetches it and extracts the article, and the plugin's `ctx.capture.onReadLater` hook files an `article` page.
 When the fetch failed the page is still created, with `url::` and `error::`, so the link is not lost.
+The page body is one `[title](url)` line, written as a link only for an `http` or `https` URL; any other scheme writes the title alone.
 The hook dedupes on `capture-id::`, because delivery is at-least-once (see [Plugin API → Read-later hook](../plugin-api.md#read-later-hook-api-11)).
 
 **Reads.**
@@ -19,11 +23,29 @@ A page whose `type::` is `article` opens as a reader: the article laid out in a 
 The text comes from the page's `asset::` file through `ctx.assets.readText` (see [Reading an asset](../plugin-api.md#reading-an-asset-api-11)), never from blocks.
 If the file is not on this device yet, because a peer has not synced it, the view says so instead of showing an empty page.
 
+### When the article cannot be shown
+
+The reader tells three cases apart, each with its own calm line and never an error:
+
+- **Not synced yet.**
+  The file is absent, or the path was refused.
+  The line says the article will show up once sync brings it over.
+- **Could not be opened.**
+  The file is here but over the 2 MiB cap or not UTF-8 text.
+  The line suggests saving the link again.
+- **Needs a newer outl.**
+  The host has no `ctx.assets.readText`.
+  The plugin checks `typeof ctx.assets?.readText === "function"` and asks the user to update outl.
+
 **Highlights.**
 Select a passage and press `h` to highlight it, and `n` to add a note to the highlight.
 A highlight is a block on the article page whose text is `> quote` and that carries an `at::` position.
 A note is a child block of the highlight.
 They are ordinary blocks: they show in search, backlinks and the outline, and they converge between devices through the op log like any other edit.
+The quote is the article's text, not yours, so outl markup inside it (`[[x]]`, `((blk-…))`, `#tag`, `![[page]]`, `!((blk-…))`, `[[@person]]`) is written inside a code span and never becomes a link, tag, reference or embed in your graph.
+The dialect has no backslash escape, and a code span is the one form it leaves alone.
+The reader shows the quote without the backticks, `at::` is measured on the original text, and a note you type keeps your markup.
+Highlights saved before this are not rewritten.
 
 **Queues.**
 A page whose `type::` is `reading-queue` opens as the queue: every article grouped by `reading::`, with progress and an estimate of the minutes left.
@@ -163,7 +185,7 @@ To save a real link, run `outl -w ~/reader-demo capture --read https://example.c
 - **`args` is untrusted input.**
   A message from the frame is validated like a request body, and a command only touches a page that really is an article.
 - **One file can be read.**
-  `ctx.assets.readText` accepts only `assets/<64 lowercase hex>.md`, refuses traversal and symlinks, and caps the size at 2 MiB.
+  `ctx.assets.readText` accepts only `assets/<64 lowercase hex>.md`, refuses traversal and symlinks (the file is opened without following one) and anything but a regular file, and caps the size at 2 MiB.
   The plugin cannot read any other file.
 
 ## Open items

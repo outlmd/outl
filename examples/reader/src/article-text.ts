@@ -11,6 +11,7 @@ import type {
   PluginContext,
 } from "@outl/plugin-sdk";
 import { parseAt, type At } from "./at";
+import { readable } from "./literal";
 import { renderMarkdown } from "./markdown";
 import {
   K,
@@ -26,9 +27,19 @@ import {
 export const MISSING_NOTE =
   "This article is not on this device yet. It will show up here once sync brings it over.";
 
+/** The saved copy exists but cannot be shown: over the host's size cap, or not UTF-8 text. */
+export const UNREADABLE_NOTE =
+  "This article could not be opened. The saved copy is too large or not readable text; saving the link again may help.";
+
+/** The host predates `ctx.assets.readText`, so no saved article can be shown. */
+export const UNSUPPORTED_NOTE =
+  "This version of outl cannot show saved articles. Update outl to read it here.";
+
 export type Loaded =
   | { kind: "ok"; md: string }
   | { kind: "missing" }
+  | { kind: "unreadable" }
+  | { kind: "unsupported" }
   | { kind: "failed"; error: string; url: string };
 
 export interface Highlight {
@@ -40,7 +51,18 @@ export interface Highlight {
   notes: string[];
 }
 
-/** Read the saved article. A refused path or an absent file is a calm "missing", never a throw. */
+/**
+ * The host's refusals that mean "the file is here and cannot be shown", as
+ * `ctx.assets.readText` words them (`ActionError::AssetTooLarge` and the
+ * UTF-8 error in `outl-actions/src/asset/read_text.rs`).
+ */
+const UNREADABLE = /-byte limit|not valid UTF-8/;
+
+/**
+ * Read the saved article. An absent file or a refused path is a calm
+ * "missing", an over-cap or non-text file is "unreadable", and a host without
+ * `readText` is "unsupported". None of them throws.
+ */
 export function loadArticle(
   page: PageViewPage,
   ctx: Pick<PluginContext, "assets">,
@@ -54,12 +76,25 @@ export function loadArticle(
     };
   const path = (prop(page.props, K.asset) ?? "").trim();
   if (path === "") return { kind: "missing" };
+  // An older host has `ctx.views` but not `readText`: say so instead of failing.
+  if (typeof ctx.assets?.readText !== "function")
+    return { kind: "unsupported" };
   try {
     const md = ctx.assets.readText(path);
     return typeof md === "string" ? { kind: "ok", md } : { kind: "missing" };
-  } catch {
-    return { kind: "missing" };
+  } catch (e) {
+    const why = String((e as Error)?.message ?? e);
+    return UNREADABLE.test(why) ? { kind: "unreadable" } : { kind: "missing" };
   }
+}
+
+/** The calm line for an article that cannot be shown, one per reason. */
+export function noteFor(
+  article: Exclude<Loaded, { kind: "ok" } | { kind: "failed" }>,
+): string {
+  if (article.kind === "unreadable") return UNREADABLE_NOTE;
+  if (article.kind === "unsupported") return UNSUPPORTED_NOTE;
+  return MISSING_NOTE;
 }
 
 /** The hint shown when the capture itself failed. No fetching happens here. */
@@ -87,7 +122,7 @@ export function readHighlights(blocks: readonly Block[]): Highlight[] {
     if (at)
       out.push({
         id: b.id,
-        quote: quoteOf(b),
+        quote: readable(quoteOf(b)),
         at,
         notes: notes.get(b.id) ?? [],
       });
@@ -155,7 +190,7 @@ export function articleText(
   if (article.kind === "ok") out.push(paragraphs.join("\n\n"));
   else
     out.push(
-      article.kind === "failed" ? failedHint(article.url) : MISSING_NOTE,
+      article.kind === "failed" ? failedHint(article.url) : noteFor(article),
       article.kind === "failed" ? `(${article.error})` : "",
     );
   const highlights = inReadingOrder(readHighlights(page.blocks));

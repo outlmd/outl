@@ -14,11 +14,20 @@
 //!    handler uses;
 //! 3. no symlink on the `assets` directory or on the file, because a link
 //!    planted by a synced peer would otherwise turn "a file under assets"
-//!    into "any file this user can read";
+//!    into "any file this user can read". The file is then opened with
+//!    `O_NOFOLLOW` (unix), so a link swapped in after the check is refused
+//!    at `open` instead of followed;
 //! 4. the canonical file must still be under the canonical `assets` dir;
-//! 5. the size, before reading, and again while reading (`take(cap + 1)`),
-//!    because the file can grow between `metadata` and `read`.
+//! 5. regular file and size, read from the **open handle** (a FIFO, a socket
+//!    or a directory is refused; the path is not asked again), then again
+//!    while reading (`take(cap + 1)`), because the file can grow after
+//!    `fstat`.
+//!
+//! The Reader plugin recognizes the texts of [`ActionError::AssetTooLarge`]
+//! and of the UTF-8 error below to tell "cannot be opened" from "not synced
+//! yet"; reword them together with `examples/reader/src/article-text.ts`.
 
+use std::fs::File;
 use std::io::Read;
 use std::path::Path;
 
@@ -53,7 +62,16 @@ pub fn read_read_later_asset_text(
         return Err(ActionError::InvalidAssetPath(rel.to_string()));
     }
 
-    let meta = std::fs::metadata(&canonical)?;
+    let handle = match open_no_follow(&canonical) {
+        Ok(f) => f,
+        // Deleted between the checks and the open: the same answer as absent.
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) if is_symlink_refusal(&e) => {
+            return Err(ActionError::InvalidAssetPath(rel.to_string()));
+        }
+        Err(e) => return Err(e.into()),
+    };
+    let meta = handle.metadata()?;
     if !meta.is_file() {
         return Err(ActionError::InvalidAssetPath(rel.to_string()));
     }
@@ -64,9 +82,7 @@ pub fn read_read_later_asset_text(
         });
     }
     let mut bytes = Vec::new();
-    std::fs::File::open(&canonical)?
-        .take(cap.saturating_add(1))
-        .read_to_end(&mut bytes)?;
+    handle.take(cap.saturating_add(1)).read_to_end(&mut bytes)?;
     if bytes.len() as u64 > cap {
         return Err(ActionError::AssetTooLarge {
             size: bytes.len() as u64,
@@ -79,6 +95,39 @@ pub fn read_read_later_asset_text(
             format!("{rel} is not valid UTF-8"),
         ))
     })
+}
+
+/// Open `path` for reading without following a symlink at the last component.
+///
+/// `O_NONBLOCK` is what lets a FIFO with no writer be opened and then refused
+/// by the `is_file` check, instead of blocking the caller's thread on `open`.
+/// It changes nothing for a regular file. Other targets keep the
+/// `symlink_metadata` checks above.
+#[cfg(unix)]
+fn open_no_follow(path: &Path) -> std::io::Result<File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)
+}
+
+#[cfg(not(unix))]
+fn open_no_follow(path: &Path) -> std::io::Result<File> {
+    File::open(path)
+}
+
+/// `open` with `O_NOFOLLOW` answers `ELOOP` for a symlink.
+fn is_symlink_refusal(e: &std::io::Error) -> bool {
+    #[cfg(unix)]
+    {
+        e.raw_os_error() == Some(libc::ELOOP)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = e;
+        false
+    }
 }
 
 /// Whether `path` itself is a symlink. A missing path is not one.
@@ -248,6 +297,34 @@ mod tests {
             "{got:?}"
         );
     }
+
+    #[cfg(unix)]
+    #[test]
+    fn open_refuses_a_symlink_swapped_in_after_the_checks() {
+        // Calls the helper directly, past the `symlink_metadata` pre-check,
+        // which is the window `O_NOFOLLOW` closes.
+        let ws = workspace();
+        let target = ws.path().join("secret.md");
+        std::fs::write(&target, "private").unwrap();
+        let link = ws.path().join(rel());
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        let err = open_no_follow(&link).expect_err("a symlink must not be opened");
+        assert!(is_symlink_refusal(&err), "{err:?}");
+        std::fs::remove_file(&link).unwrap();
+        std::fs::write(&link, "x").unwrap();
+        assert!(open_no_follow(&link).is_ok());
+    }
+
+    #[test]
+    fn a_file_deleted_before_the_open_is_none() {
+        let ws = workspace();
+        let missing = ws.path().join(rel());
+        let err = open_no_follow(&missing).expect_err("nothing to open");
+        assert_eq!(err.kind(), std::io::ErrorKind::NotFound);
+    }
+
+    // No FIFO test: creating one needs `libc::mkfifo`, which is `unsafe`, and
+    // this crate is `#![forbid(unsafe_code)]`. `nix` is not a dependency here.
 
     #[test]
     fn a_directory_with_the_right_name_is_refused() {

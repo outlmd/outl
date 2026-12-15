@@ -169,6 +169,32 @@ fn a_highlight_is_a_quote_block_with_its_position_and_posting_it_twice_adds_noth
 }
 
 #[test]
+fn outl_markup_in_a_quote_is_written_literal_and_tokenizes_to_no_reference() {
+    let (_root, mut host, mut ws, hlc) = filed_rich();
+    let quote = "see [[x]] #tag ![[page]] ((blk-abc123)) !((blk-abc123)) [[@person]], C# is $5";
+    let args = json!({ "quote": quote, "at": "0:0-15" });
+    let out = call(&mut host, &mut ws, &hlc, "highlight", args);
+    assert!(out.run.errors.is_empty(), "{:?}", out.run.errors);
+
+    let ids = highlight_ids(&ws, SLUG);
+    assert_eq!(ids.len(), 1);
+    let text = ws.block_text(ids[0]).expect("highlight text");
+    let toks = format!("{:?}", outl_md::inline::tokenize(&text));
+    for kind in ["PageRef", "BlockRef", "Embed", "PageEmbed", "Tag"] {
+        assert!(!toks.contains(kind), "{kind} in {text:?}: {toks}");
+    }
+    assert!(
+        text.starts_with("> see `[[x]]` `#tag` `![[page]]`"),
+        "{text}"
+    );
+    assert!(text.ends_with("`[[@person]]`, C# is $5"), "{text}");
+    assert_eq!(
+        page::read_text_prop(&ws, ids[0], "at").as_deref(),
+        Some("0:0-15")
+    );
+}
+
+#[test]
 fn a_note_is_a_child_of_its_highlight_and_removing_the_highlight_trashes_it() {
     let (_root, mut host, mut ws, hlc) = filed_rich();
     highlight(&mut host, &mut ws, &hlc);

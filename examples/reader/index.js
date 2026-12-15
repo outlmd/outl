@@ -384,6 +384,100 @@
   }
 })();`;
 
+  // src/literal.ts
+  var TAG = /^#[\p{L}\p{N}_/-]+/u;
+  var HANDLE_TAIL_LEN = 6;
+  var HANDLE = new RegExp(`^blk-[a-z0-9]{${HANDLE_TAIL_LEN},}$`);
+  var URL_OPENERS = `(["'`;
+  function schemeLen(s) {
+    const m = /^[A-Za-z][A-Za-z0-9+.-]*:\/\//.exec(s);
+    return m ? m[0].length : 0;
+  }
+  function refAt(s) {
+    if (s.startsWith("[[")) {
+      const close = s.indexOf("]]", 2);
+      const name = close < 0 ? "" : s.slice(2, close);
+      return name !== "" && !name.includes("\n") ? s.slice(0, close + 2) : null;
+    }
+    if (s.startsWith("((")) {
+      const close = s.indexOf("))", 2);
+      return close >= 0 && HANDLE.test(s.slice(2, close)) ? s.slice(0, close + 2) : null;
+    }
+    return null;
+  }
+  function urlEnd(text2, i) {
+    let j = i + schemeLen(text2.slice(i));
+    while (j < text2.length && !/[\s<>`]/.test(text2[j])) j++;
+    return j;
+  }
+  function literal(text2) {
+    const out = [];
+    let unpaired = [];
+    const wrap2 = (token) => {
+      for (const k of unpaired) out[k] = "'";
+      unpaired = [];
+      out.push(`\`${token.replace(/`/g, "'")}\``);
+    };
+    let i = 0;
+    while (i < text2.length) {
+      const c = text2[i];
+      const rest = text2.slice(i);
+      const prev = i === 0 ? "" : text2[i - 1];
+      if (c === "`") {
+        const j = text2.indexOf("`", i + 1);
+        if (j > i + 1 && !text2.slice(i, j).includes("\n")) {
+          out.push(text2.slice(i, j + 1));
+          i = j + 1;
+        } else {
+          unpaired.push(out.length);
+          out.push(c);
+          i++;
+        }
+        continue;
+      }
+      const startsUrl = schemeLen(rest) > 0 && (prev === "" || /\s/.test(prev) || URL_OPENERS.includes(prev));
+      if (startsUrl) {
+        const j = urlEnd(text2, i);
+        out.push(text2.slice(i, j));
+        i = j;
+        continue;
+      }
+      if (c === "<" && schemeLen(rest.slice(1)) > 0) {
+        const m = /^<([^>\s<]+)>/.exec(rest);
+        if (m) {
+          out.push(m[0]);
+          i += m[0].length;
+          continue;
+        }
+      }
+      const bang = c === "!" ? 1 : 0;
+      const token = refAt(text2.slice(i + bang));
+      if (token !== null) {
+        wrap2(text2.slice(i, i + bang + token.length));
+        i += bang + token.length;
+        continue;
+      }
+      if (c === "#") {
+        const m = TAG.exec(rest);
+        if (m) {
+          wrap2(m[0]);
+          i += m[0].length;
+          continue;
+        }
+      }
+      out.push(c);
+      i++;
+    }
+    return out.join("");
+  }
+  var WRAPPED = new RegExp(
+    "`(!?\\[\\[[^`\\n]+?\\]\\]|!?\\(\\(blk-[a-z0-9]+\\)\\)|#[\\p{L}\\p{N}_/-]+)`",
+    "gu"
+  );
+  function readable(text2) {
+    return text2.replace(WRAPPED, "$1");
+  }
+
   // src/props.ts
   var ARTICLE = "article";
   var QUEUE_TYPE = "reading-queue";
@@ -841,6 +935,9 @@
 
   // src/article-text.ts
   var MISSING_NOTE = "This article is not on this device yet. It will show up here once sync brings it over.";
+  var UNREADABLE_NOTE = "This article could not be opened. The saved copy is too large or not readable text; saving the link again may help.";
+  var UNSUPPORTED_NOTE = "This version of outl cannot show saved articles. Update outl to read it here.";
+  var UNREADABLE = /-byte limit|not valid UTF-8/;
   function loadArticle(page, ctx) {
     const error = (prop(page.props, K.error) ?? "").trim();
     if (error !== "")
@@ -851,12 +948,20 @@
       };
     const path = (prop(page.props, K.asset) ?? "").trim();
     if (path === "") return { kind: "missing" };
+    if (typeof ctx.assets?.readText !== "function")
+      return { kind: "unsupported" };
     try {
       const md = ctx.assets.readText(path);
       return typeof md === "string" ? { kind: "ok", md } : { kind: "missing" };
-    } catch {
-      return { kind: "missing" };
+    } catch (e) {
+      const why = String(e?.message ?? e);
+      return UNREADABLE.test(why) ? { kind: "unreadable" } : { kind: "missing" };
     }
+  }
+  function noteFor(article) {
+    if (article.kind === "unreadable") return UNREADABLE_NOTE;
+    if (article.kind === "unsupported") return UNSUPPORTED_NOTE;
+    return MISSING_NOTE;
   }
   function failedHint(url) {
     const cmd = url === "" ? "outl capture --read <url>" : `outl capture --read '${url.replace(/'/g, "'\\''")}'`;
@@ -877,7 +982,7 @@
       if (at)
         out.push({
           id: b.id,
-          quote: quoteOf(b),
+          quote: readable(quoteOf(b)),
           at,
           notes: notes.get(b.id) ?? []
         });
@@ -927,7 +1032,7 @@
     if (article.kind === "ok") out.push(paragraphs.join("\n\n"));
     else
       out.push(
-        article.kind === "failed" ? failedHint(article.url) : MISSING_NOTE,
+        article.kind === "failed" ? failedHint(article.url) : noteFor(article),
         article.kind === "failed" ? `(${article.error})` : ""
       );
     const highlights = inReadingOrder(readHighlights(page.blocks));
@@ -1094,7 +1199,7 @@ mark{background:var(--mark);color:inherit;border-radius:3px;padding:.05em 0;curs
   }
   function body(article, marks, title) {
     if (article.kind === "ok") return renderMarkdown(article.md, marks, { title });
-    if (article.kind === "missing") return { html: `<div class="note">${escapeHtml(MISSING_NOTE)}</div>`, paragraphs: [] };
+    if (article.kind !== "failed") return { html: `<div class="note">${escapeHtml(noteFor(article))}</div>`, paragraphs: [] };
     return {
       html: `<div class="note">${escapeHtml(failedHint(article.url))}<br><small>${escapeHtml(article.error)}</small></div>`,
       paragraphs: []
@@ -1252,8 +1357,10 @@ ${sheets()}
     return all.filter(([, v]) => v !== "");
   }
   function bodyLink(label, url) {
+    const clean = label.replace(/[[\]]/g, "");
+    if (!/^https?:\/\/[^\s]/i.test(oneLine(url))) return literal(clean);
     const href = oneLine(url).replace(/ /g, "%20").replace(/\(/g, "%28").replace(/\)/g, "%29");
-    return `[${label.replace(/[[\]]/g, "")}](${href})`;
+    return `[${clean}](${href})`;
   }
   function onReadLater(ctx, ev) {
     if (typeof ev.captureId !== "string" || ev.captureId === "" || typeof ev.url !== "string" || ev.url.trim() === "") {
@@ -1627,9 +1734,10 @@ ${textQueue(groups)}` };
       return;
     }
     const where = formatAt(at);
+    const line = `> ${literal(quote)}`;
     const existing = highlightsOf(pageBlocks(ctx, page.slug));
     if (existing.some(
-      (b) => prop(b.props, K.at) === where && b.text === `> ${quote}`
+      (b) => prop(b.props, K.at) === where && b.text === line
     ))
       return;
     if (existing.length >= MAX_HIGHLIGHTS) {
@@ -1640,7 +1748,7 @@ ${textQueue(groups)}` };
       return;
     }
     void ctx.page.appendTree(page.slug, [
-      { text: `> ${quote}`, props: { [K.at]: where } }
+      { text: line, props: { [K.at]: where } }
     ]);
   }
   function note(ctx, args) {

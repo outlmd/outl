@@ -123,6 +123,19 @@ describe("page properties", () => {
       "[A b c](https://x.test/a%20%28b%29)",
     );
   });
+
+  test("only http and https URLs become a link; any other scheme writes the label", () => {
+    expect(bodyLink("t", "https://e.x/a")).toBe("[t](https://e.x/a)");
+    expect(bodyLink("t", "http://e.x/a")).toBe("[t](http://e.x/a)");
+    for (const url of ["javascript:alert(1)", "ftp://h/x", "mailto:a@b", "file:///etc/passwd", "nonsense"]) {
+      expect(bodyLink("t", url)).toBe("t");
+    }
+  });
+
+  test("a label that would read as markup stays text", () => {
+    expect(bodyLink("#news today", "ftp://h/x")).toBe("`#news` today");
+    expect(bodyLink("see ((blk-abc123))", "mailto:a@b")).toBe("see `((blk-abc123))`");
+  });
 });
 
 describe("replays", () => {

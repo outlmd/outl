@@ -9,6 +9,7 @@
 
 import type { PluginContext, ReadLaterEvent } from "@outl/plugin-sdk";
 import { listPages } from "./journal";
+import { literal } from "./literal";
 import { ARTICLE, K, hostOf, oneLine, prop, slugify } from "./props";
 
 /** The optional word count kept at capture so the queue can show minutes. */
@@ -76,13 +77,20 @@ export function articleProps(
   return all.filter(([, v]) => v !== "");
 }
 
-/** `[label](url)` with the characters that would end the link early taken out of both halves. */
+/**
+ * `[label](url)` with the characters that would end the link early taken out
+ * of both halves. Only an http(s) URL becomes a link; any other scheme writes
+ * the label alone, neutralized so a `#` or `[[` in it stays text.
+ */
 export function bodyLink(label: string, url: string): string {
+  const clean = label.replace(/[[\]]/g, "");
+  // No `URL` in the plugin runtime: the scheme is read off the text.
+  if (!/^https?:\/\/[^\s]/i.test(oneLine(url))) return literal(clean);
   const href = oneLine(url)
     .replace(/ /g, "%20")
     .replace(/\(/g, "%28")
     .replace(/\)/g, "%29");
-  return `[${label.replace(/[[\]]/g, "")}](${href})`;
+  return `[${clean}](${href})`;
 }
 
 export function onReadLater(ctx: PluginContext, ev: ReadLaterEvent): void {

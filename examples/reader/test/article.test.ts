@@ -3,7 +3,15 @@ import { readFileSync } from "node:fs";
 import type { Block, PageViewPage, PluginContext, Props } from "@outl/plugin-sdk";
 import { articleView, jsonForScript } from "../src/article-view";
 import { FRAME_JS } from "../src/article-frame";
-import { articleText, failedHint, leftLabel, MISSING_NOTE } from "../src/article-text";
+import {
+  articleText,
+  failedHint,
+  leftLabel,
+  loadArticle,
+  MISSING_NOTE,
+  UNREADABLE_NOTE,
+  UNSUPPORTED_NOTE,
+} from "../src/article-text";
 import { themeCss } from "../src/style";
 import { DEFAULT_PREFS } from "../src/prefs";
 import { block, fakeCtx } from "./fake-ctx";
@@ -193,6 +201,60 @@ describe("helpers", () => {
     const forced = themeCss({ theme: "dark", size: 19, width: 66 });
     expect(forced.split("\n")[0]).toContain("color-scheme:dark");
     expect(forced).toContain(":root[data-theme=\"auto\"]{");
+  });
+});
+
+describe("an article that cannot be shown", () => {
+  const throwing = (msg: string): PluginContext =>
+    ctxWith(() => { throw new Error(msg); }).ctx;
+  // The host's own words: ActionError::AssetTooLarge and read_text.rs.
+  const TOO_BIG = "ctx.assets.readText: asset is 3000000 bytes, over the 2097152-byte limit";
+  const NOT_UTF8 = `ctx.assets.readText: ${ASSET} is not valid UTF-8`;
+  const noAssets = (): PluginContext => ({ ...fakeCtx().ctx, assets: undefined }) as unknown as PluginContext;
+
+  test("a file over the cap or not UTF-8 is unreadable, not missing", () => {
+    expect(loadArticle(pageOf({}), throwing(TOO_BIG)).kind).toBe("unreadable");
+    expect(loadArticle(pageOf({}), throwing(NOT_UTF8)).kind).toBe("unreadable");
+  });
+
+  test("any other refusal is still missing", () => {
+    expect(loadArticle(pageOf({}), throwing("refused")).kind).toBe("missing");
+    expect(loadArticle(pageOf({}), ctxWith(() => null).ctx).kind).toBe("missing");
+  });
+
+  test("a host without readText is unsupported", () => {
+    expect(loadArticle(pageOf({}), noAssets()).kind).toBe("unsupported");
+    const bare = { ...fakeCtx().ctx, assets: {} } as unknown as PluginContext;
+    expect(loadArticle(pageOf({}), bare).kind).toBe("unsupported");
+  });
+
+  test("each state has its own text in both views", () => {
+    const cases: [PluginContext, string][] = [
+      [throwing(TOO_BIG), UNREADABLE_NOTE],
+      [noAssets(), UNSUPPORTED_NOTE],
+      [ctxWith(() => null).ctx, MISSING_NOTE],
+    ];
+    for (const [ctx, note] of cases) {
+      const html = rich(pageOf({}), ctx);
+      const r = articleText(pageOf({}), ctx);
+      const text = r !== null && r.kind === "text" ? r.content : "";
+      for (const out of [html.replace(/&amp;/g, "&"), text]) {
+        expect(out).toContain(note);
+        for (const other of [UNREADABLE_NOTE, UNSUPPORTED_NOTE, MISSING_NOTE])
+          if (other !== note) expect(out).not.toContain(other);
+      }
+    }
+  });
+});
+
+describe("highlight quotes are shown as the article wrote them", () => {
+  test("the code spans written for safety are not shown", () => {
+    const blocks = [hl("h1", "> see `[[x]]` and `#tag`", "1:0-5")];
+    const html = rich(pageOf({}, blocks), withArticle());
+    expect(html).toContain("see [[x]] and #tag");
+    expect(html).not.toContain("`");
+    const r = articleText(pageOf({}, blocks), withArticle());
+    expect(r !== null && r.kind === "text" ? r.content : "").toContain("- 1: see [[x]] and #tag");
   });
 });
 

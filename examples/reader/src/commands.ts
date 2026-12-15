@@ -19,6 +19,7 @@ import {
 } from "./args";
 import { parseAt, formatAt } from "./at";
 import { highlightsOf, listPages, logDone, pageBlocks } from "./journal";
+import { literal } from "./literal";
 import { normalizePrefs, readPrefs, writePrefs } from "./prefs";
 import {
   K,
@@ -160,10 +161,13 @@ export function highlight(ctx: PluginContext, args: Args): void {
     return;
   }
   const where = formatAt(at);
+  // The quote is the article's text: its markup is written as code spans.
+  // `at` stays as the frame measured it, on the original text.
+  const line = `> ${literal(quote)}`;
   const existing = highlightsOf(pageBlocks(ctx, page.slug));
   if (
     existing.some(
-      (b) => prop(b.props, K.at) === where && b.text === `> ${quote}`,
+      (b) => prop(b.props, K.at) === where && b.text === line,
     )
   )
     return;
@@ -175,7 +179,7 @@ export function highlight(ctx: PluginContext, args: Args): void {
     return;
   }
   void ctx.page.appendTree(page.slug, [
-    { text: `> ${quote}`, props: { [K.at]: where } },
+    { text: line, props: { [K.at]: where } },
   ]);
 }
 
