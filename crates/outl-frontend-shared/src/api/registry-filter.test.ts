@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { filterRegistryItems } from "./commands-plugins";
+import { filterRegistryItems, registryInstallBlocked } from "./commands-plugins";
 import type { RegistryItem } from "./plugins";
 
 const item = (over: Partial<RegistryItem>): RegistryItem => ({
@@ -14,6 +14,8 @@ const item = (over: Partial<RegistryItem>): RegistryItem => ({
   latest: null,
   installed: false,
   enabled: false,
+  compatible: true,
+  incompatible_reason: null,
   ...over,
 });
 
@@ -35,5 +37,25 @@ describe("filterRegistryItems", () => {
   });
   it("requires every word", () => {
     expect(filterRegistryItems(ITEMS, "calendar words")).toEqual([]);
+  });
+});
+
+describe("registryInstallBlocked", () => {
+  const blocked = { compatible: false, incompatible_reason: "unknown capability page-view" };
+
+  it("gives the reason for an incompatible row that is not installed", () => {
+    expect(registryInstallBlocked(item(blocked))).toBe("unknown capability page-view");
+  });
+
+  it("lets a compatible row through", () => {
+    expect(registryInstallBlocked(item({}))).toBeNull();
+  });
+
+  it("never blocks a row that is already installed, so manage controls keep working", () => {
+    expect(registryInstallBlocked(item({ ...blocked, installed: true }))).toBeNull();
+  });
+
+  it("still blocks when the backend gave no reason", () => {
+    expect(registryInstallBlocked(item({ compatible: false }))).toBe("unknown requirement");
   });
 });

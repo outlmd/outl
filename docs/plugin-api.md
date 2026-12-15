@@ -652,6 +652,8 @@ There are **two independent semver axes**, and keeping them separate is what let
   The host implements API `1.1.0` (`HOST_API_VERSION`).
   `api` must parse as a semver range, and the matcher (`is_api_compatible`) is tested.
   **The loader does not call it yet**: a plugin that asks for `^2.0` still loads on today's host, and a plugin that asks for `^1.1` is not refused on a 1.0 host either, where `ctx.views` and `ctx.capture` do not exist and its `activate` throws.
+  **Marketplace install does call it**, and also refuses a manifest with a capability this host does not know, with "`<Name>` needs a newer outl (…)" and nothing staged.
+  The registry's optional `api` field is checked the same way before the tap.
   Pin your range honestly anyway, because the gate is the contract and the day it is wired, plugins that lied stop loading.
 - **`engines.outl`** — the minimum **binary** version, e.g. `>=0.8.0`.
   It parses and is recorded, and it is not checked at load either.

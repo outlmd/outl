@@ -15,22 +15,50 @@ use std::borrow::Cow;
 use outl_md::search::{fold, SearchQuery};
 use serde::Deserialize;
 
+mod compat;
+
+pub use compat::check_manifest;
+
 /// Canonical registry URL (served statically via Netlify, CORS-enabled so
 /// the GUI webviews can fetch it too).
 pub const DEFAULT_REGISTRY_URL: &str = "https://plugins.outl.app/registry.json";
 
 /// The parsed registry index.
-#[derive(Debug, Clone, Deserialize)]
+///
+/// One malformed entry never fails the list: it is skipped and recorded in
+/// [`RegistryIndex::skipped`], so the entries this outl can read still show.
+#[derive(Debug, Clone)]
 pub struct RegistryIndex {
     /// Schema version (always `1` today).
-    #[serde(default)]
     pub version: u32,
     /// ISO date of the last edit (informational).
-    #[serde(default)]
     pub updated: Option<String>,
-    /// Every listed plugin.
-    #[serde(default)]
+    /// Every listed plugin this outl could read.
     pub plugins: Vec<RegistryEntry>,
+    /// Entries that could not be read (missing `id`, wrong type, ...).
+    pub skipped: Vec<SkippedEntry>,
+}
+
+/// An index entry that did not deserialize, and why.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkippedEntry {
+    /// Position in the index's `plugins` array.
+    pub index: usize,
+    /// The entry's `id`, when it had a readable one.
+    pub id: Option<String>,
+    /// The deserialization error.
+    pub reason: String,
+}
+
+/// The index as it sits on the wire: entries stay raw so each can fail alone.
+#[derive(Deserialize)]
+struct RawIndex {
+    #[serde(default)]
+    version: u32,
+    #[serde(default)]
+    updated: Option<String>,
+    #[serde(default)]
+    plugins: Vec<serde_json::Value>,
 }
 
 /// One plugin entry in the index. Mirrors `registry-v1.json`; unknown
@@ -69,12 +97,47 @@ pub struct RegistryEntry {
     /// All published tags, newest last.
     #[serde(default)]
     pub versions: Vec<String>,
+    /// Plugin-API range the plugin targets (`^1.1`), mirrored from the
+    /// manifest's `api`. Optional: when present, a host outside the range
+    /// shows the entry as incompatible before the user taps install.
+    #[serde(default)]
+    pub api: Option<String>,
 }
 
 impl RegistryIndex {
     /// Parse an index from raw JSON bytes.
+    ///
+    /// Fails only when the top level is not a registry object (or `plugins`
+    /// is not an array). A bad entry is skipped and recorded.
     pub fn parse(bytes: &[u8]) -> Result<Self, RegistryError> {
-        serde_json::from_slice(bytes).map_err(|e| RegistryError::Parse(e.to_string()))
+        let parse_err = |e: serde_json::Error| RegistryError::Parse(e.to_string());
+        let top: serde_json::Value = serde_json::from_slice(bytes).map_err(parse_err)?;
+        // serde would read a bare `[]` as an all-defaults struct; a registry is an object.
+        if !top.is_object() {
+            return Err(RegistryError::Parse(
+                "registry must be a JSON object".into(),
+            ));
+        }
+        let raw: RawIndex = serde_json::from_value(top).map_err(parse_err)?;
+        let mut plugins = Vec::with_capacity(raw.plugins.len());
+        let mut skipped = Vec::new();
+        for (index, value) in raw.plugins.into_iter().enumerate() {
+            let id = value.get("id").and_then(|v| v.as_str()).map(str::to_owned);
+            match serde_json::from_value::<RegistryEntry>(value) {
+                Ok(entry) => plugins.push(entry),
+                Err(e) => skipped.push(SkippedEntry {
+                    index,
+                    id,
+                    reason: e.to_string(),
+                }),
+            }
+        }
+        Ok(Self {
+            version: raw.version,
+            updated: raw.updated,
+            plugins,
+            skipped,
+        })
     }
 
     /// Case-insensitive search: every word of `query` must occur in the
@@ -113,6 +176,18 @@ pub enum RegistryError {
     /// Staging or installing the downloaded bundle failed.
     #[error("registry install error: {0}")]
     Install(String),
+    /// The plugin needs something this outl does not have (a newer plugin
+    /// API, a capability it does not know). Not a broken install.
+    #[error("{name} needs a newer outl ({reason})")]
+    Incompatible {
+        /// Display name of the plugin.
+        name: String,
+        /// What is missing, e.g. `unknown capability page-view`.
+        reason: String,
+    },
+    /// The downloaded `plugin.json` is not a valid manifest.
+    #[error("plugin manifest error: {0}")]
+    Manifest(String),
 }
 
 /// Default base URL the per-plugin bundles are served under (the index URL
@@ -153,8 +228,8 @@ pub fn install_official(
 
     // Manifest first — it names the bundle file and any config schema.
     let manifest_bytes = get_bytes(&client, &format!("{prefix}/plugin.json"))?;
-    let manifest = crate::manifest::PluginManifest::parse(&manifest_bytes)
-        .map_err(|e| RegistryError::Parse(e.to_string()))?;
+    // Refuse what this host cannot run before downloading or staging anything.
+    let manifest = check_manifest(id, &manifest_bytes)?;
     let bundle = get_bytes(&client, &format!("{prefix}/{}", manifest.main))?;
 
     // Stage the downloaded shape in a temp dir, then reuse the local
@@ -205,6 +280,10 @@ pub struct MarketplaceItem {
     pub installed: bool,
     /// Installed **and** enabled (false when disabled or not installed).
     pub enabled: bool,
+    /// Whether this outl can run the plugin. `false` rows are shown disabled.
+    pub compatible: bool,
+    /// Why not, when `compatible` is false (`null` otherwise).
+    pub incompatible_reason: Option<String>,
 }
 
 /// Marketplace rows for a workspace: fetch the official index, then mark each
@@ -216,6 +295,12 @@ pub fn marketplace_list(
     storage_root: &std::path::Path,
 ) -> Result<Vec<MarketplaceItem>, RegistryError> {
     let index = fetch(DEFAULT_REGISTRY_URL)?;
+    if !index.skipped.is_empty() {
+        tracing::warn!(
+            skipped = index.skipped.len(),
+            "registry entries this outl could not read"
+        );
+    }
     let pdir = crate::loader::plugins_dir(storage_root);
     let lock = crate::lockfile::InstalledPlugins::load(&crate::loader::lockfile_path(&pdir))
         .unwrap_or_default();
@@ -224,7 +309,10 @@ pub fn marketplace_list(
         .into_iter()
         .map(|e| {
             let entry = lock.plugins.get(&e.id);
+            let incompatible_reason = e.incompatible_reason();
             MarketplaceItem {
+                compatible: incompatible_reason.is_none(),
+                incompatible_reason,
                 installed: entry.is_some(),
                 enabled: entry.map(|x| x.enabled).unwrap_or(false),
                 id: e.id,
@@ -380,5 +468,45 @@ mod tests {
         assert_eq!(idx.plugins[0].id, "x.y");
         assert!(idx.plugins[0].permissions.is_empty());
         assert_eq!(idx.plugins[0].latest, None);
+    }
+
+    #[test]
+    fn one_malformed_entry_is_skipped_and_the_rest_kept() {
+        let json = r#"{ "version": 1, "plugins": [
+            { "name": "No id", "repository": "github:a/b" },
+            { "id": "ok.one", "name": "One", "repository": "github:a/c" },
+            { "id": "bad.name", "name": 42, "repository": "github:a/d" }
+        ] }"#;
+        let idx = RegistryIndex::parse(json.as_bytes()).unwrap();
+        assert_eq!(idx.plugins.len(), 1);
+        assert_eq!(idx.plugins[0].id, "ok.one");
+        assert_eq!(idx.skipped.len(), 2);
+        assert_eq!(idx.skipped[0].index, 0);
+        assert_eq!(idx.skipped[0].id, None);
+        assert!(idx.skipped[0].reason.contains("id"));
+        assert_eq!(idx.skipped[1].id.as_deref(), Some("bad.name"));
+    }
+
+    #[test]
+    fn a_registry_that_is_not_a_registry_still_fails() {
+        for bad in ["[]", "\"x\"", r#"{ "plugins": {} }"#, "not json"] {
+            let err = RegistryIndex::parse(bad.as_bytes()).unwrap_err();
+            assert!(matches!(err, RegistryError::Parse(_)), "{bad}");
+        }
+    }
+
+    #[test]
+    fn an_unknown_capability_entry_lists_but_is_incompatible() {
+        let json = r#"{ "version": 1, "plugins": [
+            { "id": "new.one", "name": "New", "repository": "github:a/b",
+              "capabilities": ["op-hook", "future-cap"] },
+            { "id": "old.one", "name": "Old", "repository": "github:a/c",
+              "capabilities": ["op-hook"], "api": "^1.0" }
+        ] }"#;
+        let idx = RegistryIndex::parse(json.as_bytes()).unwrap();
+        assert!(idx.skipped.is_empty());
+        assert_eq!(idx.plugins.len(), 2);
+        assert!(idx.plugins[0].incompatible_reason().is_some());
+        assert_eq!(idx.plugins[1].incompatible_reason(), None);
     }
 }

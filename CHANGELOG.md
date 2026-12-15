@@ -67,6 +67,12 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Fixed
 
+- **The marketplace marks a plugin your outl cannot run instead of failing the install.**
+  A plugin needing a newer outl (a capability this build does not know, or a plugin API range it does not satisfy) shows as "Needs a newer outl" with its reason and a disabled Install button, and `outl plugin search` marks it.
+  Tapping install on one used to fail with "registry parse error: unknown variant", which blamed the registry for a problem in the plugin's manifest; it now says "<Name> needs a newer outl (…)" and installs nothing.
+  A manifest that is not valid reports "plugin manifest error", and one malformed registry entry no longer hides the whole list.
+  Registry entries can carry an optional `api` range so older apps mark them before the tap.
+
 - **The desktop sidebar calendar's previous/next arrows and month label work again while a journal page is open.**
   Each click used to snap the calendar straight back to the open day's month, so you could not browse to another month from a journal page.
   The calendar now follows the open journal only when you open a different day ([#665](https://github.com/outlmd/outl/issues/665)).

@@ -146,6 +146,10 @@ export interface RegistryItem {
   latest: string | null;
   installed: boolean;
   enabled: boolean;
+  /** False when this outl cannot run the plugin (unknown capability, newer plugin API). */
+  compatible: boolean;
+  /** Why it cannot run, when `compatible` is false. */
+  incompatible_reason: string | null;
 }
 
 /**

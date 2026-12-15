@@ -55,6 +55,25 @@ pub enum Capability {
     CaptureReadLater,
 }
 
+impl Capability {
+    /// Parse one RFC capability string (`op-hook`, `page-view`, ...).
+    /// The serde renames stay the single owner of the spellings; `None` means
+    /// this build does not know the capability.
+    pub fn from_name(name: &str) -> Option<Self> {
+        serde_json::from_value(serde_json::Value::String(name.to_owned())).ok()
+    }
+}
+
+/// The names in `names` that this build's [`Capability`] does not know, in
+/// input order. A non-empty answer means the plugin was written for a newer
+/// outl than the one running.
+pub fn unknown_capability_names<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<&'a str> {
+    names
+        .into_iter()
+        .filter(|n| Capability::from_name(n).is_none())
+        .collect()
+}
+
 /// The set of capabilities a given client implements. Each client builds this
 /// once at startup and hands it to the loader.
 pub type ClientCapabilities = BTreeSet<Capability>;
@@ -114,6 +133,27 @@ mod tests {
     fn unknown_capability_string_fails() {
         let err = serde_json::from_str::<Capability>("\"not-a-cap\"");
         assert!(err.is_err());
+    }
+
+    #[test]
+    fn from_name_knows_every_rfc_string_and_nothing_else() {
+        assert_eq!(
+            Capability::from_name("page-view"),
+            Some(Capability::PageView)
+        );
+        assert_eq!(
+            Capability::from_name("capture:read-later"),
+            Some(Capability::CaptureReadLater)
+        );
+        assert_eq!(Capability::from_name("future-cap"), None);
+        assert_eq!(Capability::from_name(""), None);
+    }
+
+    #[test]
+    fn unknown_capability_names_keeps_input_order() {
+        let got = unknown_capability_names(["op-hook", "b-new", "page-view", "a-new"]);
+        assert_eq!(got, vec!["b-new", "a-new"]);
+        assert!(unknown_capability_names(["op-hook"]).is_empty());
     }
 
     #[test]

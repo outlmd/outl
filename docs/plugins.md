@@ -63,6 +63,11 @@ If a plugin asks for `network:` access and `secrets`, it can send a token you st
 The TUI has no marketplace screen (the [client parity table](client-parity.md) lists it as unsupported).
 Install from a terminal instead: `outl plugin install <source>`.
 
+A plugin that needs a newer outl than the one you run (a capability this build does not know, or a plugin API range it does not satisfy) still appears.
+The marketplace shows it with a disabled Install button and "Needs a newer outl" plus the reason, and `outl plugin search` prints `needs a newer outl: <reason>` where the `install:` line would be.
+Update outl and it becomes installable.
+One malformed registry entry is skipped without hiding the rest, and `outl plugin search` prints a one line warning with the count.
+
 The marketplace only lists plugins a maintainer reviewed in a pull request against the registry.
 A plugin that is not listed (a private one, a fork, one you are still writing) installs with the CLI.
 
@@ -289,6 +294,8 @@ Do not edit `bundleHash` by hand to silence the warning, that is the check doing
 | `Applied 0 change(s).` and nothing else | The command id does not exist (a typo is not an error), or the command only reads and shows nothing. | Compare against `outl plugin list`, which prints each `/command-id`. |
 | The command is missing from `outl plugin list` and the slash menu | The plugin did not declare the `slash-command` capability, or the id in `contributes.commands` is not the one it registers. | A plugin author fix. Ask the author, or see the [tutorial](plugin-tutorial.md#step-10--debug-when-it-doesnt-work). |
 | `permission denied` / a write does nothing | The plugin never asked for `write-page`, or you approved a smaller set earlier. | Remove and install again; the new prompt shows the full list. |
+| `<Name> needs a newer outl (unknown capability <x>)` or `(needs plugin API ^1.2, this outl has 1.1.0)` | The plugin was written for a newer outl than the one you run. Nothing was installed. | Update outl. |
+| `plugin manifest error: …` on a marketplace install | The `plugin.json` the registry serves for that plugin is not a valid manifest (not JSON, or a required field is missing). Nothing was installed. | Author fix in the registry repo. |
 | `invalid manifest: invalid id` | The id is not lowercase reverse-DNS with at least two labels. | Author fix. |
 | `invalid manifest: main must be a relative path inside the plugin` | A `main` or `configSchema` path with `..`, a leading `/` or `~`, or a `:`. | Author fix. |
 | Install: `reading plugin.json from <source>` | The folder has no `plugin.json`, usually because you pointed at the repo root of a plugin whose output is in a subfolder. | Use `github:owner/repo/subdir`. |
@@ -349,6 +356,8 @@ It lists each plugin's id, name, repo, versions, capabilities, permissions and d
    ```
 
    `id`, `capabilities` and `permissions` must match your manifest.
+   Add `"api"` too (for example `"api": "^1.1"`, mirroring `plugin.json`) when the plugin needs a newer plugin API.
+   It is optional, and with it an older outl shows the entry as "Needs a newer outl" instead of failing at install.
    CI validates the entry, and install re-validates the manifest anyway.
 3. **Merge.** The registry build fetches your bundle and serves it at `https://plugins.outl.app/p/<id>/`.
 4. Your plugin appears in `outl plugin search` and the in-app marketplace.

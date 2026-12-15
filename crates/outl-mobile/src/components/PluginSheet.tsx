@@ -12,6 +12,7 @@ import {
   pluginSetEnabled,
   pluginUninstall,
 } from "@outl/shared/api/commands";
+import { registryInstallBlocked } from "@outl/shared/api/commands-plugins";
 import type { PluginCommand, RegistryItem } from "@outl/shared/api/types";
 import { PluginSettings } from "@outl/shared/plugins";
 import { haptic } from "../lib/haptics";
@@ -238,6 +239,13 @@ export function PluginSheet(props: {
                           <p class="mt-0.5 text-footnote text-(--color-outl-fg-dim)">
                             {i.description}
                           </p>
+                          <Show when={registryInstallBlocked(i)}>
+                            {(reason) => (
+                              <p class="mt-1 text-caption1 text-(--color-outl-fg-dim)">
+                                Needs a newer outl · {reason()}
+                              </p>
+                            )}
+                          </Show>
                           <Show when={i.permissions.length > 0}>
                             <div class="mt-1 font-mono text-micro text-(--color-outl-fg-dim)/70">
                               {i.permissions.join(", ")}
@@ -250,7 +258,7 @@ export function PluginSheet(props: {
                             fallback={
                               <button
                                 type="button"
-                                disabled={busyId() === i.id}
+                                disabled={busyId() === i.id || registryInstallBlocked(i) !== null}
                                 onClick={() => void install(i)}
                                 class="rounded-full bg-(--color-outl-accent) px-3 py-1.5 text-footnote font-medium text-(--color-outl-accent-fg) active:opacity-80 disabled:opacity-50"
                               >
