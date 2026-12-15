@@ -1,0 +1,48 @@
+{
+  "$schema": "https://outl.app/schemas/plugin-v1.json",
+  "id": "app.outl.examples.reader",
+  "name": "Reader",
+  "version": "1.0.0",
+  "api": "^1.1",
+  "main": "index.js",
+  "description": "A read-later queue, a calm reader and highlights as blocks. Articles saved with outl capture --read become pages you read in a quiet column and mark up.",
+  "author": "Avelino",
+  "license": "MIT",
+  "category": "productivity",
+  "capabilities": [
+    "page-view",
+    "capture:read-later",
+    "slash-command",
+    "keybinding",
+    "toolbar-button"
+  ],
+  "permissions": [
+    "read-page",
+    "write-page",
+    "submit-op",
+    "storage:local"
+  ],
+  "contributes": {
+    "commands": [
+      { "id": "queue", "title": "Reader: open the reading queue" },
+      { "id": "read-later", "title": "Reader: how to save an article" },
+      { "id": "set-reading", "title": "Reader: set reading state" },
+      { "id": "progress", "title": "Reader: record reading progress" },
+      { "id": "done", "title": "Reader: mark the article done" },
+      { "id": "highlight", "title": "Reader: highlight a passage" },
+      { "id": "note", "title": "Reader: add a note to a highlight" },
+      { "id": "remove-highlight", "title": "Reader: remove a highlight" },
+      { "id": "prefs", "title": "Reader: set theme, text size and width" }
+    ],
+    "keybindings": [
+      { "command": "queue", "key": "Ctrl+Shift+L" }
+    ],
+    "toolbar": [
+      { "command": "queue", "icon": "📖", "title": "Reading queue" }
+    ],
+    "pageViews": [
+      { "pageType": "article" },
+      { "pageType": "reading-queue" }
+    ]
+  }
+}

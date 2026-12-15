@@ -103,6 +103,9 @@ fn apply_one(workspace: &mut Workspace, hlc: &HlcGenerator, intent: &HostIntent)
             block::move_under(workspace, hlc, n, parent).map_err(act)
         }
         HostIntent::AppendTree { target, tree } => {
+            // Every prop of the whole tree, before the page or any block is
+            // created: a refused key refuses the intent and leaves nothing.
+            check_tree_props(tree)?;
             let parent = match target {
                 MoveTarget::ToParent { to_parent } => parse_node(to_parent)?,
                 // `toPage` is a slug, same as `Move`/`EnsurePage`. Pages are
@@ -150,9 +153,25 @@ fn append_tree(
 ) -> std::result::Result<(), outl_actions::error::ActionError> {
     for node in nodes {
         let id = block::create_under(workspace, hlc, parent, Some(&node.text))?;
+        for (key, value) in &node.props {
+            let value = Some(PropValue::Text(value.clone()));
+            page::set_property(workspace, hlc, id, key.trim(), value)?;
+        }
         if !node.children.is_empty() {
             append_tree(workspace, hlc, id, &node.children)?;
         }
+    }
+    Ok(())
+}
+
+/// Run `props::check_key_value` over every prop in `nodes`, depth first.
+fn check_tree_props(nodes: &[TreeNode]) -> Result<()> {
+    for node in nodes {
+        for (key, value) in &node.props {
+            super::props::check_key_value(key, Some(value.as_str()))
+                .map_err(PluginError::Engine)?;
+        }
+        check_tree_props(&node.children)?;
     }
     Ok(())
 }
@@ -236,14 +255,17 @@ mod tests {
             },
             tree: vec![TreeNode {
                 text: "#ouraring anchor".into(),
+                props: Default::default(),
                 children: vec![
                     TreeNode {
                         text: "Sleep — Score 85".into(),
                         children: vec![],
+                        props: Default::default(),
                     },
                     TreeNode {
                         text: "Readiness — Score 78".into(),
                         children: vec![],
+                        props: Default::default(),
                     },
                 ],
             }],

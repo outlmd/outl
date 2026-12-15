@@ -28,6 +28,9 @@ That placeholder only exists in the fixture; it is expanded before the import.
 Platforms are `desktop`, `mobile-iphone`, `mobile-android` and `tui`.
 The shot list lives in `shots.mjs` (web) and `tui/*.tape` (TUI).
 `page-view-rendered` and `page-view-outline` open the `demo-card` page of the `?mock=1` backend: its plugin view is a static copy of what `examples/page-view-demo` renders (`mock/page-view-demo.ts` in `@outl/shared`), shown through the same iframe path as a real view, and with the toggle back to the outline.
+`reader-article` and `reader-queue` do the same for the finished article of `examples/reader` (two highlights and a note) and its reading queue.
+Their views come from `examples/reader/scripts/gen-mock.ts`, which runs the plugin and writes `reader-views.json`.
+Every shot runs in light and dark, so `reader-article-dark` is the same entry under the dark color scheme and needs no entry of its own.
 
 ## Running it locally
 

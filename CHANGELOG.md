@@ -40,6 +40,19 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 - **A new example plugin, [Page View Demo](docs/plugin-examples/page-view-demo.md),** shows all of the above.
   It has a `demo-card` page view with a bump button, a command that writes `count::`, a line in today's journal, and a read-later hook that never files the same capture twice.
 
+- **A new example plugin, [Reader](docs/plugin-examples/reader.md), turns the links you save into a read-later queue and a calm reader.**
+  `outl capture --read <url>` saves a link, and the plugin files it as an article page you open in a quiet column (theme, text size and width are yours, kept on the device), with a queue page that groups articles as unread, reading and done.
+  Highlights are ordinary blocks on the article page: a `> quote` with an `at::` position, and a note is a child block, so they show in search and backlinks and converge between devices.
+  The article text stays in the saved file and never becomes blocks, and marking an article done adds one line to the journal.
+  It uses no network permission; the app does the fetch.
+  There is a demo workspace with three fictional articles to try it on ([demo workspace](examples/reader/demo-workspace/README.md)).
+  Opening a page from a plugin view is not part of this change, so the queue shows each title and you open it from the sidebar or search, and a fence that lists the queue waits for the host to give transformers a read model.
+
+- **Plugin API 1.1 gains three additions the reader needed.**
+  `ctx.assets.readText(path)` reads the text of a saved article, only from `assets/<64 hex>.md`, with no traversal or symlink, at most 2 MiB, and `null` when a peer has not synced the file yet (needs `read-page`).
+  A tree node passed to `appendTree` can carry `props`, and the whole tree is checked before anything is written.
+  A page view receives `form`, `"rich"` on the desktop and mobile apps and `"text"` in the TUI and `outl plugin view` ([Plugin API → Reading an asset](docs/plugin-api.md#reading-an-asset-api-11)).
+
 - In the TUI, press `F6` or `Shift+F6` to return focus to the open sidebar after `Esc`.
 - On iPhone and iPad, Export as Markdown now opens the share sheet with a zip of the export, so you can save it to Files, put it in iCloud Drive or AirDrop it ([#571](https://github.com/outlmd/outl/issues/571)).
 

@@ -6,6 +6,8 @@
 //! through `outl-actions`. Nothing here borrows the workspace — every type is
 //! owned and `serde`-serializable so it can be handed to Boa as plain JSON.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::permission::Permission;
@@ -273,6 +275,12 @@ pub struct TreeNode {
     /// Child nodes, created under this one. Empty for a leaf.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub children: Vec<TreeNode>,
+    /// Properties to set on the created block (`key:: value`). Checked with
+    /// the same rules as `SetProp`, for the whole tree, before anything is
+    /// created. A plugin cannot learn the id of a block it creates in the same
+    /// turn, so this is how a new block gets its properties.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub props: BTreeMap<String, String>,
 }
 
 impl HostIntent {
@@ -370,9 +378,11 @@ mod tests {
             },
             tree: vec![TreeNode {
                 text: "#ouraring".into(),
+                props: Default::default(),
                 children: vec![TreeNode {
                     text: "Sleep — 85".into(),
                     children: vec![],
+                    props: Default::default(),
                 }],
             }],
         };

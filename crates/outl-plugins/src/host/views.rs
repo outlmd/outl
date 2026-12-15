@@ -104,9 +104,21 @@ impl PluginHost {
         if !self.plugins[idx].has(Capability::PageView) {
             return Ok(None);
         }
-        let Some(snap) = project_page(workspace, slug) else {
+        let Some(mut snap) = project_page(workspace, slug) else {
             return Ok(None);
         };
+        // Which form the client will draw, so a view can skip HTML nobody will
+        // see. A client that can run a rich transformer has a webview; the
+        // TUI and `outl plugin view` do not declare it.
+        snap.json["form"] = if self
+            .client_caps
+            .contains(&Capability::ContentTransformerRich)
+        {
+            "rich"
+        } else {
+            "text"
+        }
+        .into();
         let Some(page_type) = snap.page_type else {
             return Ok(None);
         };

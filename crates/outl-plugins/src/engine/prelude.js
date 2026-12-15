@@ -65,6 +65,9 @@ function __outl_ctx() {
         secrets: {
             get: (key) => JSON.parse(__outl_secret_get(String(key))),
         },
+        // Read-later articles stored by the host. Gated by `read-page`; throws
+        // on a path that is not `assets/<64 hex>.md`, null when not here yet.
+        assets: { readText: (p) => JSON.parse(__outl_asset_read(String(p))) },
         net: {
             // Blocking under the hood (on the plugin's own thread). The native
             // returns { ok, status, body } (or { ok:false, error }); we wrap it

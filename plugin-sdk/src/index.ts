@@ -126,6 +126,12 @@ export interface TreeNode {
   text: string;
   /** Child nodes, created under this one. Omit or empty for a leaf. */
   children?: TreeNode[];
+  /**
+   * Properties (`key:: value`) to set on the new block. The whole tree is
+   * checked first, so one refused key writes nothing. Needs `write-page`.
+   * API 1.1.
+   */
+  props?: Props;
 }
 
 /**
@@ -367,6 +373,20 @@ export interface ConfigApi {
   get<T>(): T;
 }
 
+/** Read-only access to the workspace's read-later assets. Gated by `read-page`. */
+export interface AssetsApi {
+  /**
+   * Read a read-later article from the workspace. Needs `read-page`.
+   *
+   * `path` is the `assets/<64 hex>.md` path a `ReadLaterEvent` carries (and a
+   * page keeps in its `asset::` property); any other path is refused with a
+   * thrown error, as are symlinks and files over 2 MiB. Resolves to `null`
+   * when the file is not on this device yet (a peer has not shipped it).
+   * Synchronous so a page view can call it. API 1.1.
+   */
+  readText(path: string): string | null;
+}
+
 /**
  * Per-plugin key/value storage. Gated by `storage:local`.
  *
@@ -453,6 +473,7 @@ export interface UiApi {
  * no-op.
  */
 export interface PluginContext {
+  assets: AssetsApi;
   ops: OpsApi;
   blocks: BlocksApi;
   page: PageApi;
@@ -532,6 +553,13 @@ export interface PageViewPage {
   props?: Props;
   /** Every block on the page, in document order, with `parent` for hierarchy. */
   blocks: Block[];
+  /**
+   * Which form the client will draw: `"rich"` on the GUI clients (desktop,
+   * mobile), `"text"` on the TUI and `outl plugin view`. A view can skip
+   * building HTML nobody will see. Absent from hosts older than this field.
+   * API 1.1.
+   */
+  form?: "rich" | "text";
 }
 
 /**

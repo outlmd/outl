@@ -10,6 +10,7 @@
 //! each take a fresh read-only [`ReadModel`] plus the plugin config and return
 //! the [`TurnOutput`] (intents + logs + notifications) the host then applies.
 
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use serde_json::Value;
@@ -112,6 +113,11 @@ pub trait PluginEngine {
     /// backing keychain (`None` keeps secrets inert). The host calls this before
     /// each turn, same as `set_storage`.
     fn set_secrets(&mut self, enabled: bool, service: String, store: Option<Rc<dyn SecretStore>>);
+
+    /// Where `ctx.assets.readText` may read: the workspace root, or `None`
+    /// when the plugin lacks `read-page` (the read then throws). Called before
+    /// each turn, like `set_storage`. An engine without assets ignores it.
+    fn set_assets_root(&mut self, _root: Option<PathBuf>) {}
 
     /// Run a content transformer registered for `lang` against `input`,
     /// returning the descriptor JSON it produced (`{kind, content}`), or `None`

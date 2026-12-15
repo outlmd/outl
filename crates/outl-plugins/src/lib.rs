@@ -28,6 +28,7 @@
 // `#![allow(unsafe_code)]` and a SAFETY note — the rest of the crate is safe.
 #![warn(missing_docs)]
 
+pub mod assets;
 #[cfg(feature = "js")]
 mod block_query;
 pub mod capability;
@@ -55,7 +56,8 @@ pub use host::{
     ReadLaterVerdict, ToolbarButtonEntry, TransformerEntry, MAX_BRIDGE_ARGS_BYTES,
 };
 pub use loader::{
-    install_from_dir, load_installed, lockfile_path, plugins_dir, uninstall, LoadReport,
+    install_from_dir, load_installed, lockfile_path, plugins_dir, uninstall, workspace_root_of,
+    LoadReport,
 };
 pub use lockfile::{bundle_hash, InstalledEntry, InstalledPlugins};
 pub use manifest::PluginManifest;

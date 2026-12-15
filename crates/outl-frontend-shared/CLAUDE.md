@@ -106,6 +106,8 @@ crates/outl-frontend-shared/
     │   ├── index.ts        # installMockBackend + wantsMock: `?mock=1` runs a client in a plain browser (dev only)
     │   ├── backend.ts      # command name → reply, from an in-memory fixture workspace
     │   ├── workspace.ts    # the fixture pages; not a CRDT, no op log
+    │   ├── page-view-demo.ts # a static copy of what `examples/page-view-demo` draws for a `demo-card` page
+    │   ├── reader-views.json # the article and queue views `examples/reader` draws, generated (see "The mock serves plugin views")
     │   ├── tokenize.ts     # tiny stand-in for outl_md::tokenize_owned (refs, tags, bold, code)
     │   └── presets.json    # every outl_theme preset; outl-theme's presets_fixture test keeps it current
     ├── native/
@@ -203,6 +205,14 @@ Resolution happens through:
    }
    ```
 3. **`resolve.alias` in each client's `vite.config.ts` and `vitest.config.ts`** so Vite/HMR and Vitest resolve the same path the editor does.
+
+## The mock serves plugin views
+
+The `?mock=1` backend has no plugin host, so a plugin view in a browser is a recording, never the plugin.
+`page-view-demo.ts` is a hand-kept copy of the demo card.
+The reader's article and queue views are served from `reader-views.json`, which `examples/reader/scripts/gen-mock.ts` generates from the plugin's own code, so nobody copies its markup by hand.
+A drift test pins the file against the generator: it fails when the plugin's output changes and the JSON was not regenerated, so the screenshots and the component tests cannot show a reader the plugin no longer draws.
+Regenerate it with `bun run gen-mock` inside `examples/reader`, and never edit the JSON.
 
 ## What enters the library
 

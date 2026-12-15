@@ -19,6 +19,7 @@
 #![allow(unsafe_code)]
 
 use std::cell::RefCell;
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use boa_engine::{js_string, Context, JsValue, NativeFunction, Source};
@@ -54,6 +55,8 @@ struct EngineShared {
     /// inert (returns null) even when a permission is somehow set — belt and
     /// suspenders against reading an unconfigured store.
     secret_store: Option<Rc<dyn SecretStore>>,
+    /// Workspace root `ctx.assets.readText` reads under; `None` without `read-page`.
+    assets_root: Option<PathBuf>,
 }
 
 /// A plugin engine backed by Boa.
@@ -231,6 +234,10 @@ impl PluginEngine for BoaEngine {
         s.secrets_enabled = enabled;
         s.secret_service = service;
         s.secret_store = store;
+    }
+
+    fn set_assets_root(&mut self, root: Option<PathBuf>) {
+        self.shared.borrow_mut().assets_root = root;
     }
 
     fn sync_push(&mut self, ops_jsonl: &str, config: &Value) -> Result<(), EngineError> {
@@ -452,6 +459,19 @@ fn register_natives(
         })
     };
     reg(context, "__outl_secret_get", 1, secret_get)?;
+
+    // __outl_asset_read(path) -> json string | null. Throws without `read-page`.
+    let asset_shared = shared.clone();
+    let asset_read = unsafe {
+        NativeFunction::from_closure(move |_, args, ctx| {
+            let rel = arg_string(args, ctx);
+            let root = asset_shared.borrow().assets_root.clone();
+            crate::assets::read_asset_for_plugin(root.as_deref(), &rel)
+                .map(|json| JsValue::from(js_string!(json)))
+                .map_err(|m| boa_engine::JsError::from_opaque(JsValue::from(js_string!(m))))
+        })
+    };
+    reg(context, "__outl_asset_read", 1, asset_read)?;
 
     Ok(())
 }

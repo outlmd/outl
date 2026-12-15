@@ -64,6 +64,8 @@ struct TurnInputs {
     secrets_enabled: bool,
     service: String,
     store: Option<Rc<dyn SecretStore>>,
+    /// The workspace root when the plugin holds `read-page`, for `ctx.assets`.
+    assets_root: Option<std::path::PathBuf>,
 }
 
 struct LoadedPlugin {
@@ -110,6 +112,9 @@ pub struct PluginHost {
     /// ([`KeyringStore`]); tests swap in an in-memory store via
     /// [`PluginHost::set_secret_store`].
     secret_store: Rc<dyn SecretStore>,
+    /// The workspace root, for `ctx.assets.readText`. Unset in tests that do
+    /// not touch assets; then the read throws.
+    workspace_root: Option<std::path::PathBuf>,
 }
 
 impl PluginHost {
@@ -123,7 +128,15 @@ impl PluginHost {
             dispatching: false,
             storage_dir: None,
             secret_store: Rc::new(KeyringStore::new()),
+            workspace_root: None,
         }
+    }
+
+    /// Tell the host where the workspace lives, so a plugin holding
+    /// `read-page` can read its read-later articles (`ctx.assets`). The
+    /// loader sets this from the plugins directory.
+    pub fn set_workspace_root(&mut self, root: std::path::PathBuf) {
+        self.workspace_root = Some(root);
     }
 
     /// Swap the backing secret store (tests use an in-memory store so
@@ -154,6 +167,10 @@ impl PluginHost {
             secrets_enabled,
             service: plugin_service(id),
             store: secrets_enabled.then(|| Rc::clone(&self.secret_store)),
+            assets_root: perms
+                .check(&Permission::ReadPage)
+                .then(|| self.workspace_root.clone())
+                .flatten(),
         }
     }
 
@@ -162,6 +179,7 @@ impl PluginHost {
     fn apply_inputs(engine: &mut Box<dyn PluginEngine>, inputs: TurnInputs) {
         engine.set_storage(inputs.storage_enabled, inputs.kv);
         engine.set_secrets(inputs.secrets_enabled, inputs.service, inputs.store);
+        engine.set_assets_root(inputs.assets_root);
     }
 
     /// Hand the engine everything a turn needs before it runs plugin JS: the
@@ -459,3 +477,7 @@ mod tests;
 #[cfg(all(test, feature = "js"))]
 #[path = "host_tests_v11.rs"]
 mod tests_v11;
+
+#[cfg(all(test, feature = "js"))]
+#[path = "host_tests_reader_api.rs"]
+mod tests_reader_api;
