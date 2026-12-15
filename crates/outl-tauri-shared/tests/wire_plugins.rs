@@ -118,6 +118,8 @@ fn registry_item_matches_its_interface() {
         latest: Some("0.1.0".into()),
         installed: true,
         enabled: true,
+        compatible: true,
+        incompatible_reason: None,
     };
     assert_wire_shape(&dto, "RegistryItem", &[]);
 }

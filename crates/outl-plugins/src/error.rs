@@ -9,8 +9,9 @@ pub enum PluginError {
     #[error("invalid manifest: {0}")]
     Manifest(String),
 
-    /// An unknown or malformed capability string.
-    #[error("invalid capability: {0}")]
+    /// Capability strings this build does not know, comma-joined. The plugin
+    /// was written for a newer outl.
+    #[error("unknown capability {0} (this plugin needs a newer outl)")]
     Capability(String),
 
     /// An unknown or malformed permission string.

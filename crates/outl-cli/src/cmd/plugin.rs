@@ -243,6 +243,11 @@ fn list(path: &Path) -> Result<()> {
 fn search(query: &str) -> Result<()> {
     let index = outl_plugins::registry::fetch(outl_plugins::DEFAULT_REGISTRY_URL)
         .map_err(|e| anyhow::anyhow!("fetching the registry: {e}"))?;
+    if !index.skipped.is_empty() {
+        let n = index.skipped.len();
+        let noun = if n == 1 { "entry" } else { "entries" };
+        eprintln!("warning: skipped {n} registry {noun} this outl could not read");
+    }
     let hits = index.search(query);
     if hits.is_empty() {
         println!("No plugins match `{query}`.");
@@ -256,7 +261,10 @@ fn search(query: &str) -> Result<()> {
         if !e.capabilities.is_empty() {
             println!("    capabilities: {}", e.capabilities.join(", "));
         }
-        println!("    install: outl plugin install {}", e.repository);
+        match e.incompatible_reason() {
+            Some(reason) => println!("    needs a newer outl: {reason}"),
+            None => println!("    install: outl plugin install {}", e.repository),
+        }
     }
     Ok(())
 }

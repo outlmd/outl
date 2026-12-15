@@ -66,12 +66,12 @@ pub use model::{
     TransformResult,
 };
 pub use permission::{NetworkDomain, Permission, PermissionSet};
+pub use registry::{
+    check_manifest, set_enabled, MarketplaceItem, RegistryEntry, RegistryError, RegistryIndex,
+    SkippedEntry, DEFAULT_REGISTRY_BASE, DEFAULT_REGISTRY_URL,
+};
 #[cfg(feature = "registry")]
 pub use registry::{marketplace_install, marketplace_list};
-pub use registry::{
-    set_enabled, MarketplaceItem, RegistryEntry, RegistryError, RegistryIndex,
-    DEFAULT_REGISTRY_BASE, DEFAULT_REGISTRY_URL,
-};
 pub use runtime::{EngineError, PluginEngine};
 pub use secrets::{plugin_service, KeyringStore, MemorySecretStore, SecretStore};
 pub use settings::{describe as describe_settings, FieldKind, SettingsField};

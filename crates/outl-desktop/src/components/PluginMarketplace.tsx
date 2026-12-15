@@ -7,6 +7,7 @@ import {
   pluginSetEnabled,
   pluginUninstall,
 } from "@outl/shared/api/commands";
+import { registryInstallBlocked } from "@outl/shared/api/commands-plugins";
 import type { RegistryItem } from "@outl/shared/api/types";
 import { PluginSettings } from "@outl/shared/plugins";
 import { appState, setAppState } from "../lib/store";
@@ -145,6 +146,13 @@ export function PluginMarketplace() {
                       </Show>
                     </div>
                     <p class="mt-0.5 text-chrome opacity-70">{i.description}</p>
+                    <Show when={registryInstallBlocked(i)}>
+                      {(reason) => (
+                        <p class="mt-1 text-chrome-tertiary opacity-60">
+                          Needs a newer outl · {reason()}
+                        </p>
+                      )}
+                    </Show>
                     <div class="mt-1 flex flex-wrap gap-1">
                       <For each={i.capabilities}>
                         {(c) => (
@@ -167,7 +175,7 @@ export function PluginMarketplace() {
                       fallback={
                         <button
                           type="button"
-                          disabled={busyId() === i.id}
+                          disabled={busyId() === i.id || registryInstallBlocked(i) !== null}
                           onClick={() => void install(i)}
                           class="rounded bg-(--color-outl-accent) px-3 py-1 text-chrome font-medium text-(--color-outl-accent-fg) hover:opacity-90 disabled:opacity-50"
                         >

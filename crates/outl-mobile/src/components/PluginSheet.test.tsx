@@ -1,9 +1,12 @@
 /**
  * The plugin sheet closes with the same drag-down gesture as every other
- * bottom sheet (#364: consistent gestures).
+ * bottom sheet (#364: consistent gestures), and shows a plugin this outl
+ * cannot run as disabled, with the reason.
  */
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { invoke } from "@tauri-apps/api/core";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => []) }));
 
@@ -47,5 +50,34 @@ describe("PluginSheet drag", () => {
     handle!.dispatchEvent(pointer("pointermove", 130));
     handle!.dispatchEvent(pointer("pointerup", 130));
     expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+describe("PluginSheet marketplace", () => {
+  it("shows an incompatible plugin disabled, with why", async () => {
+    const row = {
+      id: "app.outl.examples.reader",
+      name: "Reader",
+      description: "Read later",
+      author: null,
+      category: null,
+      capabilities: ["page-view"],
+      permissions: [],
+      latest: "1.0.0",
+      installed: false,
+      enabled: false,
+      compatible: false,
+      incompatible_reason: "unknown capability page-view",
+    };
+    vi.mocked(invoke).mockImplementation(async (cmd: string) =>
+      cmd === "plugin_registry_list" ? [row] : [],
+    );
+    mount();
+    await vi.waitFor(() => expect(document.body.textContent).toContain("Reader"));
+    const install = [...document.querySelectorAll("button")].find((b) => b.textContent === "Install");
+    expect(install).toBeDefined();
+    expect(install!.disabled).toBe(true);
+    expect(document.body.textContent).toContain("Needs a newer outl");
+    expect(document.body.textContent).toContain("unknown capability page-view");
   });
 });

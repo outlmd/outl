@@ -241,7 +241,10 @@ impl Author {
 impl PluginManifest {
     /// Parse and validate from raw JSON bytes.
     pub fn parse(bytes: &[u8]) -> Result<Self> {
-        let manifest: Self = serde_json::from_slice(bytes)?;
+        let manifest: Self = match serde_json::from_slice(bytes) {
+            Ok(m) => m,
+            Err(e) => return Err(diagnose_parse_failure(bytes, e)),
+        };
         manifest.validate()?;
         Ok(manifest)
     }
@@ -317,6 +320,28 @@ impl PluginManifest {
     /// Whether this plugin is compatible with the host's plugin-API version.
     pub fn is_api_compatible(&self, host_api: &Version) -> bool {
         self.api.matches(host_api)
+    }
+}
+
+/// The strict parse failed: if the cause is a capability string this build
+/// does not know, say so (`PluginError::Capability`) instead of surfacing
+/// serde's `unknown variant`. Runs only on the error path.
+fn diagnose_parse_failure(bytes: &[u8], err: serde_json::Error) -> PluginError {
+    let unknown: Vec<String> = serde_json::from_slice::<serde_json::Value>(bytes)
+        .ok()
+        .and_then(|v| v.get("capabilities").and_then(|c| c.as_array()).cloned())
+        .map(|caps| {
+            let names: Vec<&str> = caps.iter().filter_map(|c| c.as_str()).collect();
+            crate::capability::unknown_capability_names(names)
+                .into_iter()
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default();
+    if unknown.is_empty() {
+        PluginError::Serde(err)
+    } else {
+        PluginError::Capability(unknown.join(", "))
     }
 }
 
@@ -433,6 +458,14 @@ mod tests {
         let m = PluginManifest::parse(VALID.as_bytes()).unwrap();
         assert!(m.is_api_compatible(&Version::new(1, 4, 0)));
         assert!(!m.is_api_compatible(&Version::new(2, 0, 0)));
+    }
+
+    #[test]
+    fn an_unknown_capability_is_named_not_buried_in_serde() {
+        let json = VALID.replace("\"op-hook\"", "\"future-cap\"");
+        let err = PluginManifest::parse(json.as_bytes()).unwrap_err();
+        assert!(matches!(&err, PluginError::Capability(l) if l == "future-cap"));
+        assert!(err.to_string().contains("needs a newer outl"));
     }
 
     #[test]

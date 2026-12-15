@@ -221,3 +221,13 @@ export function filterRegistryItems(
     matchesQuery(q, [i.id, i.name, i.description, i.category ?? "", ...i.capabilities]),
   );
 }
+
+/**
+ * Why a marketplace row cannot be installed on this outl, or `null` when it
+ * can. An installed row is never blocked: the user already has it, and the
+ * manage controls (enable, remove) must keep working.
+ */
+export function registryInstallBlocked(item: RegistryItem): string | null {
+  if (item.installed || item.compatible !== false) return null;
+  return item.incompatible_reason ?? "unknown requirement";
+}
