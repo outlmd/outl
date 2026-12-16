@@ -15,7 +15,6 @@ import {
   pasteMarkdown,
   pastePlain,
   pluginRun,
-  pluginSyncHooks,
   runCodeBlock,
   setBlockCollapsed,
   splitBlock,
@@ -62,6 +61,7 @@ import {
 } from "../lib/view-guard";
 import { installPageChangeEffect } from "../lib/page-change";
 import { createCaretNavOps } from "./outline-caret-nav";
+import { createCommitOps } from "./outline-commit";
 import { createPasteOps } from "./outline-paste";
 import { createStructureOps } from "./outline-structure";
 import { PageHeader } from "./PageHeader";
@@ -193,6 +193,18 @@ export function OutlineView() {
     attachFile: () => attachFile(),
   });
 
+  /** Commit (Esc, a blur inside the window) and save (a blur the window
+   *  caused). See `./outline-commit`. */
+  const commitOps = createCommitOps({
+    pageId: () => appState.page?.id,
+    handleError,
+    applyViewIfCurrent,
+    clearEditingIfStill,
+    markSaved: (id) => savedMarks.mark(id),
+    setLastError: (message) => setAppState("lastError", message),
+    playPluginViews,
+  });
+
   /** Tab / Shift-Tab indent and outdent. See `./outline-structure`. */
   const structureOps = createStructureOps({
     pageId: () => appState.page?.id,
@@ -236,28 +248,7 @@ export function OutlineView() {
       if (reply.view) applyViewIfShown(reply.view);
       playPluginViews(reply.views);
     },
-    onCommit: async (id, text) => {
-      const pageId = appState.page?.id;
-      if (!pageId) return;
-      const view = await handleError(editBlock(pageId, id, text));
-      // A reply for a page the user already left must not put it back
-      // on screen, nor drop the edit they started elsewhere meanwhile.
-      if (view && applyViewIfCurrent(pageId, view)) savedMarks.mark(id);
-      clearEditingIfStill(id);
-      // Plugin `onOp` hooks run OFF the input path — fire-and-forget, no
-      // `await`. `sync_hooks` runs the 2 plugins' JS through Boa (tens of
-      // ms even in release) and blocking the commit on it stole that time
-      // from the next keystroke. It dispatches EVERY op since the host's
-      // last sweep, so catching it a beat later still picks up structural
-      // ops (indent / move / delete). The re-render / confetti overlay
-      // land whenever the hook resolves. Async-by-default (see the outl
-      // async-writes principle): nothing the user waits on runs a plugin.
-      void handleError(pluginSyncHooks(pageId)).then((hooked) => {
-        if (hooked?.view) applyViewIfCurrent(pageId, hooked.view);
-        for (const err of hooked?.errors ?? []) setAppState("lastError", err);
-        if (hooked) playPluginViews(hooked.views);
-      });
-    },
+    ...commitOps,
     onEnter: async (id, text, caretChars) => {
       const pageId = appState.page?.id;
       if (!pageId) return;

@@ -211,6 +211,7 @@ the drift this RFC exists to prevent.
 | `JournalStream` | ⚠️ The TUI shows one day at a time; moving past the last block continues into the previous day that has something written. | ✅ | ✅ |
 | `RecoverFailedWorkspaceOpen` | ⚠️ If the workspace can't be opened, outl prints why and exits. Fix the cause and run it again, or pass a different folder as the argument. | ✅ | ⚠️ If the workspace can't be opened, outl shows why. Quit and reopen outl to try again. There is no retry button here yet. |
 | `PluginPageView` | ⚠️ The terminal shows a plugin's text views only. A rich view shows a note instead; open the page in the desktop or mobile app to see it. | ✅ | ✅ |
+| `WritingAssistants` | — _A terminal shows the block as characters, not as a text field, so writing assistants cannot read or correct it. Edit the block in the desktop app._ | ✅ | ✅ _native — Corrections come from the phone's keyboard: its own spell check, or a keyboard app such as Grammarly's._ |
 <!-- END GENERATED: capability-parity -->
 
 ## What this table does not cover

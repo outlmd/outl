@@ -575,6 +575,17 @@ pub fn capability_support(cap: Capability) -> ClientSupport {
             desktop: Full,
             mobile: Full,
         },
+        // Desktop: the block textarea is an `AXTextArea` with a settable value. A blur
+        // from outside outl saves and stays in the block (`components/block-blur.ts`),
+        // because LanguageTool blurs the field through the Accessibility API before it
+        // types the correction. `Full` is what this client does: LanguageTool still
+        // checks only the apps on its own list, which is its decision, not a gap here
+        // (docs/desktop-ux.md#writing-assistants-languagetool-grammarly).
+        Capability::WritingAssistants => ClientSupport {
+            tui: NotApplicable(why::TUI_NO_TEXT_FIELD_FOR_ASSISTANTS),
+            desktop: Full,
+            mobile: Native(why::MOBILE_KEYBOARD_DOES_THE_CORRECTING),
+        },
     }
 }
 

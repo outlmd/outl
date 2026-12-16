@@ -250,6 +250,50 @@ Load-bearing notes a contributor needs:
   The key map is chrome, so it lives in `components/block-date-pick.ts`, never in `@outl/shared/date-picker`.
   What each key does: [`docs/desktop-ux.md`](desktop-ux.md#inline-autocomplete-popups).
 
+### A blur from outside outl
+
+A blur the user caused ends the edit, as it always has.
+A blur from outside outl saves the draft through `onSaveDraft` and stays in the block.
+`components/block-blur.ts` owns the call, and the save keeps the commit's `raw !== wire` rule (#213).
+
+**Who caused it** is three questions, in order (`blurIsExternal`):
+
+1. `document.hasFocus()` false: the window lost focus (`Cmd+Tab`), so it is external.
+2. A `relatedTarget`: outl moved focus somewhere named, so it is the user's.
+3. A pointer or key input **in the same task**: a click blurs inside its own `mousedown`, and `Esc` calls `blur()` inside its own `keydown` (`chrome-handlers.ts`), so it is the user's.
+   Anything else is external.
+
+The case that bought it was measured, not assumed.
+Clicking a suggestion in LanguageTool for Desktop's card **does not** take focus from the window: `hasFocus()` stays true.
+LanguageTool blurs the textarea through the Accessibility API, with no `relatedTarget` and no input in the page, puts focus back about 1 ms later, and types the correction as a key event.
+Committing on that blur unmounted the textarea, so the typed text had nowhere to go.
+A "did the window lose focus" check alone misses it, which is why rule 3 exists.
+
+**The task, not a time window.**
+The input flag clears on the next macrotask, so a blur caused by the input runs in the same task and an Accessibility-driven blur arrives in one of its own.
+That holds on a slow machine, where a millisecond threshold would not.
+
+**A misread blur cannot strand the editor.**
+After an in-window external blur, focus has `REFOCUS_DEADLINE_MS` (1 s) to come back to the textarea.
+If it does not, the edit ends the way it used to, so the keyboard is never somewhere else while a block sits in Insert.
+`Cmd+Tab` arms no deadline: coming back hands the caret back on its own.
+
+What changed for whoever stood on "a blur leaves the block":
+
+- **The save does not apply the reply** (`components/outline-commit.ts`).
+  Re-rendering the outline would remount the textarea under the assistant.
+  `wire` stays stale as a result, so a second save sends the same text again, which `edit_text` answers with no op.
+  Plugin `onOp` hooks wait for the commit, whose sweep picks up every op since the last.
+- **A save that comes back with `dropped_edit` ends the edit.**
+  The block left the tree meanwhile and the backend kept the text in a new block; staying would re-target the next commit and keep the text twice.
+- **`onSaveDraft` is optional, and a host without it commits as before.**
+  `BacklinkRowEditor` omits it: an external blur still saves there, it just leaves the row.
+- **The foreground refresh waits for the user to leave the block** (`foregroundRefreshPending` in `AppShell.tsx`).
+  It used to run on every return because the blur had already ended the edit; it now owes a page re-read on the edit → idle transition, never the full replay a peer reload pays for.
+
+Nets: `BlockRow.window-blur.test.tsx` covers both external blurs, a click, `Esc` and a moved focus still leaving, the ghost-op rule, the deadline both ways and the host without `onSaveDraft`.
+`outline-commit.test.ts` pins that the reply is not applied and that `dropped_edit` ends the edit.
+
 ### Vim parity (Normal + Visual)
 
 Chord list: [`docs/shortcuts.md`](shortcuts.md) — don't duplicate it here.

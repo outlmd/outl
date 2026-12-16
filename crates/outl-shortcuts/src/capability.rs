@@ -434,6 +434,15 @@ pub enum Capability {
     /// only. The chord that flips it on the terminal is
     /// `Action::TogglePluginPageView`; this row is the capability.
     PluginPageView,
+
+    /// A third-party writing assistant (LanguageTool, Grammarly) can
+    /// read the text of the block being edited and correct it in place.
+    ///
+    /// On the desktop that works through the macOS Accessibility API,
+    /// so it is the assistant's reach into the app that counts, not a
+    /// feature of the app. On mobile the keyboard does the job; a
+    /// terminal exposes no text field at all.
+    WritingAssistants,
 }
 
 impl Capability {
@@ -483,6 +492,7 @@ impl Capability {
         Capability::JournalStream,
         Capability::RecoverFailedWorkspaceOpen,
         Capability::PluginPageView,
+        Capability::WritingAssistants,
     ];
 }
 
@@ -494,7 +504,7 @@ mod tests {
     /// what makes forgetting impossible: it will not compile once a
     /// new variant exists until this function's `match` grows an arm
     /// for it too.
-    const EXPECTED_37: usize = 37;
+    const EXPECTED_38: usize = 38;
 
     fn name(cap: Capability) -> &'static str {
         match cap {
@@ -535,6 +545,7 @@ mod tests {
             Capability::JournalStream => "JournalStream",
             Capability::RecoverFailedWorkspaceOpen => "RecoverFailedWorkspaceOpen",
             Capability::PluginPageView => "PluginPageView",
+            Capability::WritingAssistants => "WritingAssistants",
         }
     }
 
@@ -551,9 +562,9 @@ mod tests {
         );
         assert_eq!(
             names.len(),
-            EXPECTED_37,
-            "Capability::ALL has {} entries but the enum has {EXPECTED_37} variants \
-             : add the new variant to Capability::ALL (and bump EXPECTED_37)",
+            EXPECTED_38,
+            "Capability::ALL has {} entries but the enum has {EXPECTED_38} variants \
+             : add the new variant to Capability::ALL (and bump EXPECTED_38)",
             names.len(),
         );
     }

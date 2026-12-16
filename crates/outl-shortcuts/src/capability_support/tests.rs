@@ -158,7 +158,7 @@ fn every_client_declares_support_for_every_capability() {
             let _ = s.get(client);
         }
     }
-    assert_eq!(Capability::ALL.len(), 37, "Capability::ALL changed size");
+    assert_eq!(Capability::ALL.len(), 38, "Capability::ALL changed size");
 }
 
 #[test]

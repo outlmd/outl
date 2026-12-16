@@ -294,13 +294,15 @@ export function AppShell() {
     await refreshStats();
   }
 
-  // Drain a peer reload that was deferred because the user was editing, the
-  // moment they leave edit mode. Guarded so it only fires on the edit→idle
-  // transition, and only when a reload is actually pending.
+  // On the edit→idle transition, drain what was deferred: a peer reload,
+  // else a foreground refresh (a Cmd+Tab no longer leaves the block), which
+  // owes a page re-read, never a full op-log replay (invariant 15).
+  let foregroundRefreshPending = false;
   createEffect(() => {
-    if (!isEditing() && peerChangePending && !peerChangeInFlight) {
-      void onPeerChange();
-    }
+    if (isEditing()) return;
+    if (peerChangePending && !peerChangeInFlight) void onPeerChange();
+    else if (foregroundRefreshPending) void refreshActivePage();
+    foregroundRefreshPending = false;
   });
 
   /**
@@ -430,14 +432,15 @@ export function AppShell() {
     // the desktop — none of them can boot a workspace, so they write a
     // file and this drains it.
     //
-    // The refresh is skipped while the user is in a block, for the reason
+    // The refresh waits while the user is in a block, for the reason
     // `onPeerChange` defers: re-applying a view re-materializes the
     // outline under the cursor. The capture is already in the op log
-    // either way, and the next refresh shows it.
+    // either way, and leaving the block runs the refresh it was owed.
     installForegroundRefresh({
       pull: async () => {
         await initialNav.catch(() => undefined);
-        if (!isEditing()) await refreshActivePage();
+        if (isEditing()) foregroundRefreshPending = true;
+        else await refreshActivePage();
       },
       notify: setError,
     });

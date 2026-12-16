@@ -21,6 +21,16 @@ export interface BlockCallbacks {
   onStartEdit: (id: string) => void;
   /** Commit the current edit. Called on Esc / blur / structural ops. */
   onCommit: (id: string, text: string) => Promise<void>;
+  /**
+   * Persist the draft **without** leaving edit mode. Called on a blur from
+   * outside outl (Cmd+Tab, or a writing assistant such as LanguageTool
+   * taking focus to type a correction), where leaving unmounted the
+   * textarea the correction was typed into. See `./block-blur`.
+   *
+   * Optional: a host without it keeps the commit-and-leave answer, so a
+   * draft is never left unsaved behind another app.
+   */
+  onSaveDraft?: (id: string, text: string) => Promise<void>;
   /** Enter pressed → commit + create a sibling below + focus it. */
   onEnter: (id: string, text: string, caretChars: number) => Promise<void>;
   /**
@@ -148,6 +158,10 @@ export interface BlockCallbacks {
  * every paste to the webview's own literal splice, the same early return
  * a code fence already takes, and the spliced text still commits through
  * whatever `onCommit` is.
+ *
+ * `onSaveDraft` is optional for the opposite reason: omitting it keeps
+ * the old answer (a window blur commits and leaves), which still saves.
+ * A backlink row omits it.
  */
 export type EditorCallbacks = Pick<
   BlockCallbacks,
@@ -163,7 +177,7 @@ export type EditorCallbacks = Pick<
   | "onDeleteEmpty"
   | "onRunPluginCommand"
 > &
-  Partial<Pick<BlockCallbacks, "onPasteMarkdown" | "onPastePlain">>;
+  Partial<Pick<BlockCallbacks, "onPasteMarkdown" | "onPastePlain" | "onSaveDraft">>;
 
 /**
  * The subset of {@link BlockCallbacks} that `<BlockBody />` asks for —

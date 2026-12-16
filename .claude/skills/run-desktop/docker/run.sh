@@ -12,7 +12,10 @@ unset GTK_IM_MODULE
 # 1. An X server with a keymap, and a window manager. Without a WM the
 #    window maps but never takes input focus, so nothing reacts.
 mkdir -p /tmp/xdg && chmod 700 /tmp/xdg
-pgrep -f '[X]vfb' >/dev/null || { Xvfb :99 -screen 0 1600x1000x24 -nolisten tcp & sleep 2; }
+# Every daemon started here writes to a file: one left on this exec's
+# stdout keeps `docker exec` from reaching EOF, and a fresh container's
+# first battery run hung on Xvfb exactly like the app note below.
+pgrep -f '[X]vfb' >/dev/null || { Xvfb :99 -screen 0 1600x1000x24 -nolisten tcp >/tmp/xvfb.log 2>&1 & sleep 2; }
 pgrep -f '[m]atchbox-window-manager' >/dev/null || \
   { matchbox-window-manager -use_titlebar no >/tmp/wm.log 2>&1 & sleep 1; }
 
