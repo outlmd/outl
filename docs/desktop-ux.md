@@ -502,6 +502,22 @@ A zoom is honoured: the walk covers the rows on screen, so the caret cannot leav
 The decision is `@outl/shared/caret-nav`, shared with mobile and mirroring the TUI, so the keystroke means the same thing on all three.
 One shared limit: a *line* is a logical `\n` line, never a soft-wrapped visual one, so `↑` from the middle of a long wrapped block steps to the previous block instead of to the row above it.
 
+## Writing assistants (LanguageTool, Grammarly)
+
+A block being edited is a plain text field to macOS, so a writing assistant that reads other apps through the Accessibility API can check it and apply its fixes.
+outl registers nothing with them and needs nothing from them.
+
+- **Grammarly** checks every app unless you turn it off for one, so it works in outl as is.
+- **LanguageTool** checks only the apps on a list it ships, and outl (`app.outl.desktop`) is not on it yet, so it does not check outl.
+  Once an app is on that list, its Settings → **Active apps** is where it is turned on.
+
+Taking focus from outside outl does not end the edit.
+Picking a suggestion in LanguageTool's card moves focus away from the block for a moment and then types the correction, and leaving the block there lost the correction.
+Switching apps with `Cmd+Tab` is the same case: the draft is saved, the block stays open, and coming back puts the caret where it was.
+A click elsewhere in outl, `Esc` and every structural key still leave the block as before.
+
+How the two kinds of blur are told apart: [`docs/desktop-keybindings.md` → A blur from outside outl](desktop-keybindings.md#a-blur-from-outside-outl).
+
 ## Inline autocomplete popups
 
 `BlockEditor` hosts five popups, and only one is ever open at a time.

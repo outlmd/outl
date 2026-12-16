@@ -153,6 +153,12 @@ It refuses instead of writing the text somewhere else, and the editor stays open
 Open the source page from the group title and check.
 The rules are in [Editing a backlink where it is cited](client-backlinks.md#editing-a-backlink-where-it-is-cited).
 
+**LanguageTool does not underline anything in outl.**
+LanguageTool checks only the apps on a list it ships, and outl is not on it yet.
+That list is LanguageTool's to change, not outl's.
+Grammarly needs nothing: it checks every app unless you turn it off for one.
+More in [Writing assistants](desktop-ux.md#writing-assistants-languagetool-grammarly).
+
 **A mermaid diagram shows as code.**
 Diagrams are off in Settings, or the diagram source does not parse.
 Check Settings, Diagrams.

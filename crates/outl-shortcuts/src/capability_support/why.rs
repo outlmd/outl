@@ -327,3 +327,14 @@ pub const MOBILE_OPEN_FAILURE_NEEDS_RELAUNCH: &str =
 pub const TUI_TEXT_VIEWS_ONLY: &str =
     "The terminal shows a plugin's text views only. A rich view shows a note instead; open \
      the page in the desktop or mobile app to see it.";
+
+/// A terminal draws the block as characters, so no assistant can find a
+/// text field to read or correct.
+pub const TUI_NO_TEXT_FIELD_FOR_ASSISTANTS: &str =
+    "A terminal shows the block as characters, not as a text field, so writing assistants \
+     cannot read or correct it. Edit the block in the desktop app.";
+
+/// On a phone the keyboard owns correction, not the app.
+pub const MOBILE_KEYBOARD_DOES_THE_CORRECTING: &str =
+    "Corrections come from the phone's keyboard: its own spell check, or a keyboard app \
+     such as Grammarly's.";

@@ -1,4 +1,4 @@
-import { Show, createEffect, onMount } from "solid-js";
+import { Show, createEffect, onCleanup, onMount } from "solid-js";
 
 import { autoDeletePair, autoPairBracket } from "@outl/shared/autocomplete";
 import { caretExit, caretNavKey } from "@outl/shared/caret-nav";
@@ -16,6 +16,7 @@ import { moveOnce, setEditorOwnsHold } from "../lib/move-gate";
 import { readOsClipboard } from "../lib/os-clipboard";
 import { insertMoveFor } from "../lib/shortcuts";
 import { appState, setAppState } from "../lib/store";
+import { createBlurGuard } from "./block-blur";
 import type { EditorCallbacks } from "./block-callbacks";
 import { createBlockDatePick } from "./block-date-pick";
 import { createBlockSuggest } from "./block-suggest";
@@ -162,6 +163,21 @@ export function BlockEditor(props: {
     if (props.onLeave) props.onLeave();
     else setAppState("editingBlockId", null);
   }
+
+  // A blur from outside outl (Cmd+Tab, a writing assistant) saves and
+  // stays; see `./block-blur`. Same `raw !== wire` rule as `commit()` (#213).
+  const blurGuard = createBlurGuard({
+    textarea: () => textareaRef,
+    save: () => {
+      const save = props.cb.onSaveDraft;
+      if (!save) return undefined;
+      return async () => {
+        if (props.text() !== props.wireText()) await save(props.blockId, props.text());
+      };
+    },
+    commit: () => commit(),
+  });
+  onCleanup(blurGuard.dispose);
 
   async function handleKeydown(e: KeyboardEvent) {
     // An open `/date` picker owns its keys ahead of every chord below,
@@ -534,10 +550,11 @@ export function BlockEditor(props: {
           suggest.refresh();
         }}
         onSelect={() => suggest.refresh()}
-        onBlur={() => {
+        onBlur={(e) => {
           datePick.close();
-          void commit();
+          blurGuard.onBlur(e);
         }}
+        onFocus={blurGuard.onFocus}
         onKeyDown={handleKeydown}
         onBeforeInput={handleBeforeInput}
         onPaste={handlePaste}
