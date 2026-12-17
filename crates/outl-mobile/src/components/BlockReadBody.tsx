@@ -1,6 +1,6 @@
 import { Show, type JSX } from "solid-js";
 import type { BlockNode } from "@outl/shared/api/types";
-import type { EmbedMap, PageEmbedMap } from "@outl/shared/markdown";
+import type { BlockRefClickHandler, EmbedMap, PageEmbedMap } from "@outl/shared/markdown";
 import {
   BlockProperties,
   EmbeddedSubtree,
@@ -23,6 +23,8 @@ export interface BlockReadBodyProps {
    *  following a ref (see the body). */
   selectionMode?: boolean;
   onRefClick?: (target: string) => void;
+  /** Follow a resolved `((blk-…))` ref or `!((blk-…))` embed to its source. */
+  onBlockRefClick?: BlockRefClickHandler;
   onTagClick?: (tag: string) => void;
   /** External `[label](url)` link tap — opens in the system browser. */
   onLinkClick?: (href: string) => void;
@@ -66,7 +68,7 @@ export function BlockReadBody(props: BlockReadBodyProps): JSX.Element {
   // `stopPropagation` a tap when the handler is set, so
   // withholding it while selecting is what turns a tap
   // into "extend the range" instead of "follow this ref".
-  const tap = (h?: (v: string) => void) =>
+  const tap = <A extends unknown[]>(h?: (...a: A) => void) =>
     props.selectionMode ? undefined : h;
   // The viewport is locked against pinch (`index.html`), so a tap on a
   // block image is how its detail is reached: full screen, with pinch
@@ -121,6 +123,7 @@ export function BlockReadBody(props: BlockReadBodyProps): JSX.Element {
       <MarkdownTable
         table={props.block.table}
         onRefClick={tap(props.onRefClick)}
+        onBlockRefClick={tap(props.onBlockRefClick)}
         onTagClick={tap(props.onTagClick)}
         onLinkClick={tap(props.onLinkClick)}
       />
@@ -162,6 +165,7 @@ export function BlockReadBody(props: BlockReadBodyProps): JSX.Element {
           embeds={props.embeds}
           pageEmbeds={props.pageEmbeds}
           onRefClick={tap(props.onRefClick)}
+          onBlockRefClick={tap(props.onBlockRefClick)}
           onTagClick={tap(props.onTagClick)}
           onLinkClick={tap(props.onLinkClick)}
           onImageOpen={props.selectionMode ? undefined : openImageViewer}

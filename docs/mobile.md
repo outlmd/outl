@@ -191,8 +191,8 @@ Tap its checkbox to walk `TODO`, `DOING`, `DONE`, then back to a plain block.
 | `[[Page name]]` | Link to a page. Tapping it opens the page, and creates it if it does not exist yet. |
 | `[[2026-11-25]]` | Link to that day's journal. |
 | `#tag` | Same as a link to a page called `tag`. |
-| `((blk-…))` | Shows the text of another block. Copy the handle with **Copy block ref** in the long-press menu. |
-| `!((blk-…))` | Embeds that block with its children. Use **Copy block embed**. |
+| `((blk-…))` | Shows the text of another block. Copy the handle with **Copy block ref** in the long-press menu. Tap it to open the source page on that block. |
+| `!((blk-…))` | Embeds that block with its children. Use **Copy block embed**. Tap it to open the source page on that block. |
 | `[label](https://…)` | Opens in the system browser. Only `http`, `https` and `mailto` open. |
 
 Every page lists what links to it under **Linked from**.

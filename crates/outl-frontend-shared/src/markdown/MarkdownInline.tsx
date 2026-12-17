@@ -10,22 +10,13 @@ import {
   isImagePath,
   isSafeHttpUrl,
 } from "../links";
+import { BlockRefToken, type BlockRefClickHandler } from "./BlockRefToken";
 import { imageOpenAttrs, type ImageOpenHandler } from "./image-open";
 
 /** Resolved block content keyed by ref handle (`blk-XXXXXX`). Both
  *  `((…))` inline refs and `!((…))` embeds resolve through the same
  *  map — see {@link ResolvedBlock}. */
 export type EmbedMap = Record<string, ResolvedBlock>;
-
-/** Task glyph prefix for a resolved block's `status`
- *  (`"todo"`/`"doing"`/`"done"`), shared by the `blockref` and `embed`
- *  renders. Same glyphs the TUI draws. */
-function statusMark(status: ResolvedBlock["status"]): string {
-  if (status === "done") return "✓ ";
-  if (status === "doing") return "◐ ";
-  if (status === "todo") return "☐ ";
-  return "";
-}
 
 /**
  * Button affordances (role / tabindex / click + Enter/Space handlers) for
@@ -175,6 +166,10 @@ interface MarkdownInlineProps {
   /** Invoked when the user taps a block `<img>` (mobile's full-screen
    *  viewer). Omitted, the image is inert and the tap is the row's. */
   onImageOpen?: ImageOpenHandler;
+  /** Invoked when the user follows a resolved `((blk-…))` ref or
+   *  `!((blk-…))` embed. Omitted, the token is display only and the click
+   *  reaches the row. Orphan handles never fire it. */
+  onBlockRefClick?: BlockRefClickHandler;
 }
 
 /**
@@ -233,6 +228,7 @@ function MarkdownTokens(props: MarkdownInlineProps): JSX.Element {
                   embeds={props.embeds}
                   pageEmbeds={props.pageEmbeds}
                   onImageOpen={props.onImageOpen}
+                  onBlockRefClick={props.onBlockRefClick}
                 />
               </span>
             );
@@ -249,6 +245,7 @@ function MarkdownTokens(props: MarkdownInlineProps): JSX.Element {
                   embeds={props.embeds}
                   pageEmbeds={props.pageEmbeds}
                   onImageOpen={props.onImageOpen}
+                  onBlockRefClick={props.onBlockRefClick}
                 />
               </span>
             );
@@ -265,6 +262,7 @@ function MarkdownTokens(props: MarkdownInlineProps): JSX.Element {
                   embeds={props.embeds}
                   pageEmbeds={props.pageEmbeds}
                   onImageOpen={props.onImageOpen}
+                  onBlockRefClick={props.onBlockRefClick}
                 />
               </span>
             );
@@ -281,6 +279,7 @@ function MarkdownTokens(props: MarkdownInlineProps): JSX.Element {
                   embeds={props.embeds}
                   pageEmbeds={props.pageEmbeds}
                   onImageOpen={props.onImageOpen}
+                  onBlockRefClick={props.onBlockRefClick}
                 />
               </mark>
             );
@@ -488,67 +487,20 @@ function MarkdownTokens(props: MarkdownInlineProps): JSX.Element {
                 </span>
               </Show>
             );
-          case "blockref": {
-            // `((blk-XXXXXX))` inline ref. When the handle resolves
-            // (host passed `embeds`), render the source block's text
-            // Roam-style — an inline reference, not the raw handle.
-            // Orphan handles (unresolved) keep the neutral chip so a
-            // dangling ref is still visible. Display-only: the issue
-            // (#147) is the render layer; no onClick is added here.
-            // Read inside `<Show when>`, never as a `const` here: this
-            // callback runs once per token, and the resolve lands a
-            // round-trip after the row is mounted. A const captured the
-            // map as it was at mount and the handle stayed raw.
+          // `((blk-XXXXXX))` refs and `!((blk-XXXXXX))` embeds. Resolution
+          // (#147) draws the source text; following it to the source block
+          // is #562 and is `onBlockRefClick`. Orphan handles stay inert.
+          case "blockref":
+          case "embed":
             return (
-              <Show
-                when={props.embeds?.[tok.value]}
-                fallback={
-                  <span class="rounded bg-(--color-outl-border)/30 px-1 font-mono text-[length:calc(13px*var(--outl-type-scale,1))] text-(--color-outl-fg-dim)">
-                    {tok.value}
-                  </span>
-                }
-              >
-                {(resolved) => {
-                  const mark = () => statusMark(resolved().status);
-                  return (
-                    <Show
-                      when={variant() === "inline"}
-                      fallback={
-                        <span class="rounded-md bg-(--color-outl-accent)/12 px-1.5 py-0.5 text-[length:calc(15px*var(--outl-type-scale,1))] font-medium text-(--color-outl-accent)">
-                          {mark()}
-                          {resolved().text}
-                        </span>
-                      }
-                    >
-                      <span class="text-(--color-outl-ref-link-fg)">
-                        {mark()}
-                        {resolved().text}
-                      </span>
-                    </Show>
-                  );
-                }}
-              </Show>
+              <BlockRefToken
+                kind={tok.kind}
+                handle={tok.value}
+                inline={variant() === "inline"}
+                embeds={() => props.embeds}
+                onBlockRefClick={props.onBlockRefClick}
+              />
             );
-          }
-          case "embed": {
-            return (
-              <Show
-                when={props.embeds?.[tok.value]}
-                fallback={
-                  <span class="rounded bg-(--color-outl-accent)/12 px-1 font-mono text-[length:calc(13px*var(--outl-type-scale,1))] text-(--color-outl-accent)">
-                    !{tok.value}
-                  </span>
-                }
-              >
-                {(resolved) => (
-                  <span class="rounded bg-(--color-outl-accent)/8 px-1 py-0.5 text-[length:calc(13px*var(--outl-type-scale,1))] text-(--color-outl-fg)">
-                    ↳ {statusMark(resolved().status)}
-                    {resolved().text}
-                  </span>
-                )}
-              </Show>
-            );
-          }
           case "pageembed":
             // `![[page]]` — the page-level embed. One line here (the
             // target's title, or the literal when it did not resolve);

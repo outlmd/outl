@@ -5,6 +5,7 @@ import type { BlockNode, PageView } from "@outl/shared/api/types";
 const commands = vi.hoisted(() => ({
   openJournalFor: vi.fn(),
   openPageBySlug: vi.fn(),
+  openRef: vi.fn(),
 }));
 vi.mock("@outl/shared/api/commands", () => commands);
 
@@ -195,5 +196,38 @@ describe("createBacklinkLanding", () => {
     const { d, l } = setup();
     await l.jump(link({ source_page: null }));
     expect(d.openView).not.toHaveBeenCalled();
+  });
+});
+
+describe("jumpToBlock (#562)", () => {
+  const ref = { page_slug: "src", block_id: "cite" };
+
+  it("opens by page slug through openRef, never a handle, and lands on the block", async () => {
+    commands.openRef.mockResolvedValue(flat());
+    const { d, l } = setup();
+    await l.jumpToBlock(ref);
+    expect(commands.openRef).toHaveBeenCalledWith("src");
+    expect(commands.openPageBySlug).not.toHaveBeenCalled();
+    expect(d.unfold).not.toHaveBeenCalled();
+    expect(d.openView).toHaveBeenCalledTimes(1);
+    expect(d.reveal).toHaveBeenCalledWith("cite");
+    expect(landedMarks.isSaved("cite")).toBe(true);
+  });
+
+  it("unfolds only when a fold is in the way", async () => {
+    commands.openRef.mockResolvedValue(folded());
+    const { d, l } = setup();
+    d.unfold.mockResolvedValue(flat());
+    await l.jumpToBlock(ref);
+    expect(d.unfold).toHaveBeenCalledTimes(1);
+    expect(d.reveal).toHaveBeenCalledWith("cite");
+  });
+
+  it("says so when the block is gone", async () => {
+    commands.openRef.mockResolvedValue(view("src", [node("other")], "pg-src"));
+    const { d, l } = setup();
+    await l.jumpToBlock(ref);
+    expect(d.notify).toHaveBeenCalledWith(expect.stringContaining("no longer on"));
+    expect(d.reveal).not.toHaveBeenCalled();
   });
 });

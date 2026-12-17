@@ -226,6 +226,8 @@ Where a paste lands and what it converts: [Paste](paste.md#paste-after-the-selec
 **Right-click a bullet** for **Copy block ref** and **Copy block embed**.
 A ref, `((blk-…))`, links to the block.
 An embed, `!((blk-…))`, shows the block's content wherever you paste it.
+Click a resolved ref or embed (outside edit mode) to open the source page with that block selected.
+A ref whose block no longer resolves stays plain text and does nothing.
 A block you created a moment ago may not have a handle yet: wait a second and retry.
 
 **Attach a file.**

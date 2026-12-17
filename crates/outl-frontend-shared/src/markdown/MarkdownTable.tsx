@@ -4,6 +4,7 @@ import type { ColumnAlign, TableView } from "../api/table";
 import type { InlineToken } from "../api/types";
 import { MarkdownInline, type EmbedMap } from "./MarkdownInline";
 import type { PageEmbedMap } from "./PageEmbed";
+import type { BlockRefClickHandler } from "./BlockRefToken";
 
 /**
  * Render a block whose whole text is a markdown table as an HTML
@@ -37,6 +38,7 @@ export interface MarkdownTableProps {
   /** Passed through to every cell. See `MarkdownInline`'s `variant`. */
   variant?: "pill" | "inline";
   onRefClick?: (target: string) => void;
+  onBlockRefClick?: BlockRefClickHandler;
   onTagClick?: (tag: string) => void;
   onLinkClick?: (href: string) => void;
   embeds?: EmbedMap;
@@ -80,6 +82,7 @@ export function MarkdownTable(props: MarkdownTableProps): JSX.Element {
       tokens={tokens}
       variant={props.variant}
       onRefClick={props.onRefClick}
+      onBlockRefClick={props.onBlockRefClick}
       onTagClick={props.onTagClick}
       onLinkClick={props.onLinkClick}
       embeds={props.embeds}

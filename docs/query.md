@@ -230,6 +230,7 @@ In the TUI a result row is a block whose whole text is one `!((blk-…))` embed 
 `Ctrl+T` on such a row cycles the **source** block's task state (`none → TODO → DOING → DONE → none`) rather than prefixing the token itself — prefixing it would turn the reference into `TODO !((blk-…))` and destroy it.
 The source page is saved through the normal reconcile path (stable IDs), then the page's auto-run blocks re-run against the freshly-patched index, so the list reflects the change on the spot: a `status: todo` query drops a just-completed item without a reload.
 `Enter` on a result row is unchanged — it opens the source page and lands the cursor on the referenced block.
+On desktop and mobile, a click or tap on a result row does the same: it opens the source page with the block selected.
 
 ## When something looks wrong
 

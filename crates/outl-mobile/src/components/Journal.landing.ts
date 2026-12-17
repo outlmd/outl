@@ -20,8 +20,8 @@
  *    other path while we awaited;
  * 5. paint **once** (`openView`), then scroll and mark on the next frame.
  */
-import type { Backlink, PageMeta, PageView } from "@outl/shared/api/types";
-import { openJournalFor, openPageBySlug } from "@outl/shared/api/commands";
+import type { Backlink, PageMeta, PageView, ResolvedBlock } from "@outl/shared/api/types";
+import { openJournalFor, openPageBySlug, openRef } from "@outl/shared/api/commands";
 import { keepOpenedNotices, landingTarget, needsUnfold } from "@outl/shared/outline";
 
 import { landedMarks } from "../lib/landed";
@@ -65,15 +65,41 @@ export function createBacklinkLanding(deps: LandingDeps) {
   async function jump(link: LandingLink): Promise<void> {
     const source = link.source_page;
     if (!source) return;
+    await land(
+      () => openPage(source.slug, source.kind),
+      link.ancestors.at(-1)?.id,
+      link.block_id,
+    );
+  }
+
+  /**
+   * Follow a resolved `((blk-…))` ref or `!((blk-…))` embed (#562) to its
+   * source block. Opens by `page_slug` through `openRef`, the door the
+   * Tasks sheet uses (it picks journal vs page), never by the handle.
+   */
+  async function jumpToBlock(
+    resolved: Pick<ResolvedBlock, "page_slug" | "block_id">,
+  ): Promise<void> {
+    await land(
+      () => deps.withError(() => openRef(resolved.page_slug)),
+      resolved.block_id,
+      resolved.block_id,
+    );
+  }
+
+  async function land(
+    open: () => Promise<PageView | undefined>,
+    crumbId: string | undefined,
+    blockId: string,
+  ): Promise<void> {
     const mine = ++seq;
     const from = deps.currentPageId();
     const stale = () => mine !== seq || deps.currentPageId() !== from;
 
-    const opened = await openPage(source.slug, source.kind);
+    const opened = await open();
     if (!opened || mine !== seq) return;
 
-    const crumbId = link.ancestors.at(-1)?.id;
-    const landing = landingTarget(opened.outline, crumbId, link.block_id);
+    const landing = landingTarget(opened.outline, crumbId, blockId);
     let shown = opened;
     let hidden = false;
     if (landing && needsUnfold(opened.outline, landing)) {
@@ -106,5 +132,5 @@ export function createBacklinkLanding(deps: LandingDeps) {
     });
   }
 
-  return { jump };
+  return { jump, jumpToBlock };
 }

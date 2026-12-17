@@ -1,3 +1,4 @@
+import type { BlockRefClickHandler } from "@outl/shared/markdown";
 import {
   For,
   Show,
@@ -73,6 +74,7 @@ export interface JournalStreamProps {
     "editingId" | "openView" | "applyView" | "commitEdit" | "startEdit" | "toggleTodo" | "report"
   >;
   onRefClick?: (target: string) => void;
+  onBlockRefClick?: BlockRefClickHandler;
   onTagClick?: (tag: string) => void;
   onLinkClick?: (href: string) => void;
 }
@@ -348,6 +350,7 @@ export function JournalStream(props: JournalStreamProps): JSX.Element {
                   pageEmbeds={refs.pageEmbeds()}
                   onActivate={(id, intent) => focusDay(p.slug, id, intent)}
                   onRefClick={props.onRefClick}
+                  onBlockRefClick={props.onBlockRefClick}
                   onTagClick={props.onTagClick}
                   onLinkClick={props.onLinkClick}
                 />

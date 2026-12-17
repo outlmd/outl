@@ -1279,7 +1279,7 @@ export function Journal() {
         <JournalDays
           enabled={streamOn} scroller={() => mainEl} view={view} todaySlug={dayNav.today}
           focus={{ editingId, openView, applyView, commitEdit, startEdit, toggleTodo: (id) => void blockOps.toggleTodo(id), report: (m) => setError(m) }}
-          onRefClick={handleRefClick} onTagClick={handleTagClick} onLinkClick={handleLinkClick}
+          onRefClick={handleRefClick} onBlockRefClick={(_h, r) => void backlinkLanding.jumpToBlock(r)} onTagClick={handleTagClick} onLinkClick={handleLinkClick}
           live={() => (<>
         {/* The page's own `key:: value` metadata (`icon::`, `type::`),
             which lived only in the `.md` and the TUI before. Same
@@ -1384,7 +1384,7 @@ export function Journal() {
                   onOpenProperties={(id) =>
                     setPropertiesTarget({ blockId: id, scope: "block" })
                   }
-                  onRefClick={handleRefClick}
+                  onRefClick={handleRefClick} onBlockRefClick={(_h, r) => void backlinkLanding.jumpToBlock(r)}
                   onTagClick={handleTagClick}
                   onLinkClick={handleLinkClick}
                   onPasteMarkdown={blockOps.pasteMarkdownAt}

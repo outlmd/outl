@@ -29,7 +29,7 @@ import { applyPageState, resolveBacklinkTransclusions } from "../lib/page-view";
 import { trackBacklinks } from "../lib/backlinks-fetch";
 import { backlinksFilterActive, backlinksTotal } from "../lib/backlinks-filter";
 import { appState, setAppState } from "../lib/store";
-import { openBacklinkContext } from "../lib/backlink-jump";
+import { openBacklinkContext, openBlockRefSource } from "../lib/backlink-jump";
 import { BacklinkRowItem } from "./BacklinkRow";
 import { BacklinksHeader } from "./BacklinksHeader";
 import type { BodyCallbacks } from "./block-callbacks";
@@ -257,6 +257,7 @@ export function InlineBacklinks() {
       onRunCodeBlock: (id) => runBacklinkCodeBlock(link, id),
       onOpenPage: (slug) => void handleOpenPage(slug),
       onRefClick: (target) => void handleRefClick(target),
+      onBlockRefClick: (_handle, resolved) => void openBlockRefSource(resolved),
       onTagClick: handleTagClick,
       onLinkClick: handleLinkClick,
     };

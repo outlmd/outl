@@ -10,6 +10,7 @@ import {
   handleRefClick,
   handleTagClick,
 } from "../lib/outline-navigation";
+import { openBlockRefSource } from "../lib/backlink-jump";
 import type { BodyCallbacks } from "./block-callbacks";
 import { BlockBody } from "./BlockBody";
 import { todoBulletClass, todoBulletGlyph } from "./todo-bullet";
@@ -42,6 +43,7 @@ export function StreamPreviewRow(props: {
     onRunCodeBlock: async (id) => props.onActivate(id, "focus"),
     onOpenPage: (slug) => void handleOpenPage(slug),
     onRefClick: (target) => void handleRefClick(target),
+    onBlockRefClick: (_handle, resolved) => void openBlockRefSource(resolved),
     onTagClick: handleTagClick,
     onLinkClick: handleLinkClick,
   };

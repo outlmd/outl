@@ -1,6 +1,6 @@
 import { Show, onCleanup } from "solid-js";
 import type { BlockNode } from "@outl/shared/api/types";
-import type { EmbedMap, PageEmbedMap } from "@outl/shared/markdown";
+import type { BlockRefClickHandler, EmbedMap, PageEmbedMap } from "@outl/shared/markdown";
 import { QuoteWrap, isBlockQuoted } from "@outl/shared/markdown";
 import type { CaretExit } from "@outl/shared/caret-nav";
 import { createLongPress } from "../lib/long-press";
@@ -69,6 +69,7 @@ export function BlockBody(props: {
   onFocusBlock?: () => void;
   onLongPress: () => void;
   onRefClick?: (target: string) => void;
+  onBlockRefClick?: BlockRefClickHandler;
   onTagClick?: (tag: string) => void;
   /** External `[label](url)` link tap — opens in the system browser. */
   onLinkClick?: (href: string) => void;
@@ -248,6 +249,7 @@ export function BlockBody(props: {
                   block={props.block}
                   selectionMode={props.selectionMode}
                   onRefClick={props.onRefClick}
+                  onBlockRefClick={props.onBlockRefClick}
                   onTagClick={props.onTagClick}
                   onLinkClick={props.onLinkClick}
                   onOpenProperties={props.onOpenProperties}

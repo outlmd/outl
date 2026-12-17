@@ -59,6 +59,7 @@ import {
   applyViewIfShown,
   clearEditingIfStill,
 } from "../lib/view-guard";
+import { openBlockRefSource } from "../lib/backlink-jump";
 import { installPageChangeEffect } from "../lib/page-change";
 import { createCaretNavOps } from "./outline-caret-nav";
 import { createCommitOps } from "./outline-commit";
@@ -331,6 +332,7 @@ export function OutlineView() {
       return setBlockProperty(page, blockId, key, value).then((view) => void applyViewIfShown(view));
     },
     onRefClick: handleRefClick,
+    onBlockRefClick: (_handle, resolved) => void openBlockRefSource(resolved),
     onTagClick: handleTagClick,
     onLinkClick: handleLinkClick,
     onOpenPage: handleOpenPage,
