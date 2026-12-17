@@ -92,6 +92,21 @@ pub(crate) fn push_property_row(
     push_wrapped(guides, head, content, text_width, None, out);
 }
 
+/// ` N` for a block cited by `N` other blocks, dim, to end its last row.
+///
+/// `None` for a block nobody cites, and while the workspace index is
+/// still building: the count is not known yet, which is not zero, and
+/// a wrong number is worse than none. A hash lookup in the in-memory
+/// index per drawn block, so it costs nothing on a frame. What "cited"
+/// means is `outl_actions::block_ref_counts`'.
+pub(crate) fn ref_count_span(app: &App, id: outl_core::id::NodeId) -> Option<Span<'static>> {
+    if app.has_pending_index() {
+        return None;
+    }
+    let n = outl_actions::block_ref_counts(&app.index, &[id]).remove(&id)?;
+    Some(Span::styled(format!(" {n}"), app.theme.dim))
+}
+
 /// Fold indicator drawn before the bullet on the bullet row.
 ///
 /// `None` keeps a two-cell gap so leaf rows align with their parent

@@ -68,6 +68,11 @@ interface BlockRowProps {
    *  it, and a block that is nothing but the embed expands the page's
    *  top-level blocks under itself. */
   pageEmbeds?: PageEmbedMap;
+  /** Incoming citation count per block id (`Journal.embeds`'
+   *  `refCounts`). A block absent from it shows no count. */
+  refCounts?: Record<string, number>;
+  /** The count at the end of a row was tapped: list what cites `id`. */
+  onOpenRefs?: (id: string) => void;
   onTextareaMount?: (el: HTMLTextAreaElement) => void;
   /**
    * Called when the user pastes outline-shaped markdown into this
@@ -186,6 +191,10 @@ export function BlockRow(props: BlockRowProps): JSX.Element {
           onOpenProperties={props.onOpenProperties}
           embeds={props.embeds}
           pageEmbeds={props.pageEmbeds}
+          refCount={props.refCounts?.[props.block.id]}
+          onOpenRefs={
+            props.onOpenRefs ? () => props.onOpenRefs!(props.block.id) : undefined
+          }
           onCaretExit={
             props.onCaretExit
               ? (exit) => props.onCaretExit!(props.block.id, exit)
@@ -273,6 +282,8 @@ export function BlockRow(props: BlockRowProps): JSX.Element {
                 onOpenProperties={props.onOpenProperties}
                 embeds={props.embeds}
                 pageEmbeds={props.pageEmbeds}
+                refCounts={props.refCounts}
+                onOpenRefs={props.onOpenRefs}
                 selectionMode={props.selectionMode}
                 selectionSet={props.selectionSet}
                 onSelectTap={props.onSelectTap}

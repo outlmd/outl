@@ -23,8 +23,10 @@
  * the shell, auto-run blocks and embed resolution in the outline.
  */
 
+import { blockRefCounts } from "@outl/shared/api/block-refs";
 import { resolveEmbeds, resolvePageEmbeds } from "@outl/shared/api/commands";
 import { hydrateSectionFolds, type FoldTicket } from "@outl/shared/section-fold";
+import { reconcile } from "solid-js/store";
 
 import type { BlockNode, PageView } from "@outl/shared/api/types";
 
@@ -99,12 +101,15 @@ function transclusionOps(): TransclusionOps {
     slug: () => appState.page?.slug,
     resolveEmbeds,
     resolvePageEmbeds,
+    blockRefCounts,
     // Merge, never replace: the "Linked from" rows resolve their own
     // handles into the same maps, and a page resolve that replaced them
     // would drop those until the next backlinks fetch.
     setEmbeds: (map, asked) => setAppState("embeds", answerPatch(map, asked)),
     setPageEmbeds: (map, asked) =>
       setAppState("pageEmbeds", answerPatch(map, asked)),
+    setBlockRefCounts: (map, asked) =>
+      setAppState("blockRefCounts", answerPatch(map, asked)),
   });
   return transclusions;
 }
@@ -140,6 +145,9 @@ export function applyPageState(view: PageView): void {
   }
   // A newer view of the page supersedes a read held back for the editor.
   discardHeldReconcile();
+  // Counts belong to the page they were asked on; a block id on the page
+  // being left would only linger as dead weight.
+  if (appState.page?.id !== view.page.id) setAppState("blockRefCounts", reconcile({}));
   if (view.projection_error) setAppState("lastError", view.projection_error);
   setAppState({
     page: view.page,

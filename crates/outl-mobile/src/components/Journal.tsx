@@ -129,6 +129,8 @@ import { PageRenameOverlays, createPageRename } from "./Journal.rename";
 import { BottomBar, type BottomTab } from "./BottomBar";
 import { WeekStrip } from "./WeekStrip";
 import { TasksSheet } from "./TasksSheet";
+import { BlockRefsSheet } from "./BlockRefsSheet";
+import { createBlockRefs } from "./Journal.blockRefs";
 import { CaptureSheet } from "./CaptureSheet";
 import { JournalEmptyPage, JournalLoadFailed, JournalStartWriting } from "./JournalEmpty";
 import { CHROME_TOUR_KEY, dismissedOnce, isBlankOutline } from "@outl/shared/polish";
@@ -454,6 +456,7 @@ export function Journal() {
   const dayNav = createDayNav({ view, editingId, openView, withError });
   const nav = createJournalNav({ view, focusBlockId, openView, setFocusBlockId });
   const backlinkLanding = createBacklinkLanding({ withError, unfold: unfoldAncestors, openView, notify, currentPageId: () => view()?.page.id });
+  const blockRefs = createBlockRefs({ jump: backlinkLanding.jump, notify });
   const capture = createCapture({ view, today: dayNav.today, applyView, withError, notify });
   // Renaming the page on screen, from its own title (`./Journal.rename`).
   const pageRename = createPageRename({ view, open: handlePickPage, notify, onError: setError });
@@ -1368,6 +1371,8 @@ export function Journal() {
                   depth={0}
                   embeds={refs.embeds()}
                   pageEmbeds={refs.pageEmbeds()}
+                  refCounts={refs.refCounts()}
+                  onOpenRefs={blockRefs.open}
                   editingId={editingId()}
                   draftText={draft}
                   onStartEdit={startEdit}
@@ -1468,6 +1473,7 @@ export function Journal() {
         onOpenTask={openTask}
       />
 
+      <BlockRefsSheet {...blockRefs.sheetProps} />
       <CaptureSheet
         open={captureOpen()}
         target={(() => {

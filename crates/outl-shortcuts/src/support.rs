@@ -323,6 +323,7 @@ pub fn support(action: Action) -> ClientSupport {
         // ── page operations ──────────────────────────────────────
         Action::DeletePage => row!(Full, Full, Full),
         Action::OpenBacklinkContext => row!(Full, Full, Missing(why::TAP_BREADCRUMB)),
+        Action::OpenBlockRefs => row!(Full, Full, Missing(why::TAP_REF_COUNT)),
 
         // ── reminders ────────────────────────────────────────────
         Action::InsertRemind => row!(Full, Full, Full),

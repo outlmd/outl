@@ -97,16 +97,7 @@ pub(super) fn walk_parsed<'a>(
         let keys = mentions_of(&node.text, from_template);
         if !keys.is_empty() {
             index.insert(
-                Backlink {
-                    block_id: node.id.clone(),
-                    block_text: node.text.clone(),
-                    todo: node.todo,
-                    source_page: Some(meta.clone()),
-                    source_block: shallow_parsed(node),
-                    source_block_path: path.clone(),
-                    ancestors: crumbs(ancestors),
-                    source_path: Some(source_path.to_path_buf()),
-                },
+                backlink_from_parsed(node, meta, source_path, path, ancestors),
                 keys,
                 capped_subtree(node),
             );
@@ -118,6 +109,28 @@ pub(super) fn walk_parsed<'a>(
     }
 }
 
+/// The [`Backlink`] row for one parsed block: shallow leaf, breadcrumb
+/// and location. The one place the from-disk shape is built, shared by
+/// the page-mention walk above and [`crate::block_refs`].
+pub(crate) fn backlink_from_parsed(
+    node: &OutlineNode,
+    meta: &PageMeta,
+    source_path: &Path,
+    path: &[usize],
+    ancestors: &[CrumbFrame<'_>],
+) -> Backlink {
+    Backlink {
+        block_id: node.id.clone(),
+        block_text: node.text.clone(),
+        todo: node.todo,
+        source_page: Some(meta.clone()),
+        source_block: shallow_parsed(node),
+        source_block_path: path.to_vec(),
+        ancestors: crumbs(ancestors),
+        source_path: Some(source_path.to_path_buf()),
+    }
+}
+
 /// The side-table entry for one citing block: its children copied down to
 /// [`crate::SUBTREE_MAX_DEPTH`] levels, `None` for a leaf.
 ///
@@ -126,7 +139,7 @@ pub(super) fn walk_parsed<'a>(
 /// then keeps — no parse, no tokenize, no lock. That is the difference
 /// from what #179 removed, which projected the subtree out of the
 /// `Workspace`.
-fn capped_subtree(node: &OutlineNode) -> Option<Arc<[OutlineNode]>> {
+pub(crate) fn capped_subtree(node: &OutlineNode) -> Option<Arc<[OutlineNode]>> {
     if node.children.is_empty() {
         return None;
     }

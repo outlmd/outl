@@ -282,6 +282,7 @@ Details, including SSH and tmux behaviour, are in [Clipboard](#clipboard).
 | `g r` / `g R` | Add `remind:: 9am` to the block / the "nag me" preset |
 | `g s` | Snooze this block's reminder one hour |
 | `g n` | Open the reminders list |
+| `g b` | List the blocks that cite this block (see [Block references](#what-the-page-looks-like)) |
 | `Ctrl+F` | Find text in this page (see [Finding and jumping](#finding-and-jumping)), the same as `/` |
 | `*` / `#` | Search the workspace for the word under the cursor (forward / backward) |
 | `n` / `N` | Next / previous match of the last search, page or workspace |
@@ -461,12 +462,13 @@ The complete list, with aliases, arguments, date inserters, plugin commands and 
 
 An overlay takes the keyboard until you close it.
 `Esc` always closes it and `Ctrl+C` still quits.
-Beyond the quick switcher, search and slash menu described above, there are five more:
+Beyond the quick switcher, search and slash menu described above, there are six more:
 
 | Overlay | Open it | What it is for |
 |---|---|---|
 | Property editor | `g p` | Browse and edit the block's `key:: value` pairs, or the page's |
 | Reminders | `g n` | Every `remind::` rule, with snooze |
+| Block references | `g b` | The blocks that cite the selected block, and a jump to each |
 | Sync panel | `:sync` | What each paired device is waiting for, and merged edits you can undo |
 | Trash | `:trash` | Everything you deleted, and the way back |
 | Date picker | `/date` in Insert | Pick a day on a month grid and insert its `[[YYYY-MM-DD]]` |
@@ -573,6 +575,10 @@ Open the page in the desktop or mobile app to see the diagram.
   An orphaned handle (the source is gone) is dimmed.
   `Enter` on one opens the source page and lands on the block.
   `ref ((x)) does not resolve` appears when the index cannot find it.
+  A block that other blocks cite ends its row with a dim count, such as `the plan 3`.
+  The count is the number of distinct citing blocks, and a block that cites it twice, or as `((blk-…))` and as `!((blk-…))`, counts once.
+  An uncited block shows nothing, and so does every block while the workspace index is still building, because the number is not known yet.
+  `g b` lists the citing blocks: [Block references](tui-overlays.md#block-references-g-b).
 - **Embeds** `!((blk-XXXXXX))`, on a block that holds only that token, show the source block and all its children read-only underneath, each row prefixed with `↳ `.
   Nesting stops at four levels, which also breaks any embed loop.
   `![[page]]` is the page-level version: a chip with the page's icon and title, and the page's top-level blocks expanded below when the block holds only the token.

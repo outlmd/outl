@@ -145,7 +145,9 @@ export function JournalStream(props: JournalStreamProps): JSX.Element {
 
   // The previews' `((ref))`s resolve through their own cache: the open
   // page's resolver is keyed to that page's slug and would drop them.
-  const refs = createEmbedResolver(() => "journal-stream");
+  const refs = createEmbedResolver(() => "journal-stream", {
+    refCounts: false, // preview rows draw no count; the live day is `Journal`'s
+  });
   createEffect(() => {
     refs.resolve(model.shown().flatMap((slug) => model.day(slug)?.view?.outline ?? []));
   });

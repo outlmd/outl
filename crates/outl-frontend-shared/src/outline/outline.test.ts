@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { BlockNode, InlineToken } from "../api/types";
 
 import {
+  collectBlockIds,
   collectBlockRefHandles,
   countDescendants,
   embedOnlyHandle,
@@ -560,5 +561,15 @@ describe("cycleTodo", () => {
   it("does not treat a word starting with TODO as a marker", () => {
     // The marker is `TODO ` with its trailing space; `TODOs` is prose.
     expect(cycleTodo("TODOs are piling up")).toBe("TODO TODOs are piling up");
+  });
+});
+
+describe("collectBlockIds", () => {
+  it("lists every id depth first, folded children included", () => {
+    const tree = [
+      { ...block("a"), children: [{ ...block("b"), collapsed: true, children: [block("c")] }] },
+      block("d"),
+    ];
+    expect(collectBlockIds(tree)).toEqual(["a", "b", "c", "d"]);
   });
 });

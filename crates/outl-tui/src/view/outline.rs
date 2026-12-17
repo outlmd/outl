@@ -15,7 +15,7 @@ use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use std::ops::Range;
 
-use crate::view::row_chrome::{push_body_indent, push_property_row, FoldMarker};
+use crate::view::row_chrome::{push_body_indent, push_property_row, ref_count_span, FoldMarker};
 
 /// The one-line hint a brand-new page shows under its empty bullet.
 ///
@@ -221,6 +221,10 @@ pub(crate) fn render_block(
         // refs show.
         app.find_highlight()
             .filter(|q| !editing_here && block_counts(&b.text, q)),
+        // The caret owns the row being typed in; the count is not drawn there.
+        block_id
+            .filter(|_| !editing_here)
+            .and_then(|id| ref_count_span(app, id)),
         out,
         text_width,
     );
@@ -313,6 +317,7 @@ pub(crate) fn emit_block_lines(
     fold: FoldMarker,
     app: &App,
     find: Option<&str>,
+    suffix: Option<Span<'static>>,
     out: &mut Vec<Line<'static>>,
     text_width: u16,
 ) {
@@ -360,7 +365,8 @@ pub(crate) fn emit_block_lines(
     let single_line_pretty = pretty && rows.len() == 1;
 
     let mut row_start = 0usize;
-    for row in &rows {
+    let last_row = rows.len().saturating_sub(1);
+    for (i, row) in rows.iter().enumerate() {
         let row_chars = row.text.chars().count();
         let row_sel = selection
             .as_ref()
@@ -470,6 +476,11 @@ pub(crate) fn emit_block_lines(
         if let Some(query) = find {
             let cell = cursor.map(|(col, _)| col);
             content = highlight_row(content, query, cell, &app.theme);
+        }
+        // Added after the find marks so a count is never highlighted, and
+        // before the wrap so it can never overflow the pane.
+        if i == last_row {
+            content.extend(suffix.clone());
         }
         push_wrapped(guides, head, content, text_width, cursor_cell, out);
     }

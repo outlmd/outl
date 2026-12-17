@@ -11,6 +11,8 @@ import { tokenize } from "./tokenize";
 
 export interface Seed {
   text: string;
+  /** A fixed block id, so another seed can cite it as `((blk-<id>))`. */
+  id?: string;
   children?: Seed[];
   /**
    * `key:: value` pairs, so the property line has something to draw.
@@ -43,6 +45,10 @@ export interface PageExtras {
 /** Seeds that carry a handle, so `resolve_embeds` can find their block. */
 const handleOf = new Map<string, BlockNode>();
 
+/** The block the incoming-reference count demo is about, and the handle seeds cite it by. */
+export const REF_DEMO_ID = "mock-refdemo";
+const REF_DEMO_HANDLE = `blk-${REF_DEMO_ID}`;
+
 let nextId = 1;
 const newId = () => `mock-${(nextId++).toString(36).padStart(6, "0")}`;
 
@@ -51,7 +57,7 @@ function block(seed: Seed): BlockNode {
   const todo = (m?.[1] as TodoState | undefined) ?? null;
   const text = m ? seed.text.slice(m[0].length) : seed.text;
   const node: BlockNode = {
-    id: newId(),
+    id: seed.id ?? newId(),
     text: seed.text,
     todo,
     tokens: tokenize(text),
@@ -81,7 +87,8 @@ export class MockWorkspace {
     this.add("journal", t, [
       { text: "Planning the [[outl]] UI pass with a fresh look at #design", children: [
         { text: "Journal title reads as a day, not as an ISO date" },
-        { text: "One popover surface everywhere" },
+        // Cited by two blocks and embedded by a third: the count reads 3.
+        { id: REF_DEMO_ID, handle: REF_DEMO_HANDLE, text: "One popover surface everywhere" },
       ] },
       {
         text: "TODO Review the command palette sketch",
@@ -106,6 +113,7 @@ export class MockWorkspace {
     ]);
     this.add("journal", shiftDay(t, -1), [
       { text: "Read about daily notes in [[outl]]" },
+      { text: `Popovers: see ((${REF_DEMO_HANDLE}))` },
       { text: "TODO Write the RFC for the journal stream #design" },
     ]);
     this.add("journal", shiftDay(t, -3), [
@@ -116,6 +124,8 @@ export class MockWorkspace {
     this.add("page", "outl", [
       { text: "Local-first outliner. Markdown on disk, CRDT underneath.", handle: "blk-0utl01" },
       { text: "Clients", handle: "blk-c1ient", children: [{ text: "TUI" }, { text: "Desktop" }, { text: "Mobile" }] },
+      { text: `Menus follow the same rule ((${REF_DEMO_HANDLE}))` },
+      { text: `!((${REF_DEMO_HANDLE}))` },
     ], true);
     this.add("page", "design", [{ text: "Notes on the visual system" }]);
     this.add("page", "ana", [{ text: "type:: person" }], false, "Ana");

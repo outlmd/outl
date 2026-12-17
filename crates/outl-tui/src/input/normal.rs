@@ -278,10 +278,13 @@ pub(crate) fn handle_normal_key(app: &mut App, key: KeyEvent) -> Result<bool> {
                 return Ok(false);
             }
             ('g', KeyCode::Char('s')) => {
-                // `g s` = snooze the selected block's reminder 1h,
-                // without opening the overlay. Converges via
-                // `Op::SnoozeRemind`, so the phone goes quiet too.
+                // `g s` = snooze the block's reminder 1h without the overlay;
+                // `Op::SnoozeRemind` converges, so the phone goes quiet too.
                 app.snooze_selected_block();
+                return Ok(false);
+            }
+            ('g', KeyCode::Char('b')) => {
+                app.open_block_refs();
                 return Ok(false);
             }
             ('g', KeyCode::Char('o')) => {
@@ -295,12 +298,9 @@ pub(crate) fn handle_normal_key(app: &mut App, key: KeyEvent) -> Result<bool> {
                 return Ok(false);
             }
             ('g', KeyCode::Char('n')) => {
-                // `g n` = open the reminders overlay. "go
-                // notifications". The issue's sketch put this on
-                // `Ctrl+R`, but that is already Redo — and a terminal
-                // can't tell `Ctrl+R` from `Ctrl+Shift+R`, so the `g`
-                // family is the honest home for it here. The desktop
-                // still takes `Cmd/Ctrl+Shift+R`.
+                // `g n` = open the reminders overlay ("go notifications").
+                // Not `Ctrl+R`: that is Redo, and a terminal can't tell it
+                // from `Ctrl+Shift+R`. The desktop takes `Cmd/Ctrl+Shift+R`.
                 app.open_reminders();
                 return Ok(false);
             }

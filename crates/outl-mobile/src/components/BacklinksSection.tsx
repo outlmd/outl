@@ -137,8 +137,9 @@ export function BacklinksSection(props: BacklinksSectionProps): JSX.Element {
   // `!((blk-…))` rendered the raw handle. The panel resolves its own, in
   // its own resolver, so neither map can replace the other. The "slug"
   // is the set of rows, which is what changes the question being asked.
-  const embedResolver = createEmbedResolver(() =>
-    props.backlinks.map((l) => l.block_id).join(","),
+  const embedResolver = createEmbedResolver(
+    () => props.backlinks.map((l) => l.block_id).join(","),
+    { refCounts: false },
   );
   createEffect(() => {
     const roots = props.backlinks.map((l) => l.source_block);

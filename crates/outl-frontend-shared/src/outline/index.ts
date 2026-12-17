@@ -90,6 +90,22 @@ export function collectBlockRefHandles(outline: BlockNode[]): string[] {
 }
 
 
+/**
+ * Every block id in an outline, depth first. The batch a client hands
+ * `blockRefCounts` so one call covers the whole page.
+ */
+export function collectBlockIds(outline: BlockNode[]): string[] {
+  const ids: string[] = [];
+  const walk = (nodes: BlockNode[]) => {
+    for (const n of nodes) {
+      ids.push(n.id);
+      walk(n.children);
+    }
+  };
+  walk(outline);
+  return ids;
+}
+
 /** Locate a block by id anywhere in a (possibly nested) outline. */
 export function findBlock(blocks: BlockNode[], id: string): BlockNode | null {
   for (const b of blocks) {

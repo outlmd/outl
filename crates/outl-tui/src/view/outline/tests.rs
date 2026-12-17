@@ -42,6 +42,7 @@ fn render_block_lines(app: &App, mode: RenderMode, width: u16) -> Vec<Line<'stat
         FoldMarker::None,
         app,
         None,
+        None,
         &mut out,
         width,
     );

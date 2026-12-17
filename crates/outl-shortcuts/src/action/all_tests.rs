@@ -77,6 +77,7 @@ fn name(a: Action) -> &'static str {
         Action::CopyBlockEmbed => "CopyBlockEmbed",
         Action::DeletePage => "DeletePage",
         Action::OpenBacklinkContext => "OpenBacklinkContext",
+        Action::OpenBlockRefs => "OpenBlockRefs",
         Action::InsertRemind => "InsertRemind",
         Action::InsertRemindNag => "InsertRemindNag",
         Action::OpenReminders => "OpenReminders",

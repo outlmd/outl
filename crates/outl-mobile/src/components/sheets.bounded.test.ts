@@ -84,6 +84,7 @@ const SHEETS: Sheet[] = [
   { file: "HistorySheet.tsx", bound: "top-anchored" },
   { file: "TasksSheet.tsx", bound: "top-anchored" },
   { file: "TrashSheet.tsx", bound: "top-anchored" },
+  { file: "BlockRefsSheet.tsx", bound: "top-anchored" },
   { file: "PageSwitcher.tsx", bound: "top-anchored" },
   { file: "DevicesSheet.tsx", bound: "vh-cap" },
   // The three sheets with a text field: their bound has to know the

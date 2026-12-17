@@ -1,6 +1,6 @@
 # TUI overlays
 
-The popups that take over the keyboard: property editor, reminders, sync panel, trash, the date picker and the error popup.
+The popups that take over the keyboard: property editor, reminders, block references, sync panel, trash, the date picker and the error popup.
 The quick switcher, search, find in page, slash menu, command line and template picker are covered with the commands they belong to in the [TUI manual](tui.md) and [TUI commands](tui-commands.md).
 
 ## How overlays behave
@@ -72,6 +72,25 @@ The toast always works, the desktop banner only in terminals that support OSC 9.
 Nothing fires while the TUI is closed.
 Reminders are off for a device with `[reminders] enabled = false`.
 Delivery is held while you are typing in Insert, and arrives when you leave it.
+
+## Block references (`g b`)
+
+Which blocks cite the selected block with `((blk-…))` or `!((blk-…))`.
+The row of a cited block ends with a dim count of them; this is the list behind that number.
+
+| Key | What it does |
+|---|---|
+| `j` / `k` or `↑` / `↓` | Move between citing blocks |
+| `Enter` | Open the citing block's page and select the block, unfolding what hides it |
+| `Esc` or `q` | Close |
+
+Each row names the page, then the block's breadcrumb dimmed (when it is nested), then its text.
+Rows are ordered by page, then by position on the page.
+A block that cites the same target twice is one row.
+
+On a block nobody cites `g b` opens nothing and says `No blocks reference this block`.
+While the workspace index is still building it says so instead, since the answer is not known yet.
+It works on a block in the outline, not on a row of the backlinks section.
 
 ## Sync panel (`:sync`)
 

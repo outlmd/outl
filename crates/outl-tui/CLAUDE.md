@@ -988,3 +988,10 @@ builds this binary — see the comment there.
 
 Only Normal-mode plain `j` / `k` / arrows cross a day edge (`move_selection`); Insert, Visual, zoom, the wheel and delete side effects call `move_selection_in_page`.
 Crossing into a newer day runs `step_forward` until it stops, so it lands on the true last row (linked references included) and `k` and `j` are inverses.
+
+### Block references (`g b`)
+
+A block cited by `((blk-...))` or `!((blk-...))` ends its line with a dim ` N` (`view/row_chrome.rs::ref_count_span`), and `g b` opens `Overlay::BlockRefs` (`actions/block_refs.rs`, drawn by `view/block_refs.rs`).
+**The number is `outl_actions::block_ref_counts`, never a count of `block_refs_to` here**: the index holds one edge per occurrence, and the rule (distinct citing blocks) has one owner.
+The span is `None` while `has_pending_index()`, so a rebuild never blocks a frame and a half-built index never shows a wrong number.
+The jump builds a `SearchHit` and goes through `jump_to_search_hit`, so folds and path resolution are the search overlay's.

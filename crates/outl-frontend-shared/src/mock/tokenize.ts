@@ -8,7 +8,7 @@ import type { InlineToken } from "../api/types";
  */
 export function tokenize(text: string): InlineToken[] {
   const out: InlineToken[] = [];
-  const re = /!\(\((blk-[\w]+)\)\)|\(\((blk-[\w]+)\)\)|\[\[([^\]]+)\]\]|#([\w/-]+)|\*\*([^*]+)\*\*|`([^`]+)`/g;
+  const re = /!\(\((blk-[\w-]+)\)\)|\(\((blk-[\w-]+)\)\)|\[\[([^\]]+)\]\]|#([\w/-]+)|\*\*([^*]+)\*\*|`([^`]+)`/g;
   let last = 0;
   for (const m of text.matchAll(re)) {
     const at = m.index ?? 0;

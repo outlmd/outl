@@ -88,6 +88,10 @@ pub const MOBILE_NO_IMPORT: &str =
 pub const TAP_BREADCRUMB: &str =
     "Tap the breadcrumb above the backlink row to open its page at that block.";
 
+/// Mobile has no chords, so listing the blocks that cite a block is the
+/// tap on the count at the end of the block, not a key.
+pub const TAP_REF_COUNT: &str = "Tap the count at the end of the block to see what references it.";
+
 /// Find in page ships in the TUI and on the desktop (issue #450), not on
 /// the phone yet. Its Search tab is the block search, across every page.
 pub const MOBILE_NO_FIND_IN_PAGE: &str =

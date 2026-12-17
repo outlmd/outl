@@ -33,6 +33,10 @@ And `block-callbacks.ts` holds the `BlockCallbacks` interface alone, re-exported
 The row's right-click menu is not a component: `BlockRow.tsx` asks `lib/block-menu.ts` for rows and opens them as a native OS menu ([right-click menus](desktop-ux.md#right-click-menus-are-the-oss)).
 A new option is one entry in `blockMenuRows`, with its label added to `@outl/shared/context-actions`.
 What the two share is the floating-surface styling, copied literally so they read as the same material.
+The dim count at the end of a row (`BlockRefCount.tsx`) is how many blocks cite it with `((blk-...))` or `!((blk-...))`, and renders nothing at zero.
+It is a `shrink-0` flex sibling after the body, always visible rather than `.outl-row-chrome`, and its click (or `g b` on the selected block, `OpenBlockRefs`) opens `BlockRefsPopover.tsx`, whose open block lives in `lib/block-refs.ts`.
+The counts are the third kind `createTransclusionOps` resolves: **one** `block_ref_counts` call per outline, skipped while the block ids and ref handles are unchanged, filled into `appState.blockRefCounts` behind the first paint.
+The popover asks `block_ref_backlinks` only when opened, shows its own placeholder while it waits, and a row click goes through `openBacklinkContext`.
 
 Two things the split decided on purpose:
 

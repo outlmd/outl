@@ -168,6 +168,18 @@ export function createMockBackend(ws = new MockWorkspace(), today = new Date()) 
     return out;
   };
 
+  /** Distinct blocks citing `target`, by `((blk-id))` ref or `!((blk-id))` embed. */
+  const citersOf = (target: string) => {
+    const handle = `blk-${target}`;
+    const seen = new Set<string>();
+    return [...ws.walk()].filter(([, node]) => {
+      const cites = node.tokens.some((t) => (t.kind === "blockref" || t.kind === "embed") && t.value === handle);
+      if (!cites || seen.has(node.id)) return false;
+      seen.add(node.id);
+      return true;
+    });
+  };
+
   const backlinksReply = (slug: string): PageBacklinks => {
     const hits = backlinks(slug);
     const filter = saved(slug);
@@ -298,6 +310,23 @@ export function createMockBackend(ws = new MockWorkspace(), today = new Date()) 
         return { slug, view: p && p.meta.kind === "journal" ? ws.view(p) : null, hidden_rows: 0 };
       }),
     page_backlinks: (a) => backlinksReply(String(a.slug)),
+    block_ref_counts: (a) => {
+      const counts: Record<string, number> = {};
+      for (const id of a.ids as string[]) {
+        const n = citersOf(id).length;
+        if (n > 0) counts[id] = n;
+      }
+      return counts;
+    },
+    block_ref_backlinks: (a): Backlink[] =>
+      citersOf(String(a.id)).map(([src, node, path]) => ({
+        block_id: node.id,
+        todo: node.todo,
+        source_page: src.meta,
+        ancestors: path.map((p) => ({ id: p.id, text: p.text, tokens: p.tokens })),
+        source_block: node,
+        source_block_path: [],
+      })),
     // Stores the filter without narrowing: the mock has no facet matcher,
     // and no `base`: there is no second device to merge with.
     set_backlinks_filter: (a) => {

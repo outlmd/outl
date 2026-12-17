@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { BacklinkFilter, PageBacklinks, PageView, SectionFolds } from "../api/types";
+import type { Backlink, BacklinkFilter, PageBacklinks, PageView, SectionFolds } from "../api/types";
 import { createMockBackend, MockWorkspace } from "./index";
 import { wantsMock } from "./index";
+import { tokenize } from "./tokenize";
+import { REF_DEMO_ID } from "./workspace";
 
 const today = new Date(2026, 9, 11);
 const fresh = () => createMockBackend(new MockWorkspace(today), today);
@@ -219,5 +221,26 @@ describe("wantsMock", () => {
       expect(reply.backlinks_order).toBe("oldest");
       expect((call("open_today_journal") as PageView).backlinks_order).toBe("oldest");
     });
+  });
+});
+
+describe("mock incoming block references", () => {
+  const target = REF_DEMO_ID;
+
+  it("counts distinct citing blocks, refs and embeds alike, and omits zero", () => {
+    const call = fresh();
+    expect(call("block_ref_counts", { ids: [target, "mock-nothing"] })).toEqual({ [target]: 3 });
+    expect(call("block_ref_counts", { ids: [] })).toEqual({});
+  });
+
+  it("lists each citing block with its page and breadcrumb", () => {
+    const rows = fresh()("block_ref_backlinks", { id: target }) as Backlink[];
+    expect(rows).toHaveLength(3);
+    expect(new Set(rows.map((r) => r.source_page?.slug))).toEqual(new Set(["2026-10-10", "outl"]));
+    expect(rows.every((r) => r.source_block.tokens.some((t) => t.kind === "blockref" || t.kind === "embed"))).toBe(true);
+  });
+
+  it("tokenizes ref and embed handles", () => {
+    expect(tokenize(`a ((blk-x)) b !((blk-y))`).map((t) => t.kind)).toEqual(["plain", "blockref", "plain", "embed"]);
   });
 });

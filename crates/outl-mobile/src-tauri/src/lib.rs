@@ -519,6 +519,8 @@ pub fn run() {
             cut_block,
             copy_block_ref,
             copy_block_embed,
+            block_ref_counts,
+            block_ref_backlinks,
             // Pages
             toggle_pin,
             // Undo / redo

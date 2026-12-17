@@ -93,6 +93,7 @@ export function resetPageState(): void {
   resetBacklinksFilter();
   // A store setter merges plain objects, so `{}` alone would keep the old keys.
   setAppState("embeds", reconcile({}));
+  setAppState("blockRefCounts", reconcile({}));
   setOutline([]);
 }
 

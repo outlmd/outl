@@ -217,6 +217,15 @@ The chords are the ones the tables above already carry, this says what each of t
 | Open the source page at its context (`g o`) | opens the page the citing block lives on, with the block above it selected and its folds opened (`Action::OpenBacklinkContext`; desktop and TUI, and on mobile you tap the breadcrumb) |
 | Undo (`u`) | nothing here, the entry belongs to the page that changed, so open that page first |
 
+### Blocks that cite a block
+
+| Action | TUI | Desktop | Mobile |
+|---|---|---|---|
+| List the blocks that reference the selected block, and jump to one (`Action::OpenBlockRefs`) | `g b` | `g b` in Normal, or click the count | tap the count at the end of the block |
+
+Zero references shows no count and `g b` says so on the status line.
+See [client-backlinks.md](client-backlinks.md#block-references-issue-564).
+
 Three of those have no visible result **on the citing block**, deliberately: indent, outdent and move reparent or reorder it among siblings the panel does not draw.
 On a child row they do show, because its parent and siblings are on screen.
 `O` on the citing block does not put the cursor in the new block either, because a sibling above a reference cites nothing and so no row draws it, except when the page cites *itself*, where the block really is in the outline on screen.
