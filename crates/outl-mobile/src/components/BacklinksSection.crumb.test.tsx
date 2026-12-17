@@ -96,6 +96,33 @@ describe("backlink breadcrumb tap", () => {
     expect(onJumpToCrumb).toHaveBeenCalledWith(l);
   });
 
+  it("wraps, and keeps the spaces between tokens", () => {
+    const parent: Backlink["ancestors"] = [
+      {
+        id: "crumb-2",
+        text: "#meet [[Buser/Team/Supply - Comercial]] com [[@Felipe Eduardo Rodrigues]]",
+        tokens: [
+          { kind: "tag", value: "#meet" },
+          { kind: "plain", value: " " },
+          { kind: "ref", value: "Buser/Team/Supply - Comercial" },
+          { kind: "plain", value: " " },
+          { kind: "plain", value: "com" },
+          { kind: "plain", value: " " },
+          { kind: "ref", value: "@Felipe Eduardo Rodrigues" },
+        ],
+      },
+    ];
+    const { host } = mount(link({ ancestors: parent }));
+    const el = crumb(host)!;
+    expect(el.className).not.toContain("truncate");
+    expect(el.className).not.toContain("whitespace-nowrap");
+    // The `<p>` is a flex container (44pt, centred), so it must hold one
+    // item: token spans as flex items drop their space-only siblings.
+    expect(el.children.length).toBe(1);
+    expect(el.children[0].className).toContain("break-words");
+    expect(el.textContent).toContain("Comercial com");
+  });
+
   it("Enter on the focused crumb jumps like a tap", () => {
     const l = link();
     const { host, onJumpToCrumb } = mount(l);
