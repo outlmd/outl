@@ -89,7 +89,7 @@ mod tests {
                 ready.publish();
                 ready
             },
-            calendar_week_start: None,
+            calendar: Default::default(),
             pending_link_append: Default::default(),
             read_later: None,
         };

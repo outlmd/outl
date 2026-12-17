@@ -481,17 +481,13 @@ fn translate_query(raw: &str) -> Option<String> {
 }
 
 /// The title Roam gives the daily note of `d` (`March 19th, 2024`).
+///
+/// Spelled with the shared journal title formatter, which owns the ordinal
+/// suffix rule, so there is one copy of it.
 fn roam_daily_title(d: chrono::NaiveDate) -> String {
-    use chrono::Datelike;
-    let day = d.day();
-    let suffix = match (day % 10, day % 100) {
-        (_, 11..=13) => "th",
-        (1, _) => "st",
-        (2, _) => "nd",
-        (3, _) => "rd",
-        _ => "th",
-    };
-    format!("{} {day}{suffix}, {}", d.format("%B"), d.year())
+    outl_actions::JournalTitleFormat::parse("MMMM do, yyyy")
+        .expect("static pattern is a valid journal title format")
+        .format(d)
 }
 
 /// Roam timestamps are milliseconds since epoch.

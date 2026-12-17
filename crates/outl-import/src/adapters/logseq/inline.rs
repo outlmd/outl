@@ -19,9 +19,18 @@
 use crate::adapters::scan::{alias_link, balanced, balanced_braces, is_uid};
 use crate::ir::{ComponentKind, EmbedTarget, Inline};
 use crate::report::ImportReport;
+use outl_actions::JournalTitleFormat;
 
 /// Tokenize one Logseq block text (task marker already stripped).
-pub(crate) fn tokenize(text: &str, report: &mut ImportReport) -> Vec<Inline> {
+///
+/// `dates` is the graph's `:journal/page-title-format`: a `[[ref]]` whose
+/// whole text is a date in that format is rewritten to the journal's
+/// canonical `[[YYYY-MM-DD]]`, which is the page the import creates for it.
+pub(crate) fn tokenize(
+    text: &str,
+    dates: Option<&JournalTitleFormat>,
+    report: &mut ImportReport,
+) -> Vec<Inline> {
     let mut out: Vec<Inline> = Vec::new();
     let mut buf = String::new();
     let mut i = 0usize;
@@ -66,7 +75,7 @@ pub(crate) fn tokenize(text: &str, report: &mut ImportReport) -> Vec<Inline> {
         // #[[Multi Word]] → [[Multi Word]].
         if rest.starts_with("#[[") {
             if let Some(len) = balanced(&rest[1..], "[[", "]]") {
-                buf.push_str(&rest[1..1 + len]);
+                push_page_ref(&rest[1..1 + len], dates, &mut buf, report);
                 report.tags_multiword_to_page_ref += 1;
                 i += 1 + len;
                 continue;
@@ -76,7 +85,7 @@ pub(crate) fn tokenize(text: &str, report: &mut ImportReport) -> Vec<Inline> {
         // [[Page]] — passthrough, consumed atomically.
         if rest.starts_with("[[") {
             if let Some(len) = balanced(rest, "[[", "]]") {
-                buf.push_str(&rest[..len]);
+                push_page_ref(&rest[..len], dates, &mut buf, report);
                 i += len;
                 continue;
             }
@@ -123,6 +132,27 @@ pub(crate) fn tokenize(text: &str, report: &mut ImportReport) -> Vec<Inline> {
 
     flush(&mut buf, &mut out);
     out
+}
+
+/// Push one `[[Page]]` ref, as the canonical journal ref when its inner
+/// text is a date in the graph's title format.
+fn push_page_ref(
+    link: &str,
+    dates: Option<&JournalTitleFormat>,
+    buf: &mut String,
+    report: &mut ImportReport,
+) {
+    let date = dates.and_then(|f| {
+        let inner = link.strip_prefix("[[")?.strip_suffix("]]")?;
+        f.parse_date(inner)
+    });
+    match date {
+        Some(d) => {
+            buf.push_str(&outl_actions::journal_ref(d));
+            report.date_refs_to_journal += 1;
+        }
+        None => buf.push_str(link),
+    }
 }
 
 /// Flush the pending text run into the token list.

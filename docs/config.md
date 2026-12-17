@@ -73,6 +73,12 @@ timezone = "Europe/London"
 # phone (iOS-style `Su Mo Tu We Th Fr Sa`). Set it to make all three agree.
 week_start = "monday"
 
+# How a journal's date is shown: journal titles and `[[2026-12-14]]` refs
+# draw as this pattern. Omit (the default) and nothing changes on screen.
+# Display only: the file stays `journals/YYYY-MM-DD.md` and the ref stays
+# `[[YYYY-MM-DD]]`, so devices with different patterns stay in sync.
+journal_title_format = "MMM do, yyyy"   # Dec 14th, 2026
+
 [sync]
 # Which transport moves the per-actor op log between devices.
 #   "iroh" (default) — direct P2P over QUIC (hole punching + relay).
@@ -161,6 +167,29 @@ See [Nix & home-manager](nix.md#declarative-config) for the module wiring.
 |---|---|---|---|---|
 | `timezone` | IANA name | _none_ (OS local) | desktop, TUI, mobile, CLI | The zone the journal date and status-line clock resolve in. See [RFC 0107](rfcs/0107-page-identity.md). |
 | `week_start` | `"monday"` \| `"sunday"` | _unset_ (desktop/TUI Monday, mobile Sunday) | desktop, TUI, mobile | Which day the mini-calendar grid and its weekday header start on (issue #94). A pure display preference — never an Op, never converges between devices. |
+| `journal_title_format` | pattern | _unset_ (journal dates draw as today, `YYYY-MM-DD` in refs) | desktop, TUI, mobile | How a journal's date is **shown**, in the [pattern syntax below](#journal_title_format-patterns). Display only, like `week_start`: never an Op, the journal file stays `journals/YYYY-MM-DD.md`, no `title::` is written, and a ref is stored as `[[YYYY-MM-DD]]`. An invalid pattern is logged as a warning and ignored. Takes effect on restart. Typing a ref in this format is not rewritten to the stored form yet. |
+
+##### `journal_title_format` patterns
+
+The syntax is a subset of date-fns, the one Logseq uses for `:journal/page-title-format`, so a Logseq pattern works as is.
+`YYYY-MM-DD` is accepted as an alias of `yyyy-MM-dd`.
+
+| Token | Meaning | Example |
+|---|---|---|
+| `yyyy` / `YYYY` | year | `2026` |
+| `MMMM` | month, long name | `December` |
+| `MMM` | month, short name | `Dec` |
+| `MM` / `M` | month, padded / unpadded | `03` / `3` |
+| `dd` / `DD` | day, padded | `04` |
+| `d` / `D` | day, unpadded | `4` |
+| `do` / `Do` | day with ordinal | `1st`, `2nd`, `11th`, `22nd` |
+| `EEEE` | weekday, long name | `Monday` |
+| `EEE` / `E` | weekday, short name | `Mon` |
+
+Any other character that is not an ASCII letter is copied as is.
+Wrap letters you want kept in single quotes (`'Week of' d MMM`), and write `''` for one quote.
+Month and weekday names are English.
+A pattern is invalid, and ignored, when it is empty, has a letter run that is not a token (`yy`, `Q`, `ddd`), leaves a quote open, or lacks a year, a month or a day.
 
 #### `[theme]`
 
@@ -332,6 +361,7 @@ They exist for tests, containers, managed machines and one-off runs.
 | Silence reminders at night | `[reminders]` `quiet_hours = "22:00-07:00"` |
 | Fix a wrong journal date (container, Crostini) | `[calendar]` `timezone = "Europe/London"` |
 | Weeks that start on Sunday everywhere | `[calendar]` `week_start = "sunday"` |
+| Show journal dates as `Dec 14th, 2026` | `[calendar]` `journal_title_format = "MMM do, yyyy"` |
 | Always dark, or always light | `[theme]` `mode = "dark"` or `"light"` |
 | Mouse in the terminal UI | `[tui]` `mouse_capture = true` |
 | Allow bigger attachments | `[assets]` `max_bytes = 524288000`, or `0` for no limit |

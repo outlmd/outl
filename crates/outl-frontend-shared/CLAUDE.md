@@ -117,6 +117,7 @@ crates/outl-frontend-shared/
     ├── journal/
     │   ├── index.ts        # parseJournalSlug, formatJournalSlug, journalSlugToDate, daysInMonth, MONTH_NAMES, DAY_LABELS*, mondayIndex, prev/nextMonth
     │   ├── day-clock.ts    # createDayClock + shouldWakeToToday — which day it is, for a client open past midnight (re-exported from index.ts)
+    │   ├── title-format.ts # formatJournalTitle + the `journal_title_format` signal + journalRefLabel / journalDateLabel (re-exported from index.ts): declared mirror of outl_actions::journal_title_format, pinned by tests/fixtures/journal_title_cases.json (title-format.parity.test.ts). Display only: slugs and stored refs stay YYYY-MM-DD
     │   ├── day-clock.test.ts
     │   └── journal.test.ts
     ├── local-store.ts      # PrefStore + safeStore: the one guarded `localStorage` handle every per-device pref goes through (journal-stream)

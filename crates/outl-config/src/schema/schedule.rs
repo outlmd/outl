@@ -59,6 +59,14 @@ pub struct CalendarCfg {
     /// and the TUI, Sunday on mobile — so no client jumps on an unset
     /// config. Set it to make every surface agree on one day.
     pub week_start: Option<WeekStart>,
+    /// How a journal's date is **shown**: journal titles and `[[YYYY-MM-DD]]`
+    /// refs, in a date-fns style pattern such as `"MMM do, yyyy"`. `None`
+    /// (the default) keeps what each surface draws today. Display only: the
+    /// journal file, its slug and the stored ref stay `YYYY-MM-DD`, and
+    /// nothing here becomes an op. This crate does not validate the pattern;
+    /// `outl_actions::JournalTitleFormat` owns the token set and the
+    /// fallback on an invalid one.
+    pub journal_title_format: Option<String>,
 }
 
 /// Reminder delivery preferences.
@@ -146,6 +154,18 @@ mod tests {
         // No [calendar] → timezone None → clock uses OS local (previous behaviour).
         let c: Config = toml::from_str("[theme]\npreset = \"nord\"\n").unwrap();
         assert!(c.calendar.timezone.is_none());
+    }
+
+    #[test]
+    fn journal_title_format_parses_and_defaults_to_unset() {
+        let c: Config =
+            toml::from_str("[calendar]\njournal_title_format = \"MMM do, yyyy\"\n").unwrap();
+        assert_eq!(
+            c.calendar.journal_title_format.as_deref(),
+            Some("MMM do, yyyy")
+        );
+        let c: Config = toml::from_str("[calendar]\ntimezone = \"Europe/London\"\n").unwrap();
+        assert!(c.calendar.journal_title_format.is_none());
     }
 
     #[test]

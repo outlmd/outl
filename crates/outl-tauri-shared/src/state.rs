@@ -5,8 +5,8 @@
 //! The `AppState` structs themselves stay in the client crates (their
 //! fields differ); only what crosses the Tauri bridge lives here.
 
-use outl_actions::{ActionError, Backlink, OutlineNode, PageMeta};
-use outl_config::WeekStart;
+use outl_actions::{ActionError, Backlink, JournalTitleFormat, OutlineNode, PageMeta};
+use outl_config::{CalendarCfg, WeekStart};
 use serde::Serialize;
 
 /// Tauri event emitted when a post-mutation projection could not be written.
@@ -34,6 +34,47 @@ pub struct WorkspaceSummary {
     /// layout it has always drawn — Monday on desktop and the TUI,
     /// Sunday on mobile. See issue #94.
     pub week_start: Option<WeekStart>,
+    /// How a journal's date is **shown**, from the global
+    /// `[calendar] journal_title_format`.
+    ///
+    /// The wire carries the **validated** pattern (a date-fns style string
+    /// such as `"MMM do, yyyy"`) or `null`: an invalid pattern was already
+    /// refused, with a warning, by `CalendarPrefs::from_config`, so the
+    /// TypeScript side never validates and never second-guesses. `null`
+    /// means unset and each client draws what it draws today. Display
+    /// only: slugs, files and stored refs stay `YYYY-MM-DD`.
+    pub journal_title_format: Option<String>,
+}
+
+/// The `[calendar]` values a GUI client caches at boot for
+/// `workspace_stats`, so the command never waits on the workspace opener
+/// to answer them.
+///
+/// Written once by the client's `run()` (restart-to-apply, like the
+/// timezone), read by `workspace_stats`; a test builds its own with
+/// `Default`. Nothing needs cleaning up: it lives as long as `AppState`.
+#[derive(Debug, Clone, Default)]
+pub struct CalendarPrefs {
+    /// `[calendar] week_start`; `None` keeps each client's historical day.
+    pub week_start: Option<WeekStart>,
+    /// The validated `[calendar] journal_title_format` pattern, or `None`
+    /// when it is unset or did not validate.
+    pub journal_title_format: Option<String>,
+}
+
+impl CalendarPrefs {
+    /// Read the prefs from a loaded config. The title format is validated
+    /// here, once (`JournalTitleFormat::from_config` logs a warning on an
+    /// invalid pattern), and only the pattern that passed is kept.
+    pub fn from_config(cfg: &CalendarCfg) -> Self {
+        Self {
+            week_start: cfg.week_start,
+            journal_title_format: JournalTitleFormat::from_config(
+                cfg.journal_title_format.as_deref(),
+            )
+            .map(|f| f.pattern().to_owned()),
+        }
+    }
 }
 
 /// Reply shape for every "open page / open journal" command. Bundles
@@ -367,6 +408,27 @@ mod tests {
 
         assert!(failure.md_ahead_of_log.is_none());
         assert!(failure.error.contains("missing"));
+    }
+
+    #[test]
+    fn calendar_prefs_keep_a_valid_title_format_and_drop_an_invalid_one() {
+        let cfg = |fmt: Option<&str>| outl_config::CalendarCfg {
+            week_start: Some(outl_config::WeekStart::Monday),
+            journal_title_format: fmt.map(str::to_owned),
+            ..Default::default()
+        };
+
+        let valid = super::CalendarPrefs::from_config(&cfg(Some("MMM do, yyyy")));
+        assert_eq!(valid.journal_title_format.as_deref(), Some("MMM do, yyyy"));
+        assert_eq!(valid.week_start, Some(outl_config::WeekStart::Monday));
+
+        let invalid = super::CalendarPrefs::from_config(&cfg(Some("QQQQQ nonsense [")));
+        assert_eq!(invalid.journal_title_format, None);
+
+        assert_eq!(
+            super::CalendarPrefs::from_config(&cfg(None)).journal_title_format,
+            None
+        );
     }
 }
 

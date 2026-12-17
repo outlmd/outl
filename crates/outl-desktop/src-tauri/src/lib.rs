@@ -72,7 +72,7 @@ use crate::commands::*;
 use crate::deep_link::{dispatch_deep_link, payload_for, take_pending_deep_link, PendingDeepLink};
 use crate::plugin_service::spawn_plugin_service;
 use crate::state::AppState;
-use outl_tauri_shared::workspace_open::WorkspaceGuards;
+use outl_tauri_shared::{state::CalendarPrefs, workspace_open::WorkspaceGuards};
 
 use crate::workspace_open::{load_or_create_actor, spawn_workspace_opener};
 
@@ -277,7 +277,7 @@ pub fn run() {
             // `[calendar] week_start` cached for `workspace_stats` (issue #94).
             // `None` keeps the desktop's historical Monday; restart-to-apply,
             // matching the timezone line above and the TUI.
-            let calendar_week_start = global_cfg.calendar.week_start;
+            let calendar = CalendarPrefs::from_config(&global_cfg.calendar);
 
             // Repaint the native window from the theme on disk, before
             // the webview draws. See `window_paint`.
@@ -349,7 +349,7 @@ pub fn run() {
                 projection_writer,
                 first_paint,
                 workspace_ready,
-                calendar_week_start,
+                calendar,
                 pending_link_append: Default::default(),
                 read_later: Some(read_later),
             });

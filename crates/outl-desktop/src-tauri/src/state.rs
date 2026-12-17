@@ -127,10 +127,11 @@ pub(crate) struct AppState {
     /// wakes to `ERR_LOADING` is the poll this replaced.
     pub workspace_ready: Arc<outl_tauri_shared::WorkspaceReady>,
 
-    /// `[calendar] week_start` from the global config, read once at boot
-    /// beside the timezone. `None` keeps this surface's historical
-    /// Monday. Restart-to-apply, like every other `[calendar]` value.
-    pub calendar_week_start: Option<outl_config::WeekStart>,
+    /// `[calendar] week_start` and `journal_title_format` from the global
+    /// config, read once at boot beside the timezone. `None` keeps what
+    /// this surface has always drawn (Monday, the plain journal title).
+    /// Restart-to-apply, like every other `[calendar]` value.
+    pub calendar: outl_tauri_shared::state::CalendarPrefs,
 
     /// The one `outl://daily/…?append=…` proposal waiting for the user's
     /// yes. Written by the deep-link path (`deep_link::payload_for`),

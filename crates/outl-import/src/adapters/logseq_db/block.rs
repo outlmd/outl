@@ -87,7 +87,7 @@ impl Ctx<'_> {
         } else if text.contains("```") {
             BlockContent::Verbatim(text)
         } else {
-            BlockContent::Inline(inline::tokenize(&text, report))
+            BlockContent::Inline(inline::tokenize(&text, None, report))
         }
     }
 

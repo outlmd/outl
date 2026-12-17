@@ -28,8 +28,6 @@
 //! `___` in a title nobody wrote one into. Percent-decoding runs in
 //! both formats, so `%2F` from an old graph decodes either way.
 
-use std::path::Path;
-
 /// Which of Logseq's two file-name encodings a graph uses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum NameFormat {
@@ -37,41 +35,6 @@ pub(crate) enum NameFormat {
     TripleLowbar,
     /// Pre-0.6.7 — `/` written as `.`.
     Legacy,
-}
-
-/// Read `:file/name-format` out of `<graph>/logseq/config.edn`.
-///
-/// The shipped `config.edn` carries most keys commented out, so a
-/// `;;`-prefixed mention must not count as a setting — that is the one
-/// subtlety here, and reading it wrong would silently flip the
-/// encoding for every page in the graph.
-pub(crate) fn read_name_format(src: &Path) -> NameFormat {
-    let Ok(text) = std::fs::read_to_string(src.join("logseq").join("config.edn")) else {
-        return NameFormat::TripleLowbar;
-    };
-    name_format_in(&text).unwrap_or(NameFormat::TripleLowbar)
-}
-
-/// `:file/name-format <keyword>` from EDN text, comments stripped.
-fn name_format_in(text: &str) -> Option<NameFormat> {
-    const KEY: &str = ":file/name-format";
-    let code: String = text
-        .lines()
-        .map(|l| match l.find(';') {
-            Some(i) => &l[..i],
-            None => l,
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
-    let after = code.find(KEY).map(|i| &code[i + KEY.len()..])?;
-    let value = after.trim_start();
-    if value.starts_with(":triple-lowbar") {
-        return Some(NameFormat::TripleLowbar);
-    }
-    if value.starts_with(":legacy") {
-        return Some(NameFormat::Legacy);
-    }
-    None
 }
 
 /// Decode one file stem into the page name Logseq would show.
@@ -170,54 +133,5 @@ mod tests {
     #[test]
     fn a_stem_that_decodes_to_nothing_keeps_its_stem() {
         assert_eq!(decode_page_name("___", NameFormat::TripleLowbar), "___");
-    }
-
-    #[test]
-    fn the_format_comes_from_config_edn() {
-        assert_eq!(
-            name_format_in("{:file/name-format :triple-lowbar}"),
-            Some(NameFormat::TripleLowbar)
-        );
-        assert_eq!(
-            name_format_in("{:file/name-format :legacy}"),
-            Some(NameFormat::Legacy)
-        );
-        assert_eq!(
-            name_format_in("{:file/name-format\n :legacy}"),
-            Some(NameFormat::Legacy)
-        );
-    }
-
-    /// Logseq ships `config.edn` with most keys commented out. A
-    /// `;;`-prefixed mention is documentation, not a setting.
-    #[test]
-    fn a_commented_out_key_is_not_a_setting() {
-        assert_eq!(
-            name_format_in(";; :file/name-format :legacy\n{:foo 1}"),
-            None
-        );
-    }
-
-    /// No config (or no key) reads as the modern format — see the
-    /// module doc for why this does not follow Logseq's own default.
-    #[test]
-    fn a_graph_without_the_key_reads_as_triple_lowbar() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        assert_eq!(read_name_format(dir.path()), NameFormat::TripleLowbar);
-        std::fs::create_dir_all(dir.path().join("logseq")).expect("mkdir");
-        std::fs::write(dir.path().join("logseq/config.edn"), "{:foo 1}").expect("write");
-        assert_eq!(read_name_format(dir.path()), NameFormat::TripleLowbar);
-    }
-
-    #[test]
-    fn a_legacy_graph_is_read_as_legacy() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        std::fs::create_dir_all(dir.path().join("logseq")).expect("mkdir");
-        std::fs::write(
-            dir.path().join("logseq/config.edn"),
-            ";; comment\n{:file/name-format :legacy}\n",
-        )
-        .expect("write");
-        assert_eq!(read_name_format(dir.path()), NameFormat::Legacy);
     }
 }

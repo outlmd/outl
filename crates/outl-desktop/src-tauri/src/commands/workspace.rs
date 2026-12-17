@@ -199,7 +199,7 @@ pub(crate) fn current_workspace(state: State<'_, AppState>) -> Option<String> {
 /// hazard, for a wait that is already short.
 #[tauri::command]
 pub(crate) fn workspace_stats(state: State<'_, AppState>) -> WorkspaceSummary {
-    let week_start = state.calendar_week_start;
+    let calendar = state.calendar.clone();
     let guard = state.workspace.lock();
     let storage_root = state
         .storage_root
@@ -217,7 +217,8 @@ pub(crate) fn workspace_stats(state: State<'_, AppState>) -> WorkspaceSummary {
             actor: ws.actor.to_string(),
             storage_root,
             ready: true,
-            week_start,
+            week_start: calendar.week_start,
+            journal_title_format: calendar.journal_title_format,
         },
         None => WorkspaceSummary {
             blocks: 0,
@@ -225,7 +226,8 @@ pub(crate) fn workspace_stats(state: State<'_, AppState>) -> WorkspaceSummary {
             actor: state.hlc.actor().to_string(),
             storage_root,
             ready: false,
-            week_start,
+            week_start: calendar.week_start,
+            journal_title_format: calendar.journal_title_format,
         },
     }
 }

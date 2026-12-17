@@ -5,8 +5,7 @@
 //! markdown source visible with dim delimiters (cursor-bearing blocks
 //! so column-to-byte alignment stays 1:1).
 
-use crate::icons::IconSet;
-use crate::theme::Theme;
+use crate::{icons::IconSet, theme::Theme, view::journal_label::ref_label};
 use outl_actions::TodoState;
 use outl_md::inline::{inline_to_source, tokenize, InlineTok};
 use ratatui::text::Span;
@@ -185,7 +184,7 @@ fn render_markdown_inline_impl(
                 if let Some(icon) = index.by_title(name).and_then(|p| p.icon.as_deref()) {
                     out.push(Span::styled(format!("{icon} "), theme.dim));
                 }
-                out.push(Span::styled(name.to_string(), theme.ref_link));
+                out.push(Span::styled(ref_label(name).into_owned(), theme.ref_link));
             }
             InlineTok::Tag { name } => {
                 if let Some(icon) = index.by_slug(name).and_then(|p| p.icon.as_deref()) {

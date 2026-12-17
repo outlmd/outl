@@ -160,7 +160,8 @@ src/
     ├── scan.rs        # shared low-level scanners (balanced, is_uid, alias_link, parse_prop_line)
     ├── asset_scan.rs  # shared asset-link scanner: CommonMark link → AssetRef + placeholder
     ├── roam/          # mod.rs (JSON → IR) + inline.rs (dialect scanner) + tests.rs
-    ├── logseq/        # mod.rs (adapter) + files.rs (what is read / refused) + names.rs
+    ├── logseq/        # mod.rs (adapter) + files.rs (what is read / refused) + config.rs
+    │                  #   (config.edn: name format, journal file + title formats) + names.rs
     │                  #   (filename → title) + outline/ (parser + org.rs) + inline.rs
     │                  #   + templates.rs (block `template::` → template page)
     ├── logseq_db/     # DB-version EDN export: edn/ (reader) + graph.rs (datoms → entities) + convert.rs / block.rs / props.rs / text.rs
@@ -184,12 +185,16 @@ tests/
 
 ## The Logseq adapter (`logseq/`)
 
-Five modules, one concern each — `mod.rs` is the adapter and page naming, and everything a reviewer is likely to get wrong lives in its own file:
+Six modules, one concern each - `mod.rs` is the adapter and page naming, and everything a reviewer is likely to get wrong lives in its own file:
 
 - **`files.rs`** owns *which files are read and what is said about the rest*, and therefore the reconciliation's page denominator.
   The split that matters: a **document** (`.org`, a whiteboard, any other extension under `pages/`) counts in `source_pages` and goes in `skipped`; a file that was never a page (`logseq/config.edn`, `assets/`, `draws/`) is in neither and goes into **one** aggregate `(graph)` warning.
   Get that backwards and `finalize`'s `pages_accounted` stops matching `source_pages`, so `UNACCOUNTED CONTENT` cries wolf over a config file.
   `pages/` and `journals/` are walked **recursively**, because Logseq reads them that way.
+- **`config.rs`** owns *what `logseq/config.edn` says that the import acts on*, read once per `parse`: `:file/name-format`, `:journal/file-name-format` (a journal **file** stem, tried before the default date chain) and `:journal/page-title-format` (how a date is spelled inside `[[refs]]`).
+  All three go through one `edn_code` comment stripper, so a `;;`-commented key is ignored by every lookup.
+  A journal format that is present but unusable is **one `(graph)` warning** and counts as unset.
+  The title format reaches `inline::tokenize`, which rewrites a `[[Dec 14th, 2026]]` / `#[[Dec 14th, 2026]]` whose whole text parses to `[[YYYY-MM-DD]]` (counted in `date_refs_to_journal`); only block text, not property values.
 - **`names.rs`** owns *filename → page title*, ported from Logseq's own `tri-lb-title-parsing` / `legacy-title-parsing` (`deps/graph-parser/src/logseq/graph_parser/extract.cljc`).
   **`___` is the namespace separator (`/`), not a space** — reading it as a space flattened every `[[parent/child]]` page in a modern graph into one unrelated title.
   A missing `:file/name-format` reads as `:triple-lowbar` here, where Logseq's own importer defaults to legacy; the module doc carries the reasoning (the two guesses are not symmetric — legacy turns every `.` into a separator, so `node.js` becomes `node/js`).

@@ -87,6 +87,7 @@ diagrams = "pele"                 # "pele" (default) | "off". GUI mermaid fences
 
 [calendar]
 timezone = "Europe/London"        # optional IANA name; omit = OS local timezone
+journal_title_format = "MMM do, yyyy"  # optional; display only, syntax owned by outl_actions::JournalTitleFormat
 
 [sync]
 transport = "iroh"                # "iroh" (P2P, default) | "file" (iCloud/fs opt-out)

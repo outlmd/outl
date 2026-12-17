@@ -52,6 +52,9 @@ pub struct ImportReport {
     pub embeds_page: usize,
     /// `#[[Multi Word]]` tags rewritten to `[[Multi Word]]` page refs.
     pub tags_multiword_to_page_ref: usize,
+    /// `[[refs]]` spelled in the source's journal title format
+    /// (`[[Dec 14th, 2026]]`) rewritten to the journal's `[[YYYY-MM-DD]]`.
+    pub date_refs_to_journal: usize,
     /// Source task-state counts (`TODO`, `DONE`, Logseq's `DOING`, …).
     pub tasks: BTreeMap<String, usize>,
     /// Task markers found *mid-block* (`did {{[[DONE]]}} the thing`).
