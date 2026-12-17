@@ -25,7 +25,7 @@ The server runs on your machine, reads your workspace folder, and writes through
 
 You need the `outl` binary on your `PATH`.
 `outl --version` should print a version.
-If it does not, install the CLI from the [README](../README.md#install) (`brew install outlmd/outl/outl-beta`, or Scoop on Windows).
+If it does not, install the CLI from the [README](../README.md#install) (`brew install outlmd/outl/outl`, or `scoop install outl/outl` on Windows; `outl-beta` is the nightly alternative on both).
 MCP is a feature of the CLI binary: the desktop and mobile apps do not host a server, but anything an assistant writes reaches them through [sync](sync.md).
 
 Every host wants the same three things: a command, its arguments, and an absolute workspace path.

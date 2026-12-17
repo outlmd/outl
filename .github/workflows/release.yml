@@ -772,6 +772,24 @@ jobs:
           tar -C bottle -czf "${BOTTLE}" outl-beta
           shasum -a 256 "${BOTTLE}" > "${BOTTLE}.sha256"
 
+      - name: Stage stable Homebrew bottle
+        if: runner.os != 'Windows' && needs.prepare.outputs.prerelease == 'false'
+        shell: bash
+        # GA only. The stable formula is named `outl`, so Homebrew looks
+        # for `outl-<version>.<tag>.bottle.tar.gz` holding
+        # `outl/<version>/bin/outl`; the beta bottles above carry the
+        # `outl-beta` name and cannot be poured by it. Beta releases keep
+        # exactly their current asset set. `update_tap` adds the bottle
+        # block to `Formula/outl.rb` once these assets are on the release.
+        run: |
+          set -euo pipefail
+          VERSION='${{ needs.prepare.outputs.version }}'
+          BOTTLE="outl-${VERSION}.${{ matrix.bottle_tag }}.bottle.tar.gz"
+          mkdir -p "bottle-stable/outl/${VERSION}/bin"
+          cp dist/outl "bottle-stable/outl/${VERSION}/bin/outl"
+          tar -C bottle-stable -czf "${BOTTLE}" outl
+          shasum -a 256 "${BOTTLE}" > "${BOTTLE}.sha256"
+
       - name: Stage artifact (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -804,6 +822,7 @@ jobs:
             ${{ matrix.artifact }}.tar.gz
             ${{ matrix.artifact }}.zip
             outl-beta-*.bottle.tar.gz
+            outl-[0-9]*.bottle.tar.gz
           )
           ARTIFACTS=()
           for f in "${CANDIDATES[@]}"; do
@@ -837,6 +856,8 @@ jobs:
             ${{ matrix.artifact }}.zip.sha256
             outl-beta-*.bottle.tar.gz
             outl-beta-*.bottle.tar.gz.sha256
+            outl-[0-9]*.bottle.tar.gz
+            outl-[0-9]*.bottle.tar.gz.sha256
           )
           STAGED=()
           for f in "${ASSETS[@]}"; do
@@ -2090,9 +2111,11 @@ jobs:
   update_tap:
     name: Bump the Homebrew + Scoop manifests
     needs: [prepare, publish_release]
-    # Only beta releases for now. GA bumps `Formula/outl.rb` and the
-    # GA cask by hand the first time; after that we can add a
-    # similar job for GA.
+    # Both channels. A prerelease bumps the beta manifests
+    # (`outl-beta`, `outl-desktop-beta`, `outl/outl-beta`); a GA release
+    # bumps the stable ones (`outl`, `outl-desktop`, `outl/outl`) and
+    # leaves the beta manifests alone. The `channel` step below is the
+    # one place that decides which files and bottle names are in play.
     #
     # `!cancelled()` is here for the same reason `publish_release` carries
     # it, one level further down. A job's implicit `success()` reads the
@@ -2105,8 +2128,7 @@ jobs:
     # only runs on a release that actually got published.
     if: >-
       !cancelled() &&
-      needs.publish_release.result == 'success' &&
-      needs.prepare.outputs.prerelease == 'true'
+      needs.publish_release.result == 'success'
     runs-on: blacksmith-2vcpu-ubuntu-2404
     permissions:
       contents: write
@@ -2114,6 +2136,28 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
+
+      - name: Pick the channel
+        id: channel
+        env:
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          if [[ "${PRERELEASE}" == 'true' ]]; then
+            {
+              echo "formula=Formula/outl-beta.rb"
+              echo "cask=Casks/outl-desktop-beta.rb"
+              echo "bucket=bucket/outl-beta.json"
+              echo "bottle_name=outl-beta"
+            } >> "$GITHUB_OUTPUT"
+          else
+            {
+              echo "formula=Formula/outl.rb"
+              echo "cask=Casks/outl-desktop.rb"
+              echo "bucket=bucket/outl.json"
+              echo "bottle_name=outl"
+            } >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Download the digest sidecars
         env:
@@ -2165,14 +2209,15 @@ jobs:
             fi
           done
 
-      - name: Bump Formula/outl-beta.rb
+      - name: Bump the Homebrew formula
         if: steps.gate.outputs.brew == 'true'
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
           TAG: ${{ needs.prepare.outputs.tag }}
+          F: ${{ steps.channel.outputs.formula }}
+          BOTTLE_NAME: ${{ steps.channel.outputs.bottle_name }}
         run: |
           set -euo pipefail
-          F=Formula/outl-beta.rb
           sed -i "s|^  version .*|  version \"$VERSION\"|" "$F"
           # One name per `build` matrix leg that Homebrew serves.
           # `scripts/check-release-assets.py --manifest` fails when this list
@@ -2184,6 +2229,21 @@ jobs:
             sed -i "s|sha256 \"[a-f0-9]*\" # anchor: ${arch}|sha256 \"${sha}\" # anchor: ${arch}|" "$F"
           done
 
+          # The stable formula is committed without a bottle block, because
+          # the release it was first pinned to is immutable and carries no
+          # `outl-<version>.<tag>` bottles. The first GA that ships them
+          # lands here with the gate above already satisfied, so the block
+          # is added now and never points at an asset that does not exist.
+          # Only the empty frame goes in here; the loop below adds one line
+          # per platform from its own pair list, so there is no second list.
+          if ! grep -q '^  bottle do$' "$F"; then
+            # `bottle-block.tmp` is the empty frame, spliced in after the license line.
+            printf '\n  bottle do\n    root_url "x" # anchor: bottle-root-url\n  end\n' > bottle-block.tmp
+            awk '{ print } /^  license "MIT"$/ { while ((getline line < "bottle-block.tmp") > 0) print line }' "$F" > "$F.tmp"
+            mv "$F.tmp" "$F"
+            rm -f bottle-block.tmp
+          fi
+
           # Bottle block: `root_url` points at this release's assets and
           # each tag carries the sha of its own `.bottle.tar.gz`. The
           # bottle tags are pinned to the oldest supported macOS (see the
@@ -2194,7 +2254,12 @@ jobs:
           for pair in "macos-arm64:arm64_ventura" "macos-x64:ventura" "linux-x64:x86_64_linux" "linux-arm64:arm64_linux"; do
             arch="${pair%%:*}"
             tag="${pair##*:}"
-            sha=$(awk '{print $1}' "shas/outl-beta-${VERSION}.${tag}.bottle.tar.gz.sha256")
+            sha=$(awk '{print $1}' "shas/${BOTTLE_NAME}-${VERSION}.${tag}.bottle.tar.gz.sha256")
+            if ! grep -q "# anchor: bottle-${arch}\$" "$F"; then
+              line="    sha256 cellar: :any_skip_relocation, ${tag}: \"$(printf '%064d' 0)\" # anchor: bottle-${arch}"
+              awk -v l="$line" '/anchor: bottle-root-url/ { seen = 1 } /^  end$/ && seen && !done { print l; done = 1 } { print }' "$F" > "$F.tmp"
+              mv "$F.tmp" "$F"
+            fi
             # `brew style` pads the digests into a column, so the run of
             # spaces after `<tag>:` is captured and put back verbatim —
             # digests are fixed-width, so alignment survives the bump.
@@ -2202,14 +2267,18 @@ jobs:
               "s|\(${tag}:[[:space:]]*\)\"[a-f0-9]*\" # anchor: bottle-${arch}|\1\"${sha}\" # anchor: bottle-${arch}|" \
               "$F"
           done
+          if [[ "$(grep -c 'anchor: bottle-' "$F")" -ne 5 ]]; then
+            echo "::error::$F does not end with the root_url and four bottle digests"
+            exit 1
+          fi
 
-      - name: Bump Casks/outl-desktop-beta.rb
+      - name: Bump the Homebrew cask
         if: steps.gate.outputs.cask == 'true'
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
+          C: ${{ steps.channel.outputs.cask }}
         run: |
           set -euo pipefail
-          C=Casks/outl-desktop-beta.rb
           sed -i "s|^  version .*|  version \"$VERSION\"|" "$C"
           # Single universal dmg → one anchor (`# anchor: macos`).
           # Previously we patched separate arm64/x64 anchors; the
@@ -2218,10 +2287,11 @@ jobs:
           sha=$(awk '{print $1}' "shas/outl-desktop-macos.dmg.sha256")
           sed -i "s|sha256 \"[a-f0-9]\{64\}\" # anchor: macos|sha256 \"${sha}\" # anchor: macos|" "$C"
 
-      - name: Bump bucket/outl-beta.json
+      - name: Bump the Scoop manifest
         if: steps.gate.outputs.scoop == 'true'
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
+          B: ${{ steps.channel.outputs.bucket }}
         run: |
           set -euo pipefail
           # `jq`, not `sed`: the manifest is JSON, so there is a parser for
@@ -2236,7 +2306,6 @@ jobs:
           # two copies that drift. `check-release-assets.py --manifest`
           # pins that the two `architecture` key sets match, which is what
           # makes the derivation total.
-          B=bucket/outl-beta.json
           X64=$(awk '{print $1}' shas/outl-windows-x64.zip.sha256)
           ARM64=$(awk '{print $1}' shas/outl-windows-arm64.zip.sha256)
           jq --arg v "$VERSION" --arg x64 "$X64" --arg arm64 "$ARM64" \
@@ -2256,9 +2325,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.prepare.outputs.version }}
           TAG: ${{ needs.prepare.outputs.tag }}
+          FORMULA: ${{ steps.channel.outputs.formula }}
+          CASK: ${{ steps.channel.outputs.cask }}
+          BUCKET: ${{ steps.channel.outputs.bucket }}
         run: |
           set -euo pipefail
-          FILES=(Formula/outl-beta.rb Casks/outl-desktop-beta.rb bucket/outl-beta.json)
+          FILES=("$FORMULA" "$CASK" "$BUCKET")
           if git diff --quiet "${FILES[@]}"; then
             echo "::notice::No manifest changes for $TAG"
             exit 0

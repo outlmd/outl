@@ -43,6 +43,9 @@ TRACKED = (
     "Formula/outl-beta.rb",
     "Casks/outl-desktop-beta.rb",
     "bucket/outl-beta.json",
+    "Formula/outl.rb",
+    "Casks/outl-desktop.rb",
+    "bucket/outl.json",
 )
 
 
@@ -248,6 +251,74 @@ class ManifestMode(unittest.TestCase):
         )
         self.assertComplains("serves `architecture.32bit`")
 
+    # Stable channel manifests.
+
+    def test_a_stable_formula_download_anchor_deleted(self):
+        self.edit("Formula/outl.rb", "# anchor: linux-x64", "# anchor: linux-x86")
+        self.assertComplains("Formula/outl.rb has no `# anchor: linux-x64` line")
+
+    def test_a_stable_formula_without_a_bottle_block_passes(self):
+        """The committed state: v0.14.0 is immutable, so no bottle block."""
+        with open(self.path("Formula/outl.rb")) as handle:
+            self.assertNotIn("\n  bottle do\n", handle.read())
+        self.assertEqual(self.problems(), [])
+
+    def test_a_stable_formula_with_a_partial_bottle_block_fails(self):
+        self.edit(
+            "Formula/outl.rb",
+            '  on_macos do',
+            '  bottle do\n'
+            '    root_url "https://example.invalid" # anchor: bottle-root-url\n'
+            '    sha256 cellar: :any_skip_relocation, arm64_ventura: "0" # anchor: bottle-macos-arm64\n'
+            '  end\n\n  on_macos do',
+        )
+        self.assertComplains("has no `# anchor: bottle-macos-x64` line")
+
+    def test_a_stable_cask_anchor_deleted(self):
+        self.edit("Casks/outl-desktop.rb", "# anchor: macos", "# anchor: darwin")
+        self.assertComplains("Casks/outl-desktop.rb has no `# anchor: macos` line")
+
+    def stable_scoop(self, mutate):
+        path = self.path("bucket/outl.json")
+        with open(path) as handle:
+            payload = json.load(handle)
+        mutate(payload)
+        with open(path, "w") as handle:
+            json.dump(payload, handle)
+
+    def test_a_stable_scoop_url_left_templated(self):
+        self.stable_scoop(
+            lambda p: p["architecture"]["64bit"].update(
+                url=p["autoupdate"]["architecture"]["64bit"]["url"]
+            )
+        )
+        self.assertComplains("bucket/outl.json's `architecture.64bit.url` carries a literal `$version`")
+
+    def test_a_stable_scoop_url_on_the_wrong_version(self):
+        self.stable_scoop(
+            lambda p: p["architecture"]["64bit"].update(
+                url=p["architecture"]["64bit"]["url"].replace(p["version"], "0.0.1")
+            )
+        )
+        self.assertComplains("does not carry the manifest's own `version`")
+
+    def test_a_stable_checkver_that_matches_beta_tags(self):
+        self.stable_scoop(lambda p: p["checkver"].update(regex="releases/tag/v([\\d.]+)"))
+        self.assertComplains("also matches 'releases/tag/v1.2.3-beta.4\"'")
+
+    def test_a_beta_checkver_that_matches_stable_tags(self):
+        path = self.path("bucket/outl-beta.json")
+        with open(path) as handle:
+            payload = json.load(handle)
+        payload["checkver"]["regex"] = "releases/tag/v([\\d.]+)"
+        with open(path, "w") as handle:
+            json.dump(payload, handle)
+        self.assertComplains("also matches 'releases/tag/v1.2.3\"'")
+
+    def test_the_bottle_block_step_removed_from_update_tap(self):
+        self.edit(".github/workflows/release.yml", "bottle-block.tmp", "x.tmp", count=None)
+        self.assertComplains("no longer inserts the stable formula's bottle block")
+
 
 class DraftMode(unittest.TestCase):
     """`--draft`: the assets on the draft against what a release must carry."""
@@ -328,6 +399,42 @@ class DraftMode(unittest.TestCase):
         for tap in ("brew", "cask", "scoop"):
             code, _ = self.draft(assets, tap)
             self.assertEqual(code, 0, f"{tap} does not point at the APK")
+
+
+class DraftChannels(unittest.TestCase):
+    """GA expects the stable bottles; a beta release keeps today's set."""
+
+    @staticmethod
+    def draft(assets, version, tap=None):
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            return check.check_draft(assets, version, tap)
+
+    def test_ga_requires_the_stable_bottles(self):
+        ga = "9.9.9"
+        assets = set(table.expected(ga))
+        self.assertIn(f"outl-{ga}.ventura.bottle.tar.gz", assets)
+        self.assertEqual(self.draft(assets, ga)[0], 0)
+        for gone in (f"outl-{ga}.ventura.bottle.tar.gz", f"outl-{ga}.ventura.bottle.tar.gz.sha256"):
+            self.assertEqual(self.draft(assets - {gone}, ga)[0], 1)
+
+    def test_ga_brew_tap_asks_for_the_stable_bottles(self):
+        wanted = table.tap_assets("9.9.9", "brew")
+        self.assertIn("outl-9.9.9.arm64_linux.bottle.tar.gz.sha256", wanted)
+        self.assertFalse(any(name.startswith("outl-beta-") for name in wanted))
+
+    def test_beta_does_not_expect_stable_bottles(self):
+        beta = "9.9.9-beta.1"
+        assets = set(table.expected(beta))
+        self.assertFalse(any(n.startswith("outl-9") for n in assets))
+        code, note = self.draft(assets, beta)
+        self.assertEqual((code, note), (0, ""))
+        wanted = table.tap_assets(beta, "brew")
+        self.assertIn("outl-beta-9.9.9-beta.1.ventura.bottle.tar.gz.sha256", wanted)
+
+    def test_is_ga(self):
+        self.assertTrue(table.is_ga("0.14.0"))
+        for version in ("0.14.0-beta.346", "1.0.0-rc.1", "1.0.0-alpha"):
+            self.assertFalse(table.is_ga(version))
 
 
 class Cli(unittest.TestCase):

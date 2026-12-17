@@ -4,21 +4,21 @@ outl ships a [Scoop](https://scoop.sh) manifest from the same `outlmd/outl` repo
 
 ```powershell
 scoop bucket add outl https://github.com/outlmd/outl
-scoop install outl/outl-beta
+scoop install outl/outl
 outl --version
 outl init $HOME\notes
 ```
 
-That puts `outl.exe` on your PATH, unprivileged, under `~\scoop\apps\outl-beta\`.
+That puts `outl.exe` on your PATH, unprivileged, under `~\scoop\apps\outl\`.
 `outl --help` lists the commands, `outl init <dir>` creates a workspace, and `outl` with no arguments opens the TUI.
 Next: the [command line quick start](cli-quickstart.md).
 
 | You want | Command |
 |---|---|
-| Update | `scoop update outl-beta` |
-| Stay on this version | `scoop hold outl-beta` (undo with `scoop unhold outl-beta`) |
-| Uninstall | `scoop uninstall outl-beta` |
-| Check what is installed | `scoop list outl-beta` |
+| Update | `scoop update outl` |
+| Stay on this version | `scoop hold outl` (undo with `scoop unhold outl`) |
+| Uninstall | `scoop uninstall outl` |
+| Check what is installed | `scoop list outl` |
 
 Uninstalling removes the program only.
 Your workspace folder and the device settings stay on disk.
@@ -27,7 +27,8 @@ The desktop app is a separate installer: [below](#the-desktop-app-is-not-a-scoop
 
 | Path | What it ships |
 |---|---|
-| [`/bucket/outl-beta.json`](../bucket/outl-beta.json) | Beta CLI / TUI / MCP server, cut nightly (06:00 UTC) on the nights `main` moved. |
+| [`/bucket/outl.json`](../bucket/outl.json) | Stable CLI / TUI / MCP server, pinned to the latest GA release (`vX.Y.Z` tag) and bumped by `update_tap`. |
+| [`/bucket/outl-beta.json`](../bucket/outl-beta.json) | Beta CLI / TUI / MCP server, cut nightly (06:00 UTC) on the nights `main` moved. Install it with `scoop install outl/outl-beta`. |
 
 Both architectures are served from one manifest: `64bit` is the x64 build, `arm64` is a native ARM64 binary rather than an x64 one under emulation.
 Scoop picks the one matching the machine, so the install line is the same either way.
@@ -36,19 +37,22 @@ Scoop picks the one matching the machine, so the install line is the same either
 
 ```powershell
 scoop update          # refresh the bucket
-scoop update outl-beta
+scoop update outl
 ```
 
-`scoop status` shows when a newer beta has landed.
-The manifest carries a `checkver` block pointing at the repo's releases feed, which is also what Scoop's own update tooling reads.
+`scoop status` shows when a newer release has landed.
+Each manifest carries a `checkver` block pointing at the repo's releases feed, which is also what Scoop's own update tooling reads.
+The stable regex matches `vX.Y.Z` tags only, and the beta one matches `-beta.N` tags only, so neither channel offers the other's builds.
 
-The beta channel is cut **nightly, on the nights `main` moved**, so `scoop update` is worth running about once a day.
-`scoop hold outl-beta` pins the installed version until you `scoop unhold` it.
+The stable channel moves on each GA release.
+The beta channel is cut **nightly, on the nights `main` moved**, so `scoop update` is worth running about once a day if you are on it.
+`scoop hold outl` pins the installed version until you `scoop unhold` it.
 
-## Why `outl-beta` and not `outl`
+## Stable and beta
 
-Same channel split as [the Homebrew tap](homebrew.md): `outl-beta` is cut nightly when `main` moved, and the GA manifest lands with the first non-prerelease tag.
+Same channel split as [the Homebrew tap](homebrew.md): `outl` is the stable manifest, bumped on GA tags, and `outl-beta` is cut nightly when `main` moved.
 They install the same `outl.exe`, so run one or the other, not both.
+To switch, `scoop uninstall outl` and then `scoop install outl/outl-beta` (or the other way round).
 
 ## The desktop app is not a Scoop package
 
@@ -94,7 +98,7 @@ Scoop adds its shims to your `PATH` for new sessions, and the one you installed 
 **`scoop install` fails with a hash mismatch** — the manifest on `main` drifted from the release asset, usually because an asset was re-uploaded.
 Re-run the release via `workflow_dispatch`; the bump re-renders from the current digests.
 
-**`scoop install outl/outl-beta` says the bucket is unknown** — `scoop bucket add outl https://github.com/outlmd/outl` is the custom-URL form; without the URL, Scoop looks for a bucket named `outl` in its directory, where this one is not listed.
+**`scoop install outl/outl` (or `outl/outl-beta`) says the bucket is unknown**, `scoop bucket add outl https://github.com/outlmd/outl` is the custom-URL form; without the URL, Scoop looks for a bucket named `outl` in its directory, where this one is not listed.
 
-**ARM64 machine installed the x64 build** — check `scoop cat outl-beta` against `$env:PROCESSOR_ARCHITECTURE`.
+**ARM64 machine installed the x64 build**, check `scoop cat outl` against `$env:PROCESSOR_ARCHITECTURE`.
 Scoop resolves `arm64` on Windows 11 ARM; on Windows 10 ARM it falls back to `64bit`, which runs under emulation.

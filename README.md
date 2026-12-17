@@ -42,17 +42,18 @@ Tree CRDT sync ([Kleppmann et al. 2022][paper]), per-device append-only op log, 
 
 | Client | How |
 |---|---|
-| **Terminal** (TUI + CLI + MCP), macOS and Linux | `brew tap outlmd/outl https://github.com/outlmd/outl && brew trust outlmd/outl && brew install outl-beta` |
-| **Terminal**, Windows | `scoop bucket add outl https://github.com/outlmd/outl && scoop install outl/outl-beta` |
+| **Terminal** (TUI + CLI + MCP), macOS and Linux | `brew tap outlmd/outl https://github.com/outlmd/outl && brew trust outlmd/outl && brew install outl` |
+| **Terminal**, Windows | `scoop bucket add outl https://github.com/outlmd/outl && scoop install outl/outl` |
 | **Terminal**, Nix | `nix profile add github:outlmd/outl` ([Nix](https://outl.app/docs/nix.html)) |
-| **Desktop**, macOS | `brew install --cask outl-desktop-beta` |
+| **Desktop**, macOS | `brew install --cask outl-desktop` |
 | **Desktop**, Linux and Windows | AppImage, `.deb`, `.rpm` and an NSIS installer on every [release](https://github.com/outlmd/outl/releases), for `x86_64` and `aarch64` |
 | **iOS** | [TestFlight beta](https://testflight.apple.com/join/P2GdWAMd) |
 | **Android** | `outl-android-arm64.apk` on every [release](https://github.com/outlmd/outl/releases) |
 | **From source** | `git clone https://github.com/outlmd/outl && cd outl && cargo build --release` |
 
-`outl-beta` is the nightly channel, cut from `main`.
-The stable `outl` formula appears with the first stable release.
+`outl`, `outl-desktop` and `outl/outl` are the stable channel, cut from `vX.Y.Z` tags.
+The nightly channel, cut from `main`, is the secondary option: `brew install outl-beta`, `brew install --cask outl-desktop-beta` and `scoop install outl/outl-beta`.
+The two channels install the same `outl` binary, so pick one ([Homebrew tap](https://outl.app/docs/homebrew.html) explains switching).
 Both desktop builds are unsigned for now, so macOS and Windows warn on first launch; [Getting started](https://outl.app/docs/getting-started.html#install-the-desktop-app) has the two-line fix for each.
 
 Android is sideload-only for now: it is not on Play, and each release is signed with a fresh key, so a new build means uninstalling the old one first ([#171](https://github.com/outlmd/outl/issues/171)).

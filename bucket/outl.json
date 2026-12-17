@@ -1,0 +1,51 @@
+{
+  "##": [
+    "Scoop manifest, maintained by .github/workflows/release.yml.",
+    "Every GA release runs the release workflow, which rewrites `version`,",
+    "both `architecture.*.url` values and both `architecture.*.hash` values",
+    "with jq, structure is edited by hand, digests are not.",
+    "`architecture.*.url` carries a CONCRETE version, derived by that job from",
+    "the matching `autoupdate` template. Scoop substitutes `$version` only",
+    "inside `autoupdate`, which is the block a bucket maintainer runs; an",
+    "install reads these urls verbatim, so a literal token here is a 404 for",
+    "every Windows user (issue #498). `scripts/check-release-assets.py` holds",
+    "these blocks against the release build matrix and fails on a `$version`",
+    "that got back in."
+  ],
+  "version": "0.14.0",
+  "description": "Local-first outliner with CRDT sync: TUI, CLI and MCP server",
+  "homepage": "https://outl.app",
+  "license": "MIT",
+  "architecture": {
+    "64bit": {
+      "url": "https://github.com/outlmd/outl/releases/download/v0.14.0/outl-windows-x64.zip",
+      "hash": "a55f7ef4da3e24ef0a276bfd2394dfaf172646448471757ec964e03d521c1f91"
+    },
+    "arm64": {
+      "url": "https://github.com/outlmd/outl/releases/download/v0.14.0/outl-windows-arm64.zip",
+      "hash": "798b899c7979ffc6250818dec5a45e595efa811d0e0a4a91916e3aa2091287c4"
+    }
+  },
+  "bin": "outl.exe",
+  "checkver": {
+    "url": "https://github.com/outlmd/outl/releases.atom",
+    "regex": "releases/tag/v(\\d+\\.\\d+\\.\\d+)\""
+  },
+  "autoupdate": {
+    "architecture": {
+      "64bit": {
+        "url": "https://github.com/outlmd/outl/releases/download/v$version/outl-windows-x64.zip"
+      },
+      "arm64": {
+        "url": "https://github.com/outlmd/outl/releases/download/v$version/outl-windows-arm64.zip"
+      }
+    },
+    "hash": {
+      "url": "$url.sha256"
+    }
+  },
+  "notes": [
+    "outl is on your PATH as `outl`. `outl --help` lists the commands; `outl init <dir>` scaffolds a workspace and `outl` with no arguments opens the TUI on today's journal.",
+    "This is the stable channel. Pin a version with `scoop hold outl` if you would rather upgrade on purpose. The beta channel is `outl/outl-beta`."
+  ]
+}
