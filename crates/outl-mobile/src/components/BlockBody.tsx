@@ -96,6 +96,12 @@ export function BlockBody(props: {
    *  collapse triangle — a tap anywhere on a row means "extend the
    *  range to here" while selecting, full stop. */
   onSelectTap?: () => void;
+  /** How many blocks cite this one with `((blk-...))` / `!((blk-...))`.
+   *  Zero or absent draws nothing. */
+  refCount?: number;
+  /** Open the sheet listing those blocks. Withheld while a range is
+   *  being selected, where every tap on the row extends the range. */
+  onOpenRefs?: () => void;
 }) {
   /**
    * True when the gesture started inside an interactive child — a
@@ -283,6 +289,24 @@ export function BlockBody(props: {
             >
               {bodyDiv}
             </QuoteWrap>
+            <Show when={(props.refCount ?? 0) > 0 && !props.editing}>
+              {/* The glyph stays small; the 44pt box borrows the row's own
+                  padding (`-my-2`) so a count never makes a row taller. */}
+              <button
+                type="button"
+                data-block-ref-count={props.refCount}
+                aria-label={`${props.refCount} blocks cite this block`}
+                class="-my-2 flex min-h-11 min-w-8 shrink-0 items-center justify-center text-micro tabular-nums text-(--color-outl-fg-dim) active:opacity-60"
+                onClick={(e) => {
+                  // In a range selection the row owns the tap.
+                  if (props.selectionMode) return;
+                  e.stopPropagation();
+                  props.onOpenRefs?.();
+                }}
+              >
+                {props.refCount}
+              </button>
+            </Show>
           </>
         );
       })()}

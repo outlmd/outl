@@ -212,6 +212,19 @@ macro_rules! block_commands {
             async fn copy_block_embed(id: String)
                 -> ::std::result::Result<String, String>
                 => $crate::commands::block::copy_block_embed;
+
+            /// How many distinct blocks cite each of a page's blocks,
+            /// in one batched read of the shared disk index. Zero is
+            /// absent from the reply.
+            async fn block_ref_counts(ids: Vec<String>)
+                -> ::std::result::Result<::std::collections::HashMap<String, u32>, String>
+                => $crate::commands::block_refs::block_ref_counts;
+
+            /// The blocks citing one block, as page-backlink rows. Lazy:
+            /// only when the user opens the count.
+            async fn block_ref_backlinks(id: String)
+                -> ::std::result::Result<Vec<::outl_actions::Backlink>, String>
+                => $crate::commands::block_refs::block_ref_backlinks;
         }
     };
 }

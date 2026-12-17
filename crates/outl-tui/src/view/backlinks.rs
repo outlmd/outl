@@ -381,6 +381,7 @@ fn render_backlink_node(
         FoldMarker::None,
         app,
         None, // find marks the page's own rows; backlinks are not searched
+        None, // no count: it belongs to the cited block's own page
         out,
         text_width,
     );

@@ -40,6 +40,7 @@ mod graph;
 
 pub use disk::build_backlink_index_from_disk;
 use disk::walk_parsed;
+pub(crate) use disk::{backlink_from_parsed, capped_subtree};
 
 use crate::alias_conflicts::PageClaims;
 use crate::backlinks::Backlink;

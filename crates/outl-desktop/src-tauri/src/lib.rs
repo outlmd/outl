@@ -506,9 +506,8 @@ pub fn run() {
             create_block,
             edit_block,
             edit_backlink_block,
-            // Cross-page: the same gestures aimed at a backlink row's
-            // own page, where a stale id is refused instead of
-            // re-targeted (`commands/backlink_edit.rs`).
+            // Cross-page: the same gestures aimed at a backlink row's own page,
+            // a stale id refused instead of re-targeted (`commands/backlink_edit.rs`).
             backlink_row_op,
             create_backlink_sibling,
             split_block,
@@ -530,10 +529,11 @@ pub fn run() {
             cut_block,
             copy_block_ref,
             copy_block_embed,
+            block_ref_counts,
+            block_ref_backlinks,
             // Pages
             toggle_pin,
-            // Assets (open uploaded file / import a file as a block /
-            // read bytes as a data URL for inline render)
+            // Assets (open a file / import one as a block / read a data URL)
             open_asset,
             read_asset_data_url,
             attach_asset,

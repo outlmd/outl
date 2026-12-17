@@ -9,6 +9,7 @@
 //!   between blocks, opening `[[refs]]`
 //! - `block` — Insert mode, create / indent / outdent / delete /
 //!   move block, TODO cycle
+//! - `block_refs`: `g b`: the blocks that cite the selected block
 //! - `history` — undo / redo snapshots
 //! - `visual` — Visual mode + its delete / indent / outdent
 //! - `yank` — yank register, paste after / before
@@ -26,6 +27,7 @@
 
 pub(crate) mod autocomplete;
 pub(crate) mod block;
+pub(crate) mod block_refs;
 pub(crate) mod collapsed;
 pub(crate) mod date_picker;
 pub(crate) mod exec;

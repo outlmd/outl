@@ -129,6 +129,7 @@ pub(super) fn help_tab_body(
             Line::from("  w / b       next / previous word"),
             Line::from("  0 / $       start / end of block"),
             Line::from("  Enter       open [[ref]] / #tag / journal under cursor"),
+            Line::from("  g b         list the blocks that cite this block"),
             Line::from("  / Ctrl+F    find in this page (Enter lands, Esc goes back)"),
             Line::from("  n / N       next / previous match of the last search"),
             Line::from("  * / #       search the workspace for the word under cursor"),

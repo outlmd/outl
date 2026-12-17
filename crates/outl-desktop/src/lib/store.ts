@@ -100,6 +100,11 @@ export interface AppStateShape {
    *  read-only subtree. Twin of {@link AppStateShape.embeds}, filled by
    *  the same resolve pass in `<OutlineView />`. */
   pageEmbeds: Record<string, PageEmbedContent>;
+  /** How many blocks cite each block of the open page, by block id. A
+   *  block nobody cites is absent (never `0`), so a row asks
+   *  `blockRefCounts[id] ?? 0`. Filled by the transclusion resolve, one
+   *  batched call per outline, and cleared when another page opens. */
+  blockRefCounts: Record<string, number>;
   /** DFS path of the selected block, or `null` for no selection. */
   selectedPath: number[] | null;
   /**
@@ -382,6 +387,7 @@ const [state, setState] = createStore<AppStateShape>({
   addPropertyBlockId: null,
   embeds: {},
   pageEmbeds: {},
+  blockRefCounts: {},
   selectedPath: null,
   selectedBlockId: null,
   selectedBacklinkBlockId: null,

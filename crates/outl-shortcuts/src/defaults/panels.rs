@@ -1,4 +1,4 @@
-//! Sidebar, backlinks and plugin page view toggles. Same owner as `defaults.rs`, split out
+//! Sidebar, backlinks, incoming block refs and plugin page view toggles. Same owner as `defaults.rs`, split out
 //! only because that file sits at its size ceiling.
 
 use super::chords::{key, pair, shift, shift_ctrl_ch, shift_meta_ch};
@@ -59,6 +59,13 @@ pub(super) fn bindings() -> Vec<Binding> {
             Mode::Normal,
             Action::TogglePluginPageView,
             "Toggle the plugin's page view (chord)",
+        ),
+        // `g b`: list the blocks that cite the selected block.
+        Binding::new(
+            pair('g', 'b'),
+            Mode::Normal,
+            Action::OpenBlockRefs,
+            "List the blocks that reference this block (chord)",
         ),
     ]
 }

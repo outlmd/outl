@@ -355,6 +355,26 @@ The same sentence now says the list can't be folded in the terminal either.
 
 The rows ride the `page_backlinks` reply (`PageBacklinks.namespace_children`) rather than a command of their own: they answer the same question at the same moment, off the page list that call already read.
 
+## Block references (issue #564)
+
+A block that other blocks cite, with `((blk-...))` or `!((blk-...))`, shows a small dim count at the end of its row on every client, and a block nobody cites shows nothing.
+The count is the number of **distinct citing blocks**: one block that cites the target twice, or once as a ref and once as an embed, counts once.
+`outl_actions::block_refs` owns that rule and reads `WorkspaceIndex::block_refs_to`, the same reverse map `outl backlinks block <id>` and the MCP `outl_block_refs` tool read, so there is no second index.
+
+Opening the count lists the citing blocks with the same row the page backlinks panel draws: the source page title, the dim breadcrumb above the block, then its text.
+Choosing a row opens the source page at that block.
+
+| | Count | Open the list | Jump |
+|---|---|---|---|
+| TUI | dim ` N` ending the block line | `g b` on the block | `Enter` on a row, `Esc` closes |
+| Desktop | dim count at the end of the row | click the count, or `g b` on the selected block | click or `Enter` on a row, `Esc` closes |
+| Mobile | dim count at the end of the row | tap the count | tap a row |
+
+On the two GUI clients the counts come from one `block_ref_counts(ids)` call per outline, never one per block, and it runs after the first paint.
+The list is a second command, `block_ref_backlinks(id)`, made only when the user opens a count.
+A count is refreshed when the page is opened, when its blocks change, or when a `((ref))` is typed on it; a ref added on another page while this one stays open shows on the next visit, the rule embeds follow.
+A citing page that changed on disk since the index was built can leave a row out of the list until the index catches up, and a row whose block no longer resolves is skipped.
+
 ## Backlinks index (performance)
 
 > **One definition of a mention, one index, four clients:** [RFC 0169](rfcs/0169-backlinks.md).

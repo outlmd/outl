@@ -124,6 +124,7 @@ export type Action =
   | { kind: "DeleteBlock" }
   | { kind: "DeletePage" }
   | { kind: "OpenBacklinkContext" }
+  | { kind: "OpenBlockRefs" }
   | { kind: "ToggleCollapsed" }
   | { kind: "ToggleTodo" }
   | { kind: "MarkDone" }

@@ -24,7 +24,11 @@ function deps(slug = "2026-11-17") {
   const resolvePageEmbeds = vi.fn().mockResolvedValue({});
   const setEmbeds = vi.fn();
   const setPageEmbeds = vi.fn();
+  const blockRefCounts = vi.fn().mockResolvedValue({});
+  const setBlockRefCounts = vi.fn();
   return {
+    blockRefCounts,
+    setBlockRefCounts,
     resolveEmbeds,
     resolvePageEmbeds,
     setEmbeds,
@@ -133,6 +137,109 @@ describe("createTransclusionOps", () => {
     await Promise.resolve();
 
     expect(d.setPageEmbeds).not.toHaveBeenCalled();
+  });
+});
+
+describe("incoming ref counts", () => {
+  const plain = (id: string, children: BlockNode[] = []) =>
+    ({ ...block(id, []), children }) as BlockNode;
+  const ref = (id: string, handle: string) =>
+    block(id, [{ kind: "blockref", value: handle }] as BlockNode["tokens"]);
+  const settle = async () => {
+    for (let i = 0; i < 4; i++) await Promise.resolve();
+  };
+
+  it("asks once per resolve, with every block id of the outline", () => {
+    const d = deps();
+    createTransclusionOps(d).resolve([plain("a", [plain("b")]), plain("c")]);
+
+    expect(d.blockRefCounts).toHaveBeenCalledTimes(1);
+    expect(d.blockRefCounts).toHaveBeenCalledWith(["a", "b", "c"]);
+  });
+
+  it("skips when the ids and the handles are unchanged", () => {
+    const d = deps();
+    const ops = createTransclusionOps(d);
+    const outline = () => [plain("a"), ref("b", "blk-r6s4a1")];
+
+    ops.resolve(outline());
+    ops.resolve(outline());
+
+    expect(d.blockRefCounts).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks again when a block is added, a handle is typed, or the page changes", () => {
+    let slug = "p";
+    const d = { ...deps(), slug: () => slug };
+    const ops = createTransclusionOps(d);
+
+    ops.resolve([plain("a")]);
+    ops.resolve([plain("a"), plain("b")]);
+    ops.resolve([plain("a"), ref("b", "blk-r6s4a1")]);
+    slug = "q";
+    ops.resolve([plain("a"), ref("b", "blk-r6s4a1")]);
+
+    expect(d.blockRefCounts).toHaveBeenCalledTimes(4);
+  });
+
+  it("asks nothing for an empty outline, and nothing for the backlinks scope", () => {
+    const d = deps();
+    const ops = createTransclusionOps(d);
+
+    ops.resolve([]);
+    ops.resolve([plain("a")], "backlinks");
+
+    expect(d.blockRefCounts).not.toHaveBeenCalled();
+  });
+
+  it("tells the store which ids a reply answers for", async () => {
+    const d = deps();
+    d.blockRefCounts.mockResolvedValue({ a: 2 });
+    createTransclusionOps(d).resolve([plain("a"), plain("b")]);
+    await settle();
+
+    expect(d.setBlockRefCounts).toHaveBeenCalledWith({ a: 2 }, ["a", "b"]);
+  });
+
+  it("drops a reply that lost the race to a newer one", async () => {
+    const d = deps();
+    let slowReply!: (m: Record<string, number>) => void;
+    d.blockRefCounts
+      .mockImplementationOnce(() => new Promise((r) => (slowReply = r)))
+      .mockResolvedValueOnce({ a: 5 });
+    const ops = createTransclusionOps(d);
+
+    ops.resolve([plain("a")]);
+    ops.resolve([plain("a"), plain("b")]);
+    await settle();
+    slowReply({ a: 1 });
+    await settle();
+
+    expect(d.setBlockRefCounts).toHaveBeenCalledTimes(1);
+    expect(d.setBlockRefCounts).toHaveBeenCalledWith({ a: 5 }, ["a", "b"]);
+  });
+
+  it("drops a reply that lands after a navigation", async () => {
+    let slug = "p";
+    const d = { ...deps(), slug: () => slug };
+    let reply!: (m: Record<string, number>) => void;
+    d.blockRefCounts.mockImplementationOnce(() => new Promise((r) => (reply = r)));
+
+    createTransclusionOps(d).resolve([plain("a")]);
+    slug = "q";
+    reply({ a: 1 });
+    await settle();
+
+    expect(d.setBlockRefCounts).not.toHaveBeenCalled();
+  });
+
+  it("leaves the counts in place when the call rejects", async () => {
+    const d = deps();
+    d.blockRefCounts.mockRejectedValue(new Error("command not found"));
+    createTransclusionOps(d).resolve([plain("a")]);
+    await settle();
+
+    expect(d.setBlockRefCounts).not.toHaveBeenCalled();
   });
 });
 

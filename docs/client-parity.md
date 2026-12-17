@@ -113,6 +113,7 @@ It is the string the client shows when the user reaches for the action, so it is
 | `CopyBlockEmbed` | ✅ | ✅ | ✅ |
 | `DeletePage` | ✅ | ✅ | ✅ |
 | `OpenBacklinkContext` | ✅ | ✅ | ❌ Tap the breadcrumb above the backlink row to open its page at that block. |
+| `OpenBlockRefs` | ✅ | ✅ | ❌ Tap the count at the end of the block to see what references it. |
 | `InsertRemind` | ✅ | ✅ | ✅ |
 | `InsertRemindNag` | ✅ | ✅ | ❌ The nag preset isn't on mobile — add a reminder, then edit the rule. |
 | `OpenReminders` | ✅ | ✅ | ✅ |

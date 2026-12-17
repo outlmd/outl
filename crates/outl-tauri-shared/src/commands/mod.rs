@@ -80,6 +80,7 @@ pub mod asset;
 pub mod backlink_edit;
 pub mod backlink_filter;
 pub mod block;
+pub mod block_refs;
 pub mod boot;
 pub mod exec;
 pub mod graph;

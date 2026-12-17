@@ -128,6 +128,7 @@ pub fn command_name(action: Action) -> &'static str {
         Action::CopyBlockEmbed => "refer-embed",
         Action::DeletePage => "delete-page",
         Action::OpenBacklinkContext => "open-backlink-context",
+        Action::OpenBlockRefs => "open-block-refs",
         Action::InsertRemind => "insert-remind",
         Action::InsertRemindNag => "insert-remind-nag",
         Action::OpenReminders => "open-reminders",

@@ -23,6 +23,7 @@ User-facing behaviour lives in [`mobile.md`](mobile.md); the rules a contributor
 | Search, new page, rename, merge | `PageSwitcher.tsx`, `PageSwitcher.page-actions.tsx`, `PageNameSheet.tsx` | [mobile-ux.md](mobile-ux.md#search-sheet--what-one-box-lists-and-when-it-asks-the-backend) |
 | `+` quick capture sheet | `CaptureSheet.tsx`, `Journal.capture.ts` | [mobile-ux.md → Capturing](mobile-ux.md#capturing-without-opening-the-app) |
 | Tasks list | `TasksSheet.tsx` | this page |
+| Count at the end of a cited block, and the sheet of what cites it | `BlockBody.tsx` (the count), `BlockRefsSheet.tsx`, `Journal.blockRefs.ts`, `Journal.embeds.ts` (`refCounts`) | this page |
 | Reminders list and authoring | `RemindersSheet.tsx`, `RemindSheet.tsx`, `lib/remind-fields.ts`, `lib/quiet-hours.ts`, `lib/reminder-actions.ts` | [mobile-internals.md → Reminders](mobile-internals.md#reminders-remind) |
 | Block row, bullet, checkbox, swipe-to-delete | `BlockRow.tsx`, `BlockBody.tsx`, `BlockMarkers.tsx`, `SwipeRow.tsx`, `lib/long-press.ts` | below |
 | Long-press menu | `BlockContextMenu.tsx`, `Journal.context-actions.ts` | this page |
@@ -212,6 +213,10 @@ That opener is `openView` (`Journal.navigation.ts`), not `applyView` — see tha
 - **`Journal.embeds.ts`** — `createEmbedResolver(slug)`: the `((blk-…))` / `!((blk-…))` and `![[page]]` resolves for the visible page, called from `applyView`.
   It owns both signals too, so the component holds no state for either.
   The skip rule is the part with a failure mode: a resolve is skipped only when the page **and** that kind's key both match the last one.
+  A third kind, `refCounts`, asks `blockRefCounts` once per outline for the count at the end of a cited block; its key is the block ids plus the ref handles, so typing a citation on the page itself refreshes it.
+  A resolver whose rows never draw a count passes `{ refCounts: false }` (the backlinks panel, the stream's read-only days).
+- **`Journal.blockRefs.ts`**: `createBlockRefs(deps)`: the open block id, the lazy `blockRefBacklinks` load with its race token, and the props `BlockRefsSheet.tsx` takes.
+  A tap on a row closes the sheet and calls `createBacklinkLanding(...).jump`, the same landing a backlink breadcrumb uses.
   Keyed on the slug alone, a newly typed ref keeps printing its raw handle until the user navigates away ([#16](https://github.com/outlmd/outl/issues/16)).
   **The two kinds keep separate keys and separate generation counters**, which is the same bug one door along.
   Share them and a newly typed `((blk-…))` cancels the page-embed reply already in flight; the key was recorded before the fetch, so nothing re-asks and the embed renders its literal `![[name]]` until the user navigates away.

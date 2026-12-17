@@ -122,6 +122,23 @@
 #     the larger change that outl-mobile/CLAUDE.md records as wanting
 #     its own plan.
 #
+#   outl-mobile/src/components/Journal.tsx  1642 -> 1648  (issue 564)
+#     Six lines of call site for the incoming block-ref count: two
+#     imports, the controller, the two props on BlockRow and the sheet
+#     mount. The state (open id, lazy load, stale-reply token) is in
+#     Journal.blockRefs.ts, the sheet is its own component, and the count
+#     fetch is a kind in Journal.embeds.ts, so the component holds no
+#     state for the feature. Extracting more of the edit lifecycle to pay
+#     for six lines is the larger change.
+#
+#   outl-tauri-shared/src/wrappers/catalog.rs  596 -> 611  (issue 564)
+#     Two entries in block_commands: block_ref_counts and
+#     block_ref_backlinks. The catalog is the single declaration of the
+#     Tauri command surface and each entry carries its own doc comment
+#     and typed signature, so a shared module gaining two commands grows
+#     it by design. Both clients take the commands through the same
+#     macro, and command_parity.rs is what keeps the list honest.
+#
 # None of these arguments generalises. A further raise makes its own case.
 638 crates/outl-actions/src/backlinks.rs
 689 crates/outl-actions/src/page.rs
@@ -140,7 +157,7 @@
 657 crates/outl-md/src/matching.rs
 662 crates/outl-md/tests/inline.rs
 743 crates/outl-md/tests/mixed_version_sidecar.rs
-1642 crates/outl-mobile/src/components/Journal.tsx
+1648 crates/outl-mobile/src/components/Journal.tsx
 720 crates/outl-plugins/src/engine.rs
 636 crates/outl-plugins/src/host_tests.rs
 735 crates/outl-shortcuts/src/defaults.rs
@@ -151,6 +168,7 @@
 821 crates/outl-sync-iroh/tests/chaos.rs
 956 crates/outl-sync-iroh/tests/integration.rs
 1210 crates/outl-sync-iroh/tests/regression.rs
+611 crates/outl-tauri-shared/src/wrappers/catalog.rs
 723 crates/outl-tui/src/actions/autocomplete.rs
 985 crates/outl-tui/src/actions/plugins.rs
 612 crates/outl-tui/src/actions/properties.rs

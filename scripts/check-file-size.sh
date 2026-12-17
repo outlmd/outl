@@ -213,6 +213,23 @@ if [ "${1:-}" = "--update" ]; then
 #     the larger change that outl-mobile/CLAUDE.md records as wanting
 #     its own plan.
 #
+#   outl-mobile/src/components/Journal.tsx  1642 -> 1648  (issue 564)
+#     Six lines of call site for the incoming block-ref count: two
+#     imports, the controller, the two props on BlockRow and the sheet
+#     mount. The state (open id, lazy load, stale-reply token) is in
+#     Journal.blockRefs.ts, the sheet is its own component, and the count
+#     fetch is a kind in Journal.embeds.ts, so the component holds no
+#     state for the feature. Extracting more of the edit lifecycle to pay
+#     for six lines is the larger change.
+#
+#   outl-tauri-shared/src/wrappers/catalog.rs  596 -> 611  (issue 564)
+#     Two entries in block_commands: block_ref_counts and
+#     block_ref_backlinks. The catalog is the single declaration of the
+#     Tauri command surface and each entry carries its own doc comment
+#     and typed signature, so a shared module gaining two commands grows
+#     it by design. Both clients take the commands through the same
+#     macro, and command_parity.rs is what keeps the list honest.
+#
 # None of these arguments generalises. A further raise makes its own case.
 HEADER
     printf '%s\n' "$scanned" | oversized

@@ -62,6 +62,7 @@ pub mod backlinks_sort;
 pub mod backlinks_write;
 pub mod backup;
 pub mod block;
+pub mod block_refs;
 pub mod capture;
 pub mod clipboard;
 pub mod clock;
@@ -140,6 +141,7 @@ pub use block::{
     mark_done, move_after, move_down, move_under, move_up, outdent, split_block, toggle_quote,
     toggle_todo, BlockTreeOutcome, BlockTreeSpec,
 };
+pub use block_refs::{block_ref_backlinks, block_ref_counts};
 pub use clipboard::{copy_markdown, copy_markdown_nodes};
 pub use collapsed::{set_block_collapsed, toggle_block_collapsed, unfold_ancestors};
 pub use commit::{commit_page, CommitHooks};

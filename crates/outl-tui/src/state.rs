@@ -180,13 +180,11 @@ pub(crate) enum Overlay {
     /// Vim-style command line (`:open`, `:theme`, `:q`...).
     Command(CommandState),
     /// Error / warning shown to the user. Modal — any key dismisses.
-    /// Use this when the failure is detailed enough that the status
-    /// line would truncate it (compile errors, traps, multi-line
-    /// stderr).
+    /// For failures too long for the status line (compile errors,
+    /// traps, multi-line stderr).
     Error(ErrorState),
-    /// Notion-style slash command menu: filterable list of actions
-    /// the user can trigger. Discoverable in a way `:` (vim command
-    /// palette) isn't — every command shows up with a description.
+    /// Notion-style slash command menu: every command is listed with a
+    /// description, which the `:` (vim command palette) line never does.
     Slash(SlashState),
     /// Template picker: fuzzy-searchable list of template pages.
     TemplatePicker(TemplatePickerState),
@@ -202,6 +200,8 @@ pub(crate) enum Overlay {
     SyncPanel(crate::actions::sync_panel::SyncPanelState),
     /// What you have deleted, and the way back (`/trash`).
     Trash(crate::actions::trash::TrashState),
+    /// The blocks that cite the selected block (`g b`).
+    BlockRefs(crate::actions::block_refs::BlockRefsState),
     /// The `/date` month grid over a live Insert buffer.
     DatePicker(crate::actions::date_picker::DatePickerState),
     /// The find-in-page bar (`Ctrl+F`, `/find-in-page`).

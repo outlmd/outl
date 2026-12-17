@@ -24,6 +24,7 @@ import {
 import { bracketWalk } from "@outl/shared/navigation";
 
 import { openBacklinkContext } from "./backlink-jump";
+import { blockRefCount, showBlockRefs } from "./block-refs";
 import { backlinkRowOps } from "./backlink-handlers";
 import {
   backlinkCursor,
@@ -244,6 +245,21 @@ export function cursorHandlers(ctx: HandlerCtx): ActionHandlers {
         return;
       }
       await openBacklinkContext(row.link);
+    },
+
+    // `g b`: who cites the selected block. The same popover the count at
+    // the end of the row opens; a block nobody cites has no list to show.
+    OpenBlockRefs: () => {
+      const id = appState.selectedBlockId;
+      if (!id) {
+        ctx.deps.setError("g b lists the blocks citing a block: select a block first");
+        return;
+      }
+      if (blockRefCount(id) === 0) {
+        ctx.deps.setError("No block cites this one");
+        return;
+      }
+      showBlockRefs(id);
     },
 
     // ── Viewport (zz) ────────────────────────────────────────────

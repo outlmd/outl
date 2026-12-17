@@ -46,6 +46,7 @@ pub(crate) fn handle_overlay_key(app: &mut App, key: KeyEvent) -> Result<bool> {
         Some(Overlay::Properties(_)) => handle_properties_key(app, key),
         Some(Overlay::SyncPanel(_)) => crate::actions::sync_panel::handle_key(app, key),
         Some(Overlay::Trash(_)) => crate::actions::trash::handle_key(app, key),
+        Some(Overlay::BlockRefs(_)) => crate::actions::block_refs::handle_key(app, key),
         Some(Overlay::DatePicker(_)) => crate::actions::date_picker::handle_key(app, key),
         Some(Overlay::Find(_)) => crate::actions::find::handle_key(app, key),
         Some(Overlay::Error(_)) => {

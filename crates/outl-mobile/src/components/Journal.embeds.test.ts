@@ -40,6 +40,13 @@ const commands = vi.hoisted(() => ({
   resolvePageEmbeds: vi.fn(),
 }));
 vi.mock("@outl/shared/api/commands", () => commands);
+const counts = vi.hoisted(() => ({ blockRefCounts: vi.fn() }));
+vi.mock("@outl/shared/api/block-refs", () => counts);
+
+beforeEach(() => {
+  counts.blockRefCounts.mockReset();
+  counts.blockRefCounts.mockResolvedValue({});
+});
 
 /**
  * `collectBlockRefHandles` walks `tokens`, not `text` — the backend has
@@ -239,5 +246,59 @@ describe("createEmbedResolver", () => {
     navigate("other");
     r.resolve(outline);
     expect(commands.resolvePageEmbeds).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("createEmbedResolver refCounts", () => {
+  it("asks once per resolve, with every block id and nothing else", () => {
+    const r = createEmbedResolver(() => "notes");
+    const parent = plain("b1");
+    parent.children = [withRef("b2", "blk-aaaaaa")];
+    r.resolve([parent, plain("b3")]);
+    expect(counts.blockRefCounts).toHaveBeenCalledTimes(1);
+    expect(counts.blockRefCounts).toHaveBeenCalledWith(["b1", "b2", "b3"]);
+  });
+
+  it("publishes what the backend answers, absent id meaning zero", async () => {
+    counts.blockRefCounts.mockResolvedValue({ b1: 3 });
+    const r = createEmbedResolver(() => "notes");
+    r.resolve([plain("b1"), plain("b2")]);
+    await flush();
+    expect(r.refCounts()).toEqual({ b1: 3 });
+  });
+
+  it("skips when the ids and the handles are unchanged", () => {
+    const r = createEmbedResolver(() => "notes");
+    const outline = [plain("b1"), withRef("b2", "blk-aaaaaa")];
+    r.resolve(outline);
+    r.resolve(outline);
+    r.resolve([plain("b1"), withRef("b2", "blk-aaaaaa")]);
+    expect(counts.blockRefCounts).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks again when a ref is typed, though no id changed", () => {
+    // A citation typed on this very page changes its target's count
+    // without adding a block.
+    const r = createEmbedResolver(() => "notes");
+    r.resolve([plain("b1"), plain("b2")]);
+    r.resolve([plain("b1"), withRef("b2", "blk-aaaaaa")]);
+    expect(counts.blockRefCounts).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks again on a navigation to an identical page", () => {
+    let current = "notes";
+    const r = createEmbedResolver(() => current);
+    const outline = [plain("b1")];
+    r.resolve(outline);
+    current = "other";
+    r.resolve(outline);
+    expect(counts.blockRefCounts).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks nothing when counts are switched off", () => {
+    const r = createEmbedResolver(() => "notes", { refCounts: false });
+    r.resolve([plain("b1")]);
+    expect(counts.blockRefCounts).not.toHaveBeenCalled();
+    expect(r.refCounts()).toEqual({});
   });
 });

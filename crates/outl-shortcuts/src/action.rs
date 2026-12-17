@@ -226,6 +226,14 @@ pub enum Action {
     /// `SetCollapsed` only for blocks that are actually folded.
     OpenBacklinkContext,
 
+    /// List the blocks that cite the selected block (`((blk-...))` or
+    /// `!((blk-...))`) and jump to one. Chord `g b` on the desktop and the
+    /// TUI, acting on the selected block. Mobile has no chords; the tap on
+    /// the count at the end of the block is its way in, so this row is
+    /// `Missing` there with that sentence. The count and the list are
+    /// `outl_actions::block_refs`, the one owner.
+    OpenBlockRefs,
+
     // ── reminders (`remind::`) ───────────────────────────────────
     //
     // Authoring the rule and inspecting the schedule are chorded on
@@ -445,6 +453,7 @@ impl Action {
         Action::CopyBlockEmbed,
         Action::DeletePage,
         Action::OpenBacklinkContext,
+        Action::OpenBlockRefs,
         Action::InsertRemind,
         Action::InsertRemindNag,
         Action::OpenReminders,

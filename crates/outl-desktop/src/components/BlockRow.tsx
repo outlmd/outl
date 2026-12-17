@@ -12,6 +12,7 @@ import { openNativeMenu } from "../lib/native-menu";
 import { appState, landedMarks, savedMarks, setAppState } from "../lib/store";
 import { BlockBody } from "./BlockBody";
 import { BlockEditor } from "./BlockEditor";
+import { BlockRefCount } from "./BlockRefCount";
 import type { BlockCallbacks } from "./block-callbacks";
 import { FoldChevron } from "./FoldChevron";
 import { todoBulletClass, todoBulletGlyph } from "./todo-bullet";
@@ -296,6 +297,7 @@ export function BlockRow(props: {
               >
                 {body}
               </QuoteWrap>
+              <BlockRefCount blockId={props.block.id} />
             </>
           );
         })()}
