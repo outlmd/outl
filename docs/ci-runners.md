@@ -36,7 +36,8 @@ These jobs run on GitHub-hosted runners instead, each on purpose:
   The v0.14.0 nightly's copy was never acquired, which skipped the IPA and kept the release out of TestFlight.
   That costs one billed macOS minute a night.
 - **`testflight.yml::upload`** runs on `macos-15`: it compiles nothing (download, `altool`, one API call, ~3 min of network).
-  It shares the hosted-capacity risk `swift-tests` had, and stays hosted on purpose: a runner that is never acquired leaves a red `Upload IPA to TestFlight`, and the IPA waits 30 days in the Mobile run, so the recovery is dispatching `testflight.yml` with that run's `mobile_run_id`.
+  It shares the hosted-capacity risk `swift-tests` had, and stays hosted on purpose: a runner that is never acquired leaves a red `Upload IPA to TestFlight`, and the IPA waits 30 days in the Mobile run, so the `retry` job re-dispatches `testflight.yml` on the same IPA (`mobile_run_id`), at most 2 times, 5 min apart.
+  After that the run goes red with the manual dispatch command.
 
 A hosted job's caches live in GitHub's 10 GB budget, not Blacksmith's: see [Cache budget](#cache-budget).
 

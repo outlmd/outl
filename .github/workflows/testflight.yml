@@ -14,6 +14,8 @@ name: TestFlight
 #   - `workflow_dispatch` lets a human ship from any past `Mobile`
 #     run by passing its `mobile_run_id` (defaults to the newest
 #     Mobile run on main that holds an unexpired IPA).
+#     `retry_attempt` is only set by the `retry` job below, to cap
+#     its automatic re-dispatches; leave it at 0 by hand.
 #
 # ------------------------------------------------------------------
 # Secrets the workflow expects (Settings → Environments → `release`):
@@ -35,6 +37,11 @@ on:
       mobile_run_id:
         description: "Mobile workflow run ID with the IPA artifact (empty = newest run on main with an IPA)"
         required: false
+        type: string
+      retry_attempt:
+        description: "Internal: automatic retry count after a never-acquired upload runner; leave at 0"
+        required: false
+        default: "0"
         type: string
 
 permissions:
@@ -70,6 +77,8 @@ jobs:
         github.event.workflow_run.event == 'workflow_dispatch'))
     outputs:
       ship: ${{ steps.check.outputs.ship }}
+      # The Mobile run that holds the IPA, so a retry targets the same one.
+      mobile_run_id: ${{ steps.src.outputs.run_id }}
     steps:
       - name: Look for a current outl-ios-release artifact
         id: check
@@ -96,6 +105,45 @@ jobs:
             echo "ship=false" >> "$GITHUB_OUTPUT"
             echo "::notice::Mobile run $MOBILE_RUN_ID has no current outl-ios-release artifact (no release build); skipping upload"
           fi
+
+      - name: Resolve Mobile run ID
+        id: src
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DISPATCH_RUN_ID: ${{ github.event.inputs.mobile_run_id }}
+          EVENT_NAME: ${{ github.event_name }}
+          MOBILE_RUN_ID: ${{ github.event.workflow_run.id }}
+          REPO: ${{ github.repository }}
+        # Only when the gate said ship; a skip has no IPA to name.
+        if: steps.check.outputs.ship == 'true'
+        run: |
+          set -euo pipefail
+          # Three sources of truth, in priority order:
+          #   1. `workflow_dispatch` input (manual override).
+          #   2. `workflow_run.id` (the Mobile run that triggered us).
+          #   3. the Mobile run on main holding the newest unexpired
+          #      `outl-ios-release` (only used when neither of the above
+          #      is set, keeps `gh workflow run testflight.yml` usable).
+          #      Asked of the artifact, not of `gh run list --status=success`:
+          #      Mobile's push runs succeed without signing an IPA, so the
+          #      latest successful run is usually one with nothing to ship.
+          if [[ -n "${DISPATCH_RUN_ID:-}" ]]; then
+            RUN_ID="$DISPATCH_RUN_ID"
+            echo "::notice::Using mobile_run_id from dispatch input: $RUN_ID"
+          elif [[ "$EVENT_NAME" == "workflow_run" ]]; then
+            RUN_ID="$MOBILE_RUN_ID"
+            echo "::notice::Using triggering Mobile run: $RUN_ID"
+          else
+            RUN_ID=$(gh api \
+              "repos/$REPO/actions/artifacts?name=outl-ios-release&per_page=100" \
+              --jq '[.artifacts[] | select(.expired == false and .workflow_run.head_branch == "main")][0].workflow_run.id')
+            if [[ -z "$RUN_ID" || "$RUN_ID" == "null" ]]; then
+              echo "::error::no Mobile run on main has an unexpired outl-ios-release; run Mobile with release_build: true first"
+              exit 1
+            fi
+            echo "::notice::Falling back to the newest Mobile run on main with an IPA: $RUN_ID"
+          fi
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
 
   upload:
     name: Upload IPA to TestFlight
@@ -131,46 +179,13 @@ jobs:
       # (a few MB), so we always do it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Resolve Mobile run ID
-        id: src
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          DISPATCH_RUN_ID: ${{ github.event.inputs.mobile_run_id }}
-        run: |
-          # Three sources of truth, in priority order:
-          #   1. `workflow_dispatch` input (manual override).
-          #   2. `workflow_run.id` (the Mobile run that triggered us).
-          #   3. the Mobile run on main holding the newest unexpired
-          #      `outl-ios-release` (only used when neither of the above
-          #      is set — keeps `gh workflow run testflight.yml` usable).
-          #      Asked of the artifact, not of `gh run list --status=success`:
-          #      Mobile's push runs succeed without signing an IPA, so the
-          #      latest successful run is usually one with nothing to ship.
-          if [[ -n "${DISPATCH_RUN_ID:-}" ]]; then
-            RUN_ID="$DISPATCH_RUN_ID"
-            echo "::notice::Using mobile_run_id from dispatch input: $RUN_ID"
-          elif [[ "${{ github.event_name }}" == "workflow_run" ]]; then
-            RUN_ID="${{ github.event.workflow_run.id }}"
-            echo "::notice::Using triggering Mobile run: $RUN_ID"
-          else
-            RUN_ID=$(gh api \
-              "repos/${{ github.repository }}/actions/artifacts?name=outl-ios-release&per_page=100" \
-              --jq '[.artifacts[] | select(.expired == false and .workflow_run.head_branch == "main")][0].workflow_run.id')
-            if [[ -z "$RUN_ID" || "$RUN_ID" == "null" ]]; then
-              echo "::error::no Mobile run on main has an unexpired outl-ios-release; run Mobile with release_build: true first"
-              exit 1
-            fi
-            echo "::notice::Falling back to the newest Mobile run on main with an IPA: $RUN_ID"
-          fi
-          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
-
       - name: Download IPA artifact from Mobile run
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: outl-ios-release
           path: ipa-bundle
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          run-id: ${{ steps.src.outputs.run_id }}
+          run-id: ${{ needs.gate.outputs.mobile_run_id }}
 
       - name: Read build metadata
         id: meta
@@ -325,3 +340,105 @@ jobs:
           if [[ -n "$APP_STORE_CONNECT_KEY_ID" ]]; then
             rm -f "$HOME/.appstoreconnect/private_keys/AuthKey_${APP_STORE_CONNECT_KEY_ID}.p8"
           fi
+
+  # Hosted macOS capacity dips leave `upload` without a runner for the
+  # full 15 min and the job ends `cancelled` (runs 49404579788,
+  # 49689380069, 49839308267). Keeping that runner hosted is a cost
+  # decision (docs/ci-runners.md), so this job automates the manual
+  # recovery: re-dispatch on the same IPA, at most twice. It only acts
+  # when the upload never started; an upload that ran and failed
+  # (altool, App Store Connect) is a real error and is never retried.
+  retry:
+    name: Retry a never-started upload
+    needs: [gate, upload]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # Job level only: the workflow stays read-only. `checks: read` is for
+    # the annotations that say why the job never got a runner.
+    permissions:
+      actions: write # gh workflow run
+      checks: read
+    # A skipped upload (`ship` false) has result `skipped` and never lands
+    # here. Same branch policy as the `release` environment, and no runs
+    # triggered by a fork's Mobile run.
+    if: >
+      always() && needs.gate.outputs.ship == 'true' &&
+      (needs.upload.result == 'cancelled' || needs.upload.result == 'failure') &&
+      (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) &&
+      (github.event_name != 'workflow_run' ||
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Read the upload job and its annotations
+        env:
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID/attempts/$RUN_ATTEMPT/jobs?per_page=100" \
+            --jq '.jobs[] | select(.name == "Upload IPA to TestFlight")' > "$RUNNER_TEMP/upload-job.json"
+          if [[ ! -s "$RUNNER_TEMP/upload-job.json" ]]; then
+            echo "::error::could not find the upload job of run $RUN_ID"
+            exit 1
+          fi
+          # A job id is its check run id.
+          JOB_ID=$(jq -r '.id' "$RUNNER_TEMP/upload-job.json")
+          gh api "repos/$GH_REPO/check-runs/$JOB_ID/annotations" > "$RUNNER_TEMP/annotations.json"
+
+      # Reads the two files and nothing else, so it can be dry-run on
+      # recorded job JSON.
+      - name: Did the upload ever start?
+        id: decide
+        run: |
+          set -euo pipefail
+          JOB="$RUNNER_TEMP/upload-job.json"
+          NOTES="$RUNNER_TEMP/annotations.json"
+          NEVER_STARTED=$(jq -r '(.conclusion == "cancelled") and ((.runner_id // 0) == 0) and (((.steps // []) | length) == 0)' "$JOB")
+          NO_CAPACITY=$(jq -r 'any(.[]; (.message // "") | contains("not acquired by Runner"))' "$NOTES")
+          if [[ "$NEVER_STARTED" == "true" && "$NO_CAPACITY" == "true" ]]; then
+            DECISION=retry
+          elif [[ "$NEVER_STARTED" == "true" ]]; then
+            # Replaced by a newer pending upload in the concurrency group,
+            # or cancelled by hand: the newer upload ships the newest IPA.
+            DECISION=superseded
+          else
+            DECISION=ran_and_failed
+          fi
+          echo "decision=$DECISION" >> "$GITHUB_OUTPUT"
+          echo "job_url=$(jq -r '.html_url' "$JOB")" >> "$GITHUB_OUTPUT"
+
+      - name: Re-dispatch or fail loudly
+        env:
+          DECISION: ${{ steps.decide.outputs.decision }}
+          JOB_URL: ${{ steps.decide.outputs.job_url }}
+          MOBILE_RUN_ID: ${{ needs.gate.outputs.mobile_run_id }}
+          ATTEMPT: ${{ inputs.retry_attempt || '0' }}
+          REF: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$ATTEMPT" =~ ^[0-9]+$ ]]; then
+            echo "::error::retry_attempt must be a number, got '$ATTEMPT'"
+            exit 1
+          fi
+          case "$DECISION" in
+            ran_and_failed)
+              echo "::error::The upload ran and failed (altool or App Store Connect), not retrying: $JOB_URL"
+              exit 1
+              ;;
+            superseded)
+              echo "::notice::The upload was cancelled before it started, with no capacity annotation (replaced by a newer upload or cancelled by hand), not retrying: $JOB_URL"
+              exit 0
+              ;;
+          esac
+          if (( ATTEMPT >= 2 )); then
+            echo "::error::Upload runner never acquired after 2 retries. The IPA is still in Mobile run $MOBILE_RUN_ID. Ship it with: gh workflow run testflight.yml --ref $REF -f mobile_run_id=$MOBILE_RUN_ID"
+            exit 1
+          fi
+          NEXT=$((ATTEMPT + 1))
+          # Give the capacity dip time to pass before asking again.
+          sleep 300
+          gh workflow run testflight.yml --ref "$REF" \
+            -f mobile_run_id="$MOBILE_RUN_ID" -f retry_attempt="$NEXT"
+          echo "::warning::Upload runner never acquired. Retrying the IPA from Mobile run $MOBILE_RUN_ID, attempt $NEXT of 2: $GITHUB_SERVER_URL/$GH_REPO/actions/workflows/testflight.yml"
