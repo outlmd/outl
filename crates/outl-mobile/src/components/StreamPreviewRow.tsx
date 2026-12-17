@@ -1,7 +1,7 @@
 import { For, Show, type JSX } from "solid-js";
 
 import type { BlockNode } from "@outl/shared/api/types";
-import { QuoteWrap, isBlockQuoted, type EmbedMap, type PageEmbedMap } from "@outl/shared/markdown";
+import { QuoteWrap, isBlockQuoted, type BlockRefClickHandler, type EmbedMap, type PageEmbedMap } from "@outl/shared/markdown";
 
 import type { StreamIntent } from "@outl/shared/journal-stream";
 import { haptic } from "../lib/haptics";
@@ -17,6 +17,7 @@ export interface StreamPreviewRowProps {
   embeds?: EmbedMap;
   pageEmbeds?: PageEmbedMap;
   onRefClick?: (target: string) => void;
+  onBlockRefClick?: BlockRefClickHandler;
   onTagClick?: (tag: string) => void;
   onLinkClick?: (href: string) => void;
 }
@@ -72,6 +73,7 @@ export function StreamPreviewRow(props: StreamPreviewRowProps): JSX.Element {
               embeds={props.embeds}
               pageEmbeds={props.pageEmbeds}
               onRefClick={props.onRefClick}
+              onBlockRefClick={props.onBlockRefClick}
               onTagClick={props.onTagClick}
               onLinkClick={props.onLinkClick}
             />

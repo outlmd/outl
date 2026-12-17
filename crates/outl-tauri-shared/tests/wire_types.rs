@@ -400,6 +400,7 @@ fn embed_content_matches_resolved_block() {
         handle: "blk-abc123".into(),
         text: "the source block".into(),
         page_slug: "infra".into(),
+        block_id: "01J0000000000000000000000A".into(),
         status: Some("TODO".into()),
         children: vec![outline_node()],
     };

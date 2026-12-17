@@ -30,6 +30,8 @@ export interface ResolvedBlock {
   handle: string;
   text: string;
   page_slug: string;
+  /** The source block's id: what a client selects once `page_slug` is open. */
+  block_id: string;
   status: string | null;
   children: BlockNode[];
 }

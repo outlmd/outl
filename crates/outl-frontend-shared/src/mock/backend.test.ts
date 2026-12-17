@@ -94,6 +94,19 @@ describe("mock backend", () => {
   });
 });
 
+describe("mock resolve_embeds", () => {
+  it("resolves seeded handles with their source page and block, and omits unknown ones", () => {
+    const call = fresh();
+    const out = call("resolve_embeds", { handles: ["blk-0utl01", "blk-zzzzzz"] }) as Record<
+      string,
+      { page_slug: string; block_id: string }
+    >;
+    expect(Object.keys(out)).toEqual(["blk-0utl01"]);
+    expect(out["blk-0utl01"].page_slug).toBe("outl");
+    expect(out["blk-0utl01"].block_id).toBeTruthy();
+  });
+});
+
 describe("mock page view", () => {
   type Reply = { view: { html: string } | null; run: { applied: number } };
   const view = (call: ReturnType<typeof fresh>, slug: string) =>

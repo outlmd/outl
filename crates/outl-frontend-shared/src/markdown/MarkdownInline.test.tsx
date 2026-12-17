@@ -263,6 +263,7 @@ describe("MarkdownInline — block-ref rendering (issue #147)", () => {
         handle,
         text: "source block text",
         page_slug: "notes",
+        block_id: "01BLOCK",
         status,
         children: [],
       },

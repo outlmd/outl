@@ -315,7 +315,23 @@ export function createMockBackend(ws = new MockWorkspace(), today = new Date()) 
     },
     backlink_facets: () => [],
     resolve_page_labels: (a) => (a.nodeIds as string[]).map(() => ""),
-    resolve_embeds: () => [],
+    resolve_embeds: (a) => {
+      const out: Record<string, unknown> = {};
+      for (const handle of a.handles as string[]) {
+        const hit = ws.resolveHandle(handle);
+        if (!hit) continue;
+        const [p, n] = hit;
+        out[handle] = {
+          handle,
+          text: n.text.replace(/^(TODO|DOING|DONE) /, ""),
+          page_slug: p.meta.slug,
+          block_id: n.id,
+          status: n.todo ? n.todo.toLowerCase() : null,
+          children: n.children,
+        };
+      }
+      return out;
+    },
     known_property_keys: () => [],
     list_templates_cmd: () => [],
     page_timeline: (a) => mockTimeline(page(a)),

@@ -22,6 +22,7 @@ function resolved(handle: string, text: string): EmbedMap {
       handle,
       text,
       page_slug: "notes",
+      block_id: "01BLOCK",
       status: null,
       children: [],
     },

@@ -93,6 +93,7 @@ describe("native baseline", () => {
     // code fence's template name. A new file here needs that argument.
     const LINKS = [
       "outl-frontend-shared/src/markdown/MarkdownInline.tsx",
+      "outl-frontend-shared/src/markdown/BlockRefToken.tsx",
       "outl-frontend-shared/src/markdown/PageEmbed.tsx",
       "outl-desktop/src/components/BacklinkRow.tsx",
       "outl-desktop/src/components/CodeFenceView.tsx",

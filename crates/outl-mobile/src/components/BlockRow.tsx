@@ -1,6 +1,6 @@
 import { For, JSX, Show } from "solid-js";
 import type { BlockNode } from "@outl/shared/api/types";
-import type { EmbedMap, PageEmbedMap } from "@outl/shared/markdown";
+import type { BlockRefClickHandler, EmbedMap, PageEmbedMap } from "@outl/shared/markdown";
 import type { CaretExit } from "@outl/shared/caret-nav";
 import { rawTextWithTodo } from "@outl/shared/outline";
 import { createSettle } from "@outl/shared/polish";
@@ -47,6 +47,7 @@ interface BlockRowProps {
    */
   onToggleCollapse: (id: string, next: boolean) => void;
   onRefClick?: (target: string) => void;
+  onBlockRefClick?: BlockRefClickHandler;
   onTagClick?: (tag: string) => void;
   /** External `[label](url)` link tap — opens in the system browser. */
   onLinkClick?: (href: string) => void;
@@ -216,6 +217,7 @@ export function BlockRow(props: BlockRowProps): JSX.Element {
             props.onContextMenu(props.block.id);
           }}
           onRefClick={props.onRefClick}
+          onBlockRefClick={props.onBlockRefClick}
           onTagClick={props.onTagClick}
           onLinkClick={props.onLinkClick}
           onTextareaMount={props.onTextareaMount}
@@ -262,6 +264,7 @@ export function BlockRow(props: BlockRowProps): JSX.Element {
                 onFocusBlock={props.onFocusBlock}
                 onContextMenu={props.onContextMenu}
                 onRefClick={props.onRefClick}
+          onBlockRefClick={props.onBlockRefClick}
                 onTagClick={props.onTagClick}
                 onLinkClick={props.onLinkClick}
                 onTextareaMount={props.onTextareaMount}

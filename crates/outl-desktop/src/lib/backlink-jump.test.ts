@@ -23,7 +23,7 @@ vi.mock("./keyboard-reach", () => ({ revealBlock: vi.fn() }));
 
 import { openRef, unfoldAncestors } from "@outl/shared/api/commands";
 
-import { openBacklinkContext } from "./backlink-jump";
+import { openBacklinkContext, openBlockRefSource } from "./backlink-jump";
 import { revealBlock } from "./keyboard-reach";
 import { installPageChangeEffect } from "./page-change";
 import { appState, landedMarks, setAppState, setOutline } from "./store";
@@ -189,5 +189,35 @@ describe("openBacklinkContext", () => {
     } finally {
       dispose();
     }
+  });
+});
+
+describe("openBlockRefSource (#562)", () => {
+  const ref = { page_slug: "2026-11-24", block_id: "cite" };
+
+  it("opens by page slug (never a handle) and lands on the block itself", async () => {
+    vi.mocked(openRef).mockResolvedValue(view(SRC, tree()));
+    await openBlockRefSource(ref);
+    expect(openRef).toHaveBeenCalledTimes(1);
+    expect(openRef).toHaveBeenCalledWith("2026-11-24");
+    expect(unfoldAncestors).not.toHaveBeenCalled();
+    expect(appState.page?.id).toBe("src");
+    expect(appState.selectedBlockId).toBe("cite");
+    expect(revealBlock).toHaveBeenCalledWith("cite", "center");
+  });
+
+  it("unfolds only when a fold is in the way", async () => {
+    vi.mocked(openRef).mockResolvedValue(view(SRC, tree(true)));
+    vi.mocked(unfoldAncestors).mockResolvedValue(view(SRC, tree(false)));
+    await openBlockRefSource(ref);
+    expect(unfoldAncestors).toHaveBeenCalledTimes(1);
+    expect(appState.selectedBlockId).toBe("cite");
+  });
+
+  it("says so when the block is no longer on the page", async () => {
+    vi.mocked(openRef).mockResolvedValue(view(SRC, [b("other")]));
+    await openBlockRefSource(ref);
+    expect(appState.lastError).toContain("no longer on");
+    expect(appState.selectedBlockId).toBeNull();
   });
 });

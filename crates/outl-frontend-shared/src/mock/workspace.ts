@@ -23,6 +23,8 @@ export interface Seed {
    * rather than only in a unit test.
    */
   props?: Array<[string, string]>;
+  /** The `blk-XXXXXX` handle other seeds can cite with `((…))` / `!((…))`. */
+  handle?: string;
 }
 
 interface Page {
@@ -38,6 +40,9 @@ export interface PageExtras {
   props?: Array<[string, string]>;
 }
 
+/** Seeds that carry a handle, so `resolve_embeds` can find their block. */
+const handleOf = new Map<string, BlockNode>();
+
 let nextId = 1;
 const newId = () => `mock-${(nextId++).toString(36).padStart(6, "0")}`;
 
@@ -45,7 +50,7 @@ function block(seed: Seed): BlockNode {
   const m = /^(TODO|DOING|DONE) /.exec(seed.text);
   const todo = (m?.[1] as TodoState | undefined) ?? null;
   const text = m ? seed.text.slice(m[0].length) : seed.text;
-  return {
+  const node: BlockNode = {
     id: newId(),
     text: seed.text,
     todo,
@@ -54,6 +59,8 @@ function block(seed: Seed): BlockNode {
     properties: seed.props ?? [],
     children: (seed.children ?? []).map(block),
   };
+  if (seed.handle) handleOf.set(seed.handle, node);
+  return node;
 }
 
 export function journalSlug(d: Date): string {
@@ -86,6 +93,9 @@ export class MockWorkspace {
         ],
       },
       { text: "DONE Ship the browser mock for screenshots" },
+      { text: "Quoting ((blk-0utl01)) from the outl page" },
+      { text: "!((blk-c1ient))" },
+      { text: "A dangling ((blk-zzzzzz)) stays inert" },
       {
         text: "Call with [[Ana]] about **sync** on iOS",
         props: [
@@ -104,8 +114,8 @@ export class MockWorkspace {
     ]);
     this.add("journal", shiftDay(t, -4), [{ text: "Weekly review" }]);
     this.add("page", "outl", [
-      { text: "Local-first outliner. Markdown on disk, CRDT underneath." },
-      { text: "Clients", children: [{ text: "TUI" }, { text: "Desktop" }, { text: "Mobile" }] },
+      { text: "Local-first outliner. Markdown on disk, CRDT underneath.", handle: "blk-0utl01" },
+      { text: "Clients", handle: "blk-c1ient", children: [{ text: "TUI" }, { text: "Desktop" }, { text: "Mobile" }] },
     ], true);
     this.add("page", "design", [{ text: "Notes on the visual system" }]);
     this.add("page", "ana", [{ text: "type:: person" }], false, "Ana");
@@ -173,6 +183,14 @@ export class MockWorkspace {
 
   byId(pageId: string): Page | undefined {
     return [...this.pages.values()].find((p) => p.meta.id === pageId);
+  }
+
+  /** The block a `blk-…` handle names and the page that owns it. */
+  resolveHandle(handle: string): [Page, BlockNode] | undefined {
+    const node = handleOf.get(handle);
+    if (!node) return undefined;
+    for (const [page, n] of this.walk()) if (n === node) return [page, n];
+    return undefined;
   }
 
   view(page: Page): PageView {

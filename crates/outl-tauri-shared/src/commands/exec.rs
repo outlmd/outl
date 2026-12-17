@@ -206,6 +206,9 @@ pub struct EmbedContent {
     pub handle: String,
     pub text: String,
     pub page_slug: String,
+    /// The source block's stable id, what a client selects after opening
+    /// `page_slug` when the user follows the ref or embed.
+    pub block_id: String,
     /// `"todo"`, `"doing"`, `"done"`, or `None` when the block is not a task.
     pub status: Option<String>,
     /// The source block's subtree, projected with inline tokens so an
@@ -347,6 +350,7 @@ pub async fn resolve_embeds<S: AppHost>(
                         handle: entry.ref_handle.clone(),
                         text,
                         page_slug: entry.source_slug.clone(),
+                        block_id: entry.id.to_string(),
                         status,
                         children,
                     },

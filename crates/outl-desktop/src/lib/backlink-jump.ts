@@ -16,7 +16,7 @@
  */
 
 import { openRef, unfoldAncestors } from "@outl/shared/api/commands";
-import type { Backlink, PageView } from "@outl/shared/api/types";
+import type { Backlink, PageView, ResolvedBlock } from "@outl/shared/api/types";
 import { keepOpenedNotices, landingTarget, needsUnfold } from "@outl/shared/outline";
 
 import { revealBlock } from "./keyboard-reach";
@@ -48,6 +48,30 @@ export async function openBacklinkContext(link: Backlink): Promise<void> {
     );
     return;
   }
+  return openPageAtBlock(slug, link.ancestors.at(-1)?.id, link.block_id);
+}
+
+/**
+ * Follow a resolved `((blk-…))` ref or `!((blk-…))` embed (#562): open
+ * the block's source page and land on the block itself. Opens by
+ * `page_slug`, never by the `blk-` handle: `openRef` would open or create
+ * a page with that name.
+ */
+export function openBlockRefSource(
+  resolved: Pick<ResolvedBlock, "page_slug" | "block_id">,
+): Promise<void> {
+  return openPageAtBlock(
+    resolved.page_slug,
+    resolved.block_id,
+    resolved.block_id,
+  );
+}
+
+async function openPageAtBlock(
+  slug: string,
+  crumbId: string | undefined,
+  blockId: string,
+): Promise<void> {
   const jump = ++latestJump;
   const startedOn = appState.page?.id;
   const overtaken = () => jump !== latestJump || appState.page?.id !== startedOn;
@@ -56,11 +80,7 @@ export async function openBacklinkContext(link: Backlink): Promise<void> {
     let view: PageView = await openRef(slug);
     if (overtaken()) return;
 
-    const landing = landingTarget(
-      view.outline,
-      link.ancestors.at(-1)?.id,
-      link.block_id,
-    );
+    const landing = landingTarget(view.outline, crumbId, blockId);
     let hidden = false;
     if (landing && needsUnfold(view.outline, landing)) {
       try {

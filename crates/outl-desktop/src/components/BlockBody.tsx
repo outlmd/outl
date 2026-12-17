@@ -77,6 +77,7 @@ export function BlockBody(props: {
         table={props.block.table}
         variant="inline"
         onRefClick={props.cb.onRefClick}
+        onBlockRefClick={props.cb.onBlockRefClick}
         onTagClick={props.cb.onTagClick}
         onLinkClick={props.cb.onLinkClick}
         embeds={appState.embeds}
@@ -146,6 +147,7 @@ export function BlockBody(props: {
             variant="inline"
             blockAssets
             onRefClick={props.cb.onRefClick}
+            onBlockRefClick={props.cb.onBlockRefClick}
             onTagClick={props.cb.onTagClick}
             onLinkClick={props.cb.onLinkClick}
             embeds={appState.embeds}

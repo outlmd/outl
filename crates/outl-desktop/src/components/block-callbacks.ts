@@ -1,3 +1,4 @@
+import type { BlockRefClickHandler } from "@outl/shared/markdown";
 import type { CaretExit } from "@outl/shared/caret-nav";
 import type { PasteEditorUpdate } from "@outl/shared/paste";
 
@@ -110,6 +111,9 @@ export interface BlockCallbacks {
   ) => void | Promise<void>;
   /** Ref / tag click handlers (forwarded to MarkdownInline). */
   onRefClick: (target: string) => void;
+  /** A resolved `((blk-…))` ref or `!((blk-…))` embed was clicked: open
+   *  its source page on that block. Never goes through `onRefClick`. */
+  onBlockRefClick?: BlockRefClickHandler;
   onTagClick: (tag: string) => void;
   /** Navigate to a page by its exact slug. Used by a `call:<name>` code
    *  fence to jump to the template's page. Unlike `onRefClick` (→
@@ -198,4 +202,4 @@ export type BodyCallbacks = Pick<
   BlockCallbacks,
   "onRunCodeBlock" | "onOpenPage" | "onRefClick" | "onTagClick" | "onLinkClick"
 > &
-  Partial<Pick<BlockCallbacks, "onSetProperty">>;
+  Partial<Pick<BlockCallbacks, "onSetProperty" | "onBlockRefClick">>;
