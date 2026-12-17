@@ -32,53 +32,22 @@
 //! ```
 //!
 //! Writes still go to stderr too, so a desktop-style run is unchanged.
+//!
+//! The writer itself is `outl_telemetry::BackendLog`, shared with the desktop;
+//! this module only says where the mobile file lives.
 
-use std::fs::File;
-use std::io::{self, Write};
 use std::path::PathBuf;
 
-/// Create (and truncate) the backend log, returning a handle to clone per
-/// event.
+/// `$HOME/Library/Logs/outl-backend.log`.
 ///
-/// `$HOME` is the app container on iOS and Android, so the path never
-/// escapes the sandbox. `None` when there is nowhere to put it — the
-/// writer then degrades to the stderr-only behaviour this replaced,
-/// never to a panic.
-pub fn open() -> Option<File> {
-    let dir = PathBuf::from(std::env::var_os("HOME")?)
-        .join("Library")
-        .join("Logs");
-    std::fs::create_dir_all(&dir).ok()?;
-    File::create(dir.join("outl-backend.log")).ok()
-}
-
-/// A `tracing` writer that fans every line out to stderr **and** the
-/// backend log.
-///
-/// Both halves are best-effort: a log that cannot be written must never
-/// take down the app that was only trying to describe itself.
-pub struct Tee(Option<File>);
-
-impl Tee {
-    /// Clone the shared handle for one event. A failed clone degrades to
-    /// stderr-only rather than dropping the line.
-    pub fn for_event(file: Option<&File>) -> Self {
-        Tee(file.and_then(|f| f.try_clone().ok()))
-    }
-}
-
-impl Write for Tee {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        if let Some(file) = self.0.as_mut() {
-            let _ = file.write_all(buf);
-        }
-        outl_telemetry::lossy_stderr().write(buf)
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        if let Some(file) = self.0.as_mut() {
-            let _ = file.flush();
-        }
-        outl_telemetry::lossy_stderr().flush()
-    }
+/// `$HOME` is the app container on iOS and Android, so the path never escapes
+/// the sandbox. `None` when there is no `$HOME`, and the caller then uses
+/// `BackendLog::stderr_only`, never a panic.
+pub fn path() -> Option<PathBuf> {
+    Some(
+        PathBuf::from(std::env::var_os("HOME")?)
+            .join("Library")
+            .join("Logs")
+            .join("outl-backend.log"),
+    )
 }

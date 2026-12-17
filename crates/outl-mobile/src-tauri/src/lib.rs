@@ -159,7 +159,10 @@ pub fn run() {
     // leaves the `log` crate's slot free for the plugin, which owns the
     // frontend + file/webview targets. A double-init just returns `Err`, so
     // `.ok()` keeps it a no-op.
-    let backend_log_file = backend_log::open();
+    let backend_log = backend_log::path()
+        .map_or_else(outl_telemetry::BackendLog::stderr_only, |path| {
+            outl_telemetry::BackendLog::truncate(&path)
+        });
     let subscriber = tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
@@ -169,7 +172,7 @@ pub fn run() {
         // stderr **and** a file in the sandbox. On iOS stderr reaches
         // nothing a developer can read — see `backend_log`, which is
         // where that was measured and why the sink exists.
-        .with_writer(move || backend_log::Tee::for_event(backend_log_file.as_ref()))
+        .with_writer(backend_log)
         .log_internal_errors(false)
         .finish();
     let _ = tracing::subscriber::set_global_default(subscriber);

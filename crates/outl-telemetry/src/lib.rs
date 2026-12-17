@@ -34,9 +34,11 @@
 
 #![forbid(unsafe_code)]
 
+mod backend_log;
 mod redact;
 mod stdio;
 
+pub use backend_log::{BackendLog, Tee, DESKTOP_BACKEND_LOG_CAP};
 pub use redact::{redact, FILE_MARKER, ID_MARKER, PATH_MARKER, TEXT_MARKER};
 pub use stdio::{install_panic_hook, lossy_stderr, print_stdout, LossyStderr};
 

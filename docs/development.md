@@ -301,10 +301,12 @@ cargo tauri build
 
 The Vite dev server runs on **port 1421** so it can coexist with `outl-mobile` (port 1420) when both are running side by side.
 
-**Launch it from a terminal when you are debugging sync.**
+**Read the backend log when you are debugging sync.**
 The desktop's `EnvFilter` defaults to `info,outl_sync_iroh=debug,iroh=info` and honors `RUST_LOG`.
-Stderr gets every level; the rotating log file gets only `WARN` and `ERROR` (via `log_bridge`), since a Windows release build has no stderr. File locations per OS: [Desktop troubleshooting](desktop-troubleshooting.md#stuck-on-opening-your-workspace-or-outl-couldnt-open-your-workspace).
-A terminal-launched `cargo tauri dev` therefore prints the endpoint it bound plus its node id, every connect attempt's target and outcome, and each `delta sync received N ops`.
+Every level goes to stderr and to `outl-backend.log` (rotating to `outl-backend.log.1` past 5 MB), so a Finder or Start menu launch keeps its sync lines too.
+The plugin's `outl.log` gets only `WARN` and `ERROR` from the backend (via `log_bridge`).
+File locations per OS: [Desktop troubleshooting](desktop-troubleshooting.md#stuck-on-opening-your-workspace-or-outl-couldnt-open-your-workspace).
+A `cargo tauri dev` run (or `outl-backend.log`) therefore shows the endpoint it bound plus its node id, every connect attempt's target and outcome, and each `delta sync received N ops`.
 That is the whole device↔device picture; see [`outl-sync-iroh/CLAUDE.md`](../crates/outl-sync-iroh/CLAUDE.md) for what the transport logs.
 
 #### Why the desktop crate has Windows-only boot code

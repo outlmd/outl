@@ -21,6 +21,21 @@ pub(crate) fn stdout_target() -> tauri_plugin_log::Target {
     ))
 }
 
+/// Every target the plugin gets: stdout and the Webview console always, the
+/// rotating file only when `log_dir::probe_log_file` said it can be opened.
+pub(crate) fn plugin_targets(with_file: bool) -> Vec<tauri_plugin_log::Target> {
+    let mut targets = vec![
+        stdout_target(),
+        tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Webview),
+    ];
+    if with_file {
+        targets.push(tauri_plugin_log::Target::new(
+            tauri_plugin_log::TargetKind::LogDir { file_name: None },
+        ));
+    }
+    targets
+}
+
 fn emit_stdout_line(out: &mut dyn Write, record: &log::Record) {
     let _ = writeln!(out, "{}", record.args());
 }

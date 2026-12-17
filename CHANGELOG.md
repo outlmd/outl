@@ -7,6 +7,10 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Added
 
+- **The desktop app keeps a backend log.**
+  Sync, iroh and boot lines went only to stderr, which an app launched from Finder or the Start menu has nowhere to send.
+  They now also go to `outl-backend.log` in the log folder, rotated to `.1` past 5 MB ([Where the log is](docs/desktop-troubleshooting.md), [#710](https://github.com/outlmd/outl/issues/710)).
+
 - **Another app can propose a block for a day with `outl://daily/<date or today>?append=…&key=…`.**
   A calendar app's "Notes in outl" action can send a meeting as a block with its participants as `[[@Name]]` children.
   outl shows what would be added and who asks, and writes nothing until you press Add, then appends it as the last blocks of that day's journal and focuses it.
@@ -66,6 +70,10 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
   `outl query` on the command line is unchanged ([#648](https://github.com/outlmd/outl/issues/648)).
 
 ### Fixed
+
+- **The desktop app opens when its log file cannot.**
+  A log folder or file the app could not write (permissions, a read-only volume, a file owned by another user) failed plugin setup and crashed the launch with `PluginInitialization("log", ...)`.
+  The app now starts without the file and says once which path failed (OUTL-8).
 
 - **The marketplace marks a plugin your outl cannot run instead of failing the install.**
   A plugin needing a newer outl (a capability this build does not know, or a plugin API range it does not satisfy) shows as "Needs a newer outl" with its reason and a disabled Install button, and `outl plugin search` marks it.

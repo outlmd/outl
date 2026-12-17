@@ -46,6 +46,7 @@ mod helpers;
 mod iroh_sync;
 mod links;
 mod log_bridge;
+mod log_dir;
 mod log_target;
 mod menu;
 mod open_with;
@@ -141,18 +142,18 @@ pub fn run() {
     // leaves a trace in the log file. A double-init just returns `Err`, so
     // `.ok()` keeps it a no-op.
     use tracing_subscriber::layer::SubscriberExt as _;
+    let logs = log_dir::app_log_dir();
     let subscriber = tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
                 tracing_subscriber::EnvFilter::new("info,outl_sync_iroh=debug,iroh=info")
             }),
         )
-        // `std::io::stderr` plus the fmt layer's default `log_internal_errors`
-        // panics when the pipe is closed: the layer reports the failed write
-        // with `eprintln!`, and that macro turns EPIPE into
-        // `failed printing to stderr`. A desktop with no terminal hits this
-        // on the first log line.
-        .with_writer(outl_telemetry::lossy_stderr)
+        // stderr (lossy: a closed pipe is not a panic, and the layer's own
+        // `log_internal_errors` report would `eprintln!` it into one) plus
+        // `outl-backend.log` in the log dir, since a desktop launched from
+        // Finder has no terminal to read stderr from (#710).
+        .with_writer(log_dir::backend_log(logs.as_deref()))
         .log_internal_errors(false)
         .finish()
         .with(log_bridge::WarnToLog::default());
@@ -168,6 +169,9 @@ pub fn run() {
     // provider (post-quantum key exchange, `outl_sync_iroh::bind`, see
     // `pq.rs`), so it does not decide peer TLS.
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+
+    let file_target = log_dir::probe_log_file(logs.as_deref());
+    log_dir::report_skipped(&file_target);
 
     // `PendingOpenFile` is managed here, not in `setup`: on macOS the
     // "open documents" Apple Event can reach `RunEvent::Opened` before
@@ -201,25 +205,21 @@ pub fn run() {
         }))
         // Unified logging (React-Native-style): the frontend logs via
         // `@tauri-apps/plugin-log` + `attachConsole()`, and everything lands on
-        // three targets — stdout (the terminal running `cargo tauri dev`; a
-        // closed pipe is ignored, see `log_target`), the Webview console,
-        // and a rotating file in the OS log dir
-        // (`~/Library/Logs/<bundle>/` on macOS, `%LOCALAPPDATA%\<bundle>\logs\`
-        // on Windows, `$XDG_DATA_HOME` or `~/.local/share/<bundle>/logs/` on
-        // Linux). This owns the `log` crate slot (see the tracing note above);
-        // our own `tracing::` events go to stderr via the subscriber, and its
-        // warnings and errors reach these targets through `log_bridge`.
+        // up to three targets: stdout (a closed pipe is ignored, see
+        // `log_target`), the Webview console, and a rotating file in the OS log
+        // dir. The file is left out when `log_dir::probe_log_file` says it
+        // cannot be opened: a plugin that fails to initialize fails `build()`
+        // and panics the launch (OUTL-8). This owns the `log` crate slot (see the tracing note
+        // above); our own `tracing::` events go to stderr via the subscriber,
+        // and its warnings and errors reach these targets through `log_bridge`.
         // Registered after single-instance, which must stay first.
         .plugin(
             tauri_plugin_log::Builder::new()
-                .targets([
-                    log_target::stdout_target(),
-                    tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Webview),
-                    tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::LogDir {
-                        file_name: None,
-                    }),
-                ])
+                .targets(log_target::plugin_targets(
+                    file_target == log_dir::FileTarget::Keep,
+                ))
                 .level(log::LevelFilter::Info)
+                .max_file_size(log_dir::PLUGIN_MAX_FILE_SIZE)
                 .build(),
         )
         // A page load tears the frontend's `open-file://import` listener
