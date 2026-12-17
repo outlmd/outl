@@ -23,6 +23,7 @@ import { appState, setAppState } from "../lib/store";
 import { setStreamEnabled, streamEnabled } from "@outl/shared/journal-stream";
 import { SyncPanel } from "./SyncPanel";
 import { rovingKeydown } from "../lib/keyboard-reach";
+import { openImport } from "../lib/import";
 import { switchWorkspaceHint } from "../lib/switch-workspace";
 
 /**
@@ -407,6 +408,16 @@ export function SettingsModal(props: {
                     class="shrink-0 rounded bg-(--color-outl-fg)/15 px-3 py-1 text-chrome-secondary font-medium active:bg-(--color-outl-fg)/25"
                   >
                     Switch…
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      close();
+                      openImport();
+                    }}
+                    class="shrink-0 rounded bg-(--color-outl-fg)/15 px-3 py-1 text-chrome-secondary font-medium active:bg-(--color-outl-fg)/25"
+                  >
+                    Import notes…
                   </button>
                 </div>
                 <div class="mt-1 text-chrome-secondary opacity-50">

@@ -75,6 +75,14 @@ pub const MOBILE_PASTE_AT_CARET: &str =
 pub const TUI_NO_EXPORT: &str =
     "Export isn't in the terminal yet; the workspace `.md` files are already plain Markdown.";
 
+/// The guided import is a desktop dialog; the terminal has a command.
+pub const TUI_NO_IMPORT: &str =
+    "Import runs from the terminal as `outl import`; the TUI has no import flow.";
+
+/// Importing a large graph wants a keyboard, a file picker and time.
+pub const MOBILE_NO_IMPORT: &str =
+    "Import is desktop-only for now; import on a computer and sync the workspace.";
+
 /// Mobile has no chords, so opening a backlink's page at its context is
 /// the tap on the breadcrumb line above the row, not a key.
 pub const TAP_BREADCRUMB: &str =

@@ -7,6 +7,8 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Added
 
+- **The desktop app can import a Roam, Logseq, Obsidian or Markdown graph.**
+  It previews the counts and warnings first and only writes into an empty folder, from the first-run screen, File → Import…, Settings or the command palette ([Importing a graph](docs/import.md)).
 - **The desktop app keeps a backend log.**
   Sync, iroh and boot lines went only to stderr, which an app launched from Finder or the Start menu has nowhere to send.
   They now also go to `outl-backend.log` in the log folder, rotated to `.1` past 5 MB ([Where the log is](docs/desktop-troubleshooting.md), [#710](https://github.com/outlmd/outl/issues/710)).

@@ -42,7 +42,7 @@ Only the chrome is desktop-local; why the copy and the panel are shared rather t
 The native menu is built in `src-tauri/src/menu.rs` and exists on **macOS only**.
 Tauri installs a default menu on macOS alone, so Windows and Linux never had a menu bar, and adding one there would be new chrome nobody asked for.
 On macOS the default's File menu held only "Close Window", so the menu is built here instead.
-It keeps what the default offered (the app menu, Edit with undo / redo / cut / copy / paste / select all, View, Window, and File → Close Window) and adds **File → Switch Workspace…** above Close Window, plus the **Help** menu described below.
+It keeps what the default offered (the app menu, Edit with undo / redo / cut / copy / paste / select all, View, Window, and File → Close Window) and adds **File → Switch Workspace…** and **File → Import…** above Close Window, plus the **Help** menu described below.
 
 **Settings → Workspace → Switch…** is the cross-platform route, and the only one on Windows and Linux.
 It runs the same `switchWorkspace` flow as the menu item, and closes the modal once the workspace actually changed (not on cancel or failure: the draft still holds the old `last_workspace`, and Save writes it back).

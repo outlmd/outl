@@ -26,8 +26,11 @@
 
 pub mod adapter;
 pub mod adapters;
+pub mod detect;
 pub mod emit;
+pub mod guard;
 pub mod ir;
+pub mod preview;
 pub mod progress;
 pub mod report;
 

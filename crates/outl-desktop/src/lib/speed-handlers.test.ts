@@ -6,14 +6,21 @@ vi.mock("@outl/shared/api/trust", () => trust);
 import { quickCaptureOpen, closeQuickCapture } from "./quick-capture";
 import { focusMode } from "@outl/shared/polish";
 
+import { closeImport, importOpen } from "./import";
 import { speedHandlers } from "./speed-handlers";
 
 beforeEach(() => {
   trust.exportMarkdown.mockReset();
   closeQuickCapture();
+  closeImport();
 });
 
 describe("speedHandlers", () => {
+  it("ImportWorkspace opens the guided import", () => {
+    speedHandlers({ setError: vi.fn() }).ImportWorkspace?.();
+    expect(importOpen()).toBe(true);
+  });
+
   it("QuickCapture opens the capture box", () => {
     speedHandlers({ setError: vi.fn() }).QuickCapture?.();
     expect(quickCaptureOpen()).toBe(true);

@@ -58,6 +58,7 @@ export type Action =
   | { kind: "QuickCapture" }
   | { kind: "TogglePluginPageView" }
   | { kind: "ExportMarkdown" }
+  | { kind: "ImportWorkspace" }
   | { kind: "ToggleFocusMode" }
   // The graph view (read-only, desktop-only today, no chord in v1).
   | { kind: "OpenGraphView" }

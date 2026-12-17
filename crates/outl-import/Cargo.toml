@@ -33,3 +33,4 @@ reqwest = { version = "0.13", default-features = false, features = [
 
 [dev-dependencies]
 tempfile = { workspace = true }
+outl-ws = { workspace = true }

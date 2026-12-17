@@ -210,3 +210,11 @@ export function onQuickCaptureHotkey(handler: () => void): Promise<UnlistenFn> {
 export function onMenuSwitchWorkspace(handler: () => void): Promise<UnlistenFn> {
   return listen<null>("menu://switch-workspace", () => handler());
 }
+
+/**
+ * File → Import… (macOS native menu, `menu.rs`). Opens the guided import
+ * dialog; the dialog itself is the frontend's (`lib/import.ts`).
+ */
+export function onMenuImport(handler: () => void): Promise<UnlistenFn> {
+  return listen<null>("menu://import", () => handler());
+}

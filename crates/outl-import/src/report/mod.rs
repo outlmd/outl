@@ -219,7 +219,7 @@ pub struct SkippedFile {
 /// Without it the report only counts what the pipeline *knows* it
 /// produced — a block lost in the parse shows up in neither the
 /// numerator nor the denominator, and the numbers look perfect.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Reconciliation {
     /// Pages in the source.
     pub source_pages: usize,

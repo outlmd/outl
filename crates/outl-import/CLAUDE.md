@@ -144,6 +144,9 @@ Three rules that keep the contract honest:
 ```
 src/
 ├── lib.rs             # run_import / dry_run, ImportDest, ImportOptions
+├── detect.rs          # adapter_for / auto_detect + DetectError (CLI and desktop share it)
+├── guard.rs           # destination guard + import-in-progress marker, as data
+├── preview.rs         # serde DTOs for the desktop dry-run preview and outcome
 ├── adapter.rs         # SourceAdapter trait + ImportError
 ├── ir.rs              # ImportGraph / ImportPage / PageBody / ImportBlock / Inline
 ├── report/            # mod.rs (counts + finalize's balance) + print.rs (the human

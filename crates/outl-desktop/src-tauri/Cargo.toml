@@ -25,6 +25,8 @@ tauri = { workspace = true, features = ["test"] }
 [dependencies]
 outl-core = { workspace = true }
 outl-md = { workspace = true }
+outl-import = { workspace = true }
+outl-ws = { workspace = true }
 outl-actions = { workspace = true }
 outl-config = { workspace = true }
 outl-exec = { workspace = true, default-features = true }

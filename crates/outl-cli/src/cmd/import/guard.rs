@@ -1,310 +1,102 @@
-//! Re-import safety: is this destination safe to write a graph into?
+//! CLI wording around the shared re-import guard.
 //!
-//! Two questions, answered separately because the evidence differs.
-//!
-//! 1. **Is there content here already?** Measured against the op log's
-//!    materialized tree, never against the `.md` files. A workspace
-//!    paired over iroh holds every op but projects a page's file only
-//!    when that page is opened, so counting files sees an empty folder
-//!    on a device that holds the whole graph.
-//! 2. **Is that content the user's, or the wreckage of an import that
-//!    died halfway?** The second is recorded by [`IMPORT_MARKER`] and
-//!    must not demand `--force`, or the only way to recover from a
-//!    failed import is the flag that destroys.
-//!
-//! Both guards are no-ops under `--force`, and `--dry-run` never
-//! reaches them.
+//! The decision (is this destination safe, did an import die halfway)
+//! lives in [`outl_import::guard`] and returns data. This module turns a
+//! refusal into the `--force` / `--dry-run` text, and keeps `--force`
+//! itself: a forced run skips both checks, `--dry-run` never reaches them.
 
 use anyhow::Result;
-use outl_core::id::NodeId;
 use outl_core::workspace::Workspace;
-use std::path::{Path, PathBuf};
+use outl_import::guard::{check_foreign_destination, check_workspace, GuardPass, Refusal};
+use std::path::Path;
 
-/// Marker `outl import` drops in `.outl/` for the duration of a real
-/// import.
-///
-/// The pipeline writes page by page, so a failure at page 40k of 66k
-/// leaves a half-populated destination and no way back in: the guard
-/// below (correctly) sees content, and the only override is `--force`,
-/// the flag that destroys. The marker records that **everything** in
-/// the destination came from an import that never finished, which makes
-/// a plain re-run safe and lets the guard step aside — no `--force`, no
-/// dead end.
-const IMPORT_MARKER: &str = "import-in-progress.json";
+pub(super) use outl_import::guard::{
+    clear_marker, read_marker, recovery_hint, write_marker, UnfinishedImport,
+};
 
-/// A previous import that never finished, read back from the marker.
-pub(super) struct UnfinishedImport {
-    adapter: String,
-    source: String,
-    started: String,
-}
-
-/// Path of the in-progress marker inside a workspace's `.outl/`.
-fn marker_path(dot_outl: &Path) -> PathBuf {
-    dot_outl.join(IMPORT_MARKER)
-}
-
-/// Read the marker, if a previous import left one behind. Any unreadable
-/// or malformed marker reads as "no unfinished import" — the guard then
-/// stays in its safe (refusing) mode rather than waving a run through on
-/// a corrupt file.
-pub(super) fn read_marker(dot_outl: &Path) -> Option<UnfinishedImport> {
-    let raw = std::fs::read_to_string(marker_path(dot_outl)).ok()?;
-    let v: serde_json::Value = serde_json::from_str(&raw).ok()?;
-    let field = |k: &str| {
-        v.get(k)
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or("unknown")
-            .to_string()
-    };
-    Some(UnfinishedImport {
-        adapter: field("adapter"),
-        source: field("source"),
-        started: field("started"),
-    })
-}
-
-/// Drop the marker before the first page is written. Best-effort: a
-/// workspace we can't write a marker into is one the import is about to
-/// fail on anyway, and losing the marker only costs the user a `--force`
-/// on the retry — never data.
-pub(super) fn write_marker(dot_outl: &Path, adapter: &str, src: &Path) {
-    let body = serde_json::json!({
-        "adapter": adapter,
-        "source": src.display().to_string(),
-        "started": chrono::Local::now().to_rfc3339(),
-    });
-    if let Err(e) = std::fs::write(marker_path(dot_outl), body.to_string()) {
-        tracing::warn!("could not write the import marker: {e}");
-    }
-}
-
-/// Clear the marker once the import completed. From here on the
-/// destination holds finished content and the guard protects it again.
-pub(super) fn clear_marker(dot_outl: &Path) {
-    if let Err(e) = std::fs::remove_file(marker_path(dot_outl)) {
-        if e.kind() != std::io::ErrorKind::NotFound {
-            tracing::warn!("could not clear the import marker: {e}");
-        }
-    }
-}
-
-/// What the destination already holds.
-///
-/// Measured against the **op log's materialized tree**, not the `.md`
-/// files. A workspace paired over iroh receives every op through sync
-/// but only projects a page's `.md` when that page is opened, so a fresh
-/// laptop can hold a complete 66k-block graph with zero files on disk. A
-/// file-counting guard sees `0` there and waves the import through —
-/// and because `reconcile_md` derives the page root from the slug
-/// (`NodeId::from_slug`, the *same* deterministic id as the page already
-/// in the tree) with no sidecar to match against, the imported blocks
-/// land as children **under the already-populated root**. That fusion is
-/// in the op log, replicated to every peer, with no undo.
-#[derive(Debug)]
-struct Occupancy {
-    /// Pages in the tree that aren't templates.
-    pages: usize,
-    /// Slug of the first page found carrying real text. `Some` is the
-    /// signal that the destination holds content.
-    first_with_content: Option<String>,
-    /// `.md` files under `pages/` + `journals/` with no sidecar next to
-    /// them — dropped in by hand, never reconciled, and therefore
-    /// invisible to the tree. An import would overwrite them.
-    unreconciled_md: usize,
-}
-
-impl Occupancy {
-    /// Whether the destination is untouched as far as this guard cares.
-    fn is_vacant(&self) -> bool {
-        self.first_with_content.is_none() && self.unreconciled_md == 0
-    }
-}
-
-/// Inspect the destination workspace.
-///
-/// A page counts as content when it holds at least one block with
-/// non-blank text. That is deliberately **not** "the workspace has
-/// pages": `outl init` seeds a `templates/journal` template page and
-/// today's journal (one empty bullet, instantiated from that template),
-/// so the documented `outl init ./notes && outl import roam … ./notes`
-/// flow would otherwise trip the guard every single time and teach the
-/// user that `--force` is routine. `--force` is the flag that destroys;
-/// it must stay rare enough to make someone stop and read.
-///
-/// Template pages are skipped outright — they're scaffolding, and an
-/// import only touches one if the source happens to carry that slug.
-///
-/// The text scan short-circuits on the first block it finds, so a
-/// freshly-initialized workspace costs two `block_text` reads and a
-/// populated one stops immediately. Nothing here forces the O(all
-/// blocks) materialization pass that boot defers.
-fn occupancy(ws: &Workspace, root: &Path) -> Occupancy {
-    let page_roots: Vec<NodeId> = ws
-        .tree()
-        .iter_nodes()
-        .filter(|(_, parent, _)| *parent == NodeId::root())
-        .map(|(id, _, _)| id)
-        .filter(|id| outl_actions::page_meta(ws, *id).is_some())
-        .filter(|id| {
-            ws.tree()
-                .property(*id, outl_actions::TEMPLATE_KEY)
-                .is_none()
-        })
-        .collect();
-
-    let mut first_with_content = None;
-    for page in &page_roots {
-        if first_with_content.is_some() {
-            break;
-        }
-        outl_actions::walk_subtree(ws, *page, |block| {
-            let has_text = ws.block_text(block).is_some_and(|t| !t.trim().is_empty());
-            if has_text {
-                first_with_content = outl_actions::page_meta(ws, *page).map(|m| m.slug);
-                return false;
-            }
-            true
-        });
-    }
-
-    Occupancy {
-        pages: page_roots.len(),
-        first_with_content,
-        unreconciled_md: unreconciled_md(root),
-    }
-}
-
-/// Count `.md` files under `pages/` + `journals/` (recursively — page
-/// slugs nest) that have no sidecar beside them.
-///
-/// Every file outl itself writes is projected together with its sidecar,
-/// so a lone `.md` was put there by hand and has never been through
-/// `reconcile_md`. It holds content the tree cannot see, and the import
-/// would overwrite it.
-fn unreconciled_md(root: &Path) -> usize {
-    ["pages", "journals"]
-        .iter()
-        .map(|sub| {
-            walkdir::WalkDir::new(root.join(sub))
-                .into_iter()
-                .filter_map(std::result::Result::ok)
-                .filter(|e| {
-                    e.file_type().is_file()
-                        && e.path().extension().and_then(|x| x.to_str()) == Some("md")
-                        && !outl_md::sidecar::sidecar_path_for(e.path()).exists()
-                })
-                .count()
-        })
-        .sum()
-}
-
-/// Pre-open guard: the destination exists but is **not** an outl
-/// workspace, so the only evidence available is what's on disk.
-///
-/// Once `.outl/` exists the op log is the authority and
-/// [`guard_workspace`] takes over — counting `.md` files there would
-/// both miss a synced-but-unprojected graph and false-positive on the
-/// two files `outl init` projects.
+/// Pre-open guard for a destination that is not (yet) an outl workspace.
 pub(super) fn guard_foreign_destination(dst: &Path, force: bool) -> Result<()> {
-    if force || !dst.exists() || dst.join(".outl").exists() {
+    if force {
         return Ok(());
     }
-    let existing = unreconciled_md(dst);
-    if existing == 0 {
-        return Ok(());
+    match check_foreign_destination(dst) {
+        Ok(()) => Ok(()),
+        Err(refusal) => anyhow::bail!("{}", refusal_text(dst, &refusal)),
     }
-    anyhow::bail!(
-        "{} is not an outl workspace but already holds {existing} markdown file(s) under \
-         `pages/` / `journals/`.\n\
-         An import overwrites every file it emits, with no undo.\n\
-         Import into a fresh directory instead, or re-run with `--force` if overwriting is \
-         exactly what you want. `--dry-run` is always safe.",
-        dst.display()
-    )
 }
 
-/// Refuse to import into a workspace that already holds content.
-///
-/// An import overwrites every `.md` it emits and then reconciles them,
-/// so a second run against a live workspace doesn't just duplicate
-/// content — it **erases** whatever the user wrote in outl since the
-/// first import (the op log replays the overwritten file as an edit),
-/// and it fuses the imported blocks under page roots that already hold
-/// synced content. There is no undo at the op-log level, so the
-/// destructive path is opt-in: `--force`. `--dry-run` never reaches this
-/// guard.
-///
-/// An `unfinished` import (see [`IMPORT_MARKER`]) waves the run through:
-/// everything in the destination came from a run that never completed,
-/// so there is nothing of the user's to protect and demanding `--force`
-/// would only train them to reach for it.
+/// Refuse to import into a workspace that already holds content, unless
+/// forced. An unfinished import resumes without `--force`.
 pub(super) fn guard_workspace(
     dst: &Path,
     ws: &Workspace,
     force: bool,
-    unfinished: Option<&UnfinishedImport>,
+    unfinished: Option<UnfinishedImport>,
 ) -> Result<()> {
     if force {
         return Ok(());
     }
-    if let Some(prev) = unfinished {
-        eprintln!(
-            "note: {} holds the leftovers of a {} import from {} started {} that never finished.\n\
-             Importing again over it (no `--force` needed — nothing here is yours to lose).",
-            dst.display(),
-            prev.adapter,
-            prev.source,
-            prev.started
-        );
-        return Ok(());
+    match check_workspace(dst, ws, unfinished) {
+        Ok(GuardPass::Vacant) => Ok(()),
+        Ok(GuardPass::ResumesUnfinished(prev)) => {
+            eprintln!(
+                "note: {} holds the leftovers of a {} import from {} started {} that never finished.\n\
+                 Importing again over it (no `--force` needed - nothing here is yours to lose).",
+                dst.display(),
+                prev.adapter,
+                prev.source,
+                prev.started
+            );
+            Ok(())
+        }
+        Err(refusal) => anyhow::bail!("{}", refusal_text(dst, &refusal)),
     }
-    let occ = occupancy(ws, dst);
-    if occ.is_vacant() {
-        return Ok(());
-    }
-    let what = match (&occ.first_with_content, occ.unreconciled_md) {
-        (Some(slug), 0) => format!(
-            "{} page(s), starting with `{slug}` which holds content",
-            occ.pages
-        ),
-        (Some(slug), n) => format!(
-            "{} page(s), starting with `{slug}` which holds content, plus {n} markdown file(s) \
-             that were never reconciled",
-            occ.pages
-        ),
-        (None, n) => format!("{n} markdown file(s) that were never reconciled"),
-    };
-    anyhow::bail!(
-        "{} already holds {what}.\n\
-         Importing again overwrites the pages it emits and reconciles the result through the \
-         op log — anything you wrote in outl, or received from a paired device, would be \
-         merged into the imported tree with no undo.\n\
-         This count comes from the op log, not from the `.md` files on disk: a device that \
-         synced but hasn't opened its pages yet holds the whole graph with nothing projected.\n\
-         Import into a fresh directory instead, or re-run with `--force` if overwriting is \
-         exactly what you want. `--dry-run` is always safe.",
-        dst.display()
-    )
 }
 
-/// What to tell the user when the pipeline dies mid-import.
-pub(super) fn recovery_hint(dst: &Path, dot_outl: &Path) -> String {
-    format!(
-        "the import stopped partway and {} is left half-populated.\n\
-         `{}` records that, so re-running the exact same command imports again without \
-         `--force` — the guard recognises the marker.\n\
-         To start clean instead, delete {} and import into a fresh directory.",
-        dst.display(),
-        marker_path(dot_outl).display(),
-        dst.display()
-    )
+fn refusal_text(dst: &Path, refusal: &Refusal) -> String {
+    match refusal {
+        Refusal::ForeignFiles { count } => format!(
+            "{} is not an outl workspace but already holds {count} markdown file(s) under \
+             `pages/` / `journals/`.\n\
+             An import overwrites every file it emits, with no undo.\n\
+             Import into a fresh directory instead, or re-run with `--force` if overwriting is \
+             exactly what you want. `--dry-run` is always safe.",
+            dst.display()
+        ),
+        Refusal::Occupied(occ) => {
+            let what = match (&occ.first_with_content, occ.unreconciled_md) {
+                (Some(slug), 0) => format!(
+                    "{} page(s), starting with `{slug}` which holds content",
+                    occ.pages
+                ),
+                (Some(slug), n) => format!(
+                    "{} page(s), starting with `{slug}` which holds content, plus {n} markdown \
+                     file(s) that were never reconciled",
+                    occ.pages
+                ),
+                (None, n) => format!("{n} markdown file(s) that were never reconciled"),
+            };
+            format!(
+                "{} already holds {what}.\n\
+                 Importing again overwrites the pages it emits and reconciles the result through the \
+                 op log - anything you wrote in outl, or received from a paired device, would be \
+                 merged into the imported tree with no undo.\n\
+                 This count comes from the op log, not from the `.md` files on disk: a device that \
+                 synced but hasn't opened its pages yet holds the whole graph with nothing projected.\n\
+                 Import into a fresh directory instead, or re-run with `--force` if overwriting is \
+                 exactly what you want. `--dry-run` is always safe.",
+                dst.display()
+            )
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::cmd::import::{run, ImportFlags};
+    use outl_import::guard::{marker_path, occupancy, unreconciled_md};
+    use std::path::PathBuf;
 
     /// Build a destination holding `rel` page files.
     fn dst_with(files: &[&str]) -> tempfile::TempDir {
@@ -492,7 +284,7 @@ mod tests {
         write_marker(&dot_outl, "roam", Path::new("/tmp/backup.json"));
         let unfinished = read_marker(&dot_outl).expect("marker round-trips");
         assert_eq!(unfinished.adapter, "roam");
-        assert!(guard_workspace(&root, &ctx.workspace, false, Some(&unfinished)).is_ok());
+        assert!(guard_workspace(&root, &ctx.workspace, false, Some(unfinished.clone())).is_ok());
 
         clear_marker(&dot_outl);
         assert!(read_marker(&dot_outl).is_none());

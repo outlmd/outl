@@ -6,6 +6,7 @@
 import { exportMarkdown } from "@outl/shared/api/trust";
 import { focusMode } from "@outl/shared/polish";
 
+import { openImport } from "./import";
 import { openQuickCapture } from "./quick-capture";
 import type { ActionHandlers } from "./shortcuts";
 
@@ -14,6 +15,9 @@ export function speedHandlers(deps: { setError: (msg: string) => void }): Action
     // Same switch as the top bar button, so the two never disagree.
     ToggleFocusMode: () => {
       focusMode().toggle();
+    },
+    ImportWorkspace: () => {
+      openImport();
     },
     QuickCapture: () => {
       openQuickCapture();

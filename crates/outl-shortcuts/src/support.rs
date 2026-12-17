@@ -184,6 +184,11 @@ pub fn support(action: Action) -> ClientSupport {
         Action::OpenSettings => row!(Full, Full, Full),
         Action::QuickCapture => row!(Missing(why::TUI_NO_CAPTURE), Full, Full),
         Action::ExportMarkdown => row!(Missing(why::TUI_NO_EXPORT), Full, Full),
+        Action::ImportWorkspace => row!(
+            Missing(why::TUI_NO_IMPORT),
+            Full,
+            Missing(why::MOBILE_NO_IMPORT)
+        ),
         Action::ToggleFocusMode => row!(Full, Full, Full),
         Action::OpenGraphView | Action::OpenLocalGraph => row!(Missing(why::TUI_NO_GRAPH), Full, Missing(why::MOBILE_NO_GRAPH)),
         Action::Quit => row!(
