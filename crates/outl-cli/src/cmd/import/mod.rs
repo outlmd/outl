@@ -23,10 +23,6 @@ use guard::{
     clear_marker, guard_foreign_destination, guard_workspace, read_marker, recovery_hint,
     write_marker,
 };
-use outl_import::adapters::logseq_db::{db_graph_dir_message, is_db_graph_dir};
-use outl_import::adapters::{
-    LogseqAdapter, LogseqDbAdapter, MarkdownAdapter, ObsidianAdapter, RoamAdapter,
-};
 use outl_import::SourceAdapter;
 use std::path::Path;
 
@@ -52,61 +48,8 @@ pub struct ImportFlags {
 
 /// Dispatch on the source format chosen by the user.
 pub fn run(source: &str, src: &Path, dst: &Path, flags: ImportFlags) -> Result<()> {
-    let adapter: &dyn SourceAdapter = match source {
-        "roam" => &RoamAdapter,
-        "logseq" => &LogseqAdapter,
-        "logseq-db" => &LogseqDbAdapter,
-        "obsidian" => &ObsidianAdapter,
-        "markdown" => &MarkdownAdapter,
-        "auto" => auto_detect(src)?,
-        other => {
-            anyhow::bail!(
-                "unknown import source: {other} \
-                 (expected: roam, logseq, logseq-db, obsidian, markdown, auto)"
-            )
-        }
-    };
+    let adapter = outl_import::detect::adapter_for(source, src)?;
     run_adapter(adapter, src, dst, flags)
-}
-
-/// Pick the adapter from the source's on-disk shape.
-///
-/// Obsidian is checked before Logseq on purpose: `.obsidian/` is the
-/// unambiguous marker, while Logseq's heuristic (`pages/` +
-/// `journals/`) also matches an Obsidian vault that happens to use
-/// those folder names — and routing such a vault through the Logseq
-/// outline parser silently drops its non-outline prose.
-fn auto_detect(src: &Path) -> Result<&'static dyn SourceAdapter> {
-    if RoamAdapter::detect(src) {
-        return Ok(&RoamAdapter);
-    }
-    if LogseqDbAdapter::detect(src) {
-        return Ok(&LogseqDbAdapter);
-    }
-    if ObsidianAdapter::detect(src) {
-        return Ok(&ObsidianAdapter);
-    }
-    // A DB graph directory matches no file layout: without this it would
-    // fall through to the generic message, or (via `logseq`) import nothing.
-    if is_db_graph_dir(src) {
-        anyhow::bail!("{}", db_graph_dir_message(src));
-    }
-    if LogseqAdapter::detect(src) {
-        return Ok(&LogseqAdapter);
-    }
-    anyhow::bail!("{}", undetected_message(src))
-}
-
-/// The last-resort message of `auto`. `markdown` is named here because it
-/// is the one source `auto` can never pick: a folder of plain `.md` files
-/// looks like every other folder.
-fn undetected_message(src: &Path) -> String {
-    format!(
-        "could not auto-detect the source format of {}, pass it explicitly \
-         (roam = JSON backup file, logseq = graph directory, logseq-db = EDN graph export, \
-         obsidian = vault directory, markdown = a directory of plain .md files)",
-        src.display()
-    )
 }
 
 /// Live single-line progress on stderr (`\r`-repainted). TTY-only —
@@ -236,7 +179,7 @@ fn run_adapter(
         let unfinished = read_marker(&paths.dot_outl);
         let mut ctx = crate::ws::open(&dst)
             .map_err(|e| anyhow::anyhow!("opening workspace: {} ({})", e.message, e.code))?;
-        guard_workspace(&dst, &ctx.workspace, flags.force, unfinished.as_ref())?;
+        guard_workspace(&dst, &ctx.workspace, flags.force, unfinished)?;
         write_marker(&paths.dot_outl, adapter.id(), src);
         let dest = outl_import::ImportDest {
             workspace: &mut ctx.workspace,
@@ -284,20 +227,6 @@ fn run_adapter(
 mod tests {
     use super::*;
 
-    /// Regression: an Obsidian vault that also uses `pages/` +
-    /// `journals/` folder names matches Logseq's heuristic too —
-    /// `.obsidian/` must win or the Logseq outline parser silently
-    /// drops the vault's non-outline prose.
-    #[test]
-    fn auto_detect_prefers_obsidian_marker_over_logseq_heuristic() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        for sub in [".obsidian", "pages", "journals"] {
-            std::fs::create_dir_all(dir.path().join(sub)).expect("mkdir");
-        }
-        let adapter = auto_detect(dir.path()).expect("detects");
-        assert_eq!(adapter.id(), "obsidian");
-    }
-
     /// A Logseq DB graph directory (db.sqlite, no pages/ + journals/)
     /// used to import as 0 pages with no error. Every entry point must
     /// now say how to export it instead.
@@ -317,40 +246,6 @@ mod tests {
             assert!(msg.contains("Export EDN file"), "{source}: {msg}");
             assert!(msg.contains("outl import logseq-db"), "{source}: {msg}");
         }
-    }
-
-    /// `auto` routes a datoms EDN export to the DB adapter, and a
-    /// page-level EDN snippet to the generic "pass it explicitly" error.
-    #[test]
-    fn auto_detect_picks_logseq_db_for_a_datoms_export_only() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let good = dir.path().join("graph.edn");
-        std::fs::write(
-            &good,
-            "{:logseq.db.sqlite.export/graph-format :datoms, :datoms []}",
-        )
-        .expect("write");
-        assert_eq!(auto_detect(&good).expect("detects").id(), "logseq-db");
-
-        let page = dir.path().join("page.edn");
-        std::fs::write(&page, "{:logseq.db.sqlite.export/export-type :page}").expect("write");
-        assert!(auto_detect(&page).is_err());
-    }
-
-    /// A folder of plain `.md` files is never auto-detected (any folder
-    /// can hold them), so the dead end has to name the source to pass.
-    #[test]
-    fn auto_never_picks_markdown_and_its_error_names_it() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        std::fs::write(dir.path().join("README.md"), "# Docs\n").expect("write");
-        let msg = match auto_detect(dir.path()) {
-            Ok(adapter) => panic!("auto picked `{}` for a plain folder", adapter.id()),
-            Err(e) => format!("{e:#}"),
-        };
-        assert!(
-            msg.contains("markdown = a directory of plain .md files"),
-            "{msg}"
-        );
     }
 
     #[test]

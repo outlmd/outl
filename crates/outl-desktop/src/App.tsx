@@ -1,6 +1,6 @@
 import { Show, createSignal, onCleanup, onMount } from "solid-js";
 
-import { getThemeConfig } from "@outl/shared/api/commands";
+import { getThemeConfig, openTodayJournal } from "@outl/shared/api/commands";
 import {
   bootMark,
   onPagePreview,
@@ -20,11 +20,13 @@ import {
   retryWorkspaceOpen,
   workspaceStats,
 } from "./lib/api";
-import { onWorkspaceReady } from "./lib/events";
-import { armBootFoldHydration } from "./lib/page-view";
-import { setAppState } from "./lib/store";
+import { onMenuImport, onWorkspaceReady } from "./lib/events";
+import { closeImport, importOpen, openImport, openImportedWorkspace } from "./lib/import";
+import { applyPageState, armBootFoldHydration } from "./lib/page-view";
+import { appState, setAppState } from "./lib/store";
 import { switchWorkspace } from "./lib/switch-workspace";
 import { AppShell } from "./components/AppShell";
+import { ImportModal } from "./components/ImportModal";
 import { Onboarding } from "./components/Onboarding";
 import { WorkspaceOpenFailed } from "./components/WorkspaceOpenFailed";
 
@@ -243,6 +245,11 @@ function App() {
     });
     onCleanup(() => unlisten());
 
+    // File → Import… (macOS menu). The palette, Settings and the first-run
+    // screen call `openImport` too, and the dialog below is the one host.
+    const unlistenImport = await onMenuImport(openImport);
+    onCleanup(() => unlistenImport());
+
     // While the background opener is still in flight, **wait** for it.
     //
     // This was a 500 ms `setInterval` — a fallback for a missed
@@ -360,6 +367,19 @@ function App() {
         >
           <AppShell />
         </Show>
+      </Show>
+      <Show when={importOpen()}>
+        <ImportModal
+          initialDestination={appState.workspace?.storage_root ?? ""}
+          onClose={closeImport}
+          onOpened={async (path) => {
+            await openImportedWorkspace(path);
+            // A first-run user is `ready` from here, which ends onboarding.
+            await refresh();
+            // A returning user's shell is already mounted: show the new journal.
+            applyPageState(await openTodayJournal());
+          }}
+        />
       </Show>
     </div>
   );

@@ -57,6 +57,12 @@ pub const SWITCH_WORKSPACE_LABEL: &str = "Switch Workspace…";
 /// Event the frontend listens to (`onMenuSwitchWorkspace`).
 pub const SWITCH_WORKSPACE_EVENT: &str = "menu://switch-workspace";
 
+/// Id of the File → Import… item.
+pub const IMPORT_ID: &str = "import";
+
+/// Event the frontend listens to (`onMenuImport`).
+pub const IMPORT_EVENT: &str = "menu://import";
+
 /// Id of the Edit → Select All item.
 pub const SELECT_ALL_ID: &str = "select-all";
 
@@ -89,6 +95,7 @@ pub enum MenuAction {
 fn action_for(id: &str) -> Option<MenuAction> {
     match id {
         SWITCH_WORKSPACE_ID => Some(MenuAction::Emit(SWITCH_WORKSPACE_EVENT)),
+        IMPORT_ID => Some(MenuAction::Emit(IMPORT_EVENT)),
         SELECT_ALL_ID => Some(MenuAction::Emit(SELECT_ALL_EVENT)),
         ABOUT_ID => Some(MenuAction::ShowAbout),
         other => links::by_id(other).map(|link| MenuAction::OpenUrl(link.url)),
@@ -123,6 +130,8 @@ fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         None::<&str>,
     )?;
 
+    let import = MenuItem::with_id(app, IMPORT_ID, "Import…", true, None::<&str>)?;
+
     let select_all = MenuItem::with_id(
         app,
         SELECT_ALL_ID,
@@ -153,6 +162,7 @@ fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         true,
         &[
             &switch_workspace,
+            &import,
             &PredefinedMenuItem::separator(app)?,
             &PredefinedMenuItem::close_window(app, None)?,
         ],
@@ -244,6 +254,11 @@ mod tests {
     }
 
     #[test]
+    fn the_import_item_raises_its_event() {
+        assert_eq!(action_for(IMPORT_ID), Some(MenuAction::Emit(IMPORT_EVENT)));
+    }
+
+    #[test]
     fn the_about_item_opens_the_about_window() {
         assert_eq!(action_for(ABOUT_ID), Some(MenuAction::ShowAbout));
     }
@@ -288,5 +303,6 @@ mod tests {
     fn the_label_and_event_are_the_ones_the_frontend_expects() {
         assert_eq!(SWITCH_WORKSPACE_LABEL, "Switch Workspace…");
         assert_eq!(SWITCH_WORKSPACE_EVENT, "menu://switch-workspace");
+        assert_eq!(IMPORT_EVENT, "menu://import");
     }
 }

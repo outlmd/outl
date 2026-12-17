@@ -43,6 +43,15 @@ describe("chordless actions", () => {
     expect(r.items).toHaveLength(1);
   });
 
+  it("lists the guided import by name", () => {
+    const rows = paletteActions([], (k) => k === "ImportWorkspace", true);
+    expect(rows).toEqual([
+      { kind: "action", action: "ImportWorkspace", label: "Import from Roam, Logseq, Obsidian, or Markdown", chord: null },
+    ]);
+    const r = paletteResults({ query: "> import", pages: [], blocks: [], actions: rows });
+    expect(r.items).toHaveLength(1);
+  });
+
   // `g [` / `g ]` moved to day stepping, so these lost their only chord.
   it("lists yesterday and tomorrow, which have no chord", () => {
     const rows = paletteActions([], (k) => k === "OpenYesterday" || k === "OpenTomorrow", true);

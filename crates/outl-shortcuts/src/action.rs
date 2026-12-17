@@ -37,6 +37,8 @@ pub enum Action {
     QuickCapture,
     /// Copy the workspace out as plain Markdown (`export_markdown`).
     ExportMarkdown,
+    /// Open the guided import flow (Roam, Logseq, Obsidian, Markdown).
+    ImportWorkspace,
     /// Fade the chrome and give the outline a reading measure.
     ToggleFocusMode,
     /// Open the graph view of the whole workspace: every page as a
@@ -387,6 +389,7 @@ impl Action {
         Action::OpenSettings,
         Action::QuickCapture,
         Action::ExportMarkdown,
+        Action::ImportWorkspace,
         Action::ToggleFocusMode,
         Action::OpenGraphView,
         Action::OpenLocalGraph,

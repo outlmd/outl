@@ -60,6 +60,20 @@ Import summary (logseq):
 When the numbers do not add up the output says `UNACCOUNTED CONTENT`, and the same numbers are in `--json`.
 On a real run, the last line (`in the op log`) confirms the blocks reached the op log, not just the files.
 
+## From the desktop app
+
+The desktop app runs the same import without a terminal.
+On the first-run screen choose **Import from Roam, Logseq, Obsidian, or Markdown**.
+Later, use **File → Import…** (macOS), **Import notes…** in Settings, or the command palette.
+
+1. Choose the source (a folder, or a Roam `.json` / Logseq DB `.edn` file), the format (auto-detect by default) and an empty destination folder.
+2. **Preview import** shows the counts and warnings from a dry run, and whether the destination can take the import.
+3. **Import** writes the graph, then **Open workspace** switches to it.
+
+A plain folder of `.md` files is never auto-detected: choose "Markdown folder".
+The app has no `--force`: a folder that already holds notes is refused, so pick an empty one.
+If an import stops partway, import again into the same folder to resume.
+
 ## Flags you will actually use
 
 | Flag | Use it when |

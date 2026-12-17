@@ -2,6 +2,7 @@ import { createSignal } from "solid-js";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 
 import { setWorkspace } from "../lib/api";
+import { openImport } from "../lib/import";
 
 /**
  * Initial screen shown when no workspace is loaded.
@@ -53,6 +54,15 @@ export function WorkspacePicker(props: { onPicked: () => void }) {
         class="rounded-md bg-(--color-outl-fg)/10 px-4 py-2 text-chrome font-medium active:bg-(--color-outl-fg)/15 disabled:opacity-50"
       >
         {busy() ? "Opening…" : "Pick workspace folder…"}
+      </button>
+
+      <button
+        type="button"
+        onClick={openImport}
+        disabled={busy()}
+        class="text-chrome-secondary opacity-70 hover:opacity-100 disabled:opacity-50"
+      >
+        Import from Roam, Logseq, Obsidian, or Markdown
       </button>
 
       <div class="max-w-md text-center text-chrome-secondary opacity-50">

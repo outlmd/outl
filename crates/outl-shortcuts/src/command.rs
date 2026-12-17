@@ -58,6 +58,7 @@ pub fn command_name(action: Action) -> &'static str {
         Action::OpenSettings => "open-settings",
         Action::QuickCapture => "quick-capture",
         Action::ExportMarkdown => "export-markdown",
+        Action::ImportWorkspace => "import-workspace",
         Action::ToggleFocusMode => "toggle-focus-mode",
         Action::OpenGraphView => "open-graph",
         Action::OpenLocalGraph => "open-local-graph",

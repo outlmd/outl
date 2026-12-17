@@ -57,6 +57,7 @@ It is the string the client shows when the user reaches for the action, so it is
 | `OpenSettings` | ✅ | ✅ | ✅ |
 | `QuickCapture` | ❌ The terminal has no capture box yet; open today's journal and add a block. | ✅ | ✅ |
 | `ExportMarkdown` | ❌ Export isn't in the terminal yet; the workspace `.md` files are already plain Markdown. | ✅ | ✅ |
+| `ImportWorkspace` | ❌ Import runs from the terminal as `outl import`; the TUI has no import flow. | ✅ | ❌ Import is desktop-only for now; import on a computer and sync the workspace. |
 | `ToggleFocusMode` | ✅ | ✅ | ✅ |
 | `OpenGraphView` | ❌ The graph view isn't in the terminal yet — open the desktop app to see how your pages link together. | ✅ | ❌ The graph view isn't on mobile yet — open the desktop app to see it, or check a page's backlinks to see what links to it. |
 | `OpenLocalGraph` | ❌ The graph view isn't in the terminal yet — open the desktop app to see how your pages link together. | ✅ | ❌ The graph view isn't on mobile yet — open the desktop app to see it, or check a page's backlinks to see what links to it. |

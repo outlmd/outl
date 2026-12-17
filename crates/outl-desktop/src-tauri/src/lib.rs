@@ -31,11 +31,9 @@
 //!   `finish_in_page` (the mutation funnel).
 //! - `webview_boot` — Windows WebView2 checks: exit on missing runtime, retry a window that fails to create (OUTL-4).
 //! - `display_boot` — Linux: exit with a message when GTK cannot open a display (OUTL-6).
-//! - `open_with` — the OS "Open With → outl" gesture (macOS
-//!   `RunEvent::Opened`, `argv` elsewhere) turned into one import.
+//! - `open_with` — the OS "Open With → outl" gesture, routed as one import.
 //! - `workspace_open` — open / reconcile / boot opener primitives.
-//! - `commands` — Tauri command surface split by responsibility
-//!   (`workspace`, `page`, `block`).
+//! - `commands` — Tauri command surface, split by responsibility.
 
 mod about;
 mod commands;
@@ -407,6 +405,8 @@ pub fn run() {
             // Workspace lifecycle
             set_workspace,
             retry_workspace_open,
+            import_dry_run,
+            import_run,
             current_workspace,
             workspace_stats,
             boot_mark,

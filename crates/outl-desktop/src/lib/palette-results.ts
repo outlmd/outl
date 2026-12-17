@@ -32,6 +32,7 @@ export type { PaletteActionRow, PaletteItem, PaletteLimits, PaletteSection };
  */
 export const CHORDLESS_ACTIONS: ReadonlyArray<{ action: Action["kind"]; label: string }> = [
   { action: "ExportMarkdown", label: "Export as Markdown" },
+  { action: "ImportWorkspace", label: "Import from Roam, Logseq, Obsidian, or Markdown" },
   { action: "OpenYesterday", label: "Open yesterday's journal" },
   { action: "OpenTomorrow", label: "Open tomorrow's journal" },
   { action: "OpenGraphView", label: "Open graph view" },

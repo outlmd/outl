@@ -23,7 +23,7 @@ fn every_client_declares_support_for_every_action() {
             let _ = s.get(client);
         }
     }
-    assert_eq!(Action::ALL.len(), 96, "Action::ALL changed size");
+    assert_eq!(Action::ALL.len(), 97, "Action::ALL changed size");
 }
 
 #[test]
