@@ -151,6 +151,50 @@ fn a_zoom_takes_the_pages_backlinks_off_screen() {
     );
 }
 
+fn crumb_lines(crumbs: &[BacklinkCrumb], app: &App, width: u16) -> Vec<Line<'static>> {
+    let mut out = Vec::new();
+    push_crumb_trail(crumbs, app, width, &mut out);
+    out
+}
+
+fn crumb_text(crumbs: &[BacklinkCrumb], app: &App, width: u16) -> String {
+    crumb_lines(crumbs, app, width)
+        .iter()
+        .map(row_text)
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// A long trail wraps instead of running off the pane: the crumb is
+/// the context that says what the citing block is about.
+#[test]
+fn a_long_crumb_trail_wraps_and_keeps_its_text() {
+    let (app, _dir) = test_app();
+    let branch = "#meet [[Buser/Team/Supply - Comercial]] com [[@Felipe Eduardo Rodrigues]]";
+    let crumbs = vec![BacklinkCrumb {
+        id: "blk-anc001".into(),
+        text: branch.into(),
+        tokens: outl_md::tokenize_owned(branch),
+    }];
+
+    let lines = crumb_lines(&crumbs, &app, 30);
+
+    assert!(lines.len() > 1, "{lines:?}");
+    for line in &lines {
+        assert!(row_text(line).width() <= 30, "{:?}", row_text(line));
+        assert_eq!(line.style, app.theme.dim);
+    }
+    let joined = lines
+        .iter()
+        .map(|l| row_text(l).trim().to_string())
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert_eq!(
+        joined,
+        "#meet Buser/Team/Supply - Comercial com @Felipe Eduardo Rodrigues"
+    );
+}
+
 /// The breadcrumb is the one line on the panel that used to be
 /// drawn as source: a branch reading `#alinhamento [[buser/…]] …`
 /// above a citing block that reads as prose. Dimming it was never
@@ -165,7 +209,7 @@ fn a_crumb_trail_renders_its_markdown_instead_of_the_source() {
         tokens: outl_md::tokenize_owned(branch),
     }];
 
-    let text = row_text(&render_crumb_trail(&crumbs, &app));
+    let text = crumb_text(&crumbs, &app, 0);
 
     assert!(text.contains("buser/team/vendas"), "{text:?}");
     assert!(text.contains("#alinhamento"), "{text:?}");
@@ -187,7 +231,7 @@ fn a_crumb_trail_dims_its_prose_and_keeps_its_ref_colour() {
         tokens: outl_md::tokenize_owned(text),
     }];
 
-    let line = render_crumb_trail(&crumbs, &app);
+    let line = crumb_lines(&crumbs, &app, 0).remove(0);
 
     assert_eq!(line.style, app.theme.dim);
     let hub = line
@@ -209,10 +253,7 @@ fn a_crumb_trail_joins_its_steps_with_one_separator() {
         tokens: outl_md::tokenize_owned(text),
     };
 
-    let text = row_text(&render_crumb_trail(
-        &[crumb("parent"), crumb("child")],
-        &app,
-    ));
+    let text = crumb_text(&[crumb("parent"), crumb("child")], &app, 0);
 
     assert_eq!(text, "  parent › child");
 }

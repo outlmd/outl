@@ -393,7 +393,7 @@ function BacklinkRowView(props: {
             borrows the row's own top padding (`-mt-3` cancels the row's
             `py-3`: change one, change the other). */}
         <p
-          class="truncate text-caption1 text-(--color-outl-fg-dimmer)"
+          class="text-caption1 text-(--color-outl-fg-dimmer)"
           classList={{
             "-mt-3 flex min-h-11 items-center active:opacity-60": canJump(),
             "mb-1": !canJump(),
@@ -404,11 +404,15 @@ function BacklinkRowView(props: {
           onClick={() => props.onJumpToCrumb?.(props.row.link)}
           onKeyDown={(e) => e.key === "Enter" && props.onJumpToCrumb?.(props.row.link)}
         >
-          <CrumbTrail
-            crumbs={props.row.link.ancestors}
-            onRefClick={props.onRefClick}
-            onTagClick={props.onTagClick}
-          />
+          {/* One wrapper, so the flex `<p>` has a single item: each token
+              is its own span and a space-only flex item collapses. */}
+          <span class="min-w-0 break-words">
+            <CrumbTrail
+              crumbs={props.row.link.ancestors}
+              onRefClick={props.onRefClick}
+              onTagClick={props.onTagClick}
+            />
+          </span>
         </p>
       </Show>
       <div class="flex items-start gap-2">

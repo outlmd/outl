@@ -285,10 +285,12 @@ Consecutive references from the same branch collapse: the trail renders once, an
 
 **The trail is rendered markdown, not source.**
 A crumb carries inline tokens beside its text, so `#alinhamento [[buser/team/vendas]] internet 0800 [email](https://mail.google.com/...)` reads as a tag, a page name and a link label — the same way that block reads on its own page.
-It shipped as raw text until then, which made the one line describing *where* a reference lives the one line written in markup, with a URL swallowing the rest of a trail that is truncated to a single line anyway.
+It shipped as raw text until then, which made the one line describing *where* a reference lives the one line written in markup, with a URL swallowing the rest of the trail.
+The trail wraps onto as many lines as it needs on every client, and a long token breaks instead of overflowing.
+There is no clamp: the crumb exists to say what the citing block is about, and a tap on it already opens the page, so tap-to-expand would fight that gesture.
 
 *Dimmed* stays a styling rule, and it composes with the token colours underneath.
-`@outl/shared/markdown::CrumbTrail` is the one renderer both GUI clients use, with `crumbTrailText` for the plain reading a `title=` tooltip can hold; the TUI's `render_crumb_trail` puts the dim on the ratatui `Line` so prose inherits it while a ref keeps its hue.
+`@outl/shared/markdown::CrumbTrail` is the one renderer both GUI clients use, with `crumbTrailText` for the plain reading a `title=` tooltip can hold; the TUI's `push_crumb_trail` wraps it through `push_wrapped` and puts the dim on the ratatui `Line` so prose inherits it while a ref keeps its hue.
 
 ### The breadcrumb opens the page at its parent
 

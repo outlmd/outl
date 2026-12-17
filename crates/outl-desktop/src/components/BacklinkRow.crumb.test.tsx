@@ -151,6 +151,19 @@ describe("a backlink's breadcrumb line", () => {
     expect(ev.defaultPrevented).toBe(false);
   });
 
+  it("wraps instead of truncating, on the link and the orphan branch", () => {
+    for (const source of [SRC, null]) {
+      const host = mount(link(source));
+      const el = host.querySelector<HTMLElement>("[title*=\"buser/vendas\"]");
+      expect(el?.textContent).toContain("buser/vendas");
+      expect(el?.className).not.toContain("truncate");
+      expect(el?.className).toContain("break-words");
+      expect(el?.getAttribute("title")).toContain("buser/vendas");
+      dispose?.();
+      document.body.innerHTML = "";
+    }
+  });
+
   it("an orphan row's line is inert", () => {
     const host = mount(link(null));
     expect(crumb(host)).toBeNull();

@@ -419,7 +419,7 @@ Two rules:
   Tokenizing at push time is `O(all blocks)` thrown away on the pop — root [`CLAUDE.md`](../../CLAUDE.md#critical-invariants-never-violate) invariant 15's second question.
 
 The two builders reach `tokens` by different routes, so `tests/backlinks_index_disk.rs` pins that they cannot disagree; only the from-disk one is on the path a user sees.
-Client-side: `@outl/shared/markdown::CrumbTrail` for both GUIs, `outl_tui::view::backlinks::render_crumb_trail` for the terminal.
+Client-side: `@outl/shared/markdown::CrumbTrail` for both GUIs, `outl_tui::view::backlinks::push_crumb_trail` for the terminal.
 
 **Arriving at a crumb writes, and `unfold_ancestors` owns how.**
 `collapsed::unfold_ancestors(ws, hlc, node)` writes `SetCollapsed(false)` in one batch for only the folded blocks between `node` and its page (`tree::ancestors_below_page`, nearest first), never the page root and never `node`'s own flag, and writes no op when nothing is folded.

@@ -150,7 +150,7 @@ function RowBody(props: RowProps) {
                 when={link().source_page}
                 fallback={
                   <div
-                    class="truncate px-1 pt-0.5 text-chrome-secondary opacity-40"
+                    class="break-words px-1 pt-0.5 text-chrome-secondary opacity-40"
                     title={crumbTrailText(link().ancestors)}
                   >
                     <CrumbTrail crumbs={link().ancestors} />
@@ -161,7 +161,7 @@ function RowBody(props: RowProps) {
                   role="link"
                   tabindex="0"
                   data-backlink-crumb
-                  class="cursor-pointer truncate rounded px-1 pt-0.5 text-chrome-secondary opacity-40 hover:opacity-70 focus-visible:opacity-70"
+                  class="cursor-pointer break-words rounded px-1 pt-0.5 text-chrome-secondary opacity-40 hover:opacity-70 focus-visible:opacity-70"
                   title={crumbTrailText(link().ancestors)}
                   onClick={() => props.onCrumbClick(link())}
                   onKeyDown={(e) => {

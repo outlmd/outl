@@ -36,32 +36,45 @@ fn same_trail(a: &[BacklinkCrumb], b: &[BacklinkCrumb]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.id == y.id)
 }
 
-/// The breadcrumb above a referencing block, as one dimmed row.
+/// The breadcrumb above a referencing block, as wrapped, dimmed rows.
 ///
 /// The crumbs render as markdown — a `[[ref]]` reads as its name and a
 /// `#tag` keeps its colour — because the trail is the branch the
 /// reference sits in, and that branch reads as prose on its own page.
 /// Drawing it as source was the panel's one spot written in markup.
 ///
+/// The trail wraps to `width` through `push_wrapped`, like the outline
+/// rows: it is the context that says what the citing block is about,
+/// so a clipped tail hides the subject. `0` is the no-wrap sentinel.
+///
 /// Dim is the **line** style, so `Span::raw` prose inherits it while a
-/// ref or tag keeps the hue `render_markdown_inline` gave it: the row
-/// stays quieter than the block below it without erasing what the
+/// ref or tag keeps the hue `render_markdown_inline` gave it: the rows
+/// stay quieter than the block below them without erasing what the
 /// tokens are. Nothing here is navigable — `j`/`k` and `Enter` reach
 /// the citing block, never its ancestors.
-fn render_crumb_trail(ancestors: &[BacklinkCrumb], app: &App) -> Line<'static> {
-    let mut spans: Vec<Span<'static>> = vec![Span::raw("  ")];
+fn push_crumb_trail(
+    ancestors: &[BacklinkCrumb],
+    app: &App,
+    width: u16,
+    out: &mut Vec<Line<'static>>,
+) {
+    let mut content: Vec<Span<'static>> = Vec::new();
     for (i, crumb) in ancestors.iter().enumerate() {
         if i > 0 {
-            spans.push(Span::styled(" › ", app.theme.dim));
+            content.push(Span::styled(" › ", app.theme.dim));
         }
-        spans.extend(render_markdown_inline(
+        content.extend(render_markdown_inline(
             &crumb.text,
             &app.theme,
             &app.index,
             &app.icons,
         ));
     }
-    Line::from(spans).style(app.theme.dim)
+    let start = out.len();
+    super::wrap::push_wrapped(vec![], vec![Span::raw("  ")], content, width, None, out);
+    for line in &mut out[start..] {
+        line.style = app.theme.dim;
+    }
 }
 
 /// Render the inline backlinks section.
@@ -222,7 +235,7 @@ fn build_panel(
         let show_crumbs = !bl.ancestors.is_empty()
             && prev.is_none_or(|p| !same_trail(&p.ancestors, &bl.ancestors));
         if show_crumbs {
-            out.push(render_crumb_trail(&bl.ancestors, app));
+            push_crumb_trail(&bl.ancestors, app, inner_width, &mut out);
         }
 
         // The block the cursor names, when it is on this row: the
