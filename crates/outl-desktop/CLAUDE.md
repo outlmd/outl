@@ -238,7 +238,12 @@ Both decisions are taken against traits, not `tauri::AppHandle` — the only rea
 The `gtk::init` result decides, never `DISPLAY` / `WAYLAND_DISPLAY`: those only word the message, so `GDK_BACKEND=broadway` keeps working.
 Calling it early is safe because `gtk::init` returns `Ok` at once when the main thread is already initialized, which is what `tao` then sees.
 
-The subscriber writes through `outl_telemetry::lossy_stderr` with `log_internal_errors(false)`.
+The subscriber writes through `outl_telemetry::BackendLog` (stderr via `lossy_stderr`, plus `outl-backend.log` in the OS log dir, rotated to `.1` past 5 MB) with `log_internal_errors(false)`.
+`src-tauri/src/log_dir.rs` resolves that dir before the Tauri app exists, and the file has a different name from the plugin's `outl.log` so the two never share a writer.
+A Mac app launched from Finder has no stderr to read, so without the file the sync, iroh and boot lines were lost (#710).
+`log_dir::probe_log_file` runs before the plugin is built and leaves the `LogDir` target out when `outl.log` cannot be opened or rotated, with one message naming the path.
+The plugin's setup returns that `io::Error` from `build()`, and the `.expect` turned it into a launch panic (OUTL-8).
+The probe cannot see a directory that changes between the probe and `build()`, so the `.expect` stays for every other build error.
 A closed stderr — a desktop launched with no terminal — must not panic, and `eprintln!` turns `EPIPE` into `failed printing to stderr`, including in the fmt layer's own error report.
 The `EnvFilter` defaults to `info,outl_sync_iroh=debug,iroh=info` and honors `RUST_LOG`; what a terminal-launched dev build shows is in [`docs/development.md`](../../docs/development.md#desktop-tauri-2).
 `src-tauri/src/log_bridge.rs` adds a layer that forwards `tracing` **WARN and ERROR** to the `log` facade, which `tauri-plugin-log` writes to its rotating file and the Webview console.

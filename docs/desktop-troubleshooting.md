@@ -55,7 +55,12 @@ Your settings are not tied to the folder: `config.toml` lives outside it and sur
 | Windows | `%APPDATA%\outl\config.toml` (`$XDG_CONFIG_HOME` wins when set) |
 
 **Where the log is.**
-Warnings and errors, including why a workspace did not open, are written to a rotating file:
+outl keeps two files in the same folder:
+
+- `outl.log` holds the frontend's lines plus the backend's warnings and errors, including why a workspace did not open.
+- `outl-backend.log` holds everything the backend says: sync, iroh, boot timing.
+  It rotates to `outl-backend.log.1` past 5 MB, so two files are the most it keeps.
+  Set `RUST_LOG` to change what it records.
 
 | OS | Log folder |
 |---|---|
@@ -63,7 +68,8 @@ Warnings and errors, including why a workspace did not open, are written to a ro
 | Windows | `%LOCALAPPDATA%\app.outl.desktop\logs\` |
 | Linux | `$XDG_DATA_HOME/app.outl.desktop/logs/`, or `~/.local/share/app.outl.desktop/logs/` |
 
-Attach the latest file to an issue.
+Attach both files to an issue.
+If the folder is not writable, outl still opens, without the file it could not use, and names the folder and the error once on stderr.
 
 ## The first screen is slow, or read-only
 

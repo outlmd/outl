@@ -359,6 +359,8 @@ So every `info!` / `warn!` the backend produced — the sync transport, the work
 A blank-screen report could only be narrowed by elimination, which is exactly as slow as it sounds.
 
 `backend_log` is the sink: `$HOME/Library/Logs/outl-backend.log` inside the app sandbox, **truncated on every launch**, still mirrored to stderr so a desktop-style run is unchanged.
+The writer is `outl_telemetry::BackendLog::truncate`, shared with the desktop (which uses `rotating` instead); `backend_log.rs` here only says where the file lives.
+INFO and DEBUG lines are buffered and flushed about once a second, WARN and ERROR on the line, so a kill from the background can lose up to a second of the lower levels.
 Truncating rather than rotating is the right trade on a phone: what you want from a backend log there is "what did *this* launch do", and a file holding one launch cannot grow without bound on a device nobody prunes.
 
 `tauri_plugin_log` owns the `log` crate's slot and writes the **frontend's** lines to its own rotating file; our `tracing::` events deliberately bypass it (see `lib.rs` on why the two logger slots are kept apart), which is why they need a sink of their own.

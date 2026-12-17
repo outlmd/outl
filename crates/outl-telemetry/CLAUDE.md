@@ -5,13 +5,18 @@ Spec: [RFC 0377](../../docs/rfcs/0377-crash-reporting.md).
 
 ## What this crate owns
 
-Three decisions, and nothing else:
+Four decisions, and nothing else:
 
 1. **Whether anything is sent at all** — `init`, `suppressed_by_ci`, and the private `report_target` gate.
 2. **What a sent event may contain** — `redact` (one string) and `scrub_event` (one event).
 3. **A closed stderr or stdout does not abort the process** — `install_panic_hook`, `lossy_stderr` and `print_stdout`.
+4. **Where the backend's `tracing` output goes besides stderr** — `BackendLog`, the `MakeWriter` both GUI clients hand to `tracing_subscriber::fmt()`.
+   It tees to `lossy_stderr` and a file, buffers the file, flushes WARN and ERROR on the line and lower levels about once a second, and rotates to `<name>.1` past a cap (`rotating`, the desktop) or truncates on launch (`truncate`, mobile).
+   A file that cannot be opened, written or rotated is dropped with one message on stderr, never a panic.
+   It sits next to `lossy_stderr` because it writes to the same stderr, and two copies of that rule drift.
+   This is the only crate in the repo that holds a `Tee`; a client says where its file lives and which shape it wants.
 
-The third one lives here because the panic integration and the tracing subscriber both end in a print, and a print that panics is the event Sentry then records.
+The third lives here because the panic integration and the tracing subscriber both end in a print, and a print that panics is the event Sentry then records.
 Each binary doing it itself is four chances to leave `eprintln!` on that path.
 
 It owns those two so they have **one owner and one test suite**, for the same reason `outl_md::unlogged::sidecar_can_vouch_for` and `Filter::Not` do.

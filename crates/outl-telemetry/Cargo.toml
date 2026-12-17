@@ -21,12 +21,14 @@ sentry = ["dep:sentry"]
 [dependencies]
 regex = { workspace = true }
 sentry = { workspace = true, optional = true }
+# `backend_log`: the `MakeWriter` impl the desktop and mobile subscribers share.
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
 
 [dev-dependencies]
 proptest = { workspace = true }
 serde_json = { workspace = true }
-tracing = { workspace = true }
-tracing-subscriber = { workspace = true }
+tempfile = { workspace = true }
 # `tests/client_manifests.rs` reads the four client manifests to check that
 # none of them switches the reporter on by default. Parsed rather than
 # grepped: a textual check passes against `default = [ "sentry" ]` written
