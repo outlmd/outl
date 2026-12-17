@@ -135,4 +135,4 @@ fn all_matches_the_enum() {
 
 /// Bumped together with a new variant. The `name` match above is
 /// what makes forgetting impossible: it will not compile.
-const EXPECTED_VARIANTS: usize = 97;
+const EXPECTED_VARIANTS: usize = 98;
