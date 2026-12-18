@@ -18,7 +18,7 @@ Otherwise, keep reading.
 ```bash
 brew tap outlmd/outl https://github.com/outlmd/outl
 brew trust outlmd/outl
-brew install outl-beta
+brew install outl          # or outl-beta for the nightly channel
 ```
 
 On Windows use Scoop, on Nix use the flake, and from source `cargo build --release`.

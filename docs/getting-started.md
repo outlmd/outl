@@ -29,8 +29,8 @@ Run it with no subcommand and you get the TUI.
 ```bash
 brew tap outlmd/outl https://github.com/outlmd/outl
 brew trust outlmd/outl             # one-time: Homebrew 4.x requires it for third-party taps
-brew install outl-beta             # nightly beta cut from main
-# brew install outl                # stable channel, once the first stable release ships
+brew install outl                  # stable channel, cut from release tags
+# brew install outl-beta           # nightly beta cut from main
 ```
 
 Already on the old `avelino/outl` tap?
@@ -42,7 +42,8 @@ Channels, upgrades and switching between stable and beta are in [Homebrew tap](h
 
 ```powershell
 scoop bucket add outl https://github.com/outlmd/outl
-scoop install outl/outl-beta       # CLI + TUI + MCP server
+scoop install outl/outl            # CLI + TUI + MCP server (stable)
+# scoop install outl/outl-beta     # nightly beta cut from main
 ```
 
 Scoop is unprivileged and puts `outl` on your `PATH`.
@@ -80,7 +81,7 @@ Windows has `outl-windows-x64.zip` and `outl-windows-arm64.zip`.
 ### macOS
 
 ```bash
-brew install --cask outl-desktop-beta      # same tap as above
+brew install --cask outl-desktop           # same tap as above (nightly: outl-desktop-beta)
 ```
 
 The app is unsigned for now, so the first launch is blocked by Gatekeeper.

@@ -6,10 +6,13 @@ see the other three:
 
   * `.github/workflows/release.yml` — the matrices that build the artifacts and
     the `update_tap` loops that bump the package managers.
-  * `Formula/outl-beta.rb` — a download `sha256` and a bottle digest per
-    platform Homebrew serves.
-  * `bucket/outl-beta.json` — a url + hash per architecture Scoop serves.
-  * `Casks/outl-desktop-beta.rb` — the macOS desktop dmg.
+  * `Formula/outl-beta.rb` and `Formula/outl.rb`: a download `sha256` and a
+    bottle digest per platform Homebrew serves. The stable formula has no
+    bottle block until the first GA that ships stable bottles.
+  * `bucket/outl-beta.json` and `bucket/outl.json`: a url + hash per
+    architecture Scoop serves.
+  * `Casks/outl-desktop-beta.rb` and `Casks/outl-desktop.rb`: the macOS
+    desktop dmg.
 
 Every way they can disagree is silent. A matrix leg added without its bump
 entry uploads an asset nobody points at; a bump entry added without its anchor
@@ -189,13 +192,29 @@ DESKTOP: tuple[Leg, ...] = (
 LEGS: tuple[Leg, ...] = CLI + DESKTOP
 
 
-def bottles(version: str) -> dict[str, str]:
+# Manifest files per channel: `(formula, cask, bucket)`. The stable files are
+# bumped by `update_tap` on a GA release, the beta files on a prerelease.
+MANIFESTS: dict[str, tuple[str, str, str]] = {
+    "beta": ("Formula/outl-beta.rb", "Casks/outl-desktop-beta.rb", "bucket/outl-beta.json"),
+    "stable": ("Formula/outl.rb", "Casks/outl-desktop.rb", "bucket/outl.json"),
+}
+
+
+def is_ga(version: str) -> bool:
+    """A GA version has no prerelease suffix (`-alpha`, `-beta`, `-rc`), the
+    same rule the `prepare` job applies when it sets `prerelease`."""
+    return "-" not in version
+
+
+def bottles(version: str, channel: str = "beta") -> dict[str, str]:
     """`anchor -> bottle asset name` for a version, for every leg that stages
     one. The filename is not cosmetic: for a non-ghcr `root_url` Homebrew
     resolves `<name>-<version>.<tag>.bottle.tar.gz`, one dash between name and
-    version, and a miss is a 404 instead of a fallback."""
+    version, and a miss is a 404 instead of a fallback. The name is the
+    formula's: `outl-beta` for the beta channel, `outl` for stable."""
+    name = "outl-beta" if channel == "beta" else "outl"
     return {
-        leg.anchor: f"outl-beta-{version}.{leg.bottle_tag}.bottle.tar.gz"
+        leg.anchor: f"{name}-{version}.{leg.bottle_tag}.bottle.tar.gz"
         for leg in LEGS
         if leg.bottle_tag and leg.anchor
     }
@@ -203,12 +222,15 @@ def bottles(version: str) -> dict[str, str]:
 
 def expected(version: str) -> dict[str, Leg]:
     """Every asset a complete release carries, mapped to the leg that uploads
-    it: the named assets, their `.sha256` sidecars, and the bottles."""
+    it: the named assets, their `.sha256` sidecars, and the bottles. A GA
+    release also carries the stable bottles; a prerelease keeps exactly the
+    beta asset set."""
+    channels = ("beta", "stable") if is_ga(version) else ("beta",)
     out: dict[str, Leg] = {}
     for leg in LEGS:
         names = list(leg.assets)
         if leg.bottle_tag and leg.anchor:
-            names.append(bottles(version)[leg.anchor])
+            names.extend(bottles(version, ch)[leg.anchor] for ch in channels)
         for name in names:
             out[name] = leg
             out[f"{name}.sha256"] = leg
@@ -218,8 +240,10 @@ def expected(version: str) -> dict[str, Leg]:
 def tap_assets(version: str, tap: str) -> dict[str, Leg]:
     """The assets one manifest points at. `update_tap` bumps a manifest only
     when all of them are present, because a manifest carrying a new version
-    and a previous release's digest is a hash mismatch on install — strictly
-    worse than a manifest that still points at a release that exists."""
+    and a previous release's digest is a hash mismatch on install, strictly
+    worse than a manifest that still points at a release that exists. On GA
+    the brew manifest is the stable formula and needs the stable bottles."""
+    channel = "stable" if is_ga(version) else "beta"
     out: dict[str, Leg] = {}
     for leg in LEGS:
         if tap not in leg.taps:
@@ -227,5 +251,5 @@ def tap_assets(version: str, tap: str) -> dict[str, Leg]:
         for name in leg.assets:
             out[f"{name}.sha256"] = leg
         if tap == "brew" and leg.bottle_tag and leg.anchor:
-            out[f"{bottles(version)[leg.anchor]}.sha256"] = leg
+            out[f"{bottles(version, channel)[leg.anchor]}.sha256"] = leg
     return out

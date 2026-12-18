@@ -23,7 +23,7 @@ The TUI writes a log you can `tail -f` while you reproduce a problem: `<workspac
 
 ## Install
 
-**`brew install outl-beta` says the formula is unknown, or `brew tap` fails.**
+**`brew install outl` (or `outl-beta`) says the formula is unknown, or `brew tap` fails.**
 You need the full tap URL once, then a trust step:
 
 ```bash
@@ -55,7 +55,7 @@ Click **More info → Run anyway**.
 If outl then shows a message naming the Evergreen WebView2 runtime and exits, install that runtime from Microsoft and start outl again.
 The installer only downloads it when it runs, and it needs a network to do so.
 
-**`scoop install outl/outl-beta` says the bucket is unknown.**
+**`scoop install outl/outl` (or `outl/outl-beta`) says the bucket is unknown.**
 Add the bucket with its URL: `scoop bucket add outl https://github.com/outlmd/outl`.
 More in [Scoop bucket → Troubleshooting](scoop.md#troubleshooting).
 

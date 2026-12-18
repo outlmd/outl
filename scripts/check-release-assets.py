@@ -42,9 +42,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import release_assets as table  # noqa: E402
 
 WORKFLOW = Path(".github/workflows/release.yml")
-FORMULA = Path("Formula/outl-beta.rb")
-CASK = Path("Casks/outl-desktop-beta.rb")
-SCOOP = Path("bucket/outl-beta.json")
 
 # Which matrix key identifies a leg, per job. `build` legs are one Rust
 # target; the desktop legs are one architecture, and build for the host.
@@ -120,11 +117,109 @@ def uploaded_assets(block: str, archs: set[str]) -> set[str]:
     return found
 
 
-def check_manifest(root: Path) -> list[str]:
-    workflow = (root / WORKFLOW).read_text()
+def check_channel(root: Path, channel: str, FORMULA: Path, CASK: Path, SCOOP: Path) -> list[str]:
+    """Check 5 for one channel's formula, cask and Scoop manifest."""
     formula = (root / FORMULA).read_text()
     cask = (root / CASK).read_text()
     scoop = json.loads((root / SCOOP).read_text())
+    problems: list[str] = []
+    # The stable formula starts without a bottle block: its first release is
+    # immutable and carries no `outl-<version>` bottles, so `update_tap`
+    # inserts the block on the first GA that ships them. No block at all is
+    # that state and is accepted; a block missing an anchor is not.
+    bottle_optional = channel == "stable"
+    has_bottle_block = re.search(r"^  bottle do$", formula, re.M) is not None
+
+    # 5. Every manifest has a line per platform it serves, with the anchor the
+    #    `sed` matches on (Scoop is JSON and is rewritten with `jq`, so it is
+    #    checked by structure instead).
+    for leg in table.LEGS:
+        if "brew" in leg.taps:
+            if f"# anchor: {leg.anchor}" not in formula:
+                problems.append(f"{FORMULA} has no `# anchor: {leg.anchor}` line for {leg.assets[0]}")
+            line = re.search(rf"^.*# anchor: bottle-{re.escape(leg.anchor or '')}$", formula, re.M)
+            if not line and bottle_optional and not has_bottle_block:
+                pass
+            elif not line:
+                problems.append(f"{FORMULA} has no `# anchor: bottle-{leg.anchor}` line")
+            elif f"{leg.bottle_tag}:" not in line.group(0):
+                problems.append(
+                    f"{FORMULA}'s `# anchor: bottle-{leg.anchor}` line does not carry the `{leg.bottle_tag}:` tag "
+                    f"the matrix builds, `update_tap`'s `sed` matches on both"
+                )
+        if "cask" in leg.taps and f"# anchor: {leg.anchor}" not in cask:
+            problems.append(f"{CASK} has no `# anchor: {leg.anchor}` line for {leg.assets[0]}")
+        if "scoop" in leg.taps:
+            arch = SCOOP_ARCH.get(leg.anchor or "")
+            spec = scoop.get("architecture", {}).get(arch or "")
+            if not spec:
+                problems.append(f"{SCOOP} has no `architecture.{arch}` block for {leg.assets[0]}")
+            elif leg.assets[0] not in spec.get("url", ""):
+                problems.append(f"{SCOOP}'s `architecture.{arch}.url` does not point at {leg.assets[0]}")
+            # Scoop substitutes `$version` only inside `autoupdate`, which is
+            # the block a bucket maintainer runs. A client reads these urls
+            # verbatim, so a literal token here is a 404 on every install.
+            # it shipped that way and blocked every Windows user (#498). This
+            # check is the reason it cannot come back quietly: the one above
+            # asks whether the url names the right asset, which a templated
+            # url answers yes to.
+            elif "$version" in spec["url"]:
+                problems.append(
+                    f"{SCOOP}'s `architecture.{arch}.url` carries a literal `$version`, Scoop "
+                    f"substitutes that token only inside `autoupdate`, so an install downloads the url "
+                    f"as written and 404s. `update_tap` writes the concrete version here (issue #498)"
+                )
+            elif scoop.get("version", "") not in spec["url"]:
+                problems.append(
+                    f"{SCOOP}'s `architecture.{arch}.url` does not carry the manifest's own `version` "
+                    f"({scoop.get('version')!r}), `scoop install` would fetch one release and check it "
+                    f"against the digest of another"
+                )
+
+    for anchor in sorted(set(re.findall(r"# anchor: (?!bottle-root-url)(?:bottle-)?(\S+)", formula))):
+        if anchor not in {leg.anchor for leg in table.LEGS if "brew" in leg.taps}:
+            problems.append(f"{FORMULA} carries `# anchor: {anchor}`, which no leg in `release_assets.py` produces")
+    for arch in sorted(scoop.get("architecture", {})):
+        if arch not in {SCOOP_ARCH.get(leg.anchor or "") for leg in table.LEGS if "scoop" in leg.taps}:
+            problems.append(f"{SCOOP} serves `architecture.{arch}`, which no leg in `release_assets.py` produces")
+
+    # `update_tap` builds each concrete `architecture.*.url` by resolving
+    # `$version` in the matching `autoupdate` template, which keeps the url
+    # shape in one place. That derivation is only total while the two key
+    # sets agree; an arch in one and not the other is a jq failure mid-bump.
+    served = set(scoop.get("architecture", {}))
+    templated = set(scoop.get("autoupdate", {}).get("architecture", {}))
+    if served != templated:
+        problems.append(
+            f"{SCOOP}'s `architecture` serves {sorted(served)} and `autoupdate.architecture` templates "
+            f"{sorted(templated)}, `update_tap` derives each url from its template, so an arch missing "
+            f"from either has no url to build"
+        )
+
+    # Each channel's `checkver` must follow its own tags only. A stable regex
+    # that also matches `-beta.N` tags offers every beta as a stable update.
+    # Scoop evaluates a .NET regex; these patterns stay in the subset Python
+    # reads the same way.
+    pattern = scoop.get("checkver", {}).get("regex", "")
+    try:
+        rx = re.compile(pattern)
+    except re.error:
+        rx = None
+        problems.append(f"{SCOOP}'s `checkver.regex` does not compile: {pattern!r}")
+    if rx:
+        stable_tag = 'releases/tag/v1.2.3"'
+        beta_tag = 'releases/tag/v1.2.3-beta.4"'
+        wants, refuses = (stable_tag, beta_tag) if channel == "stable" else (beta_tag, stable_tag)
+        if not rx.search(wants):
+            problems.append(f"{SCOOP}'s `checkver.regex` does not match {wants!r}, so the {channel} channel never sees a release")
+        if rx.search(refuses):
+            problems.append(f"{SCOOP}'s `checkver.regex` also matches {refuses!r}, so the {channel} channel would pick up the other channel's tags")
+
+    return problems
+
+
+def check_manifest(root: Path) -> list[str]:
+    workflow = (root / WORKFLOW).read_text()
     problems: list[str] = []
 
     # 1. The matrices carry exactly the legs the table describes, and the
@@ -209,69 +304,17 @@ def check_manifest(root: Path) -> list[str]:
         for orphan in sorted(looped - set(brewed)):
             problems.append(f"`update_tap` bumps `{orphan}`, which no leg in `release_assets.py` uploads")
 
-    # 5. Every manifest has a line per platform it serves, with the anchor the
-    #    `sed` matches on (Scoop is JSON and is rewritten with `jq`, so it is
-    #    checked by structure instead).
-    for leg in table.LEGS:
-        if "brew" in leg.taps:
-            if f"# anchor: {leg.anchor}" not in formula:
-                problems.append(f"{FORMULA} has no `# anchor: {leg.anchor}` line for {leg.assets[0]}")
-            line = re.search(rf"^.*# anchor: bottle-{re.escape(leg.anchor or '')}$", formula, re.M)
-            if not line:
-                problems.append(f"{FORMULA} has no `# anchor: bottle-{leg.anchor}` line")
-            elif f"{leg.bottle_tag}:" not in line.group(0):
-                problems.append(
-                    f"{FORMULA}'s `# anchor: bottle-{leg.anchor}` line does not carry the `{leg.bottle_tag}:` tag "
-                    f"the matrix builds — `update_tap`'s `sed` matches on both"
-                )
-        if "cask" in leg.taps and f"# anchor: {leg.anchor}" not in cask:
-            problems.append(f"{CASK} has no `# anchor: {leg.anchor}` line for {leg.assets[0]}")
-        if "scoop" in leg.taps:
-            arch = SCOOP_ARCH.get(leg.anchor or "")
-            spec = scoop.get("architecture", {}).get(arch or "")
-            if not spec:
-                problems.append(f"{SCOOP} has no `architecture.{arch}` block for {leg.assets[0]}")
-            elif leg.assets[0] not in spec.get("url", ""):
-                problems.append(f"{SCOOP}'s `architecture.{arch}.url` does not point at {leg.assets[0]}")
-            # Scoop substitutes `$version` only inside `autoupdate`, which is
-            # the block a bucket maintainer runs. A client reads these urls
-            # verbatim, so a literal token here is a 404 on every install —
-            # it shipped that way and blocked every Windows user (#498). This
-            # check is the reason it cannot come back quietly: the one above
-            # asks whether the url names the right asset, which a templated
-            # url answers yes to.
-            elif "$version" in spec["url"]:
-                problems.append(
-                    f"{SCOOP}'s `architecture.{arch}.url` carries a literal `$version` — Scoop "
-                    f"substitutes that token only inside `autoupdate`, so an install downloads the url "
-                    f"as written and 404s. `update_tap` writes the concrete version here (issue #498)"
-                )
-            elif scoop.get("version", "") not in spec["url"]:
-                problems.append(
-                    f"{SCOOP}'s `architecture.{arch}.url` does not carry the manifest's own `version` "
-                    f"({scoop.get('version')!r}) — `scoop install` would fetch one release and check it "
-                    f"against the digest of another"
-                )
+    # 5. Both channels' manifests, held to the same table. The stable and beta
+    #    files have the same shape; the stable formula alone may have no
+    #    `bottle do` block (see `check_channel`).
+    for channel, (formula_path, cask_path, scoop_path) in table.MANIFESTS.items():
+        problems += check_channel(root, channel, Path(formula_path), Path(cask_path), Path(scoop_path))
 
-    for anchor in sorted(set(re.findall(r"# anchor: (?!bottle-root-url)(?:bottle-)?(\S+)", formula))):
-        if anchor not in {leg.anchor for leg in table.LEGS if "brew" in leg.taps}:
-            problems.append(f"{FORMULA} carries `# anchor: {anchor}`, which no leg in `release_assets.py` produces")
-    for arch in sorted(scoop.get("architecture", {})):
-        if arch not in {SCOOP_ARCH.get(leg.anchor or "") for leg in table.LEGS if "scoop" in leg.taps}:
-            problems.append(f"{SCOOP} serves `architecture.{arch}`, which no leg in `release_assets.py` produces")
-
-    # `update_tap` builds each concrete `architecture.*.url` by resolving
-    # `$version` in the matching `autoupdate` template, which keeps the url
-    # shape in one place. That derivation is only total while the two key
-    # sets agree; an arch in one and not the other is a jq failure mid-bump.
-    served = set(scoop.get("architecture", {}))
-    templated = set(scoop.get("autoupdate", {}).get("architecture", {}))
-    if served != templated:
-        problems.append(
-            f"{SCOOP}'s `architecture` serves {sorted(served)} and `autoupdate.architecture` templates "
-            f"{sorted(templated)} — `update_tap` derives each url from its template, so an arch missing "
-            f"from either has no url to build"
-        )
+    # `update_tap` is the only thing that adds the stable bottle block, so the
+    # step that does it is pinned: removing it would leave the stable formula
+    # bottle-less on every release, silently.
+    if "bottle-block.tmp" not in tap:
+        problems.append(f"{WORKFLOW}: `update_tap` no longer inserts the stable formula's bottle block")
 
     return problems
 
@@ -350,7 +393,7 @@ def main() -> int:
         required = sum(1 for leg in table.LEGS if leg.required)
         print(
             f"PASS: {len(table.LEGS)} build leg(s) ({required} required) agree across the matrices, "
-            f"the tap bump and the four manifests"
+            f"the tap bump and the six manifests"
         )
         return 0
 
