@@ -11,6 +11,7 @@ import {
 } from "@outl/shared/boot";
 import type { PageView } from "@outl/shared/api/types";
 import { setDiagramsMode } from "@outl/shared/diagram";
+import { setJournalTitleFormat } from "@outl/shared/journal";
 import { configureSectionFold, foldReadTicket } from "@outl/shared/section-fold";
 import { installTheme } from "@outl/shared/theme";
 
@@ -112,6 +113,7 @@ function App() {
       if (ws) {
         const stats = await workspaceStats();
         setAppState("workspace", stats);
+        setJournalTitleFormat(stats.journal_title_format);
         setReady(stats.ready);
         // A returning user whose workspace already opens has, by
         // definition, set up before — never re-show onboarding for them.

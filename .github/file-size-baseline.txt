@@ -150,7 +150,7 @@
 805 crates/outl-core/src/storage/jsonl/tests.rs
 725 crates/outl-core/src/workspace/batch.rs
 712 crates/outl-core/tests/tree_unit.rs
-620 crates/outl-desktop/src-tauri/src/settings.rs
+638 crates/outl-desktop/src-tauri/src/settings.rs
 839 crates/outl-frontend-shared/src/api/commands.ts
 684 crates/outl-frontend-shared/src/api/types.ts
 621 crates/outl-md/src/diff.rs

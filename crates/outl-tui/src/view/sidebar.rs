@@ -229,7 +229,10 @@ fn render_recent(f: &mut ratatui::Frame<'_>, area: Rect, app: &App) {
             let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("?");
             let entry = app.index.by_slug(stem);
             let (icon, label) = match entry {
-                Some(e) if e.is_journal => (app.icons.calendar.to_string(), e.title.clone()),
+                Some(e) if e.is_journal => (
+                    app.icons.calendar.to_string(),
+                    crate::view::journal_label::ref_label(&e.title).into_owned(),
+                ),
                 Some(e) => (
                     e.icon.clone().unwrap_or_else(|| app.icons.file.to_string()),
                     e.title.clone(),

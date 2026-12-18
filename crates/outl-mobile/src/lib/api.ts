@@ -39,6 +39,21 @@ export function setEditorDiagrams(diagrams: "pele" | "off"): Promise<void> {
   return invoke<void>("set_editor_diagrams", { diagrams });
 }
 
+/** `[calendar] journal_title_format`, raw as written. `""` is unset. */
+export function getJournalTitleFormat(): Promise<string> {
+  return invoke<string>("get_journal_title_format");
+}
+
+/**
+ * Persist `[calendar] journal_title_format`. Resolves to the checked
+ * pattern (`null` when cleared) and rejects with the reason when the
+ * pattern does not validate. Named `save...` so it does not clash with the
+ * display signal's `setJournalTitleFormat`.
+ */
+export function saveJournalTitleFormat(format: string): Promise<string | null> {
+  return invoke<string | null>("set_journal_title_format", { format });
+}
+
 // The whole plugin surface lives in `@outl/shared`: DTOs
 // (`PluginCommand`, `PluginToolbarButton`, `PluginRunReply`,
 // `PluginSyncHooksReply`, `PluginTransformer`, `PluginTransformResult`)

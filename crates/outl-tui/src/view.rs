@@ -35,6 +35,7 @@ mod find_highlight;
 #[cfg(test)]
 mod follow_cursor_tests;
 mod inline;
+mod journal_label;
 mod namespace;
 pub(crate) mod outline;
 pub(crate) mod overlays;

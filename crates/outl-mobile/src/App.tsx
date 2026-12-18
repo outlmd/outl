@@ -1,8 +1,9 @@
 import { Show, createSignal, onCleanup, onMount } from "solid-js";
 
-import { getThemeConfig } from "@outl/shared/api/commands";
+import { getThemeConfig, workspaceStats } from "@outl/shared/api/commands";
 import { bootMark } from "@outl/shared/boot";
 import { setDiagramsMode } from "@outl/shared/diagram";
+import { setJournalTitleFormat } from "@outl/shared/journal";
 import { CrashReportsNotice } from "@outl/shared/polish";
 import { installTheme } from "@outl/shared/theme";
 
@@ -100,6 +101,12 @@ function App() {
       setDiagramsMode(await getEditorDiagrams());
     } catch {
       // No config yet. The default is Pele.
+    }
+    try {
+      // Reactive: a late value only re-renders the labels, it blocks nothing.
+      setJournalTitleFormat((await workspaceStats()).journal_title_format);
+    } catch {
+      // No backend yet. Journal dates keep their default display.
     }
   });
 

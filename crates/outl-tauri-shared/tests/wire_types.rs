@@ -234,6 +234,7 @@ fn workspace_summary_matches_its_interface() {
         storage_root: "/w".into(),
         ready: true,
         week_start: Some(outl_config::WeekStart::Monday),
+        journal_title_format: Some("MMM do, yyyy".into()),
     };
     assert_wire_shape(&dto, "WorkspaceSummary", &[]);
 }

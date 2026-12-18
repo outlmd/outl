@@ -199,7 +199,7 @@ pub(crate) fn current_workspace(state: State<'_, AppState>) -> Option<String> {
 /// hazard, for a wait that is already short.
 #[tauri::command]
 pub(crate) fn workspace_stats(state: State<'_, AppState>) -> WorkspaceSummary {
-    let week_start = state.calendar_week_start;
+    let calendar = state.calendar.lock().clone();
     let guard = state.workspace.lock();
     let storage_root = state
         .storage_root
@@ -217,7 +217,8 @@ pub(crate) fn workspace_stats(state: State<'_, AppState>) -> WorkspaceSummary {
             actor: ws.actor.to_string(),
             storage_root,
             ready: true,
-            week_start,
+            week_start: calendar.week_start,
+            journal_title_format: calendar.journal_title_format,
         },
         None => WorkspaceSummary {
             blocks: 0,
@@ -225,7 +226,8 @@ pub(crate) fn workspace_stats(state: State<'_, AppState>) -> WorkspaceSummary {
             actor: state.hlc.actor().to_string(),
             storage_root,
             ready: false,
-            week_start,
+            week_start: calendar.week_start,
+            journal_title_format: calendar.journal_title_format,
         },
     }
 }
@@ -246,6 +248,13 @@ pub(crate) fn update_settings(
     state: State<'_, AppState>,
 ) -> Result<Settings, String> {
     let mut guard = state.settings.lock();
+    // A changed format is checked before anything is written. An unchanged
+    // one (even if invalid, e.g. hand-edited) must not block other settings.
+    let format_changed = next.journal_title_format.trim() != guard.journal_title_format.trim();
+    if format_changed {
+        outl_actions::JournalTitleFormat::from_setting(&next.journal_title_format)
+            .map_err(|e| format!("[calendar] journal_title_format: {e}"))?;
+    }
     // `managed` is not client-editable: pin it to the gate's authoritative
     // verdict so a save can't clear the notice out of app state, and so the
     // reply the frontend rehydrates from carries the real flag.
@@ -253,6 +262,14 @@ pub(crate) fn update_settings(
     next.managed = outl_config::managed();
     *guard = next;
     settings::save(&state.app_config_dir, &guard).map_err(|e| format!("save settings: {e}"))?;
+    if format_changed {
+        // `from_config` is the checked read (and drops an invalid pattern
+        // with a warning), the same one boot uses.
+        state.calendar.lock().journal_title_format = outl_actions::JournalTitleFormat::from_config(
+            Some(guard.journal_title_format.trim()).filter(|f| !f.is_empty()),
+        )
+        .map(|f| f.pattern().to_owned());
+    }
     Ok(guard.clone())
 }
 

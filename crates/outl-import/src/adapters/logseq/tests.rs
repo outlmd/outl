@@ -168,3 +168,132 @@ fn a_directory_with_no_pages_says_so() {
         report.warnings
     );
 }
+
+/// The warnings about a `:journal/...` key. The config file itself also
+/// shows up in the one aggregate "not a page" warning, which is not what
+/// these tests are about.
+fn journal_key_warnings(report: &ImportReport) -> Vec<&crate::report::ImportWarning> {
+    report
+        .warnings
+        .iter()
+        .filter(|w| w.detail.contains(":journal/"))
+        .collect()
+}
+
+fn journal_dates(g: &ImportGraph) -> Vec<String> {
+    g.pages
+        .iter()
+        .filter_map(|p| match &p.name {
+            PageName::Journal(d) => Some(d.to_string()),
+            PageName::Named(_) => None,
+        })
+        .collect()
+}
+
+/// The first block's text of the only page, as the emitter will see it.
+fn first_block_text(g: &ImportGraph) -> String {
+    let PageBody::Outline(blocks) = &g.pages[0].body else {
+        panic!("logseq pages are outlines");
+    };
+    match &blocks[0].content {
+        crate::ir::BlockContent::Inline(toks) => toks
+            .iter()
+            .map(|t| match t {
+                crate::ir::Inline::Text(s) => s.as_str(),
+                other => panic!("unexpected token {other:?}"),
+            })
+            .collect(),
+        other => panic!("unexpected content {other:?}"),
+    }
+}
+
+#[test]
+fn a_configured_journal_file_format_names_the_date() {
+    let g = graph(&[
+        (
+            "logseq/config.edn",
+            "{:journal/file-name-format \"dd-MM-yyyy\"}",
+        ),
+        ("journals/14-12-2026.md", "- a\n"),
+    ]);
+    let (graph, report) = parse(g.path());
+    assert_eq!(journal_dates(&graph), vec!["2026-12-14"]);
+    assert!(journal_key_warnings(&report).is_empty());
+}
+
+#[test]
+fn without_the_key_the_default_journal_file_format_still_works() {
+    let g = graph(&[
+        ("logseq/config.edn", "{:foo 1}"),
+        ("journals/2026_12_14.md", "- a\n"),
+    ]);
+    let (graph, _) = parse(g.path());
+    assert_eq!(journal_dates(&graph), vec!["2026-12-14"]);
+}
+
+#[test]
+fn a_commented_out_journal_file_format_is_ignored() {
+    let g = graph(&[
+        (
+            "logseq/config.edn",
+            ";; :journal/file-name-format \"dd-MM-yyyy\"\n{:foo 1}",
+        ),
+        ("journals/2026_12_14.md", "- a\n"),
+    ]);
+    let (graph, report) = parse(g.path());
+    assert_eq!(journal_dates(&graph), vec!["2026-12-14"]);
+    assert!(journal_key_warnings(&report).is_empty());
+}
+
+#[test]
+fn an_invalid_journal_format_warns_once_and_falls_back() {
+    let g = graph(&[
+        ("logseq/config.edn", "{:journal/file-name-format \"QQ\"}"),
+        ("journals/2026_12_14.md", "- a\n"),
+    ]);
+    let (graph, report) = parse(g.path());
+    assert_eq!(journal_dates(&graph), vec!["2026-12-14"]);
+    let warnings = journal_key_warnings(&report);
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert_eq!(warnings[0].page, "(graph)");
+}
+
+const TITLE_CONFIG: &str = "{:journal/page-title-format \"MMM do, yyyy\"}";
+
+/// A date ref in the graph's title format points at the journal the
+/// import creates, whose canonical name is `YYYY-MM-DD`.
+#[test]
+fn date_refs_in_the_title_format_become_journal_refs() {
+    let g = graph(&[
+        ("logseq/config.edn", TITLE_CONFIG),
+        (
+            "pages/p.md",
+            "- see [[Dec 14th, 2026]] and #[[Dec 14th, 2026]] today\n",
+        ),
+    ]);
+    let (graph, report) = parse(g.path());
+    assert_eq!(
+        first_block_text(&graph),
+        "see [[2026-12-14]] and [[2026-12-14]] today"
+    );
+    assert_eq!(report.date_refs_to_journal, 2);
+}
+
+#[test]
+fn a_ref_that_only_starts_with_a_date_is_left_alone() {
+    let g = graph(&[
+        ("logseq/config.edn", TITLE_CONFIG),
+        ("pages/p.md", "- [[Dec 14th, 2026 notes]]\n"),
+    ]);
+    let (graph, report) = parse(g.path());
+    assert_eq!(first_block_text(&graph), "[[Dec 14th, 2026 notes]]");
+    assert_eq!(report.date_refs_to_journal, 0);
+}
+
+#[test]
+fn without_a_title_format_date_refs_are_left_alone() {
+    let g = graph(&[("pages/p.md", "- [[Dec 14th, 2026]]\n")]);
+    let (graph, report) = parse(g.path());
+    assert_eq!(first_block_text(&graph), "[[Dec 14th, 2026]]");
+    assert_eq!(report.date_refs_to_journal, 0);
+}

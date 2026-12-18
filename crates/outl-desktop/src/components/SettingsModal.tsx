@@ -17,11 +17,13 @@ import { CRASH_REPORTS_SETTING } from "@outl/shared/onboarding";
 import { installTheme, pickSide, type ThemeConfig, type ThemeMode } from "@outl/shared/theme";
 
 import { setDiagramsMode } from "@outl/shared/diagram";
+import { journalTitleFormat, setJournalTitleFormat } from "@outl/shared/journal";
 
 import { getSettings, updateSettings, type Settings } from "../lib/api";
 import { appState, setAppState } from "../lib/store";
 import { setStreamEnabled, streamEnabled } from "@outl/shared/journal-stream";
 import { SyncPanel } from "./SyncPanel";
+import { JournalDateFormatField } from "./JournalDateFormatField";
 import { rovingKeydown } from "../lib/keyboard-reach";
 import { openImport } from "../lib/import";
 import { switchWorkspaceHint } from "../lib/switch-workspace";
@@ -105,6 +107,13 @@ export function SettingsModal(props: {
     };
   }
 
+  let initialTitleFormat = "";
+
+  const titleFormatRejected = () =>
+    initialTitleFormat !== "" &&
+    (draft()?.journal_title_format ?? "").trim() === initialTitleFormat &&
+    journalTitleFormat() === null;
+
   function close(restore = true) {
     if (restore && activeTheme) void installTheme(activeTheme);
     if (restore) setDiagramsMode(initialDiagrams);
@@ -116,6 +125,7 @@ export function SettingsModal(props: {
       const s = await getSettings();
       activeTheme = themeConfig(s);
       initialDiagrams = s.diagrams === "off" ? "off" : "pele";
+      initialTitleFormat = (s.journal_title_format ?? "").trim();
       setDiagramsMode(initialDiagrams);
       setDraft(s);
     } catch (e) {
@@ -228,6 +238,9 @@ export function SettingsModal(props: {
       const persisted = await updateSettings(d);
       activeTheme = themeConfig(persisted);
       setDiagramsMode(persisted.diagrams);
+      // The backend refused anything invalid, so draw with it at once.
+      const saved = (persisted.journal_title_format ?? "").trim();
+      if (saved !== initialTitleFormat) setJournalTitleFormat(saved);
       setDraft(persisted);
       await installTheme(activeTheme);
       close(false);
@@ -378,6 +391,14 @@ export function SettingsModal(props: {
                   Mermaid fences. Off leaves the highlighted source. Applies as you pick it. Cancel puts the previous choice back.
                 </div>
               </label>
+
+              <JournalDateFormatField
+                value={draft()!.journal_title_format ?? ""}
+                rejected={titleFormatRejected()}
+                onInput={(journal_title_format) =>
+                  setDraft({ ...draft()!, journal_title_format })
+                }
+              />
 
               <label class="block">
                 <div class="mb-1 text-chrome font-medium">Font size (px)</div>

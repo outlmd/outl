@@ -110,6 +110,7 @@ export class MockWorkspace {
           ["roam-uid", "callana-20261112-0611"],
         ],
       },
+      { text: `Picked up from [[${shiftDay(t, -1)}]]` },
     ]);
     this.add("journal", shiftDay(t, -1), [
       { text: "Read about daily notes in [[outl]]" },

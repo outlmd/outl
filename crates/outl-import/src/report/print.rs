@@ -105,6 +105,13 @@ impl ImportReport {
                 self.tags_multiword_to_page_ref
             )?;
         }
+        if self.date_refs_to_journal > 0 {
+            writeln!(
+                out,
+                "  journal date refs:   {} became [[YYYY-MM-DD]] refs",
+                self.date_refs_to_journal
+            )?;
+        }
         if self.tables_converted > 0 {
             writeln!(
                 out,

@@ -75,7 +75,7 @@ use tracing::info;
 use crate::commands::*;
 use crate::plugin_service::spawn_plugin_service;
 use crate::state::AppState;
-use outl_tauri_shared::workspace_open::WorkspaceGuards;
+use outl_tauri_shared::{state::CalendarPrefs, workspace_open::WorkspaceGuards};
 
 use crate::workspace_open::{load_or_create_actor, resolve_storage_root, spawn_workspace_opener};
 
@@ -256,9 +256,10 @@ pub fn run() {
             // local, as before.
             outl_actions::clock::init(global_cfg.calendar.timezone.as_deref());
 
-            // `[calendar] week_start` cached for `workspace_stats` (issue #94).
-            // `None` keeps the phone's historical Sunday.
-            let calendar_week_start = global_cfg.calendar.week_start;
+            // `[calendar] week_start` and `journal_title_format` cached for
+            // `workspace_stats` (issue #94). `None` keeps the phone's
+            // historical Sunday and plain journal title.
+            let calendar = CalendarPrefs::from_config(&global_cfg.calendar);
             let storage_root = resolve_storage_root(&local_dir, persisted.as_deref());
             std::fs::create_dir_all(&storage_root)?;
             info!("workspace root {}", storage_root.display());
@@ -366,7 +367,7 @@ pub fn run() {
                 projection_writer,
                 first_paint,
                 workspace_ready,
-                calendar_week_start,
+                calendar: Mutex::new(calendar),
                 pending_link_append: outl_actions::link_append::PendingLinkAppend::default(),
                 read_later: Some(read_later),
             });
@@ -575,6 +576,8 @@ pub fn run() {
             // editor.diagrams (Pele on, or highlighted source)
             get_editor_diagrams,
             set_editor_diagrams,
+            get_journal_title_format,
+            set_journal_title_format,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

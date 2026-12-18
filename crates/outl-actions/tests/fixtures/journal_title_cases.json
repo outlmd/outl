@@ -1,0 +1,43 @@
+{
+  "format": [
+    {"why": "the default shape", "pattern": "YYYY-MM-DD", "date": "2026-03-04", "want": "2026-03-04"},
+    {"why": "lowercase year and day", "pattern": "yyyy-MM-dd", "date": "2026-12-14", "want": "2026-12-14"},
+    {"why": "Logseq's usual title format", "pattern": "MMM do, yyyy", "date": "2026-12-14", "want": "Dec 14th, 2026"},
+    {"why": "long month and long weekday", "pattern": "EEEE, MMMM d, yyyy", "date": "2026-12-14", "want": "Monday, December 14, 2026"},
+    {"why": "short weekday with E", "pattern": "E d MMM yyyy", "date": "2026-12-13", "want": "Sun 13 Dec 2026"},
+    {"why": "short weekday with EEE", "pattern": "EEE yyyy-MM-dd", "date": "2026-12-12", "want": "Sat 2026-12-12"},
+    {"why": "unpadded month and day", "pattern": "d/M/yyyy", "date": "2026-03-04", "want": "4/3/2026"},
+    {"why": "padded month and day", "pattern": "dd/MM/yyyy", "date": "2026-03-04", "want": "04/03/2026"},
+    {"why": "uppercase day tokens", "pattern": "DD.M.YYYY", "date": "2026-03-04", "want": "04.3.2026"},
+    {"why": "uppercase unpadded day", "pattern": "D MMMM YYYY", "date": "2026-03-04", "want": "4 March 2026"},
+    {"why": "uppercase Do", "pattern": "MMMM Do yyyy", "date": "2026-03-04", "want": "March 4th 2026"},
+    {"why": "ordinal 1", "pattern": "MMM do yyyy", "date": "2026-05-01", "want": "May 1st 2026"},
+    {"why": "ordinal 2", "pattern": "MMM do yyyy", "date": "2026-05-02", "want": "May 2nd 2026"},
+    {"why": "ordinal 3", "pattern": "MMM do yyyy", "date": "2026-05-03", "want": "May 3rd 2026"},
+    {"why": "ordinal 4", "pattern": "MMM do yyyy", "date": "2026-05-04", "want": "May 4th 2026"},
+    {"why": "ordinal 11 is th", "pattern": "MMM do yyyy", "date": "2026-05-11", "want": "May 11th 2026"},
+    {"why": "ordinal 12 is th", "pattern": "MMM do yyyy", "date": "2026-05-12", "want": "May 12th 2026"},
+    {"why": "ordinal 13 is th", "pattern": "MMM do yyyy", "date": "2026-05-13", "want": "May 13th 2026"},
+    {"why": "ordinal 21", "pattern": "MMM do yyyy", "date": "2026-05-21", "want": "May 21st 2026"},
+    {"why": "ordinal 22", "pattern": "MMM do yyyy", "date": "2026-05-22", "want": "May 22nd 2026"},
+    {"why": "ordinal 23", "pattern": "MMM do yyyy", "date": "2026-05-23", "want": "May 23rd 2026"},
+    {"why": "ordinal 31", "pattern": "MMM do yyyy", "date": "2026-05-31", "want": "May 31st 2026"},
+    {"why": "quoted literal with letters", "pattern": "'Week of' d MMM yyyy", "date": "2026-12-14", "want": "Week of 14 Dec 2026"},
+    {"why": "doubled quote is one quote", "pattern": "d MMM yyyy ''", "date": "2026-01-05", "want": "5 Jan 2026 '"},
+    {"why": "doubled quote inside a quote", "pattern": "'o''clock' yyyy-M-d", "date": "2026-01-05", "want": "o'clock 2026-1-5"},
+    {"why": "tokens without separators", "pattern": "yyyyMMdd", "date": "2026-01-05", "want": "20260105"},
+    {"why": "non-letter literals pass through", "pattern": "yyyy年M月d日", "date": "2026-01-05", "want": "2026年1月5日"}
+  ],
+  "invalid": [
+    {"why": "empty", "pattern": ""},
+    {"why": "two-letter year", "pattern": "yy-MM-dd"},
+    {"why": "three-letter day", "pattern": "yyyy-MM-ddd"},
+    {"why": "five-letter month", "pattern": "yyyy-MMMMM-dd"},
+    {"why": "unknown letter", "pattern": "Q yyyy MM dd"},
+    {"why": "no day", "pattern": "yyyy-MM"},
+    {"why": "no year", "pattern": "MM-dd"},
+    {"why": "no month", "pattern": "yyyy-dd"},
+    {"why": "unclosed quote", "pattern": "yyyy-MM-dd 'open"},
+    {"why": "unquoted letters", "pattern": "yyyy-MM-dd at noon"}
+  ]
+}

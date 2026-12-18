@@ -19,7 +19,13 @@ import { createSheetDrag } from "../lib/sheet-drag";
 import { haptic } from "../lib/haptics";
 import { listBgSyncWindows, type BgSyncWindow } from "../lib/bg-sync-windows";
 import { BackgroundSyncSection } from "./settings/BackgroundSyncSection";
-import { getEditorDiagrams, setEditorDiagrams } from "../lib/api";
+import {
+  getEditorDiagrams,
+  getJournalTitleFormat,
+  saveJournalTitleFormat,
+  setEditorDiagrams,
+} from "../lib/api";
+import { journalTitleFormat, setJournalTitleFormat } from "@outl/shared/journal";
 import { setStreamEnabled, streamEnabled } from "@outl/shared/journal-stream";
 
 /**
@@ -37,10 +43,12 @@ import { setStreamEnabled, streamEnabled } from "@outl/shared/journal-stream";
  * `localStorage`**: two devices disagreeing about their own toolbar
  * layout is not a conflict to reconcile (root `CLAUDE.md` invariant 7).
  *
- * **Two rows are not that, and both reach for a Tauri command.**
+ * **Three rows are not that, and each reaches for a Tauri command.**
  * Diagrams are per-device as well but live in `config.toml`
  * (`[editor] diagrams`), so the desktop on this machine sees the same
- * choice. Crash reports go further. The flag cannot be `localStorage`
+ * choice. The journal date format is the same kind of row
+ * (`[calendar] journal_title_format`, display only), and the backend
+ * refuses a pattern that does not validate. Crash reports go further. The flag cannot be `localStorage`
  * because nothing in the webview reads it: `outl-telemetry` reads
  * `[telemetry] enabled` out of the global config at **process start**,
  * before a workspace or a webview exists (RFC 0377 section 4). It is
@@ -78,6 +86,11 @@ export function SettingsSheet(props: {
   const [savingReports, setSavingReports] = createSignal(false);
   const [reportsError, setReportsError] = createSignal(false);
   const [diagrams, setDiagrams] = createSignal<DiagramsMode>(diagramsMode());
+  /** The journal date format as typed. `""` is unset (`YYYY-MM-DD`). */
+  const [titleFormat, setTitleFormat] = createSignal("");
+  /** What the config held at the last read, to tell an edit from a blur. */
+  const [savedTitleFormat, setSavedTitleFormat] = createSignal("");
+  const [titleFormatError, setTitleFormatError] = createSignal<string | null>(null);
   /** `null` until the first read lands, so "no window has run yet" is never
    *  said about a list nobody has read. `nowMs` is fixed at the read. */
   const [bg, setBg] = createSignal<{ windows: BgSyncWindow[]; nowMs: number } | null>(null);
@@ -100,6 +113,19 @@ export function SettingsSheet(props: {
     // Never rejects: no host, or an older backend, is an empty list.
     void listBgSyncWindows().then((windows) => setBg({ windows, nowMs: Date.now() }));
     setDiagrams(diagramsMode());
+    setTitleFormatError(null);
+    try {
+      void getJournalTitleFormat()
+        .then((value) => {
+          setTitleFormat(value);
+          setSavedTitleFormat(value.trim());
+        })
+        .catch(() => {
+          // The sheet still renders with an empty field.
+        });
+    } catch {
+      // No host in a test.
+    }
     try {
       void getEditorDiagrams()
         .then((value) => {
@@ -159,6 +185,27 @@ export function SettingsSheet(props: {
       // Same as the read: a missing host must not take the sheet down.
     }
   }
+
+  async function onTitleFormatChange(value: string) {
+    const next = value.trim();
+    if (next === savedTitleFormat()) return;
+    try {
+      // No optimistic update: the display changes only once the backend
+      // has accepted the pattern.
+      const checked = await saveJournalTitleFormat(next);
+      setJournalTitleFormat(checked);
+      setSavedTitleFormat(next);
+      setTitleFormatError(null);
+    } catch (e) {
+      setTitleFormatError(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  /** The stored pattern is set but the boot check dropped it. */
+  const titleFormatRejected = () =>
+    savedTitleFormat() !== "" &&
+    titleFormat().trim() === savedTitleFormat() &&
+    journalTitleFormat() === null;
 
   function toggleLock() {
     haptic("light");
@@ -325,6 +372,41 @@ export function SettingsSheet(props: {
               <option value="pele">Pele</option>
               <option value="off">Off</option>
             </select>
+          </label>
+
+          <label class="flex w-full items-center gap-3 border-t border-(--color-outl-border)/30 px-4 py-3.5 text-left">
+            <span class="min-w-0 flex-1">
+              <span class="block text-callout font-medium text-(--color-outl-fg)">
+                Journal date format
+              </span>
+              <span class="mt-0.5 block text-footnote leading-snug text-(--color-outl-fg-dim)">
+                Display only. Empty shows YYYY-MM-DD. Files and refs keep YYYY-MM-DD.
+              </span>
+              <Show when={titleFormatError()}>
+                {(msg) => (
+                  <span role="alert" class="mt-0.5 block text-footnote leading-snug text-(--color-outl-fg)">
+                    {msg()}
+                  </span>
+                )}
+              </Show>
+              <Show when={!titleFormatError() && titleFormatRejected()}>
+                <span role="status" class="mt-0.5 block text-footnote leading-snug text-(--color-outl-fg)">
+                  Not a valid pattern, showing YYYY-MM-DD.
+                </span>
+              </Show>
+            </span>
+            <input
+              type="text"
+              aria-label="Journal date format"
+              placeholder="YYYY-MM-DD"
+              autocapitalize="off"
+              autocorrect="off"
+              spellcheck={false}
+              value={titleFormat()}
+              onInput={(e) => setTitleFormat(e.currentTarget.value)}
+              onChange={(e) => void onTitleFormatChange(e.currentTarget.value)}
+              class="w-36 rounded-lg border border-(--color-outl-border) bg-(--color-outl-bg) px-2 py-1 text-subheadline text-(--color-outl-fg)"
+            />
           </label>
 
           {/* Per device, in `localStorage` like the toolbar rows: it is how

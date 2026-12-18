@@ -11,6 +11,8 @@
 //!
 //! - `files` — which files are read, and what is said about the ones
 //!   that are not (the reconciliation denominator lives here)
+//! - `config` - the `config.edn` keys the import acts on (name format,
+//!   journal file and title formats)
 //! - `names` — filename → page title, in either of Logseq's two
 //!   encodings (`___` is a **namespace separator**, not a space)
 //! - `outline` — a file's text → page properties + block tree
@@ -20,6 +22,7 @@
 
 pub(crate) mod inline;
 
+mod config;
 mod files;
 mod names;
 mod outline;
@@ -31,7 +34,8 @@ mod tests;
 use crate::adapter::{ImportError, SourceAdapter};
 use crate::ir::{ImportBlock, ImportGraph, ImportPage, PageBody, PageName};
 use crate::report::ImportReport;
-use names::NameFormat;
+use config::{read_config, LogseqConfig};
+use outl_actions::JournalTitleFormat;
 use outl_md::slug::slugify;
 use std::path::Path;
 
@@ -69,10 +73,10 @@ impl SourceAdapter for LogseqAdapter {
             )));
         }
 
-        let format = names::read_name_format(src);
+        let config = read_config(src, report);
         let mut graph = ImportGraph::default();
         for file in files::collect(src, report)? {
-            convert_file(&file.path, file.is_journal, format, &mut graph, report)?;
+            convert_file(&file.path, file.is_journal, &config, &mut graph, report)?;
         }
         // A Logseq block template is a block; an outl template is a
         // page. Lifting runs after every page is parsed so a template
@@ -115,20 +119,26 @@ fn unreadable_source_message(src: &Path) -> String {
 fn convert_file(
     src: &Path,
     is_journal: bool,
-    format: NameFormat,
+    config: &LogseqConfig,
     graph: &mut ImportGraph,
     report: &mut ImportReport,
 ) -> Result<(), ImportError> {
     let text = std::fs::read_to_string(src).map_err(|e| ImportError::io(src, e))?;
     let stem = src.file_stem().and_then(|s| s.to_str()).unwrap_or("");
-    let decoded = names::decode_page_name(stem, format);
+    let decoded = names::decode_page_name(stem, config.name_format);
 
     let label = decoded.clone();
     // Relative asset links (`![](../assets/x.png)`) resolve against the
     // `.md` file's own directory (`pages/` or `journals/`), so
     // `../assets/x.png` lands on `<graph>/assets/x.png`.
     let base_dir = src.parent().unwrap_or(src).to_path_buf();
-    let (mut props, blocks) = outline::parse_outline(&text, &base_dir, &mut graph.assets, report);
+    let (mut props, blocks) = outline::parse_outline(
+        &text,
+        &base_dir,
+        config.journal_title.as_ref(),
+        &mut graph.assets,
+        report,
+    );
     report.count_source(
         0,
         blocks.iter().map(ImportBlock::subtree_len).sum::<usize>(),
@@ -143,7 +153,7 @@ fn convert_file(
         .map(|i| props.remove(i).1);
 
     let name = if is_journal {
-        match journal_date(stem) {
+        match journal_date(stem, config.journal_file.as_ref()) {
             Some(d) => PageName::Journal(d),
             None => {
                 report.warn(
@@ -177,11 +187,14 @@ fn convert_file(
 
 /// A journal filename → its date.
 ///
-/// `:journal/file-name-format` is configurable, so the stem is tried as
-/// written first (`2026-05-25`, `Oct 20th, 2026`) and then with its
-/// separators normalised, which covers Logseq's `yyyy_MM_dd` default
-/// and the `yyyy.MM.dd` some graphs use.
-fn journal_date(stem: &str) -> Option<chrono::NaiveDate> {
-    outl_actions::parse_flexible_date(stem)
+/// `:journal/file-name-format`, when the graph sets one, is tried first
+/// and must match the whole stem. Without it (or when it does not match)
+/// the stem is tried as written (`2026-05-25`, `Oct 20th, 2026`) and then
+/// with its separators normalised, which covers Logseq's `yyyy_MM_dd`
+/// default and the `yyyy.MM.dd` some graphs use.
+fn journal_date(stem: &str, format: Option<&JournalTitleFormat>) -> Option<chrono::NaiveDate> {
+    format
+        .and_then(|f| f.parse_date(stem))
+        .or_else(|| outl_actions::parse_flexible_date(stem))
         .or_else(|| outl_actions::parse_flexible_date(&stem.replace(['_', '.'], "-")))
 }

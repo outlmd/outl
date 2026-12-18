@@ -27,6 +27,17 @@ export {
   type DayClockWake,
 } from "./day-clock";
 
+// The `[calendar] journal_title_format` display, a declared mirror of the
+// Rust formatter. Its own file because it holds a signal and a tokenizer.
+import { journalDateLabel } from "./title-format";
+export {
+  formatJournalTitle,
+  journalDateLabel,
+  journalRefLabel,
+  journalTitleFormat,
+  setJournalTitleFormat,
+} from "./title-format";
+
 /** Parsed journal slug. `monthIndex` is 0-based (JS `Date` convention). */
 export interface JournalDateParts {
   year: number;
@@ -209,8 +220,11 @@ export function journalHeading(
   const weekday = locale
     ? day.toLocaleDateString(locale, { weekday: "long" })
     : WEEKDAY_NAMES[day.getDay()];
-  const date = locale
-    ? day.toLocaleDateString(locale, { month: "long", day: "numeric", year: "numeric" })
-    : `${MONTH_NAMES[day.getMonth()]} ${day.getDate()}, ${day.getFullYear()}`;
+  const configured = journalDateLabel(slug);
+  const date =
+    configured ??
+    (locale
+      ? day.toLocaleDateString(locale, { month: "long", day: "numeric", year: "numeric" })
+      : `${MONTH_NAMES[day.getMonth()]} ${day.getDate()}, ${day.getFullYear()}`);
   return { title: relative[offset] ?? weekday, date };
 }

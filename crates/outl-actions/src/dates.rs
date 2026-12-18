@@ -141,6 +141,11 @@ pub fn journal_slug(date: NaiveDate) -> String {
 /// Display title for `date`. We use ISO `YYYY-MM-DD` because it
 /// matches the slug 1:1, sorts naturally, and stays compact in
 /// constrained UI (mobile header).
+///
+/// This is also the **stored** title `open_journal` writes, so it must not
+/// follow `[calendar] journal_title_format`: a per-device display preference
+/// persisted into the page would stop being display only. What a client draws
+/// goes through [`crate::journal_title_display`] instead.
 pub fn journal_title(date: NaiveDate) -> String {
     journal_slug(date)
 }

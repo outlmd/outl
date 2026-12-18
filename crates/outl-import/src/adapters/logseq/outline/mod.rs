@@ -29,6 +29,7 @@ use org::{
     apply_org_stamp, closes_org_block, convert_org_blocks, is_org_block_line,
     opens_verbatim_org_block, org_stamp,
 };
+use outl_actions::JournalTitleFormat;
 use std::path::Path;
 
 /// One bullet mid-parse, before inline tokenization.
@@ -46,6 +47,7 @@ pub(super) struct RawBlock {
 pub(super) fn parse_outline(
     text: &str,
     base_dir: &Path,
+    dates: Option<&JournalTitleFormat>,
     assets: &mut Vec<AssetRef>,
     report: &mut ImportReport,
 ) -> (Vec<(String, String)>, Vec<ImportBlock>) {
@@ -116,7 +118,7 @@ pub(super) fn parse_outline(
             task: None,
             children: Vec::new(),
         };
-        roots.push(finalize(raw, base_dir, assets, report));
+        roots.push(finalize(raw, base_dir, dates, assets, report));
         report.blocks_from_pre_text += 1;
     }
 
@@ -177,7 +179,9 @@ pub(super) fn parse_outline(
 
         if let Some(content) = bullet_content(trimmed) {
             let level = indent_level(line, space_unit);
-            close_to(&mut stack, &mut roots, level, base_dir, assets, report);
+            close_to(
+                &mut stack, &mut roots, level, base_dir, dates, assets, report,
+            );
 
             let (task, rest) = split_task(content);
             if let Some(state) = task {
@@ -251,7 +255,7 @@ pub(super) fn parse_outline(
             .push(strip_indent(line, top.level + 1, space_unit));
     }
 
-    close_to(&mut stack, &mut roots, 0, base_dir, assets, report);
+    close_to(&mut stack, &mut roots, 0, base_dir, dates, assets, report);
     (page_props, roots)
 }
 
@@ -262,12 +266,13 @@ fn close_to(
     roots: &mut Vec<ImportBlock>,
     level: usize,
     base_dir: &Path,
+    dates: Option<&JournalTitleFormat>,
     assets: &mut Vec<AssetRef>,
     report: &mut ImportReport,
 ) {
     while stack.last().is_some_and(|b| b.level >= level) {
         let raw = stack.pop().expect("checked by is_some_and");
-        let block = finalize(raw, base_dir, assets, report);
+        let block = finalize(raw, base_dir, dates, assets, report);
         match stack.last_mut() {
             Some(parent) => parent.children.push(block),
             None => roots.push(block),
@@ -279,6 +284,7 @@ fn close_to(
 fn finalize(
     raw: RawBlock,
     base_dir: &Path,
+    dates: Option<&JournalTitleFormat>,
     assets: &mut Vec<AssetRef>,
     report: &mut ImportReport,
 ) -> ImportBlock {
@@ -299,7 +305,7 @@ fn finalize(
         // tokenization as inert text; a fenced block is skipped above so
         // a `[x](y)` inside code is never mistaken for a file link.
         let scanned = scan_assets(&text, base_dir, assets);
-        BlockContent::Inline(inline::tokenize(&scanned, report))
+        BlockContent::Inline(inline::tokenize(&scanned, dates, report))
     };
     ImportBlock {
         uid: raw.uid,

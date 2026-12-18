@@ -2,6 +2,7 @@ import { createResource, For, JSX, Match, Show, Switch } from "solid-js";
 
 import { readAssetDataUrl } from "../api/commands";
 import { ImageIcon, PageIcon } from "../icons";
+import { journalRefLabel } from "../journal/title-format";
 import type { InlineToken, ResolvedBlock } from "../api/types";
 import { PageEmbedTitle, type PageEmbedMap } from "./PageEmbed";
 import {
@@ -430,7 +431,7 @@ function MarkdownTokens(props: MarkdownInlineProps): JSX.Element {
                     }}
                     class="rounded-md bg-(--color-outl-accent)/12 px-1.5 py-0.5 text-[length:calc(15px*var(--outl-type-scale,1))] font-medium text-(--color-outl-accent) active:opacity-60"
                   >
-                    {tok.value}
+                    {journalRefLabel(tok.value)}
                   </span>
                 }
               >
@@ -444,7 +445,7 @@ function MarkdownTokens(props: MarkdownInlineProps): JSX.Element {
                   }}
                   class="outl-ref cursor-pointer text-(--color-outl-ref-link-fg) decoration-(--color-outl-ref-link-fg)/60 underline-offset-2 hover:underline"
                 >
-                  {tok.value}
+                  {journalRefLabel(tok.value)}
                 </span>
               </Show>
             );

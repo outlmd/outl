@@ -629,6 +629,7 @@ What the modal exchanges with the backend is a flat JSON DTO from `src-tauri/src
   "backlinks_order": "newest",  // "newest" (default) | "oldest" — the default only, see below
   "reminders_enabled": true,   // OS notifications for remind:: on this device
   "reminders_quiet_hours": "",  // "22:00-07:00", or "" for none
+  "journal_title_format": "",  // [calendar] journal_title_format. "" = YYYY-MM-DD. Display only; a changed pattern that does not validate is refused on Save.
   "diagrams": "pele"  // "pele" (default) | "off". Mermaid fences. Mobile writes the same key.
 }
 ```

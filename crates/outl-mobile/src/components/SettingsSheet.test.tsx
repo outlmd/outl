@@ -42,7 +42,23 @@ vi.mock("@outl/shared/api/telemetry", () => ({
   },
 }));
 
+let savedFormat = "";
+let saveFormatError: string | null = null;
+const saveFormatCalls: string[] = [];
+vi.mock("../lib/api", () => ({
+  getEditorDiagrams: async () => "pele",
+  setEditorDiagrams: async () => {},
+  getJournalTitleFormat: async () => savedFormat,
+  saveJournalTitleFormat: async (format: string) => {
+    saveFormatCalls.push(format);
+    if (saveFormatError) throw new Error(saveFormatError);
+    savedFormat = format;
+    return format === "" ? null : format;
+  },
+}));
+
 import { setStreamEnabled, streamEnabled } from "@outl/shared/journal-stream";
+import { journalTitleFormat, setJournalTitleFormat } from "@outl/shared/journal";
 import { SettingsSheet } from "./SettingsSheet";
 
 let dispose: (() => void) | undefined;
@@ -302,5 +318,71 @@ describe("the settings sheet fits the screen", () => {
     // The way out must not scroll away with the content.
     expect(scroller.querySelector('[aria-label="Drag to close"]')).toBeNull();
     expect(scroller.textContent).not.toContain("Done");
+  });
+});
+
+describe("SettingsSheet journal date format", () => {
+  const field = () =>
+    document.body.querySelector<HTMLInputElement>('input[aria-label="Journal date format"]')!;
+
+  const commit = (value: string) => {
+    const el = field();
+    el.value = value;
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+
+  afterEach(() => {
+    savedFormat = "";
+    saveFormatError = null;
+    saveFormatCalls.length = 0;
+    setJournalTitleFormat(null);
+  });
+
+  it("shows the value the config holds", async () => {
+    savedFormat = "MMM do, yyyy";
+    setJournalTitleFormat("MMM do, yyyy");
+    mount();
+    await settle();
+    expect(field().value).toBe("MMM do, yyyy");
+  });
+
+  it("warns when the stored pattern was dropped at boot", async () => {
+    savedFormat = "QQ nonsense";
+    mount();
+    await settle();
+    expect(document.body.textContent).toContain("Not a valid pattern, showing YYYY-MM-DD.");
+  });
+
+  it("saves on change and updates the display at once", async () => {
+    mount();
+    await settle();
+    commit("MMM do, yyyy");
+    await settle();
+    expect(saveFormatCalls).toEqual(["MMM do, yyyy"]);
+    expect(journalTitleFormat()).toBe("MMM do, yyyy");
+  });
+
+  it("clears the display when emptied", async () => {
+    savedFormat = "yyyy/MM/dd";
+    setJournalTitleFormat("yyyy/MM/dd");
+    mount();
+    await settle();
+    commit("");
+    await settle();
+    expect(saveFormatCalls).toEqual([""]);
+    expect(journalTitleFormat()).toBeNull();
+  });
+
+  it("shows the refusal inline and leaves the display alone", async () => {
+    setJournalTitleFormat("yyyy/MM/dd");
+    saveFormatError = "[calendar] journal_title_format: unknown token `Q`";
+    mount();
+    await settle();
+    commit("Q-MM-dd");
+    await settle();
+    expect(document.body.textContent).toContain("unknown token `Q`");
+    expect(field().value).toBe("Q-MM-dd");
+    expect(journalTitleFormat()).toBe("yyyy/MM/dd");
   });
 });

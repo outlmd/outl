@@ -129,6 +129,14 @@ A graph whose `logseq/config.edn` says `:legacy` is read the old way instead (`.
 With no config, or no key in it, outl reads the modern format: Logseq's own file→DB importer defaults to legacy there, but it wrote that config and knows an old graph when it sees one, and guessing legacy on a modern graph renames `node.js` to `node/js`.
 The title keeps the slash (`title:: projeto/outl`), the slug stays flat (`pages/projeto-outl.md`), and `[[projeto/outl]]` resolves through the title index.
 
+**Journal dates follow the graph's own formats.**
+`:journal/file-name-format` says how journal files are named (`dd-MM-yyyy` reads `journals/14-12-2026.md` as `2026-12-14`), and `:journal/page-title-format` says how a date is written in text (`MMM do, yyyy`).
+With the title format set, a `[[Dec 14th, 2026]]` or `#[[Dec 14th, 2026]]` in a block becomes `[[2026-12-14]]`, and the report counts them as date refs converted to journal refs.
+Only a ref that is a whole date is rewritten (`[[Dec 14th, 2026 notes]]` stays), and only in block text, not in property values.
+Keys commented out with `;;` are ignored, like `:file/name-format`, and a format outl cannot read is reported as a warning and skipped.
+With neither key the importer keeps its old behavior: the file stem goes through the flexible date parser (`2026_12_14`, `2026-12-14`, `Dec 14th, 2026`) and refs are left as written.
+The pattern syntax is the one in [config.md](config.md#journal_title_format-patterns).
+
 **A Logseq block template becomes an outl template page.**
 A Logseq template is a block carrying `template:: Name`; an outl template is a *page* with that property ([templates.md](templates.md)), so the property alone used to import as inert block metadata and `/template` showed nothing.
 Each block template is now **copied** into `templates/<name>` — the original block stays where you wrote it — and `template-including-parent:: true` keeps the carrying block as part of the body.

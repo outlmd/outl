@@ -117,7 +117,10 @@ fn view_icon_and_title(app: &App) -> (Option<String>, String) {
     match &app.view {
         View::Journal(date) => (
             Some(app.icons.calendar.to_string()),
-            format!("Journal · {}", date.format("%A, %Y-%m-%d")),
+            format!(
+                "Journal · {}",
+                crate::view::journal_label::journal_heading(*date)
+            ),
         ),
         View::Page(p) => {
             let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("?");

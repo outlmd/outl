@@ -175,6 +175,12 @@ export interface Settings {
    * the highlighted source. Mirrors `[editor] diagrams`.
    */
   diagrams: string;
+  /**
+   * `[calendar] journal_title_format`, raw as written. `""` is unset
+   * (`YYYY-MM-DD`). Display only; the backend refuses a pattern that does
+   * not validate.
+   */
+  journal_title_format: string;
 }
 
 // `Palette`, `listThemes` and `getTheme` moved to `@outl/shared` (RFC 0022,

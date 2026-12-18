@@ -82,6 +82,7 @@ pub mod index;
 pub mod insert;
 pub mod journal;
 pub mod journal_stream;
+pub mod journal_title_format;
 pub mod link_append;
 pub mod link_rewrite;
 pub mod mentions;
@@ -171,6 +172,9 @@ pub use journal::{
 };
 pub use journal_stream::{
     journal_neighbour, journal_roots, journal_spine, Dir, PREVIEW_MAX_ROWS, STREAM_BATCH_MAX,
+};
+pub use journal_title_format::{
+    journal_ref_label, journal_title_display, JournalTitleFormat, JournalTitleFormatError,
 };
 pub use merge_pages::{merge_pages, MergeReport, PropertyConflict};
 pub use namespace::{descendants as namespace_descendants, NamespaceChild};
