@@ -367,7 +367,7 @@ pub fn run() {
                 projection_writer,
                 first_paint,
                 workspace_ready,
-                calendar,
+                calendar: Mutex::new(calendar),
                 pending_link_append: outl_actions::link_append::PendingLinkAppend::default(),
                 read_later: Some(read_later),
             });
@@ -574,6 +574,8 @@ pub fn run() {
             // editor.diagrams (Pele on, or highlighted source)
             get_editor_diagrams,
             set_editor_diagrams,
+            get_journal_title_format,
+            set_journal_title_format,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

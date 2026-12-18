@@ -130,8 +130,10 @@ pub(crate) struct AppState {
     /// `[calendar] week_start` and `journal_title_format` from the global
     /// config, read once at boot beside the timezone. `None` keeps what
     /// this surface has always drawn (Monday, the plain journal title).
-    /// Restart-to-apply, like every other `[calendar]` value.
-    pub calendar: outl_tauri_shared::state::CalendarPrefs,
+    /// The timezone is restart-to-apply; `update_settings` refreshes the
+    /// title format here so `workspace_stats` never brings the boot value
+    /// back after a save.
+    pub calendar: Mutex<outl_tauri_shared::state::CalendarPrefs>,
 
     /// The one `outl://daily/…?append=…` proposal waiting for the user's
     /// yes. Written by the deep-link path (`deep_link::payload_for`),

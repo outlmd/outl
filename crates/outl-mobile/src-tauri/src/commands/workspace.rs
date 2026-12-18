@@ -16,7 +16,7 @@ use crate::state::{AppState, WorkspaceSummary};
 /// shape. Do not convert one of the pair alone.
 #[tauri::command]
 pub(crate) fn workspace_stats(state: State<'_, AppState>) -> WorkspaceSummary {
-    let calendar = state.calendar.clone();
+    let calendar = state.calendar.lock().clone();
     let guard = state.workspace.lock();
     let storage_root = state.storage_root.to_string_lossy().into_owned();
     match guard.as_ref() {

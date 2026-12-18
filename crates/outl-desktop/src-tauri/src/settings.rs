@@ -149,6 +149,10 @@ pub struct Settings {
     /// unknown string from an older frontend stays on Pele.
     #[serde(default = "default_diagrams")]
     pub diagrams: String,
+    /// `[calendar] journal_title_format`, raw as written; `""` means unset
+    /// (the default `YYYY-MM-DD`). Display only. Validated by
+    /// `update_settings` before it is saved.
+    pub journal_title_format: String,
 }
 
 impl Settings {
@@ -180,6 +184,7 @@ impl From<Config> for Settings {
             reminders_enabled: c.reminders.enabled,
             reminders_quiet_hours: c.reminders.quiet_hours.unwrap_or_default(),
             diagrams: diagrams_str(c.editor.diagrams),
+            journal_title_format: c.calendar.journal_title_format.unwrap_or_default(),
         }
     }
 }
@@ -216,10 +221,15 @@ impl From<Settings> for Config {
                 font_size: s.font_size,
                 diagrams: parse_diagrams(&s.diagrams),
             },
-            // The flat desktop Settings doesn't model `[calendar]`; `save`
-            // restores it from disk so a hand-set timezone survives a
-            // settings write (same pattern as `sync.relay_url`).
-            calendar: outl_config::CalendarCfg::default(),
+            // The flat desktop Settings models only `journal_title_format` of
+            // `[calendar]`; `save` restores the rest from disk so a hand-set
+            // timezone survives a settings write (same pattern as
+            // `sync.relay_url`).
+            calendar: outl_config::CalendarCfg {
+                journal_title_format: Some(s.journal_title_format.trim().to_string())
+                    .filter(|f| !f.is_empty()),
+                ..outl_config::CalendarCfg::default()
+            },
             sync: SyncConfig {
                 transport: parse_transport(&s.sync_transport),
                 // relay_url isn't modeled in the flat Settings; `save` restores
@@ -318,7 +328,11 @@ fn restore_unmodeled_sections(cfg: &mut Config, on_disk: &Config) {
     // hand-set timezone (and two reads could mix fields across a concurrent
     // edit).
     cfg.sync.relay_url = on_disk.sync.relay_url.clone();
+    // The one `[calendar]` value the modal owns (`into()` set it, `None`
+    // when the field was blank) survives the restore.
+    let journal_title_format = cfg.calendar.journal_title_format.take();
     cfg.calendar = on_disk.calendar.clone();
+    cfg.calendar.journal_title_format = journal_title_format;
     // `[tui]` is TUI-only (`mouse_capture`, `icons`); the desktop doesn't
     // model it. Restore it so a modal save can't wipe a hand-set icon
     // style or mouse-capture toggle (the `into()` conversion leaves
@@ -446,6 +460,7 @@ mod tests {
             reminders_enabled: true,
             reminders_quiet_hours: "22:00-07:00".into(),
             diagrams: "off".into(),
+            journal_title_format: "MMM do, yyyy".into(),
         };
         let cfg: Config = s.clone().into();
         let back: Settings = cfg.into();
@@ -454,6 +469,7 @@ mod tests {
         assert_eq!(back.theme, s.theme);
         assert_eq!(back.theme_dark, s.theme_dark);
         assert_eq!(back.theme_mode, s.theme_mode);
+        assert_eq!(back.journal_title_format, s.journal_title_format);
         assert_eq!(back.font_size, s.font_size);
         assert_eq!(back.sync_transport, s.sync_transport);
         assert_eq!(back.backlinks_order, s.backlinks_order);
@@ -616,3 +632,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "settings_format_tests.rs"]
+mod format_tests;

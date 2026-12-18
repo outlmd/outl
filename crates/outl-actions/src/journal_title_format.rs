@@ -143,6 +143,19 @@ impl JournalTitleFormat {
         }
     }
 
+    /// A value typed into a settings screen, checked before it may be saved.
+    ///
+    /// Blank (empty or whitespace) is `Ok(None)`: unset, so the default
+    /// `YYYY-MM-DD`. Anything else must [`Self::parse`], and a pattern that
+    /// does not comes back as the error instead of being saved.
+    pub fn from_setting(raw: &str) -> Result<Option<Self>, JournalTitleFormatError> {
+        let raw = raw.trim();
+        if raw.is_empty() {
+            return Ok(None);
+        }
+        Self::parse(raw).map(Some)
+    }
+
     /// The pattern as written.
     pub fn pattern(&self) -> &str {
         &self.pattern
@@ -390,6 +403,20 @@ mod tests {
 
     fn fmt(p: &str) -> JournalTitleFormat {
         JournalTitleFormat::parse(p).unwrap_or_else(|e| panic!("{p}: {e}"))
+    }
+
+    #[test]
+    fn from_setting_blank_is_unset_valid_is_kept_invalid_is_refused() {
+        assert_eq!(JournalTitleFormat::from_setting(""), Ok(None));
+        assert_eq!(JournalTitleFormat::from_setting("   "), Ok(None));
+        let f = JournalTitleFormat::from_setting("  MMM do, yyyy ")
+            .unwrap()
+            .expect("a valid pattern");
+        assert_eq!(f.pattern(), "MMM do, yyyy");
+        assert!(matches!(
+            JournalTitleFormat::from_setting("Q-MM-dd"),
+            Err(JournalTitleFormatError::UnknownToken(_))
+        ));
     }
 
     fn d(y: i32, m: u32, day: u32) -> NaiveDate {

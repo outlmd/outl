@@ -349,7 +349,7 @@ pub fn run() {
                 projection_writer,
                 first_paint,
                 workspace_ready,
-                calendar,
+                calendar: Mutex::new(calendar),
                 pending_link_append: Default::default(),
                 read_later: Some(read_later),
             });

@@ -110,6 +110,7 @@ export function createMockBackend(ws = new MockWorkspace(), today = new Date()) 
     reminders_enabled: false,
     reminders_quiet_hours: "",
     diagrams: "pele",
+    journal_title_format: "",
   };
 
   const page = (args: Args) => {

@@ -397,6 +397,7 @@ The gear in the header opens one sheet.
 | Trash | Deleted blocks from any device, and restore. |
 | Background sync | The last twenty windows the system gave outl while the app was closed: when, how long, how it ended, and how many peers and ops it moved. |
 | What's what | The first-run walkthrough again. |
+| Journal date format | How a journal date is shown, for example `MMM do, yyyy`. Empty shows `YYYY-MM-DD`. Display only: files and refs keep `YYYY-MM-DD`. Saved to `[calendar] journal_title_format` in the global config, applied at once, and a pattern that does not validate is refused with the reason. |
 | Diagrams | **Pele** draws Mermaid fences as diagrams, **Off** leaves them as highlighted source. Shared with the desktop on the same machine. |
 | Lock button order, Reset button order | The keyboard toolbar, see [Edit a block](#edit-a-block). |
 | Crash reports | On by default. Turn it off here. A report carries a stack trace, the OS and the CPU, and no note content. This is the only switch on the phone, because there is no `outl` command to run. |
