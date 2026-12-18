@@ -150,6 +150,23 @@ export function formatJournalTitle(pattern: string, date: Date): string {
     .join("");
 }
 
+/**
+ * The patterns a settings screen offers as one-tap choices, in the order it
+ * shows them. `""` is "unset", which keeps `YYYY-MM-DD`.
+ *
+ * A declared mirror of `outl_actions::JOURNAL_TITLE_PRESETS`: both sides
+ * read the `presets` list in `journal_title_cases.json`, and the Rust test
+ * also proves each one parses, so a chip can never offer a pattern Save
+ * would refuse.
+ */
+export const JOURNAL_TITLE_PRESETS: readonly string[] = [
+  "",
+  "MMM do, yyyy",
+  "MMMM d, yyyy",
+  "EEEE, MMM d, yyyy",
+  "dd/MM/yyyy",
+];
+
 const [format, setFormat] = createSignal<string | null>(null);
 
 /** The one `[calendar] journal_title_format` every journal label reads. `null` = unset. */

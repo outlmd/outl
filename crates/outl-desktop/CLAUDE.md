@@ -259,6 +259,10 @@ Init uses `set_global_default`, not `.try_init()`: `try_init` also claims the `l
 Stored through `outl-config` at the shared global config path; the flat JSON DTO `settings.rs::Settings` hands the frontend, field by field, is in [`docs/desktop-ux.md`](../../docs/desktop-ux.md#settings-modal).
 
 `settings.rs::restore_unmodeled_sections` lists only fields the modal does not own.
+`[calendar]` is no longer one of them: the modal owns `journal_title_format`, `week_start` and `timezone`, so `into()` carries all three and a blank clears its key.
+Restoring any of them from disk would make the modal's edit inert; a new `[calendar]` field must be modelled in `Settings` or restored there on purpose.
+`update_settings` validates a **changed** timezone (`validate_calendar_change`, same changed-only guard as the title format) and refreshes `state.calendar.week_start` after every save; the timezone is restart-to-apply because `outl_actions::clock` is a first-call-wins `OnceLock`.
+`config_path` is display-only like `managed`: `load` fills it and `update_settings` pins it.
 **A new unmodeled config field omitted there will get silently dropped on the next modal save.**
 `backlinks_order` is the same pattern from the other side: it rides the DTO as the `config.toml` **default**, and `save` restores it from disk so the modal cannot clobber it.
 The live order is workspace state written by the dedicated `set_backlinks_order` command ([RFC 0683](../../docs/rfcs/0683-synced-backlinks-view.md)), and the desktop never hydrates its order from settings.

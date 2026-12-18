@@ -15,6 +15,7 @@
  * built-in fails here instead of on a device.
  */
 
+import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -42,12 +43,15 @@ vi.mock("@outl/shared/api/telemetry", () => ({
   },
 }));
 
+const setDiagramsCalls: string[] = [];
 let savedFormat = "";
 let saveFormatError: string | null = null;
 const saveFormatCalls: string[] = [];
 vi.mock("../lib/api", () => ({
   getEditorDiagrams: async () => "pele",
-  setEditorDiagrams: async () => {},
+  setEditorDiagrams: async (mode: string) => {
+    setDiagramsCalls.push(mode);
+  },
   getJournalTitleFormat: async () => savedFormat,
   saveJournalTitleFormat: async (format: string) => {
     saveFormatCalls.push(format);
@@ -59,6 +63,8 @@ vi.mock("../lib/api", () => ({
 
 import { setStreamEnabled, streamEnabled } from "@outl/shared/journal-stream";
 import { journalTitleFormat, setJournalTitleFormat } from "@outl/shared/journal";
+import { diagramsMode, setDiagramsMode } from "@outl/shared/diagram";
+import type { PeerStatusDto } from "@outl/shared/api/types";
 import { SettingsSheet } from "./SettingsSheet";
 
 let dispose: (() => void) | undefined;
@@ -68,7 +74,7 @@ function settle(): Promise<void> {
   return new Promise((r) => setTimeout(r, 0));
 }
 
-function mount() {
+function mount(peers: PeerStatusDto[] | null = null) {
   const host = document.createElement("div");
   document.body.appendChild(host);
   const onClose = vi.fn();
@@ -83,6 +89,7 @@ function mount() {
         onOpenDevices={onOpenDevices}
         onOpenGuide={onOpenGuide}
         onOpenTrash={onOpenTrash}
+        peers={peers}
       />
     ),
     host,
@@ -93,9 +100,19 @@ function mount() {
 /** The row that reaches pairing, found by its label rather than by
  *  position: it has to stay findable if the sheet grows. */
 function devicesRow(): HTMLButtonElement | undefined {
+  return button("Devices");
+}
+
+function button(label: string): HTMLButtonElement | undefined {
   return [...document.body.querySelectorAll("button")].find((b) =>
-    b.textContent?.includes("Devices"),
+    b.textContent?.includes(label),
   ) as HTMLButtonElement | undefined;
+}
+
+const text = () => document.body.textContent ?? "";
+
+function peer(online: boolean): PeerStatusDto {
+  return { node_id: `n${Math.random()}`, alias: null, online, rtt_ms: null, pending_ops: null };
 }
 
 /** A `role="switch"` row, found by its label.
@@ -107,7 +124,7 @@ function devicesRow(): HTMLButtonElement | undefined {
  *  them. Same reason `devicesRow()` searches by text. */
 function switchRow(label: string): HTMLButtonElement | undefined {
   return [...document.body.querySelectorAll('[role="switch"]')].find((b) =>
-    b.textContent?.includes(label),
+    b.textContent?.toLowerCase().includes(label.toLowerCase()),
   ) as HTMLButtonElement | undefined;
 }
 
@@ -134,6 +151,7 @@ afterEach(() => {
   setReportsThrows = false;
   getReportsThrows = false;
   setReportsCalls.length = 0;
+  setDiagramsCalls.length = 0;
 });
 
 describe("SettingsSheet", () => {
@@ -156,7 +174,7 @@ describe("SettingsSheet", () => {
     mount();
     const row = lockRow();
     expect(row).toBeDefined();
-    expect(row!.textContent).toContain("Lock button order");
+    expect(row!.textContent).toContain("Lock Button Order");
     expect(row!.getAttribute("aria-checked")).toBe("false");
   });
 
@@ -204,10 +222,7 @@ describe("SettingsSheet", () => {
 
   it("closes itself when it hands over to the trash sheet", () => {
     const { onClose, onOpenTrash } = mount();
-    const row = [...document.body.querySelectorAll("button")].find(
-      (b) => b.textContent?.includes("Trash"),
-    ) as HTMLButtonElement;
-    row.click();
+    button("Trash")!.click();
     expect(onOpenTrash).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalled();
   });
@@ -226,7 +241,7 @@ describe("SettingsSheet — crash reports", () => {
     expect(row).toBeDefined();
     // The promise, not the sentence — the copy's one owner is
     // `@outl/shared/onboarding`, pinned by its own test.
-    expect(row!.textContent?.toLowerCase()).toContain("never");
+    expect(text().toLowerCase()).toContain("never");
     expect(row!.getAttribute("aria-checked")).toBe("false");
   });
 
@@ -256,7 +271,7 @@ describe("SettingsSheet — crash reports", () => {
     await settle();
     expect(setReportsCalls).toEqual([false]);
     expect(reportsRow()!.getAttribute("aria-checked")).toBe("true");
-    expect(reportsRow()!.textContent).toContain("could not read or save");
+    expect(text()).toContain("could not read or save");
   });
 
   // Same rule for the read: the default is on, so falling back to it
@@ -267,7 +282,7 @@ describe("SettingsSheet — crash reports", () => {
     await settle();
     const row = reportsRow();
     expect(row!.getAttribute("aria-checked")).toBe("false");
-    expect(row!.textContent).toContain("could not read or save");
+    expect(text()).toContain("could not read or save");
     row!.click();
     await settle();
     expect(setReportsCalls).toEqual([]);
@@ -285,45 +300,140 @@ describe("SettingsSheet — crash reports", () => {
   });
 });
 
-describe("the settings sheet fits the screen", () => {
+describe("the settings screen fits the screen", () => {
   /**
-   * Bottom-anchored with no ceiling, this card is a fixed stack of
-   * eleven rows. On a short phone, or at a larger text size, its top —
-   * Sync, Devices, and the drag handle with them — grows off the screen
-   * and nothing scrolls back to it. The long-press menu shipped the
-   * identical defect and was reported from a device with a photo.
-   *
-   * These pin the shape rather than any measurement, because the height
-   * depends on the device and no test here has one.
+   * A full-screen page with its own scroller: at a larger text size, or in
+   * landscape, the groups outgrow the screen and must scroll rather than
+   * clip. The way out stays in the bar above the scroller.
    */
-  const sheet = () =>
-    document.body.querySelector<HTMLElement>(".outl-sheet-up")!;
+  const page = () => document.body.querySelector<HTMLElement>('[role="dialog"]')!;
+  const scroller = () => page().querySelector<HTMLElement>(".ios-scroll")!;
 
-  it("bounds the sheet by the viewport", () => {
+  it("covers the screen and scrolls its groups", () => {
     mount();
-    expect(sheet().className).toContain("max-h-dvh");
+    expect(page().className).toContain("fixed inset-0");
+    expect(scroller().className).toContain("overflow-y-auto");
+    expect(scroller().textContent).toContain("Sync & Workspace");
   });
 
-  it("scrolls the rows", () => {
+  it("keeps Done out of the scrolling region", () => {
     mount();
-    const scroller = sheet().querySelector<HTMLElement>(".overflow-y-auto");
-    expect(scroller).not.toBeNull();
-    // The settings rows live inside it, not beside it.
-    expect(scroller!.textContent).toContain("Sync");
+    expect(scroller().textContent).not.toContain("Done");
+    expect(button("Done")).toBeDefined();
   });
 
-  it("keeps the grab handle and Done out of the scrolling region", () => {
+  it("reads safe areas from the page's variables, never env()", () => {
     mount();
-    const scroller = sheet().querySelector<HTMLElement>(".overflow-y-auto")!;
-    // The way out must not scroll away with the content.
-    expect(scroller.querySelector('[aria-label="Drag to close"]')).toBeNull();
-    expect(scroller.textContent).not.toContain("Done");
+    expect(page().innerHTML).toContain("var(--safe-area-inset-top)");
+    expect(page().innerHTML).not.toContain("env(");
   });
 });
 
-describe("SettingsSheet journal date format", () => {
+describe("SettingsSheet root", () => {
+  it("says how many peers are online, from the peers it was handed", () => {
+    mount([peer(true), peer(true), peer(false)]);
+    expect(devicesRow()!.textContent).toContain("2 online");
+  });
+
+  it("says nothing about peers until they were probed", () => {
+    mount(null);
+    expect(devicesRow()!.textContent).not.toContain("online");
+  });
+
+  it("says 0 online for a probed list with nobody reachable", () => {
+    mount([peer(false)]);
+    expect(devicesRow()!.textContent).toContain("0 online");
+  });
+
+  it("hands over to the guide and closes itself", () => {
+    const { onOpenGuide, onClose } = mount();
+    button("What's What")!.click();
+    expect(onOpenGuide).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("closes from Done", () => {
+    const { onClose } = mount();
+    button("Done")!.click();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("confirms a reset in the footer", () => {
+    mount();
+    expect(text()).not.toContain("Order reset.");
+    button("Reset Button Order")!.click();
+    expect(text()).toContain("Order reset.");
+  });
+});
+
+describe("SettingsSheet pages", () => {
+  it("pushes a subpage with Back and Done, and Back returns to the root", () => {
+    mount();
+    button("Diagrams")!.click();
+    expect(document.body.querySelector("h1")!.textContent).toBe("Diagrams");
+    expect(button("Settings")).toBeDefined();
+    expect(text()).not.toContain("Sync & Workspace");
+
+    document.body.querySelector<HTMLButtonElement>('[aria-label="Back"]')!.click();
+    expect(text()).toContain("Sync & Workspace");
+  });
+
+  it("Done on a subpage closes the whole screen", () => {
+    const { onClose } = mount();
+    button("Diagrams")!.click();
+    button("Done")!.click();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes back to the root every time it opens", async () => {
+    const [open, setOpen] = createSignal(true);
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    dispose = render(
+      () => (
+        <SettingsSheet
+          open={open()}
+          onClose={() => {}}
+          onOpenDevices={() => {}}
+          onOpenGuide={() => {}}
+          onOpenTrash={() => {}}
+          peers={null}
+        />
+      ),
+      host,
+    );
+    button("Diagrams")!.click();
+    expect(text()).not.toContain("Sync & Workspace");
+    setOpen(false);
+    setOpen(true);
+    await settle();
+    expect(text()).toContain("Sync & Workspace");
+  });
+
+  it("picks a diagrams mode with a checkmark and writes it", async () => {
+    mount();
+    await settle();
+    button("Diagrams")!.click();
+    const radio = (label: string) =>
+      [...document.body.querySelectorAll('[role="radio"]')].find((b) =>
+        b.textContent?.includes(label),
+      ) as HTMLElement;
+    expect(radio("Pele").getAttribute("aria-checked")).toBe("true");
+    radio("Off").click();
+    expect(radio("Off").getAttribute("aria-checked")).toBe("true");
+    expect(radio("Pele").getAttribute("aria-checked")).toBe("false");
+    expect(diagramsMode()).toBe("off");
+    expect(setDiagramsCalls).toEqual(["off"]);
+    // The root row reflects it.
+    document.body.querySelector<HTMLButtonElement>('[aria-label="Back"]')!.click();
+    expect(button("Diagrams")!.textContent).toContain("Off");
+    setDiagramsMode("pele");
+  });
+});
+
+describe("SettingsSheet journal title", () => {
   const field = () =>
-    document.body.querySelector<HTMLInputElement>('input[aria-label="Journal date format"]')!;
+    document.body.querySelector<HTMLInputElement>('input[aria-label="Journal title format"]')!;
 
   const commit = (value: string) => {
     const el = field();
@@ -332,6 +442,12 @@ describe("SettingsSheet journal date format", () => {
     el.dispatchEvent(new Event("change", { bubbles: true }));
   };
 
+  async function openPage() {
+    mount();
+    await settle();
+    button("Journal Title")!.click();
+  }
+
   afterEach(() => {
     savedFormat = "";
     saveFormatError = null;
@@ -339,36 +455,56 @@ describe("SettingsSheet journal date format", () => {
     setJournalTitleFormat(null);
   });
 
+  it("shows the stored pattern on the root row, monospace, or Default", async () => {
+    mount();
+    await settle();
+    expect(button("Journal Title")!.textContent).toContain("Default");
+  });
+
   it("shows the value the config holds", async () => {
     savedFormat = "MMM do, yyyy";
     setJournalTitleFormat("MMM do, yyyy");
-    mount();
-    await settle();
+    await openPage();
     expect(field().value).toBe("MMM do, yyyy");
   });
 
   it("warns when the stored pattern was dropped at boot", async () => {
     savedFormat = "QQ nonsense";
-    mount();
-    await settle();
-    expect(document.body.textContent).toContain("Not a valid pattern, showing YYYY-MM-DD.");
+    await openPage();
+    expect(text()).toContain("Not a valid pattern, showing YYYY-MM-DD.");
   });
 
-  it("saves on change and updates the display at once", async () => {
-    mount();
+  it("saves a preset only after the backend accepted it, then moves the checkmark", async () => {
+    await openPage();
+    const radio = [...document.body.querySelectorAll('[role="radio"]')].find((b) =>
+      b.textContent?.includes("MMMM d, yyyy"),
+    ) as HTMLElement;
+    expect(radio.getAttribute("aria-checked")).toBe("false");
+    radio.click();
+    expect(radio.getAttribute("aria-checked")).toBe("false");
     await settle();
+    expect(saveFormatCalls).toEqual(["MMMM d, yyyy"]);
+    expect(journalTitleFormat()).toBe("MMMM d, yyyy");
+    expect(radio.getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("saves a custom pattern on change", async () => {
+    await openPage();
     commit("MMM do, yyyy");
     await settle();
     expect(saveFormatCalls).toEqual(["MMM do, yyyy"]);
     expect(journalTitleFormat()).toBe("MMM do, yyyy");
+    expect(text()).toContain("Preview");
   });
 
-  it("clears the display when emptied", async () => {
+  it("clears the display when Default is chosen", async () => {
     savedFormat = "yyyy/MM/dd";
     setJournalTitleFormat("yyyy/MM/dd");
-    mount();
-    await settle();
-    commit("");
+    await openPage();
+    const def = [...document.body.querySelectorAll('[role="radio"]')].find((b) =>
+      b.textContent?.includes("Default"),
+    ) as HTMLElement;
+    def.click();
     await settle();
     expect(saveFormatCalls).toEqual([""]);
     expect(journalTitleFormat()).toBeNull();
@@ -377,11 +513,12 @@ describe("SettingsSheet journal date format", () => {
   it("shows the refusal inline and leaves the display alone", async () => {
     setJournalTitleFormat("yyyy/MM/dd");
     saveFormatError = "[calendar] journal_title_format: unknown token `Q`";
-    mount();
-    await settle();
+    await openPage();
     commit("Q-MM-dd");
     await settle();
-    expect(document.body.textContent).toContain("unknown token `Q`");
+    expect(document.body.querySelector('[role="alert"]')!.textContent).toContain(
+      "unknown token `Q`",
+    );
     expect(field().value).toBe("Q-MM-dd");
     expect(journalTitleFormat()).toBe("yyyy/MM/dd");
   });

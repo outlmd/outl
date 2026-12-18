@@ -32,6 +32,7 @@ export {
 import { journalDateLabel } from "./title-format";
 export {
   formatJournalTitle,
+  JOURNAL_TITLE_PRESETS,
   journalDateLabel,
   journalRefLabel,
   journalTitleFormat,

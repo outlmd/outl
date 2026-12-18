@@ -268,6 +268,8 @@ Recently added — a slash command that **inserts text** (catalog: `docs/primiti
 |---|---|---|
 | The catalog of text-inserting slash commands — name, aliases, description, and the string each produces. `resolve` takes `now`, so a test fixes the instant; a client lists a row when `!needs_args() || picks_date()` and it has a picker | `outl_actions::insert::ALL` / `resolve` / `resolve_named` / `find` | `crates/outl-actions/src/insert.rs` |
 | How a journal's date is shown (`[calendar] journal_title_format`): validate, format, parse back, label a ref. Display only. TS mirror `formatJournalTitle`, pinned by a shared fixture. **Block a client that formats a journal date from the config by hand** | `outl_actions::JournalTitleFormat` / `journal_ref_label` / `journal_title_display` | `crates/outl-actions/src/journal_title_format.rs` |
+| The one-tap `journal_title_format` choices a settings screen offers. TS mirror `JOURNAL_TITLE_PRESETS`, pinned by the shared fixture | `outl_actions::JOURNAL_TITLE_PRESETS` | `crates/outl-actions/src/journal_title_format.rs` |
+| Is this `[calendar] timezone` usable (blank unset, unknown refused)? The one parse behind `clock::init` and the settings save | `outl_actions::validate_timezone` | `crates/outl-actions/src/clock.rs` |
 | The `/date` picker's day arithmetic and month grid. TS mirror `stepSlug` / `monthGrid`, pinned by a shared fixture. **Block a client that steps a month or builds a picker grid itself** | `outl_actions::date_picker::step` / `month_grid` | `crates/outl-actions/src/date_picker.rs` |
 
 Recently added — matching what the user typed in a search box (catalog: `docs/primitives-markdown.md` → "Indices and search"), issue #639.

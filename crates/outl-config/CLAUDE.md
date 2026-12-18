@@ -242,7 +242,7 @@ If the field **must converge between devices**, it doesn't belong in TOML at all
 | `editor.vim_mode` | Desktop only (TUI ignores) | `crates/outl-desktop/src-tauri/src/settings.rs` |
 | `editor.font_size` | Desktop only | `crates/outl-desktop/src-tauri/src/settings.rs` |
 | `editor.diagrams` | Desktop settings DTO and the mobile `get_editor_diagrams` / `set_editor_diagrams` commands. Both write the same key. The TUI does not read it. | `crates/outl-desktop/src-tauri/src/settings.rs`, `crates/outl-mobile/src-tauri/src/commands/editor.rs` |
-| `calendar.timezone` | Every client at boot, via `outl_actions::clock::init` (resolves the IANA name once into the process-wide clock) | `crates/outl-tui/src/runtime/mod.rs`, `crates/outl-cli/src/main.rs`, `crates/outl-desktop/src-tauri/src/lib.rs`, `crates/outl-mobile/src-tauri/src/lib.rs` |
+| `calendar.timezone` | Every client at boot, via `outl_actions::clock::init` (resolves the IANA name once into the process-wide clock). The desktop modal writes it and validates a changed value with `outl_actions::validate_timezone` (the same parse `init` uses); it applies on the next launch | `crates/outl-tui/src/runtime/mod.rs`, `crates/outl-cli/src/main.rs`, `crates/outl-desktop/src-tauri/src/lib.rs`, `crates/outl-mobile/src-tauri/src/lib.rs` |
 | `sync.transport` / `sync.relay_url` | TUI peer-sync wiring | `crates/outl-tui/src/actions/lifecycle/peer_sync.rs::wire_sync_transport` (config-driven; replaces the `OUTL_IROH=1` env gate) |
 | `tui.icons` | TUI chrome icon set | `crates/outl-tui/src/runtime/mod.rs` |
 | `tui.mouse_capture` | TUI only | `crates/outl-tui/src/runtime/mod.rs` (conditionally emits `EnableMouseCapture` and arms the `Event::Mouse` branch) |

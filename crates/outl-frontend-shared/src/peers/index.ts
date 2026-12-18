@@ -13,7 +13,7 @@ export { PairingQR } from "./PairingQR";
 export { PeerList } from "./PeerList";
 export { RemoveScopeNote } from "./RemoveScopeNote";
 export { ticketToSvg, type TicketQrOptions } from "./qr";
-export { peersAfterFailedProbe, peersOnline, pendingLabel } from "./status";
+export { peersAfterFailedProbe, peersOnline, peersOnlineCount, pendingLabel } from "./status";
 export {
   SYNC_STATES,
   syncState,

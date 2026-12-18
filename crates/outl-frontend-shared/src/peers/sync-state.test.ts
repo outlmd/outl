@@ -4,6 +4,8 @@ import type { PeerStatusDto } from "../api/types";
 import {
   SYNC_STATES,
   peersAfterFailedProbe,
+  peersOnline,
+  peersOnlineCount,
   syncState,
   syncStateColor,
   syncStateLabel,
@@ -97,5 +99,25 @@ describe("peersAfterFailedProbe", () => {
 
   it("does not strand a client that has never had one on checking", () => {
     expect(peersAfterFailedProbe(null)).toEqual([]);
+  });
+});
+
+describe("peersOnlineCount", () => {
+  it("counts only the peers that answered", () => {
+    expect(peersOnlineCount([peer(true), peer(false), peer(true)])).toBe(2);
+  });
+
+  it("agrees with peersOnline on every input", () => {
+    for (const list of [[], [peer(false)], [peer(true)], [peer(false), peer(true)]]) {
+      expect(peersOnlineCount(list) > 0).toBe(peersOnline(list));
+    }
+  });
+
+  it("takes the desktop panel's map as well as the array", () => {
+    const map = new Map([
+      ["a", peer(true)],
+      ["b", peer(false)],
+    ]);
+    expect(peersOnlineCount(map)).toBe(1);
   });
 });

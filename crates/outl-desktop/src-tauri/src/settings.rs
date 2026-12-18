@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use outl_config::{
     BacklinksOrder, Config, DiagramsMode, DisplayCfg, EditorCfg, SyncConfig, SyncTransportKind,
-    ThemeCfg, WorkspaceCfg,
+    ThemeCfg, WeekStart, WorkspaceCfg,
 };
 
 fn default_diagrams() -> String {
@@ -153,6 +153,34 @@ pub struct Settings {
     /// (the default `YYYY-MM-DD`). Display only. Validated by
     /// `update_settings` before it is saved.
     pub journal_title_format: String,
+    /// `[calendar] week_start`: `""` is unset (Auto, each surface keeps its
+    /// historical first day), otherwise `"monday"` or `"sunday"`. Applies live.
+    pub week_start: String,
+    /// `[calendar] timezone`: `""` is the OS local zone, otherwise an IANA
+    /// name. A changed value is validated on save and applies the next time
+    /// outl starts (the clock is a first-call-wins `OnceLock`).
+    pub timezone: String,
+    /// Absolute path of `config.toml`, for the "edit by hand" footer.
+    /// Display-only like `managed`: `load` fills it, a save ignores the
+    /// client's copy.
+    pub config_path: String,
+}
+
+pub(crate) fn parse_week_start(s: &str) -> Option<WeekStart> {
+    match s.trim() {
+        "monday" => Some(WeekStart::Monday),
+        "sunday" => Some(WeekStart::Sunday),
+        _ => None,
+    }
+}
+
+fn week_start_str(w: Option<WeekStart>) -> String {
+    match w {
+        Some(WeekStart::Monday) => "monday",
+        Some(WeekStart::Sunday) => "sunday",
+        None => "",
+    }
+    .to_string()
 }
 
 impl Settings {
@@ -185,6 +213,10 @@ impl From<Config> for Settings {
             reminders_quiet_hours: c.reminders.quiet_hours.unwrap_or_default(),
             diagrams: diagrams_str(c.editor.diagrams),
             journal_title_format: c.calendar.journal_title_format.unwrap_or_default(),
+            week_start: week_start_str(c.calendar.week_start),
+            timezone: c.calendar.timezone.unwrap_or_default(),
+            // Filled by `load`; a bare `Config` has no path of its own.
+            config_path: String::new(),
         }
     }
 }
@@ -221,14 +253,13 @@ impl From<Settings> for Config {
                 font_size: s.font_size,
                 diagrams: parse_diagrams(&s.diagrams),
             },
-            // The flat desktop Settings models only `journal_title_format` of
-            // `[calendar]`; `save` restores the rest from disk so a hand-set
-            // timezone survives a settings write (same pattern as
-            // `sync.relay_url`).
+            // The modal owns all of `[calendar]` (format, week start,
+            // timezone); `restore_unmodeled_sections` keeps them from cfg.
             calendar: outl_config::CalendarCfg {
                 journal_title_format: Some(s.journal_title_format.trim().to_string())
                     .filter(|f| !f.is_empty()),
-                ..outl_config::CalendarCfg::default()
+                week_start: parse_week_start(&s.week_start),
+                timezone: Some(s.timezone.trim().to_string()).filter(|t| !t.is_empty()),
             },
             sync: SyncConfig {
                 transport: parse_transport(&s.sync_transport),
@@ -290,6 +321,21 @@ impl From<Settings> for Config {
     }
 }
 
+/// Refuse a **changed** `[calendar]` value that cannot work, before anything is
+/// written. An unchanged one (even if invalid, e.g. hand-edited) must not block
+/// other settings, so the guard compares against what is currently saved.
+pub fn validate_calendar_change(next: &Settings, current: &Settings) -> Result<(), String> {
+    if next.journal_title_format.trim() != current.journal_title_format.trim() {
+        outl_actions::JournalTitleFormat::from_setting(&next.journal_title_format)
+            .map_err(|e| format!("[calendar] journal_title_format: {e}"))?;
+    }
+    if next.timezone.trim() != current.timezone.trim() {
+        outl_actions::validate_timezone(&next.timezone)
+            .map_err(|e| format!("[calendar] timezone: {e}"))?;
+    }
+    Ok(())
+}
+
 /// Load `config.toml` from `~/.config/outl/` and project to the
 /// flat wire shape. Missing / malformed file = defaults — the
 /// `outl-config` crate already logs the parse error.
@@ -302,6 +348,7 @@ pub fn load(_app_config_dir: &std::path::Path) -> Settings {
     // The gate's exact verdict (on-disk directive ∪ `OUTL_CONFIG_MANAGED`), so
     // the modal shows the notice for precisely the condition that blocks Save.
     s.managed = outl_config::managed();
+    s.config_path = outl_config::config_path().display().to_string();
     s
 }
 
@@ -323,16 +370,16 @@ fn restore_unmodeled_sections(cfg: &mut Config, on_disk: &Config) {
     cfg.managed = on_disk.managed;
     // The flat `Settings` carries the transport choice (the Sync panel
     // writes it), so `into()` already set `cfg.sync.transport`. It does NOT
-    // model `relay_url` or `[calendar]`, so restore those from disk in one
-    // read — otherwise saving the transport would wipe a custom relay or a
-    // hand-set timezone (and two reads could mix fields across a concurrent
-    // edit).
+    // model `relay_url`, so restore it from disk in one
+    // read — otherwise saving the transport would wipe a custom relay (and
+    // two reads could mix fields across a concurrent edit).
     cfg.sync.relay_url = on_disk.sync.relay_url.clone();
-    // The one `[calendar]` value the modal owns (`into()` set it, `None`
-    // when the field was blank) survives the restore.
-    let journal_title_format = cfg.calendar.journal_title_format.take();
-    cfg.calendar = on_disk.calendar.clone();
-    cfg.calendar.journal_title_format = journal_title_format;
+    // `[calendar]` is FULLY modelled (`journal_title_format`, `week_start`,
+    // `timezone`), so `into()` already set all three and nothing is restored:
+    // a blank field clears its key, and restoring from disk would make the
+    // modal's edits inert. The one exception is a field the user did not touch
+    // in this save: `restore_untouched_calendar` keeps its (possibly newer)
+    // on-disk value. A new `[calendar]` field must be modelled there too.
     // `[tui]` is TUI-only (`mouse_capture`, `icons`); the desktop doesn't
     // model it. Restore it so a modal save can't wipe a hand-set icon
     // style or mouse-capture toggle (the `into()` conversion leaves
@@ -372,6 +419,31 @@ fn restore_unmodeled_sections(cfg: &mut Config, on_disk: &Config) {
     cfg.telemetry = on_disk.telemetry.clone();
 }
 
+/// Keep the on-disk `[calendar]` value for every field the user did not touch.
+///
+/// The desktop holds `Settings` in memory and never re-reads `config.toml`, so
+/// a hand edit (or another surface) made while it runs is newer than the cache.
+/// A field whose incoming value equals what the backend last handed the
+/// frontend (`current`) was not changed by this save; writing it would put the
+/// stale boot-time value back over the newer one. Only a field that differs
+/// from `current` is the user's edit and is written.
+fn restore_untouched_calendar(
+    cfg: &mut Config,
+    on_disk: &Config,
+    next: &Settings,
+    current: &Settings,
+) {
+    if next.journal_title_format.trim() == current.journal_title_format.trim() {
+        cfg.calendar.journal_title_format = on_disk.calendar.journal_title_format.clone();
+    }
+    if next.week_start == current.week_start {
+        cfg.calendar.week_start = on_disk.calendar.week_start;
+    }
+    if next.timezone.trim() == current.timezone.trim() {
+        cfg.calendar.timezone = on_disk.calendar.timezone.clone();
+    }
+}
+
 /// Save the flat wire shape as `config.toml`. Same path
 /// (`~/.config/outl/config.toml`) regardless of where the OS
 /// thinks the app's config directory is.
@@ -385,253 +457,30 @@ fn restore_unmodeled_sections(cfg: &mut Config, on_disk: &Config) {
 /// the reason (path + the TOML line) up to `update_settings`, which hands
 /// it to the frontend; the Settings modal shows it in the error toast and
 /// stays open.
-pub fn save(_app_config_dir: &std::path::Path, settings: &Settings) -> anyhow::Result<()> {
+///
+/// `current` is what the backend last handed the frontend; `[calendar]` fields
+/// equal to it keep their on-disk value (see `restore_untouched_calendar`).
+/// On success `settings` is rewritten to match what landed on disk, so the
+/// cache never disagrees with the file.
+pub fn save(
+    _app_config_dir: &std::path::Path,
+    settings: &mut Settings,
+    current: &Settings,
+) -> anyhow::Result<()> {
     let mut cfg: Config = settings.clone().into();
     let on_disk = outl_config::load();
     restore_unmodeled_sections(&mut cfg, &on_disk);
-    Ok(outl_config::save(&cfg)?)
+    restore_untouched_calendar(&mut cfg, &on_disk, settings, current);
+    outl_config::save(&cfg)?;
+    settings.journal_title_format = cfg.calendar.journal_title_format.unwrap_or_default();
+    settings.week_start = week_start_str(cfg.calendar.week_start);
+    settings.timezone = cfg.calendar.timezone.unwrap_or_default();
+    Ok(())
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::path::PathBuf;
-
-    #[test]
-    fn fresh_matches_config_defaults() {
-        let s = Settings::fresh();
-        assert!(s.last_workspace.is_none());
-        assert!(
-            s.vim_mode,
-            "vim mode is on by default — outl is keyboard-first"
-        );
-        assert_eq!(s.theme, "outl-light");
-        assert_eq!(s.theme_dark, "outl");
-        assert_eq!(s.theme_mode, "auto", "auto is ThemeMode::default()");
-        assert_eq!(s.font_size, 15);
-        assert_eq!(s.sync_transport, "iroh", "P2P is the default transport");
-        assert_eq!(s.backlinks_order, "newest", "newest-first is the default");
-        assert!(
-            s.reminders_enabled,
-            "`remind::` on a block is the opt-in; the switch defaults on"
-        );
-        assert_eq!(s.reminders_quiet_hours, "");
-        assert_eq!(s.diagrams, "pele");
-    }
-
-    #[test]
-    fn missing_diagrams_on_the_wire_defaults_to_pele() {
-        let s: Settings = serde_json::from_str(r#"{"font_size": 18}"#).unwrap();
-        assert_eq!(s.diagrams, "pele");
-        assert_eq!(s.font_size, 18);
-    }
-
-    #[test]
-    fn diagrams_off_round_trips_and_unknown_stays_pele() {
-        let off = Settings {
-            diagrams: "off".into(),
-            ..Settings::fresh()
-        };
-        let cfg: Config = off.into();
-        assert_eq!(cfg.editor.diagrams, DiagramsMode::Off);
-        let back: Settings = cfg.into();
-        assert_eq!(back.diagrams, "off");
-
-        let unknown = Settings {
-            diagrams: "nope".into(),
-            ..Settings::fresh()
-        };
-        let cfg: Config = unknown.into();
-        assert_eq!(cfg.editor.diagrams, DiagramsMode::Pele);
-    }
-
-    #[test]
-    fn round_trips_via_config() {
-        let s = Settings {
-            managed: false,
-            last_workspace: Some(PathBuf::from("/tmp/ws")),
-            vim_mode: false,
-            theme: "dracula".into(),
-            theme_dark: "nord".into(),
-            theme_mode: "dark".into(),
-            font_size: 18,
-            sync_transport: "file".into(),
-            backlinks_order: "oldest".into(),
-            reminders_enabled: true,
-            reminders_quiet_hours: "22:00-07:00".into(),
-            diagrams: "off".into(),
-            journal_title_format: "MMM do, yyyy".into(),
-        };
-        let cfg: Config = s.clone().into();
-        let back: Settings = cfg.into();
-        assert_eq!(back.last_workspace, s.last_workspace);
-        assert_eq!(back.vim_mode, s.vim_mode);
-        assert_eq!(back.theme, s.theme);
-        assert_eq!(back.theme_dark, s.theme_dark);
-        assert_eq!(back.theme_mode, s.theme_mode);
-        assert_eq!(back.journal_title_format, s.journal_title_format);
-        assert_eq!(back.font_size, s.font_size);
-        assert_eq!(back.sync_transport, s.sync_transport);
-        assert_eq!(back.backlinks_order, s.backlinks_order);
-        assert_eq!(back.reminders_enabled, s.reminders_enabled);
-        assert_eq!(back.reminders_quiet_hours, s.reminders_quiet_hours);
-        assert_eq!(back.diagrams, s.diagrams);
-    }
-
-    /// Regression test for the RFC 0022 follow-up that added
-    /// `theme_dark` / `theme_mode` to the flat `Settings` DTO.
-    ///
-    /// Before this change, `preset_dark` / `mode` weren't modeled at
-    /// all, so `restore_unmodeled_sections` had to pull both back
-    /// from disk after every save — otherwise `From<Settings> for
-    /// Config` would reset them to their literal defaults (`None` /
-    /// `Auto`) and silently wipe a hand-configured pair. That old
-    /// test (`save_keeps_the_theme_pair_but_lets_the_modal_pick_the_preset`)
-    /// pinned exactly that restore.
-    ///
-    /// Now that the modal owns all three `[theme]` fields, restoring
-    /// any of them from disk would be the *opposite* bug: it would
-    /// silently discard whatever the user just picked for `theme_dark`
-    /// / `theme_mode` in the modal, making those controls appear to do
-    /// nothing. This test pins the new contract instead: a save must
-    /// carry the modal's full theme pick through untouched, while a
-    /// section the modal still doesn't model (`[calendar]`, used here
-    /// as the representative unmodelled section) is still restored
-    /// from disk.
-    #[test]
-    fn save_round_trips_the_whole_theme_pair_and_still_restores_unmodelled_sections() {
-        use outl_config::ThemeMode;
-
-        let mut on_disk = Config::default();
-        // Stale on-disk pair the modal is about to override.
-        on_disk.theme.preset = "logseq-light".into();
-        on_disk.theme.preset_dark = Some("outl".into());
-        on_disk.theme.mode = ThemeMode::Light;
-        // A hand-set value in a still-unmodelled section, distinct from
-        // the default, so a lost restore would show up as a mismatch.
-        on_disk.calendar.timezone = Some("America/Sao_Paulo".into());
-
-        let modal_settings = Settings {
-            theme: "dracula".into(),
-            theme_dark: "nord".into(),
-            theme_mode: "dark".into(),
-            ..Settings::fresh()
-        };
-        let mut cfg: Config = modal_settings.into();
-        restore_unmodeled_sections(&mut cfg, &on_disk);
-
-        assert_eq!(
-            cfg.theme.preset, "dracula",
-            "the modal's light pick must win over the stale on-disk value"
-        );
-        assert_eq!(
-            cfg.theme.preset_dark,
-            Some("nord".to_string()),
-            "the modal's dark pick must win — it is modeled now, so it must NOT be restored from disk"
-        );
-        assert_eq!(
-            cfg.theme.mode,
-            ThemeMode::Dark,
-            "the modal's mode pick must win — it is modeled now, so it must NOT be restored from disk"
-        );
-        assert_eq!(
-            cfg.calendar, on_disk.calendar,
-            "[calendar] is still unmodelled by Settings and must still be restored from disk"
-        );
-    }
-
-    /// Regression pin for the `[tui]` section.
-    ///
-    /// The `into()` conversion hardcodes `TuiCfg::default()`, whose
-    /// `icons` is `Emoji`, and the desktop never models `[tui]`. Without
-    /// a restore line in `restore_unmodeled_sections`, every settings
-    /// save silently rewrote a hand-set `icons = "nerd-font"` (and
-    /// `mouse_capture`) back to the defaults — the exact loss the
-    /// `[calendar]` / `[backup]` restores exist to prevent, and worse
-    /// here because the default reads as the user's own opt-in.
-    #[test]
-    fn save_restores_the_sections_the_desktop_never_models() {
-        use outl_config::TuiIconStyle;
-
-        let mut on_disk = Config::default();
-        on_disk.tui.icons = TuiIconStyle::NerdFont;
-        on_disk.tui.mouse_capture = true;
-        on_disk.snapshot.enabled = false;
-        on_disk.snapshot.op_threshold = 500;
-        on_disk.storage.lru_cap = 5_000;
-        // The consent flag, and the one whose default is the opposite of
-        // what the user asked for.
-        on_disk.telemetry.enabled = false;
-
-        let mut cfg: Config = Settings::fresh().into();
-        assert_eq!(
-            cfg.tui,
-            outl_config::TuiCfg::default(),
-            "into() must leave [tui] at defaults — the modal does not model it"
-        );
-        restore_unmodeled_sections(&mut cfg, &on_disk);
-
-        assert_eq!(
-            cfg.tui, on_disk.tui,
-            "[tui] is unmodelled by Settings and must be restored from disk — \
-             dropping it wipes the user's icon style and mouse-capture opt-in"
-        );
-        assert_eq!(
-            cfg.snapshot, on_disk.snapshot,
-            "[snapshot] is unmodelled by Settings and must be restored from disk — \
-             dropping it silently flips the boot-cache policy back to the defaults"
-        );
-        assert_eq!(
-            cfg.storage, on_disk.storage,
-            "[storage] is unmodelled by Settings and must be restored from disk — \
-             dropping it silently flips the op-log LRU cap back to the default"
-        );
-        assert_eq!(
-            cfg.telemetry, on_disk.telemetry,
-            "[telemetry] is the crash-reporting consent flag and must be restored \
-             from disk — `TelemetryCfg::default()` is ON, so dropping this line \
-             turns every unrelated Settings save into an opt-in the user never \
-             gave (RFC 0377). The comment above `restore_unmodeled_sections` says \
-             not to model the field instead; this assertion is what makes that \
-             comment fail loudly rather than quietly"
-        );
-    }
-
-    #[test]
-    fn from_config_projects_the_managed_flag() {
-        let cfg = Config {
-            managed: true,
-            ..Config::default()
-        };
-        let s: Settings = cfg.into();
-        assert!(
-            s.managed,
-            "the on-disk `managed` directive must reach the DTO"
-        );
-    }
-
-    /// The `managed` field on the flat `Settings` is display-only. A save
-    /// restores it from disk, so a DTO that arrived with `managed = false`
-    /// (the frontend never sends `true` — Save is disabled while managed) can
-    /// never clear a home-manager directive out from under its owner.
-    #[test]
-    fn a_save_never_clears_an_on_disk_managed_directive() {
-        let on_disk = Config {
-            managed: true,
-            ..Config::default()
-        };
-        let mut cfg: Config = Settings {
-            managed: false,
-            ..Settings::fresh()
-        }
-        .into();
-        restore_unmodeled_sections(&mut cfg, &on_disk);
-        assert!(
-            cfg.managed,
-            "a settings save must keep the owner's `managed` directive set"
-        );
-    }
-}
+#[path = "settings_tests.rs"]
+mod tests;
 
 #[cfg(test)]
 #[path = "settings_format_tests.rs"]

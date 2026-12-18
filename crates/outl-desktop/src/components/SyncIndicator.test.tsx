@@ -46,6 +46,8 @@ afterEach(() => {
   dispose = undefined;
   vi.clearAllMocks();
   setAppState("settingsOpen", false);
+  setAppState("settingsSection", "appearance");
+  setAppState("syncOnlineCount", null);
   setAppState("lastError", null);
   document.body.innerHTML = "";
 });
@@ -136,6 +138,21 @@ describe("SyncIndicator", () => {
     const btn = mount();
     btn.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
     expect(appState.settingsOpen).toBe(true);
+    expect(appState.settingsSection).toBe("sync");
     expect(syncNow).not.toHaveBeenCalled();
+  });
+
+  it("publishes the online count for the Settings sidebar, null until probed", async () => {
+    let answer!: (v: unknown) => void;
+    peerStatus.mockReturnValue(new Promise((r) => (answer = r)));
+    mount();
+    await flush();
+    expect(appState.syncOnlineCount).toBeNull();
+    answer([
+      { node_id: "a", alias: null, online: true, rtt_ms: 1, pending_ops: 0 },
+      { node_id: "b", alias: null, online: false, rtt_ms: null, pending_ops: 0 },
+    ]);
+    await flush();
+    expect(appState.syncOnlineCount).toBe(1);
   });
 });

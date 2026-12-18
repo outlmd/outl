@@ -39,5 +39,6 @@
     {"why": "no month", "pattern": "yyyy-dd"},
     {"why": "unclosed quote", "pattern": "yyyy-MM-dd 'open"},
     {"why": "unquoted letters", "pattern": "yyyy-MM-dd at noon"}
-  ]
+  ],
+  "presets": ["", "MMM do, yyyy", "MMMM d, yyyy", "EEEE, MMM d, yyyy", "dd/MM/yyyy"]
 }

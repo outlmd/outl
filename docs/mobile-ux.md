@@ -596,9 +596,9 @@ Taps are still counted the moment they happen; MFU just gets to act on the count
 
 ### Locking the order (`SettingsSheet`)
 
-The header's gear opens `components/SettingsSheet.tsx`, mobile's first **preferences** surface (every other sheet shows workspace content).
-It opens on **Devices and sync**, which is how pairing is reached by name: the sync dot's press-and-hold does the same thing faster, and a gesture alone left the feature looking absent to anyone who went looking for it.
-It carries two toolbar controls: "Lock button order", which freezes the row the user has today, and "Reset button order", which forgets the MFU counts.
+The header's gear opens `components/SettingsSheet.tsx`, mobile's **preferences** screen (every sheet beside it shows workspace content).
+It is a full-screen page whose first group is **Sync & Workspace**, with **Devices & Sync** on top, which is how pairing is reached by name: the sync dot's press-and-hold does the same thing faster, and a gesture alone left the feature looking absent to anyone who went looking for it.
+The toolbar controls sit in their own **Keyboard Toolbar** group: "Lock Button Order", which freezes the row the user has today, and "Reset Button Order", which forgets the MFU counts.
 Reset re-freezes on the cold-start order when the bar is locked — a locked bar renders its snapshot, so wiping the counts alone would change nothing on screen, and the user asked for the default back, not to be unlocked.
 
 Both are **per-device UI state in `localStorage`**, never the op log: two devices disagreeing about their own toolbar layout is not a conflict to reconcile (root `CLAUDE.md` invariant 7).

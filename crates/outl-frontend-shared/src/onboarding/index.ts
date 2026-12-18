@@ -98,6 +98,14 @@ export const CRASH_REPORTS_SETTING = {
     "That is how a crash on a device we do not have gets fixed. " +
     "Your notes are never included — no page titles, no block text, no file paths, and no account, because there isn't one.",
   /**
+   * The one-sentence form for a list footer (mobile). Same claim as
+   * `body`, so it still names every exclusion: a short footer must not
+   * become a weaker promise.
+   */
+  summary:
+    "Sends the error, where it happened, your OS and app version on a crash. " +
+    "Never your notes, titles, file paths or an account.",
+  /**
    * Shown in place of {@link CRASH_REPORTS_SETTING.body} when the client
    * could not read or write the flag.
    *

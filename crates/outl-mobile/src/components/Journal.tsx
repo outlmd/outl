@@ -1508,7 +1508,7 @@ export function Journal() {
         onClose={() => setSettingsOpen(false)}
         onOpenDevices={() => setDevicesOpen(true)}
         onOpenTrash={() => setTrashOpen(true)}
-        onOpenGuide={() => setGuideOpen(true)}
+        onOpenGuide={() => setGuideOpen(true)} peers={peers()}
       />
 
       <GuideSheet open={guideOpen()} onClose={() => setGuideOpen(false)} />

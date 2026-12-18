@@ -682,11 +682,11 @@ Block text is not chrome: it takes `DesktopSettings.font_size`, and the files th
 The `typography` tokens in the front matter follow the same split.
 `body` is the mobile page default (17px, 1.4, `crates/outl-mobile/src/styles.css:321-322`), and it keeps that name because other tokens reference `{typography.body.fontFamily}`.
 The `desktop-chrome`, `desktop-chrome-secondary` and `desktop-chrome-tertiary` tokens are the three chrome sizes (13, 11 and 10px, `crates/outl-desktop/src/styles.css:98-100`), `desktop-page-title` is `PageHeader.tsx:139` (24px, 600, 1.2, -0.011em) and `palette-input` is `Picker.tsx:234` (15px).
-`mobile-page-title` is `JournalHeader.tsx` (`text-body`, 17px, semibold), `mobile-title2` is the sheet titles (22px, `TasksSheet.tsx:64`) and `mobile-title1` is the Devices title (28px, `devices/TitleRow.tsx:17`); mobile sizes multiply by `--outl-type-scale`, so the front matter shows the scale at 1.
+`mobile-page-title` is `JournalHeader.tsx` (`text-body`, 17px, semibold), `mobile-title2` is the sheet titles (22px, `TasksSheet.tsx:64`) and `mobile-title1` is the Devices title (28px, `devices/TitleRow.tsx:17`); `text-large-title` (34px) is the Settings page title (`SettingsSheet.tsx:281`), the one place the scale tops out; mobile sizes multiply by `--outl-type-scale`, so the front matter shows the scale at 1.
 `block-inline` carries a line height only, `--outl-block-leading: 1.5` (`@outl/shared/polish/styles.css:18`), because no code sets a desktop block font size.
 
 Mobile type follows the system text size.
-A size is one of the tokens named after the iOS text styles: `micro` 10, `caption2` 11, `caption1` 12, `footnote` 13, `code` 14, `subheadline` 15, `callout` 16, `body` 17, `title2` 22, `title1` 28, each multiplied by `--outl-type-scale`.
+A size is one of the tokens named after the iOS text styles: `micro` 10, `caption2` 11, `caption1` 12, `footnote` 13, `code` 14, `subheadline` 15, `callout` 16, `body` 17, `title2` 22, `title1` 28, `large-title` 34, each multiplied by `--outl-type-scale`.
 A pixel size in a class is a size the user's Settings cannot reach, so `text-[Npx]` is banned on mobile (`lib/text-scale.css.test.ts`).
 Content scales from 0.82 to 2.0, and chrome with a fixed set of controls (`.outl-chrome-type`) stops at 1.3, the way UIKit bars do.
 A row that holds text takes `min-h-*`, so a larger size wraps instead of clipping.
@@ -887,10 +887,15 @@ much they admit about what is under them, not how high they float:
 |---|---|---|
 | Edge-to-edge, translucent | `rounded-t-2xl bg-(--color-outl-bg)/85` (or `/90`), `backdrop-blur-2xl backdrop-saturate-150`, `shadow-2xl` | `Calendar`, `DevicesSheet`, `HistorySheet`, `PageSwitcher`, `TasksSheet` — full-height browsing surfaces, where the blurred outline behind says "you are still on that page" |
 | Edge-to-edge, opaque | `rounded-t-2xl bg-(--color-outl-bg-elev)` | `CaptureSheet`, `PluginSheet` — you are typing into this, so nothing behind it should move |
-| Inset card | `mx-3 mb-2 rounded-2xl bg-(--color-outl-bg-elev)/95 shadow-[var(--shadow-capsule)] backdrop-blur-2xl` | `SettingsSheet`, `TemplateSheet`, `RemindersSheet`, `PropertiesSheet` — short lists; the 12px side gutter is what makes a card read as a card instead of a truncated sheet |
+| Inset card | `mx-3 mb-2 rounded-2xl bg-(--color-outl-bg-elev)/95 shadow-[var(--shadow-capsule)] backdrop-blur-2xl` | `TemplateSheet`, `RemindersSheet`, `PropertiesSheet` — short lists; the 12px side gutter is what makes a card read as a card instead of a truncated sheet |
 
-The inset-card container string is byte-identical across its four, and each pairs with a detached
+The inset-card container string is byte-identical across its three, and each pairs with a detached
 `mx-3 rounded-2xl` action row below it, iOS action-sheet style.
+
+A fourth shape is not a sheet at all: the **full-screen page**, `fixed inset-0 z-[55] flex flex-col bg-(--color-outl-bg)` with `outl-fade-in` (`SettingsSheet.tsx:242`).
+It is opaque, has no radius and no shadow, and covers the header and the bottom bar, because it is a destination and not a detour.
+Only `SettingsSheet` uses it, since it is the one surface holding preferences rather than workspace content.
+Its subpages (Background Sync, Journal Title, Diagrams) push inside it with `outl-slide-in` rather than stacking another sheet.
 
 **Every shape is bounded by the screen, and its rows scroll.**
 A sheet is `position: fixed` against `bottom-0`, so its height is its content's and nothing scrolls it.
@@ -976,6 +981,9 @@ Everything in that file is under 200ms and touches only `opacity` and `transform
 drop-target highlight can reflow the outline. That is the rule the shared curve exists to encode; mobile's
 two springs are allowed to overshoot because a sheet is a surface arriving, not text moving.
 
+`.outl-slide-in` (`crates/outl-mobile/src/styles.css:111-124`) sits beside `.outl-sheet-up` and is the subpage push of the Settings page: `translateX(24%)` to `0` with opacity `0` to `1`, 360ms on `--ease-spring-out`.
+It moves only `transform` and `opacity`, and `prefers-reduced-motion` sets `animation: none` on it, so a subpage simply appears.
+
 Durations, measured: press 80ms transform / 120ms opacity, row-chrome fade and drop-target 120ms, unfold
 and focus-mode fade 180ms, fade-in 200ms, sheet drag-release 220ms, toast 320ms, sheet 360ms, saved-mark
 400ms, sync-dot settle 420ms, skeleton loop 1400ms.
@@ -1030,7 +1038,8 @@ A hover background is kept only on a row that is a list item picked by pointing:
 Nothing a hover changes may change a row's height.
 
 **Selected is the theme accent.**
-The open page in the sidebar, the highlighted row of a list, the day being viewed and a toggle that is on all paint with `--color-selected` / `--color-selected-fg`.
+The open page in the sidebar, the highlighted row of a list, the day being viewed and, on desktop, a toggle that is on all paint with `--color-selected` / `--color-selected-fg`.
+Mobile's `IosToggle` is the exception, because an iOS switch is the system's own shape and paints `accent`.
 They are aliases of the theme's `accent` / `accent_fg` and resolve to nothing else.
 The system `AccentColor` is refused on purpose: WKWebView knows it and WebView2 and WebKitGTK may not, so one name would paint two colours across platforms and the theme would stop deciding what selected looks like (invariant 13).
 A list row takes a 20% wash of it and keeps its text colours.
@@ -1182,6 +1191,15 @@ Status and transient: `ErrorToast`, `NoticeToast` (what an operation *did*, neve
 The chords are `<HelpOverlay />`'s (`?`) and the error row is `ErrorToast`'s, which is why mounting it now would be a second owner of a surface that already has one.
 Its only caller is `lib/shortcuts.mode.test.tsx`, which renders it as the sole probe for `detectMode`.
 
+`SettingsModal` is a two-pane preferences window, not a dialog card.
+It is 880 by 620, bounded by the viewport (the width exception is recorded under the dialog widths in [Responsive](#responsive-behavior)), and splits into a 260px sidebar (`settings/SettingsNav.tsx`) and a pane.
+The sidebar opens with a caps `SETTINGS` label in `chrome-tertiary` and lists Appearance, Editor, Journal & Calendar, Reminders, Workspace, Sync and Privacy, then a hairline and a Plugins row that hands off to the plugin screen, then Close with its `Esc` hint.
+The current section is `bg-selected/20` with `aria-current="page"`, and the Sync row carries an `N online` pill that is **hidden at zero** and while the count is unknown.
+Each pane opens with its section title and a one-line subtitle (`settings/sections.ts`, the single list), then `SettingsCard`s of `SettingsRow`s: label and hint left, control right.
+The controls are `Toggle`, `Segmented` (Auto / Monday / Sunday for the week start), text fields and, for the journal title format, preset chips that show the chosen preset in `selected` beside a live preview.
+The footer is fixed: the `config.toml` path in mono on the left, **Cancel** and **Save changes** on the right, the latter an `accent` button.
+Every control lives in `settings/controls.tsx`, so a pane never spells its own toggle.
+
 `SettingsModal` owns the entire `[theme]` triple — mode selector plus a picker per side — and each change
 reinstalls the draft pair through `installTheme`, so the preview is the real thing rather than an approximation.
 Cancel reinstalls the configuration captured when the modal opened.
@@ -1197,8 +1215,10 @@ edit textarea (`BlockTextarea`); `BlockContextMenu`, `PullToRefresh` and `Skelet
 Keyboard-adjacent: `KeyboardToolbar`, `KeyboardAccessory`, `SuggesterStrip`, `SelectionToolbar`.
 Bottom sheets, each reserving the safe-area inset: `CaptureSheet`, `TasksSheet`, `PageSwitcher`,
 `HistorySheet`, `DevicesSheet`, `RemindersSheet`, `PropertiesSheet`, `TemplateSheet`, `PluginSheet`, and
-`SettingsSheet` — the newest, and the only one holding preferences rather than workspace content, which is
-why it is the one with a navigation row (`Devices and sync`) handing off to `DevicesSheet`.
+`SettingsSheet`, which is no longer a bottom sheet but the full-screen page described under the sheet shapes: the only surface holding preferences rather than workspace content, which is why it has navigation rows (`Devices & Sync` handing off to `DevicesSheet`, and pushed subpages).
+Its parts live in `components/settings/`, and `ios-list.tsx` is the one owner of the iOS Settings primitives: `InsetGroup` (an inset grouped list with an optional caps header), `GroupFooter` (a short `caption1` explanation under a group), `NavRow` (label, current value and a chevron), `ActionRow` (accent text, no chevron), `CheckRow` (a picker choice with a check), `IosToggle` and `SwitchRow` (the 51 by 31 switch and the row that owns its `role="switch"`), `DoneButton` (top right, accent, semibold) and `SubpageHeader` (a back chevron, a centred title and Done).
+The page title is `text-large-title`, the groups are Sync & Workspace, Journal & Editor, Keyboard Toolbar and Privacy & Help, and rows are 44px minimum with a label left and a value or switch right.
+Background Sync (`BackgroundSyncSection`, whose row shows the last run), Journal Title (`JournalTitlePage`) and Diagrams (`DiagramsPage`) are subpages.
 Plus `Calendar`, `Onboarding`, `ConfirmDialog` / `JournalDeleteDialogs`, `Toast`, `SyncDot`,
 `BacklinksSection`, `PluginFence` / `PluginViewOverlay`.
 
@@ -1289,9 +1309,11 @@ Alpha washes are here because the front matter cannot write them.
 | Chip (`pill`) | pressed | `active:opacity-60` | `MarkdownInline.tsx:432,465` |
 | Property chip | hover | `opacity-70`, then `hover:opacity-100` | `BlockBody.tsx:179`, `PageHeader.tsx:234` |
 | Mobile `.outl-press` | pressed | `scale(0.96)` and `opacity: 0.7`; under reduced motion only the opacity remains. Used by `BottomBar` alone | `crates/outl-mobile/src/styles.css:147-173` |
-| Mobile rows and text buttons | pressed | no `hover:` anywhere; `active:opacity-50` to `-70`, `active:bg-(--color-outl-border)/20` to `/40` | `SettingsSheet.tsx:243`, `Calendar.tsx:176`, `JournalChrome.tsx:137` |
+| Mobile rows and text buttons | pressed | no `hover:` anywhere; `active:opacity-50` to `-70`, `active:bg-(--color-outl-border)/20` to `/40` | `settings/ios-list.tsx:26`, `Calendar.tsx:176`, `JournalChrome.tsx:137` |
 | Bottom bar tab | current | `aria-current="page"` with accent text, others `fg_dim` | `BottomBar.tsx:44-50` |
-| Toggle (`IosToggle`) | on, off | track `accent` with the knob at 22px; track `border` with the knob at 2px | `SettingsSheet.tsx:434-448` |
+| Toggle (`IosToggle`) | on, off | track `accent` with the knob at 22px; track `border` with the knob at 2px | `settings/ios-list.tsx:186-203` |
+| Desktop toggle (`Toggle`) | on, off | track `--color-selected` with a `selected_fg` knob at 18px; track `fg/20` with an `fg/70` knob at 2px, so on desktop a toggle that is on paints the selection colour (`role="switch"`), while mobile's `IosToggle` keeps `accent`, iOS's own switch | `settings/controls.tsx:69-100` |
+| Desktop segmented control (`Segmented`) | selected | `bg-(--color-selected)/25` on the chosen segment | `settings/controls.tsx:103-133` |
 | Week strip day | selected, today | selected is `accent` fill with `accent_fg` text; today is an accent number with no ring | `WeekStrip.tsx:85-116` |
 | Mobile calendar day | selected, today | `accent` fill, `accent_fg`, `font-semibold`; today is accent text plus a dot | `Calendar.tsx:235-262` |
 | Toast | error, success | `destructive/95` with `destructive_fg`; `accent/95` with `accent_fg`. There is no info tone | `Toast.tsx:14,119-122` |
@@ -1384,7 +1406,7 @@ so nobody has to rediscover them, and so nobody cites one as precedent.
 | mobile `styles.css` `button, input, textarea` | `font-family` / `font-size: inherit`, unlayered | **Deliberate, with a cost.** They defeat `text-[16px]` on a button the same way the deleted `color: inherit` defeated every text colour. Changing them is a typography decision across the whole app; see the case above before "fixing" them. |
 | `@outl/shared/trust/styles.css` | 6 hex literals, all as `var()` fallbacks (`var(--color-outl-accent, #3b82f6)`, `var(--color-outl-destructive, #c0392b)`) | Same shape as `index.html`, so the same standing; the fallback never wins while a client is themed. Worth noting the hexes are off-brand (Tailwind blue-500, a flat-UI red), so a surface that *did* fall through would not look like outl. |
 | `@outl/shared/trust/styles.css` `.outl-merge-undo` | was `var(--outl-border, #ccc)`, now `var(--color-outl-border)` (line 84) | **Fixed, kept as a record of the gap.** `--outl-border` was defined nowhere, so the Undo button drew a `#ccc` border on every preset. It escaped both token guards because they only reverse-map `--color-outl-*`, and `--outl-border` was missing the `color-` segment; that blind spot is still there. |
-| mobile `bg-white` | the two toggle knobs (`SettingsSheet`, `RemindersSheet`), the QR card in `DevicesSheet`, the `Toast` action button's `bg-white/20` | The QR card is the same quiet-zone rule as above. The knobs and the toast overlay are a named colour standing in for a role — `accent_fg` is what a knob on an accent track wants, and the toast already paints `destructive_fg` next to its white button. |
+| mobile `bg-white` | the two toggle knobs (`IosToggle` in `settings/ios-list.tsx:197`, `RemindersSheet.tsx:238`), the QR card in `DevicesSheet`, the `Toast` action button's `bg-white/20` | The QR card is the same quiet-zone rule as above. The knobs and the toast overlay are a named colour standing in for a role — `accent_fg` is what a knob on an accent track wants, and the toast already paints `destructive_fg` next to its white button. |
 | `ErrorToast.tsx` | uses `--color-outl-status-message-fg`, absent from both `@theme` blocks | The utility resolves; only the first painted frame is unstyled. Same shape as the `ref-link` incident above. |
 | `@outl/shared/plugins/styles.css` | 13 lines of raw `rgb()`: red, slate and green status washes, blue (`rgb(59 130 246 / …)`) hover and focus, black hairlines | **Not deliberate, not yet moved.** A plugin's settings panel paints its error box, badges and button hover in the same fixed hues on every preset, where `destructive` and `accent` are the roles they stand in for. |
 | `@outl/shared/peers/styles.css` | 21 lines of raw `rgb()` besides the QR's `#fff`: the slate, green and red status dots, the teal, green, red and amber sync-state pills, red remove hover, black hairlines | **Not deliberate, not yet moved.** The peer list's online and offline dots are green and red, where `status.ts` paints the same two states `accent_alt` and `warn`, so one fact has two colours. |
@@ -1408,8 +1430,9 @@ What exists instead is fluid sizing, and the effective breakpoint is *which clie
 | Desktop | 1280 by 800 on open, minimum 800 by 600, resizable | the sidebar is a grid column of `minmax(0, 220px)` or `0`, toggled and never dragged; the page column is `max-w-3xl` and centred; dialogs keep a fixed width capped by `vw` | `crates/outl-desktop/src-tauri/tauri.conf.json:15-21`, `AppShell.tsx:483-492`, `OutlineView.tsx:552` |
 | Mobile | 390 by 844 on open, no minimum declared | one column; panels are bottom sheets bounded by `dvh`; all four orientations on iPhone and iPad (`TARGETED_DEVICE_FAMILY = "1,2"`); Android declares no `screenOrientation` | `crates/outl-mobile/src-tauri/tauri.conf.json:15-17`, `crates/outl-mobile/src-tauri/gen/apple/outl-mobile_iOS/Info.plist:65-70`, `crates/outl-mobile/src-tauri/gen/android/app/src/main/AndroidManifest.xml:18` |
 
-Desktop dialog widths, all with a viewport cap: the shell, quick switcher and quick capture are `w-[520px] max-w-[90vw]`, settings `w-[480px] max-w-[90vw]`, the plugin marketplace `w-[620px] max-w-[92vw]`, the reminders, trash, tasks and history panels `w-[680px] max-w-[92vw]` and the help overlay `w-[720px] max-w-[92vw]`.
-At the 800px minimum the widest of them, 720px, is under its 92vw cap of 736px, so no dialog shrinks.
+Desktop dialog widths, all with a viewport cap: the shell, quick switcher and quick capture are `w-[520px] max-w-[90vw]`, the plugin marketplace `w-[620px] max-w-[92vw]`, the reminders, trash, tasks and history panels `w-[680px] max-w-[92vw]` and the help overlay `w-[720px] max-w-[92vw]`.
+The **settings window is the named exception**: `h-[620px] w-[880px]` bounded by `max-h-[calc(100vh-2rem)]` and `max-w-[calc(100vw-2rem)]` (`SettingsModal.tsx:53`), because it holds a 260px sidebar beside a pane and no longer a single column, and it shrinks inside the 800 by 600 minimum window instead of overflowing it.
+At the 800px minimum the widest of the others, 720px, is under its 92vw cap of 736px, so no dialog shrinks.
 A toast is `max-w-sm` and onboarding `max-w-md`.
 The find bar sits one row below the top-right buttons so that a narrow window never covers them (`docs/desktop-ux.md:351`).
 The sidebar width appears only as that `220px` literal and its comment; neither `docs/desktop-ux.md` nor `docs/mobile-ux.md` states it.
@@ -1545,7 +1568,7 @@ backups on iOS — is [`UX.md` → What each client can do](UX.md#what-each-clie
 ## Accessibility
 
 - **Reduced motion** is honoured in all three stylesheets that animate, not just mobile's. Mobile sets
-  `animation: none` on `.outl-fade-in`, `.outl-sheet-up`, `.outl-toast-in` and `.outl-skeleton`, drops the
+  `animation: none` on `.outl-fade-in`, `.outl-sheet-up`, `.outl-slide-in`, `.outl-toast-in` and `.outl-skeleton`, drops the
   press `transform`, and keeps an 80ms opacity transition so a tap still confirms itself. The desktop drops
   the `.outl-row-chrome` fade but keeps the reveal, because the chevron still has to appear. `@outl/shared/polish`
   drops `.outl-unfold`, `.outl-sync-settle` and the tips-card entrance, plus every focus-mode transition.

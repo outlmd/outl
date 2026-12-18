@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-import { formatJournalTitle, journalSlugToDate } from "./index";
+import { formatJournalTitle, JOURNAL_TITLE_PRESETS, journalSlugToDate } from "./index";
 
 interface FormatCase {
   why: string;
@@ -19,7 +19,11 @@ interface FormatCase {
 }
 
 const here = dirname(fileURLToPath(import.meta.url));
-const fixture: { format: FormatCase[]; invalid: { why: string; pattern: string }[] } =
+const fixture: {
+  format: FormatCase[];
+  invalid: { why: string; pattern: string }[];
+  presets: string[];
+} =
   JSON.parse(
     readFileSync(
       join(here, "../../../outl-actions/tests/fixtures/journal_title_cases.json"),
@@ -45,5 +49,11 @@ describe("formatJournalTitle parity with outl_actions::journal_title_format", ()
     for (const c of fixture.invalid) {
       expect(() => formatJournalTitle(c.pattern, date)).not.toThrow();
     }
+  });
+});
+
+describe("JOURNAL_TITLE_PRESETS mirrors outl_actions::JOURNAL_TITLE_PRESETS", () => {
+  it("offers the presets the Rust owner lists, in its order", () => {
+    expect([...JOURNAL_TITLE_PRESETS]).toEqual(fixture.presets);
   });
 });

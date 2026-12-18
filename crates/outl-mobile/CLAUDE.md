@@ -308,7 +308,7 @@ That scroll is not CSS overflow (measured: `scrollTop` 384 with `scrollHeight ==
 
 A webview ignores Dynamic Type and Android's font scale, so `OutlTextScale.swift` (`UIFontMetrics(.body).scaledValue(for: 17) / 17`, re-pushed on `UIContentSizeCategory.didChangeNotification`) and `OutlTextScale.kt` (`applyDimension(SP, 17)` over DIP, re-pushed from `MainActivity.onConfigurationChanged`) send the ratio through the `TextScale` bridge.
 `src/lib/text-scale.ts` writes `--outl-type-scale` (clamped 0.82..2.0) and `--outl-chrome-scale` (capped at 1.3) on `:root`.
-Every size is a type token from `styles.css`'s `@theme inline` block (`text-micro` 10 through `text-title1` 28, named after the iOS text styles), and `text-[Npx]` fails `lib/text-scale.css.test.ts`.
+Every size is a type token from `styles.css`'s `@theme inline` block (`text-micro` 10 through `text-large-title` 34 (with `text-title1` at 28), named after the iOS text styles), and `text-[Npx]` fails `lib/text-scale.css.test.ts`.
 Fixed-width chrome (bottom bar, journal header, week strip, sheet headers) adds `.outl-chrome-type`, and a row that holds text uses `min-h-*`, never `h-*`.
 **On Android, `webView.settings.textZoom = 100` and `fontScale` in `configChanges` ship with the bridge or not at all**: without the first the text grows twice, without the second a size change reloads the page.
 

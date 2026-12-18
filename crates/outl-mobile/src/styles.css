@@ -74,6 +74,7 @@
   --text-body: calc(17px * var(--outl-type-scale));
   --text-title2: calc(22px * var(--outl-type-scale));
   --text-title1: calc(28px * var(--outl-type-scale));
+  --text-large-title: calc(34px * var(--outl-type-scale));
 }
 
 @keyframes outl-spin {
@@ -103,6 +104,23 @@
 
 .outl-sheet-up {
   animation: outl-sheet-up 360ms var(--ease-spring-out);
+}
+
+/* A pushed settings page arriving from the right, like a UINavigationController
+   push. Transform and opacity only, so nothing reflows. */
+@keyframes outl-slide-in {
+  from {
+    transform: translateX(24%);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+.outl-slide-in {
+  animation: outl-slide-in 360ms var(--ease-spring-out);
 }
 
 @keyframes outl-toast-in {
@@ -161,6 +179,7 @@
 @media (prefers-reduced-motion: reduce) {
   .outl-fade-in,
   .outl-sheet-up,
+  .outl-slide-in,
   .outl-toast-in,
   .outl-skeleton {
     animation: none;

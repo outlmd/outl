@@ -165,8 +165,8 @@ See [Nix & home-manager](nix.md#declarative-config) for the module wiring.
 
 | Field | Type | Default | Read by | Effect |
 |---|---|---|---|---|
-| `timezone` | IANA name | _none_ (OS local) | desktop, TUI, mobile, CLI | The zone the journal date and status-line clock resolve in. See [RFC 0107](rfcs/0107-page-identity.md). |
-| `week_start` | `"monday"` \| `"sunday"` | _unset_ (desktop/TUI Monday, mobile Sunday) | desktop, TUI, mobile | Which day the mini-calendar grid and its weekday header start on (issue #94). A pure display preference — never an Op, never converges between devices. |
+| `timezone` | IANA name | _none_ (OS local) | desktop, TUI, mobile, CLI | The zone the journal date and status-line clock resolve in. See [RFC 0107](rfcs/0107-page-identity.md). The desktop Settings modal (Journal & Calendar) edits it: a changed name that is not a known zone is refused on save, and the new zone applies the next time outl starts. |
+| `week_start` | `"monday"` \| `"sunday"` | _unset_ (desktop/TUI Monday, mobile Sunday) | desktop, TUI, mobile | Which day the mini-calendar grid and its weekday header start on (issue #94). A pure display preference — never an Op, never converges between devices. The desktop Settings modal (Journal & Calendar) edits it, and the sidebar mini-calendar and date picker repaint at once. |
 | `journal_title_format` | pattern | _unset_ (journal dates draw as today, `YYYY-MM-DD` in refs) | desktop, TUI, mobile | How a journal's date is **shown**, in the [pattern syntax below](#journal_title_format-patterns). Display only, like `week_start`: never an Op, the journal file stays `journals/YYYY-MM-DD.md`, no `title::` is written, and a ref is stored as `[[YYYY-MM-DD]]`. An invalid pattern is logged as a warning and ignored. The desktop Settings modal and the mobile Settings sheet edit it. A change there applies at once, and a pattern that does not validate is refused there. Typing a ref in this format is not rewritten to the stored form yet. |
 
 ##### `journal_title_format` patterns

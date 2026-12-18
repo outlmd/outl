@@ -49,16 +49,36 @@ pub fn init(tz: Option<&str>) {
     let _ = CONFIGURED_TZ.set(resolve(tz));
 }
 
-/// Parse a configured timezone string into a [`Tz`].
+/// Why a `[calendar] timezone` value is not usable.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum TimezoneError {
+    /// The name is not in the IANA database `chrono-tz` ships.
+    #[error("unknown timezone `{0}`")]
+    Unknown(String),
+}
+
+/// The one parse of a `[calendar] timezone` value, shared by boot ([`init`])
+/// and the settings save, so the two cannot disagree about what is valid.
 ///
-/// `None`/empty/whitespace → `None` (use OS local). An unknown name →
-/// `None` plus a `warn!`, so the clock falls back rather than failing.
+/// Blank or whitespace is `Ok(None)` (use the OS local zone); an unknown name
+/// is an error carrying the trimmed name.
+pub fn validate_timezone(raw: &str) -> Result<Option<Tz>, TimezoneError> {
+    let name = raw.trim();
+    if name.is_empty() {
+        return Ok(None);
+    }
+    name.parse::<Tz>()
+        .map(Some)
+        .map_err(|_| TimezoneError::Unknown(name.to_owned()))
+}
+
+/// Boot-time reading: an unknown name is logged and treated as unset, so a
+/// typo degrades to OS local instead of failing the launch.
 fn resolve(tz: Option<&str>) -> Option<Tz> {
-    let name = tz.map(str::trim).filter(|s| !s.is_empty())?;
-    match name.parse::<Tz>() {
-        Ok(tz) => Some(tz),
-        Err(_) => {
-            tracing::warn!("unknown [calendar] timezone {name:?} in config; using OS local time");
+    match validate_timezone(tz.unwrap_or_default()) {
+        Ok(tz) => tz,
+        Err(e) => {
+            tracing::warn!("{e} in [calendar] config; using OS local time");
             None
         }
     }
@@ -122,6 +142,24 @@ mod tests {
     fn resolve_unknown_name_falls_back_to_none() {
         // A typo must not crash the clock — it degrades to OS local.
         assert_eq!(resolve(Some("Mars/Phobos")), None);
+    }
+
+    #[test]
+    fn validate_timezone_accepts_blank_and_known_names() {
+        assert_eq!(validate_timezone(""), Ok(None));
+        assert_eq!(validate_timezone("  \t "), Ok(None));
+        assert_eq!(
+            validate_timezone("America/Sao_Paulo"),
+            Ok(Some(Tz::America__Sao_Paulo))
+        );
+        assert_eq!(validate_timezone("  UTC "), Ok(Some(Tz::UTC)));
+    }
+
+    #[test]
+    fn validate_timezone_refuses_an_unknown_name_with_its_trimmed_text() {
+        let err = validate_timezone(" Foo/Bar ").unwrap_err();
+        assert_eq!(err, TimezoneError::Unknown("Foo/Bar".into()));
+        assert_eq!(err.to_string(), "unknown timezone `Foo/Bar`");
     }
 
     #[test]
