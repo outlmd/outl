@@ -70,6 +70,17 @@ describe("crash-reporting settings copy", () => {
     expect(body).toContain("file paths");
   });
 
+  it("keeps the promises in the short footer form too", () => {
+    const summary = CRASH_REPORTS_SETTING.summary.toLowerCase();
+    expect(summary).toContain("crash");
+    expect(summary).toContain("never");
+    for (const excluded of ["notes", "titles", "file paths", "account"]) {
+      expect(summary).toContain(excluded);
+    }
+    expect(summary).not.toContain("\u2014");
+    expect(summary.length).toBeLessThan(CRASH_REPORTS_SETTING.body.length);
+  });
+
   it("passes the nudge rules the rest of outl's user-facing copy does", () => {
     // Over 20 characters, and it names what the user gets rather than
     // apologising or reaching for developer words (RFC 0377 section 6).

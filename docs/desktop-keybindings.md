@@ -90,7 +90,7 @@ On a journal with no zoom (and the preference on) the desktop shows a stream of 
 ### Keyboard reach for the chrome — `lib/keyboard-reach.ts`
 
 Everything the mouse can hit, the keyboard reaches without a chord to memorise.
-`rovingKeydown` is the roving-focus handler every toolbar and panel list wires as `onKeyDown` (Sidebar, ChromeToggleBar, SettingsModal, and the Reminders / Tasks / Timeline / Trash / Marketplace panels).
+`rovingKeydown` is the roving-focus handler every toolbar and panel list wires as `onKeyDown` (Sidebar, ChromeToggleBar, the Settings sidebar and pane body, and the Reminders / Tasks / Timeline / Trash / Marketplace panels).
 `cycleRegion` is what `F6` / `Shift+F6` walk, over the elements marked `data-outl-region`.
 The catalog does carry `F6` / `Shift+F6` as `CycleRegionFocus` (Normal mode, `defaults/panels.rs`), because the TUI moves focus between its outline and sidebar with them.
 The desktop's row is `Native`: this listener does the work in every mode, the dispatcher resolves the chord to an action with no handler on purpose, and `nudgeFor` stays quiet for `native` (`shortcuts.native.test.ts`).

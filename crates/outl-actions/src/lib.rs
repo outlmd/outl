@@ -144,6 +144,7 @@ pub use block::{
 };
 pub use block_refs::{block_ref_backlinks, block_ref_counts};
 pub use clipboard::{copy_markdown, copy_markdown_nodes};
+pub use clock::{validate_timezone, TimezoneError};
 pub use collapsed::{set_block_collapsed, toggle_block_collapsed, unfold_ancestors};
 pub use commit::{commit_page, CommitHooks};
 pub use dates::{
@@ -175,6 +176,7 @@ pub use journal_stream::{
 };
 pub use journal_title_format::{
     journal_ref_label, journal_title_display, JournalTitleFormat, JournalTitleFormatError,
+    JOURNAL_TITLE_PRESETS,
 };
 pub use merge_pages::{merge_pages, MergeReport, PropertyConflict};
 pub use namespace::{descendants as namespace_descendants, NamespaceChild};

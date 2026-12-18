@@ -181,6 +181,19 @@ export interface Settings {
    * not validate.
    */
   journal_title_format: string;
+  /**
+   * `[calendar] week_start`: `""` is Auto (each surface keeps its historical
+   * first day), otherwise `"monday"` or `"sunday"`. Applies live.
+   */
+  week_start: string;
+  /**
+   * `[calendar] timezone`: `""` is the OS local zone, otherwise an IANA name.
+   * The backend refuses an unknown changed name on save; it applies the next
+   * time outl starts.
+   */
+  timezone: string;
+  /** Absolute path of `config.toml`. Display-only: a save ignores it. */
+  config_path: string;
 }
 
 // `Palette`, `listThemes` and `getTheme` moved to `@outl/shared` (RFC 0022,

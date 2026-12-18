@@ -53,6 +53,11 @@ const read = (file: string) => readFileSync(join(DIR, file), "utf8");
  *   landscape the keyboard is taller than the cap, so the rows (the
  *   field among them) had no height left. The bound adds the keyboard
  *   back and stops the top at the status bar.
+ * - `full-screen` — the page is the viewport (`fixed inset-0`), so there
+ *   is no card to bound, and its rows live in an `ios-scroll` region
+ *   beside a fixed bar. It carries neither `outl-sheet-up` nor
+ *   `justify-end`, which is why the "accounted for" scan below cannot
+ *   find it: the table names it by hand.
  * - `fixed-content` — nothing inside can grow, so there is no height to
  *   bound. Needs a reason, and the reason has to be checkable.
  */
@@ -62,6 +67,7 @@ type Bound =
   | "top-anchored"
   | "vh-cap"
   | "keyboard-dvh"
+  | "full-screen"
   | "fixed-content";
 
 interface Sheet {
@@ -76,7 +82,7 @@ interface Sheet {
 
 const SHEETS: Sheet[] = [
   { file: "BlockContextMenu.tsx", bound: "dvh" },
-  { file: "SettingsSheet.tsx", bound: "dvh" },
+  { file: "SettingsSheet.tsx", bound: "full-screen", marker: "fixed inset-0" },
   { file: "RemindersSheet.tsx", bound: "dvh" },
   { file: "PropertiesSheet.tsx", bound: "dvh" },
   { file: "TemplateSheet.tsx", bound: "dvh" },
@@ -125,6 +131,7 @@ const CHECKS: Record<Bound, RegExp> = {
   "viewport-calc": /"max-height":\s*"calc\(100dvh/,
   "top-anchored": /\btop:/,
   "vh-cap": /max-h-\[\d+vh\]/,
+  "full-screen": /fixed inset-0/,
   "keyboard-dvh": /"max-height":\s*keyboardAwareMaxHeight\(keyboardInset\(\)/,
   // Pinned by the reason below, not by an attribute.
   "fixed-content": /.^/,

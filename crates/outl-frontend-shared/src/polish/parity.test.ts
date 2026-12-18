@@ -71,9 +71,9 @@ describe("crash-reporting disclosure", () => {
   });
 
   it("both GUI clients read the shared Settings copy", () => {
-    expect(read("outl-desktop/src/components/SettingsModal.tsx")).toContain(
-      "CRASH_REPORTS_SETTING",
-    );
+    expect(
+      read("outl-desktop/src/components/settings/PrivacyPane.tsx"),
+    ).toContain("CRASH_REPORTS_SETTING");
     expect(read("outl-mobile/src/components/SettingsSheet.tsx")).toContain(
       "CRASH_REPORTS_SETTING",
     );

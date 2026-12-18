@@ -27,6 +27,21 @@ export function peersOnline(
 }
 
 /**
+ * How many paired peers answered the last probe, for an "N online" label.
+ *
+ * Same input and same test as {@link peersOnline} (`online === true`), so
+ * the count and the dot cannot disagree: `peersOnlineCount(s) > 0` is
+ * exactly `peersOnline(s)`. A caller that has not probed yet holds `null`
+ * and must not call this, since 0 would claim a measurement nobody took.
+ */
+export function peersOnlineCount(
+  statuses: readonly PeerStatusDto[] | ReadonlyMap<string, PeerStatusDto>,
+): number {
+  const list = statuses instanceof Map ? [...statuses.values()] : (statuses as readonly PeerStatusDto[]);
+  return list.filter((s) => s.online === true).length;
+}
+
+/**
  * What a peer still has to receive from this device, as a short label.
  * `null` before the first exchange this session: the panel shows nothing
  * rather than a number nobody measured.

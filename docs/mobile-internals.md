@@ -146,11 +146,18 @@ scope, the `[[` picker) and `lib/properties.test.ts`.
 
 The header capsule's gear opens `components/SettingsSheet.tsx`.
 It is the client's **only** preferences screen: every other sheet here (`DevicesSheet`, `TemplateSheet`, `RemindersSheet`, `PropertiesSheet`) shows workspace content, which is why the toolbar lock ([#271](https://github.com/outlmd/outl/issues/271)) had nowhere to live before it.
-Its first three rows are the exception, and all are navigation rather than preferences.
-**Devices and sync** hands over to `<DevicesSheet />`, closing this sheet first since this one is `z-[55]` and that one `z-50`.
-**Trash** hands over to `<TrashSheet />` the same way, the way back for a block deleted on any device ([#455](https://github.com/outlmd/outl/issues/455)).
-**What's what** re-opens `<GuideSheet />`, the chrome walkthrough that otherwise only appears once per device ([#574](https://github.com/outlmd/outl/issues/574)).
-It is here because pairing otherwise had no name anywhere on the phone — the sync dot's press-and-hold is a gesture nothing announces, and a user looking for P2P looks where the desktop keeps it, in Settings.
+
+**It is a full-screen page, not a card** (issue 739): `fixed inset-0 z-[55]` with its own `ios-scroll` region, a fixed bar with **Done** top right and a large title ("Settings", `text-large-title`) under it.
+The file kept its name from when it was a bottom sheet.
+There is no router: a local `page` signal (`root`, `background-sync`, `journal-title`, `diagrams`) swaps the body, a pushed page slides in with `.outl-slide-in` (transform and opacity only, switched off under reduced motion), and the signal resets to `root` on every open.
+The rows are the primitives in `components/settings/ios-list.tsx` (`InsetGroup`, `NavRow`, `ActionRow`, `SwitchRow`, `CheckRow`, `SubpageHeader`); the screen decides what a tap does and which haptic goes with it (light on a switch, selection on a picker, none on plain navigation).
+`sheets.bounded.test.ts` accounts for it with the `full-screen` bound, since it carries neither `outl-sheet-up` nor `justify-end`.
+
+Three rows are navigation to another surface, and each closes this screen *first*, since it sits at `z-[55]` and they sit at other levels (`z-50` for Devices and Trash, `z-[57]` for the guide):
+**Devices & Sync** hands over to `<DevicesSheet />` and shows "N online" from the `peers` prop, which is the journal's own poll handed down (`null` until probed, shown as nothing, never "0 online"; a second `peerStatus()` would be a full workspace load, root invariant 15).
+**Trash** hands over to `<TrashSheet />`, the way back for a block deleted on any device ([#455](https://github.com/outlmd/outl/issues/455)).
+**What's What** re-opens `<GuideSheet />`, the chrome walkthrough that otherwise only appears once per device ([#574](https://github.com/outlmd/outl/issues/574)).
+Pairing is here because it otherwise had no name anywhere on the phone: the sync dot's press-and-hold is a gesture nothing announces, and a user looking for P2P looks where the desktop keeps it, in Settings.
 The gesture stays as the shortcut.
 
 Two rules govern what may go in it:
@@ -163,19 +170,21 @@ Two rules govern what may go in it:
 It is a property of the person, which is why it belongs in a config file that follows them to the next device.
 And the phone has to offer it at all: reporting is on by default and there is no `outl` binary on iOS, so this row is a mobile user's only opt-out (`Capability::CrashReportingOptOut`).
 The writer is `outl_tauri_shared::commands::telemetry::set_telemetry_enabled`, the wrappers are `@outl/shared/api/telemetry`, and the words are `CRASH_REPORTS_SETTING` in `@outl/shared/onboarding` — identical to the desktop's, because the same claim goes to Apple and Google.
-The switch moves only on the command's reply, like `RemindersSheet`'s; a read or write that fails says so in the row instead of falling back to the default, since the default is *on* and a guess would tell someone who opted out that they had not.
+The switch moves only on the command's reply, like `RemindersSheet`'s; a read or write that fails says so in the group footer instead of falling back to the default, since the default is *on* and a guess would tell someone who opted out that they had not.
 This row is the opt-out, not the disclosure: the strip that tells an unasking user at all is `<CrashReportsNotice />` from `@outl/shared/polish`, mounted by `App.tsx` **inside the onboarded branch** so it never stacks on the first-run flow, and lifted clear of `BottomBar` by `--outl-notice-offset` in this client's `styles.css` (RFC 0377 section 6).
 
-**Background sync is the one section that only reports.**
-It lists the last 20 background windows the app ran, newest first: start time, duration, kind, outcome, whether the window had to start the transport itself, and peers reached, ops received and ops sent, which read as unavailable when the transport never came up.
+**Background Sync is the one page that only reports.**
+The row shows when the last window ran (nothing while the read is in flight, "None yet" when empty), and its subpage lists the last 20 background windows the app ran, newest first: start time, duration, kind, outcome, whether the window had to start the transport itself, and peers reached, ops received and ops sent, which read as unavailable when the transport never came up.
 Before any window has run it says "No background window has run yet.".
 It reads them through `bg_sync_windows`, a mobile-only command hand-written in `commands/bg_windows.rs`, like `outl_sync_now`.
 The log is per-device state and nothing else: `bg-sync-windows.json` sits next to `identity.key` in the app's local data dir, **outside** the workspace, so it never syncs and never touches the op log (invariant 7, the first rule above).
 Who writes an entry, what each outcome means and how to check one on a device: [`ios-platform.md` → The window log](ios-platform.md#the-window-log).
 
-**The sheet is mounted for the app's lifetime, not per open** — `<Show>` gates its markup, and `Journal` renders it unconditionally. So state it reads out of a store goes in a `createEffect` guarded on `props.open`, the way `TemplateSheet` and `RemindersSheet` already do. A plain `createSignal(readSomething())` in the body reads once, at app start, and then quietly shows a stale value forever.
+**The screen is mounted for the app's lifetime, not per open** — `<Show>` gates its markup, and `Journal` renders it unconditionally. So state it reads out of a store goes in a `createEffect` guarded on `props.open`, the way `TemplateSheet` and `RemindersSheet` already do, and the body of that effect runs `untrack`ed: a write to `diagramsMode()` inside it would otherwise re-run it and throw the user back to the root page. A plain `createSignal(readSomething())` in the body reads once, at app start, and then quietly shows a stale value forever.
 
-**A preference this sheet writes has to be readable by whoever acts on it.** The toolbar lock's first version stored the counts it derives from in `UserDefaults` on the iOS side, where this sheet — which is web on both platforms — could not see them: Lock froze a cold-start row instead of the user's, and Reset was a no-op. Before adding a setting, check that the surface which consumes it reads the same store this sheet writes.
+**The Journal Title page does not save optimistically.** A preset or a custom pattern goes through `saveJournalTitleFormat`; only after the backend accepts it does the app-wide label and the checkmark move, and a refusal is said inline (`role="alert"`) beside the field. Diagrams is the opposite: it moves at once and swallows a failed write.
+
+**A preference this screen writes has to be readable by whoever acts on it.** The toolbar lock's first version stored the counts it derives from in `UserDefaults` on the iOS side, where this sheet — which is web on both platforms — could not see them: Lock froze a cold-start row instead of the user's, and Reset was a no-op. Before adding a setting, check that the surface which consumes it reads the same store this sheet writes.
 
 Toolbar behaviour it controls (lock, reset, and why the row now only reshuffles between editing sessions): [`docs/mobile-ux.md` → Keyboard accessory bar](mobile-ux.md#keyboard-accessory-bar-android-web-bar--ios-native-bar).
 

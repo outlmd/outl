@@ -66,6 +66,7 @@ function mount(open: () => boolean) {
         onOpenDevices={() => {}}
         onOpenGuide={() => {}}
         onOpenTrash={() => {}}
+        peers={null}
       />
     ),
     host,
@@ -74,39 +75,44 @@ function mount(open: () => boolean) {
 
 const text = () => document.body.textContent ?? "";
 
+const row = () =>
+  [...document.body.querySelectorAll("button")].find((b) =>
+    b.textContent?.includes("Background Sync"),
+  ) as HTMLButtonElement;
+
 describe("SettingsSheet background sync", () => {
-  it("lists the windows it read, between Sync and Editor", async () => {
+  it("shows the last run on the row and the windows on the subpage", async () => {
     bg.list.mockResolvedValue([WINDOW]);
     mount(() => true);
     await settle();
 
+    expect(row().textContent).toMatch(/ago|just now|unknown time/);
+    // The windows are one push away, not on the root.
+    expect(text()).not.toContain("1 peer · ↓12 ↑0");
+    row().click();
     expect(text()).toContain("Synced");
     expect(text()).toContain("1 peer · ↓12 ↑0");
-    const sync = text().indexOf("Devices and sync");
-    const section = text().indexOf("Background sync");
-    const editor = text().indexOf("Diagrams");
-    expect(sync).toBeGreaterThan(-1);
-    expect(section).toBeGreaterThan(sync);
-    expect(editor).toBeGreaterThan(section);
   });
 
-  it("says nothing was run once the read came back empty", async () => {
+  it("says none yet on the row, and nothing was run on the subpage, once the read came back empty", async () => {
     bg.list.mockResolvedValue([]);
     mount(() => true);
     await settle();
+    expect(row().textContent).toContain("None yet");
+    row().click();
     expect(text()).toContain("No background window has run yet.");
   });
 
-  it("says nothing at all about windows while the read is in flight", () => {
+  it("claims nothing while the read is in flight", () => {
     bg.list.mockReturnValue(new Promise(() => {}));
     mount(() => true);
-    expect(text()).not.toContain("Background sync");
+    expect(row().textContent).toBe("Background Sync");
+    row().click();
     expect(text()).not.toContain("No background window has run yet.");
-    // The rest of the sheet does not wait for it.
-    expect(text()).toContain("Devices and sync");
+    expect(text()).not.toContain("Synced");
   });
 
-  it("reads again on every open, not once at mount", async () => {
+  it("reads again on every open, not once at mount, and never while closed", async () => {
     bg.list.mockResolvedValueOnce([]).mockResolvedValueOnce([WINDOW]);
     const [open, setOpen] = createSignal(false);
     mount(open);
@@ -115,13 +121,20 @@ describe("SettingsSheet background sync", () => {
     setOpen(true);
     await settle();
     expect(bg.list).toHaveBeenCalledTimes(1);
-    expect(text()).toContain("No background window has run yet.");
+    expect(row().textContent).toContain("None yet");
 
     setOpen(false);
     setOpen(true);
     await settle();
     expect(bg.list).toHaveBeenCalledTimes(2);
-    expect(text()).toContain("Synced");
-    expect(text()).not.toContain("No background window has run yet.");
+    expect(row().textContent).not.toContain("None yet");
+  });
+
+  it("reads once for the row and the subpage together", async () => {
+    bg.list.mockResolvedValue([WINDOW]);
+    mount(() => true);
+    await settle();
+    row().click();
+    expect(bg.list).toHaveBeenCalledTimes(1);
   });
 });

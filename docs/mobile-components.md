@@ -34,7 +34,7 @@ User-facing behaviour lives in [`mobile.md`](mobile.md); the rules a contributor
 | Properties and page history | `PropertiesSheet.tsx`, `HistorySheet.tsx` | [mobile-internals.md](mobile-internals.md#properties-key-value--the-sheet-issue-13) |
 | Trash, restore a deleted block | `TrashSheet.tsx`, `commands/trash.rs` | [client-page-lifecycle.md](client-page-lifecycle.md) |
 | Pairing, devices, export | `DevicesSheet.tsx`, `commands/peers.rs` | [mobile-internals.md → Peer / device management](mobile-internals.md#peer--device-management-outl_peer_list--outl_peer_remove) |
-| Settings | `SettingsSheet.tsx` | [mobile-internals.md → Settings](mobile-internals.md#settings-settingssheettsx--the-first-preferences-surface) |
+| Settings (full-screen page, pushed subpages; primitives in `settings/ios-list.tsx`) | `SettingsSheet.tsx` | [mobile-internals.md → Settings](mobile-internals.md#settings-settingssheettsx--the-first-preferences-surface) |
 | First run | `Onboarding.tsx`, `GuideSheet.tsx`, `lib/chrome-tour.ts` | [mobile-internals.md → First-run onboarding](mobile-internals.md#first-run-onboarding) |
 | Plugins | `PluginSheet.tsx`, `PluginViewOverlay.tsx`, `PluginFence.tsx` | [mobile-internals.md → Plugins](mobile-internals.md#plugins) |
 | Templates | `TemplateSheet.tsx` | [mobile-ux.md → Insert template](mobile-ux.md#insert-template-structural-templates) |

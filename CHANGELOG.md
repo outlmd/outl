@@ -64,6 +64,11 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Changed
 
+- **Settings is a two-pane window on the desktop and a full-screen page on mobile.**
+  The desktop groups its settings into sections and can now set `[calendar] week_start` and `timezone`, which lived only in `config.toml`.
+  A timezone change applies the next time outl opens.
+  Saving writes only the calendar values you changed, so an edit to `config.toml` made while the app is open is kept.
+  On mobile, Background Sync, Journal Title and Diagrams open as their own pages ([Desktop settings](docs/desktop-settings.md), [#739](https://github.com/outlmd/outl/issues/739)).
 - **Opening a page on the desktop no longer rebuilds the whole workspace index up to four times.**
   Resolving embeds and block refs, block search, the open-tasks list, journal days and copying a block ref each re-read every page (about 0.8 s on a 3,474-page graph).
   They now share one index that is re-checked against the files on disk, about 25 ms when nothing changed.

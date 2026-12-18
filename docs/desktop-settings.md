@@ -114,8 +114,12 @@ A one-time notice about this appears in the app on first launch.
 | Backlinks direction (newest or oldest first) | The direction button in the "Linked from" header on any page. It is saved in the workspace and follows you to your other devices |
 | Sidebar | `Cmd/Ctrl+Shift+E`. Starts hidden on every launch |
 | Focus mode | `Cmd/Ctrl+Shift+F`. Remembered on this device |
-| Time zone, snapshot policy, asset size cap, backups, relay URL | `config.toml`, see [Configuration](config.md) |
+| Snapshot policy, asset size cap, backups, relay URL | `config.toml`, see [Configuration](config.md) |
 | Plugins | The plugin browser in the top bar |
 | Recent pages | Remembered per device, not synced |
+
+Week start and time zone live in the modal, under Journal & Calendar.
+Week start applies at once.
+A time zone applies the next time outl starts, and a name that is not a known zone is refused when you save.
 
 Keys the modal does not show are preserved when you press Save.

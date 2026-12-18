@@ -551,12 +551,22 @@ with the uncapped count beside them.
 Tapping one opens its page zoomed into that task.
 
 The header's gear opens the one surface on this client that shows **preferences** rather than workspace
-content, and it opens on **Devices and sync** — which is how pairing is reachable *by name*.
+content, as a full-screen Settings page in the shape of iOS Settings: a large title, **Done** at the top right, and inset groups of rows with the label on the left and a value or a switch on the right.
+Its first group is **Sync & Workspace**, with **Devices & Sync** on top, which is how pairing is reachable *by name*.
 Press-and-hold on the sync dot gets there faster and is still there, but a feature whose only entrance is a
 gesture reads as absent to anyone who went looking for it, which is a key that does nothing wearing a
 different disguise.
-Feature-by-feature behaviour, including what that sheet's two toolbar controls do, is in
+A row with a chevron pushes a subpage, with Back to return: **Background Sync** (its row shows when it last ran), **Journal Title** and **Diagrams**.
+A group that needs a sentence of explanation carries it as a short footer under the group, not inside the row.
+Feature-by-feature behaviour, including what that page's two toolbar controls do, is in
 [`docs/mobile-ux.md` → Locking the order](docs/mobile-ux.md#locking-the-order-settingssheet).
+
+**On the desktop** Settings is a two-pane window, a sidebar of sections beside one pane at a time, with the config file's path, **Cancel** and **Save changes** in a fixed footer.
+Right-clicking the sync dot opens it **on the Sync section**, so the answer to "why is it not syncing" is one gesture from the dot.
+A theme or diagram change applies live while the window is open, and the journal title format shows today's title as it is typed.
+`Esc` or **Cancel** puts back what was on disk (the theme, the diagram mode and every unsaved edit), so a preview is never a decision.
+Only **Save changes** commits.
+The visual shape is in [`DESIGN.md` → Floating and full-pane surfaces](DESIGN.md#components).
 
 ### Making a block and typing in it
 

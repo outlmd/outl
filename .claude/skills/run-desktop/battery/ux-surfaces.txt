@@ -21,6 +21,18 @@ crates/outl-desktop/src/components/TasksPanel.tsx
 crates/outl-desktop/src/components/TimelinePanel.tsx
 crates/outl-desktop/src/components/HelpOverlay.tsx
 crates/outl-desktop/src/components/SettingsModal.tsx
+crates/outl-desktop/src/components/settings/settings-state.ts
+crates/outl-desktop/src/components/settings/controls.tsx
+crates/outl-desktop/src/components/settings/nav-icons.tsx
+crates/outl-desktop/src/components/settings/sections.ts
+crates/outl-desktop/src/components/settings/SettingsNav.tsx
+crates/outl-desktop/src/components/settings/AppearancePane.tsx
+crates/outl-desktop/src/components/settings/EditorPane.tsx
+crates/outl-desktop/src/components/settings/JournalPane.tsx
+crates/outl-desktop/src/components/settings/RemindersPane.tsx
+crates/outl-desktop/src/components/settings/WorkspacePane.tsx
+crates/outl-desktop/src/components/settings/SyncPane.tsx
+crates/outl-desktop/src/components/settings/PrivacyPane.tsx
 crates/outl-desktop/src/components/ChromeToggleBar.tsx
 # The stylesheet, which can move any of the above from a distance.
 crates/outl-desktop/src/styles.css

@@ -1,4 +1,4 @@
-import { createSignal, onCleanup, onMount } from "solid-js";
+import { createEffect, createSignal, onCleanup, onMount } from "solid-js";
 
 import type { PeerStatusDto } from "@outl/shared/api/types";
 import {
@@ -9,6 +9,7 @@ import {
 import {
   SyncDot,
   peersAfterFailedProbe,
+  peersOnlineCount,
   syncState,
   syncStateLabel,
 } from "@outl/shared/peers";
@@ -46,6 +47,13 @@ export function SyncIndicator() {
   const [lastSynced, setLastSynced] = createSignal<number | null>(null);
   // Ticks the "2 min ago" text forward while the tooltip may be read.
   const [now, setNow] = createSignal(Date.now());
+
+  // Lifted to the store so the Settings sidebar can say "N online"
+  // without a second `peerStatus()` of its own (invariant 15).
+  createEffect(() => {
+    const p = peers();
+    setAppState("syncOnlineCount", p === null ? null : peersOnlineCount(p));
+  });
 
   async function refresh() {
     try {
@@ -117,7 +125,7 @@ export function SyncIndicator() {
       onMouseEnter={() => setNow(Date.now())}
       onClick={() => void syncNowFromDot()}
       // `lib/context-menu-guard.ts` already keeps the webview's menu off.
-      onContextMenu={() => setAppState("settingsOpen", true)}
+      onContextMenu={() => setAppState({ settingsSection: "sync", settingsOpen: true })}
       class="flex h-8 w-8 items-center justify-center rounded-full transition-colors active:bg-(--color-outl-border)/40"
     >
       <SyncDot state={state()} />

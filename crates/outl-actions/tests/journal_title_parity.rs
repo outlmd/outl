@@ -16,6 +16,7 @@ use serde::Deserialize;
 struct Fixture {
     format: Vec<FormatCase>,
     invalid: Vec<InvalidCase>,
+    presets: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -67,6 +68,21 @@ fn invalid_cases_are_refused() {
             "{}: {:?} should be refused",
             c.why,
             c.pattern
+        );
+    }
+}
+
+#[test]
+fn presets_match_the_fixture_and_every_one_is_valid() {
+    let presets = fixture().presets;
+    assert_eq!(presets, outl_actions::JOURNAL_TITLE_PRESETS);
+    for p in &presets {
+        let parsed = JournalTitleFormat::from_setting(p)
+            .unwrap_or_else(|e| panic!("preset {p:?} is invalid: {e}"));
+        assert_eq!(
+            parsed.is_none(),
+            p.is_empty(),
+            "only the blank preset is unset"
         );
     }
 }

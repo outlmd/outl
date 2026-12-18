@@ -259,7 +259,7 @@ export function SyncPanel() {
   });
 
   return (
-    <div class="space-y-3 border-t border-(--color-outl-fg)/10 pt-4">
+    <div class="space-y-3">
       <div class="flex items-center justify-between">
         <div>
           <div class="flex items-center gap-1.5 text-chrome font-medium">

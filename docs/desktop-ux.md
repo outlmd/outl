@@ -613,6 +613,17 @@ How it opens, what each gesture does and what it costs: [Desktop graph view](des
 
 ## Settings modal
 
+The window is a two-pane preferences screen, 880x620 and centred (bounded by the viewport), with `bg_elev` on the window only.
+The left sidebar lists **Appearance, Editor, Journal & Calendar, Reminders, Workspace, Sync** (with an "N online" pill once the sync dot has probed, and nothing before that) and **Privacy**.
+Below a divider, **Plugins** closes Settings through the same path as Cancel and opens the plugin screen.
+Only the active pane renders; the section lives in `appState.settingsSection` and survives a close, so `Cmd+,` reopens where you left off.
+The sync dot's right-click sets it to `"sync"` before opening, which is what "Settings → Sync" means.
+The footer carries the `config.toml` path, Cancel and **Save changes**.
+Theme and diagram previews revert on the open-to-closed transition unless a save just committed, so Esc, the backdrop, Cancel, the gear and `Cmd+,` all behave the same.
+
+The code is split by job: `components/SettingsModal.tsx` is the shell, `components/settings/settings-state.ts` owns the draft, previews, telemetry and save, `settings/controls.tsx` holds the toggle, segmented control and card / row, `settings/SettingsNav.tsx` the sidebar, and one `settings/*Pane.tsx` per section.
+The "N online" count is published to `appState.syncOnlineCount` by `SyncIndicator`, which already polls, so the sidebar adds no `peerStatus()` call.
+
 Settings are stored through `outl-config` at the shared global config path (`~/.config/outl/config.toml` on macOS and Linux, the platform config directory on Windows).
 What the modal exchanges with the backend is a flat JSON DTO from `src-tauri/src/settings.rs::Settings`:
 
@@ -630,7 +641,10 @@ What the modal exchanges with the backend is a flat JSON DTO from `src-tauri/src
   "reminders_enabled": true,   // OS notifications for remind:: on this device
   "reminders_quiet_hours": "",  // "22:00-07:00", or "" for none
   "journal_title_format": "",  // [calendar] journal_title_format. "" = YYYY-MM-DD. Display only; a changed pattern that does not validate is refused on Save.
-  "diagrams": "pele"  // "pele" (default) | "off". Mermaid fences. Mobile writes the same key.
+  "diagrams": "pele",  // "pele" (default) | "off". Mermaid fences. Mobile writes the same key.
+  "week_start": "",    // [calendar] week_start. "" = Auto (each surface keeps its usual first day) | "monday" | "sunday". Applies live: the modal updates appState.workspace.week_start after Save.
+  "timezone": "",      // [calendar] timezone. "" = OS local, else an IANA name. A changed value that is unknown is refused on Save; it applies the next time outl starts (the clock is first-call-wins).
+  "config_path": "/Users/me/.config/outl/config.toml"  // display-only, filled by load, never written back
 }
 ```
 

@@ -111,6 +111,9 @@ export function createMockBackend(ws = new MockWorkspace(), today = new Date()) 
     reminders_quiet_hours: "",
     diagrams: "pele",
     journal_title_format: "",
+    week_start: "",
+    timezone: "",
+    config_path: "~/.config/outl/config.toml",
   };
 
   const page = (args: Args) => {
@@ -246,7 +249,7 @@ export function createMockBackend(ws = new MockWorkspace(), today = new Date()) 
     current_workspace: () => settings.last_workspace,
     workspace_stats: () => ({ blocks: [...ws.walk()].length, ops: 0, actor: "mock", storage_root: settings.last_workspace, ready: true, week_start: "monday", journal_title_format: "MMM do, yyyy" }),
     get_settings: () => settings,
-    update_settings: (a) => Object.assign(settings, a.next),
+    update_settings: (a) => Object.assign(settings, a.next, { config_path: settings.config_path }),
     get_theme_config: () => ({ preset: settings.theme, preset_dark: settings.theme_dark, mode: settings.theme_mode }),
     get_theme: (a) => palette(a.name ?? settings.theme),
     list_themes: () => palettes.map((p) => p.name),

@@ -36,6 +36,7 @@ const TOKENS: Record<string, number> = {
   body: 17,
   title2: 22,
   title1: 28,
+  "large-title": 34,
 };
 
 describe("type tokens", () => {

@@ -10,6 +10,7 @@
  */
 import { focusSubtree } from "@outl/shared/outline";
 import { createSavedMarks } from "@outl/shared/trust";
+import type { SettingsSection } from "../components/settings/sections";
 import { createSignal } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 
@@ -279,6 +280,19 @@ export interface AppStateShape {
   /** Settings modal open state. `Cmd/Ctrl+,` toggles. */
   settingsOpen: boolean;
   /**
+   * The pane the Settings window shows. Survives a close, so `Cmd+,`
+   * reopens where the user left; the sync dot's right-click sets it to
+   * `"sync"` before opening.
+   */
+  settingsSection: SettingsSection;
+  /**
+   * How many paired peers answered the sync dot's last probe, for the
+   * Settings sidebar's "N online". `null` until the first probe lands:
+   * 0 would claim a measurement nobody took. Published by
+   * `SyncIndicator`, which already polls, so the sidebar adds no probe.
+   */
+  syncOnlineCount: number | null;
+  /**
    * Plugin palette open state. Lists every command contributed by a
    * loaded plugin (`outl_plugins::PluginHost::commands`) and runs the
    * picked one. Opened from the `⧉` button in `<ChromeToggleBar />`;
@@ -406,6 +420,8 @@ const [state, setState] = createStore<AppStateShape>({
   pageAction: null,
   pageListRevision: 0,
   settingsOpen: false,
+  settingsSection: "appearance",
+  syncOnlineCount: null,
   marketplaceOpen: false,
   helpOpen: false,
   remindersOpen: false,

@@ -57,7 +57,11 @@ describe("<BackgroundSyncSection />", () => {
   it("names itself and says what it is for", () => {
     mount([]);
     const text = document.body.textContent ?? "";
-    expect(text).toContain("Background sync");
+    // The page title is the screen's header; the section names itself for
+    // assistive tech.
+    expect(
+      document.body.querySelector("section")?.getAttribute("aria-label"),
+    ).toBe("Background sync");
     expect(text).toContain(
       "What the system let outl do while the app was closed.",
     );

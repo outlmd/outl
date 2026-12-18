@@ -185,7 +185,7 @@ The Files app does not list outl's storage, so to read those files, sync to a co
 
 ### I cannot find the setting for an `outl.toml` option
 
-The phone has no terminal, and its Settings sheet has only the rows listed in [mobile.md](mobile.md#settings).
+The phone has no terminal, and its Settings screen has only the rows listed in [mobile.md](mobile.md#settings).
 An option without a row there is not reachable from the phone today.
 The full option list is [`config.md`](config.md).
 

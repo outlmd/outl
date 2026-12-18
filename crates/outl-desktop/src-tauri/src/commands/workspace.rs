@@ -95,7 +95,9 @@ pub(crate) fn set_workspace(
     {
         let mut s = state.settings.lock();
         s.last_workspace = Some(path.clone());
-        if let Err(e) = settings::save(&state.app_config_dir, &s) {
+        // Nothing calendar-related changed here, so `current` is the cache itself.
+        let current = s.clone();
+        if let Err(e) = settings::save(&state.app_config_dir, &mut s, &current) {
             warn!("could not persist last_workspace: {e}");
         }
     }
@@ -248,21 +250,25 @@ pub(crate) fn update_settings(
     state: State<'_, AppState>,
 ) -> Result<Settings, String> {
     let mut guard = state.settings.lock();
-    // A changed format is checked before anything is written. An unchanged
-    // one (even if invalid, e.g. hand-edited) must not block other settings.
-    let format_changed = next.journal_title_format.trim() != guard.journal_title_format.trim();
-    if format_changed {
-        outl_actions::JournalTitleFormat::from_setting(&next.journal_title_format)
-            .map_err(|e| format!("[calendar] journal_title_format: {e}"))?;
-    }
-    // `managed` is not client-editable: pin it to the gate's authoritative
-    // verdict so a save can't clear the notice out of app state, and so the
-    // reply the frontend rehydrates from carries the real flag.
+    // A changed value is checked before anything is written (see
+    // `validate_calendar_change`).
+    settings::validate_calendar_change(&next, &guard)?;
+    let current = guard.clone();
+    // `managed` and `config_path` are not client-editable: pin them to the
+    // backend's verdicts so a save can't clear the notice out of app state, and
+    // so the reply the frontend rehydrates from carries the real values.
     let mut next = next;
     next.managed = outl_config::managed();
+    next.config_path = guard.config_path.clone();
     *guard = next;
-    settings::save(&state.app_config_dir, &guard).map_err(|e| format!("save settings: {e}"))?;
-    if format_changed {
+    settings::save(&state.app_config_dir, &mut guard, &current)
+        .map_err(|e| format!("save settings: {e}"))?;
+    // Cheap and always: the wire value is a plain string, and `workspace_stats`
+    // must never bring the boot value back after a save.
+    state.calendar.lock().week_start = settings::parse_week_start(&guard.week_start);
+    // Compared after the save: a field kept from disk can differ from the cache
+    // even when the user did not touch it.
+    if guard.journal_title_format.trim() != current.journal_title_format.trim() {
         // `from_config` is the checked read (and drops an invalid pattern
         // with a warning), the same one boot uses.
         state.calendar.lock().journal_title_format = outl_actions::JournalTitleFormat::from_config(

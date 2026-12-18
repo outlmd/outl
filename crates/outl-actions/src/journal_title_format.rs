@@ -41,6 +41,18 @@ use chrono::{Datelike, NaiveDate};
 
 use crate::dates::{iso_date_from_slug, journal_title};
 
+/// The patterns the settings screens offer as one-tap choices; `""` is
+/// "unset" (the plain `YYYY-MM-DD`). Declared mirror:
+/// `JOURNAL_TITLE_PRESETS` in `@outl/shared/journal`, both pinned by the
+/// `presets` key of `tests/fixtures/journal_title_cases.json`.
+pub const JOURNAL_TITLE_PRESETS: &[&str] = &[
+    "",
+    "MMM do, yyyy",
+    "MMMM d, yyyy",
+    "EEEE, MMM d, yyyy",
+    "dd/MM/yyyy",
+];
+
 /// Why a pattern is not a usable `journal_title_format`.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum JournalTitleFormatError {
