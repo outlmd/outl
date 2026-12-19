@@ -118,9 +118,14 @@ test("a compression bomb is refused by the output ceiling", () => {
   // payload expands to 32 MB — minutes of inflating on the plugin
   // interpreter, and a buffer the mobile client gets killed for. Only a cap
   // on the *output* stops it, and nothing else in the suite covers that.
+  //
+  // 16 MB, not 32: 32 MB of zeros deflates to a hair over the input ceiling
+  // with bun 1.5's zlib (32775 bytes), so the payload was refused on input
+  // and never reached the output cap this test exists for. 16 MB is still
+  // 64 times `MAX_SCENE_BYTES`.
   const bomb = concatBuffers(
     Buffer.from(JSON.stringify(null)),
-    Buffer.alloc(32 * 1024 * 1024, 0),
+    Buffer.alloc(16 * 1024 * 1024, 0),
   );
   const payload = buildPayload(null, { body: bomb });
 
