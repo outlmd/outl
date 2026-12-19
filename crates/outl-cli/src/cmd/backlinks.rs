@@ -9,7 +9,7 @@ use std::path::Path;
 use clap::Subcommand;
 use serde_json::{json, Value};
 
-use outl_actions::{backlinks_for_page, find_by_slug, page_meta};
+use outl_actions::{backlinks_for_page, find_by_slug, page_meta, sort_backlinks};
 use outl_md::index::WorkspaceIndex;
 
 use crate::cmd::block as block_cmd;
@@ -74,7 +74,13 @@ pub fn page(ctx: &WsCtx, slug: &str) -> Result<Value, ApiError> {
         .ok_or_else(|| ApiError::new(codes::PAGE_NOT_FOUND, format!("page `{slug}` not found")))?;
     let meta = page_meta(&ctx.workspace, id)
         .ok_or_else(|| ApiError::new(codes::INTERNAL, "page meta missing".to_string()))?;
-    let links = backlinks_for_page(&ctx.workspace, &ctx.root, &meta);
+    let mut links = backlinks_for_page(&ctx.workspace, &ctx.root, &meta);
+    // The order every client shows (issue #142): the workspace's synced
+    // choice, else this device's config default. Without it the list came
+    // back in index order, today's journal near the bottom.
+    let order = outl_actions::view_prefs::backlinks_order(&ctx.workspace)
+        .unwrap_or_else(|| outl_config::load().display.backlinks_order);
+    sort_backlinks(&mut links, order.newest_first());
     Ok(json!({
         "page": meta,
         "backlinks": links,

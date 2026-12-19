@@ -72,7 +72,7 @@ Every call after that only reads.
 |---|---|---|---|
 | `outl_search` | `query`, `in?` (`blocks` / `pages` / `all`), `limit?` | `{ blocks: [{ id, handle, page, path, text }], pages: […] }` | Words match in any order, ignoring case: in block text, and in page title, slug or alias. A blank query is an error. `in` defaults to `all`, `limit` to 50. |
 | `outl_query` | filters below | `{ count, results: [meta, …] }` | Filters **pages**. See below. |
-| `outl_backlinks` | `slug` | `{ backlinks: […] }` | Each carries the citing block, its ancestors and its page. |
+| `outl_backlinks` | `slug` | `{ backlinks: […] }` | Each carries the citing block, its ancestors and its page. Grouped by page, in the workspace's backlinks order (newest-referenced first by default). |
 | `outl_tag_list` | none | `{ tags: [{ tag, count, pages }] }` | Every tag with usage counts. |
 | `outl_tag_pages` | `tag` | `{ tag, pages }` | Pages that mention `#tag` anywhere in their subtree. |
 

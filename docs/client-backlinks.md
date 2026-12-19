@@ -178,7 +178,8 @@ Once any device flips the order, the config value is ignored for that workspace 
 | Desktop | direction button in the `InlineBacklinks` header | `set_backlinks_order` Tauri command |
 | Mobile | direction button in the `BacklinksSection` header | `set_backlinks_order` Tauri command |
 
-The CLI and MCP `outl_backlinks` apply neither the order nor the filter.
+The CLI and MCP `outl_backlinks` apply the same order, read the same way (workspace value, else `[display] backlinks_order`), so an agent and the app list a page's backlinks alike; they have no toggle.
+They do not apply the filter.
 
 See [config.md → `[display]`](config.md#display) for the schema and [shortcuts.md](shortcuts.md) for the TUI chord.
 
