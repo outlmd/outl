@@ -75,8 +75,7 @@ export function BlockReadBody(props: BlockReadBodyProps): JSX.Element {
   // inside the viewer. Withheld while selecting, like every tap above.
   // The viewer is the app's (`lib/image-viewer.tsx`), not this row's: a
   // background reload remounts the row, and must not close it mid-pinch.
-  const fence = detectFence(props.block.text);
-  if (fence) {
+  const fenceView = (fence: NonNullable<ReturnType<typeof detectFence>>) => {
     const plainFence = () => (
       <HighlightedCode
         language={fence.language}
@@ -114,19 +113,49 @@ export function BlockReadBody(props: BlockReadBodyProps): JSX.Element {
       );
     }
     return plainFence();
+  };
+  // The attribute line sits under every shape, a fence and a table
+  // included: those branches used to return before reaching it, so a
+  // block whose text was one of them hid its properties (issue #742).
+  // The properties are the block's, not the prose's.
+  //
+  // It owns its own type scale — see the component. A `text-*` here
+  // would put a second owner on it (`property-line.test.ts`).
+  const propertiesLine = () => (
+    <BlockProperties
+      properties={props.block.properties}
+      label="Block properties"
+      onOpen={
+        props.onOpenProperties
+          ? () => props.onOpenProperties?.(props.block.id)
+          : undefined
+      }
+    />
+  );
+  const fence = detectFence(props.block.text);
+  if (fence) {
+    return (
+      <>
+        {fenceView(fence)}
+        {propertiesLine()}
+      </>
+    );
   }
   // No `onEdit` on purpose: the tap bubbles to this
   // row's handler (focus, or extend the range), exactly
   // like a tap on prose.
   if (props.block.table) {
     return (
-      <MarkdownTable
-        table={props.block.table}
-        onRefClick={tap(props.onRefClick)}
-        onBlockRefClick={tap(props.onBlockRefClick)}
-        onTagClick={tap(props.onTagClick)}
-        onLinkClick={tap(props.onLinkClick)}
-      />
+      <>
+        <MarkdownTable
+          table={props.block.table}
+          onRefClick={tap(props.onRefClick)}
+          onBlockRefClick={tap(props.onBlockRefClick)}
+          onTagClick={tap(props.onTagClick)}
+          onLinkClick={tap(props.onLinkClick)}
+        />
+        {propertiesLine()}
+      </>
     );
   }
   // Chrome lives on the wrapper one level up; here we
@@ -181,15 +210,7 @@ export function BlockReadBody(props: BlockReadBodyProps): JSX.Element {
         It owns its own type scale — see the component.
         A `text-*` here would put a second owner on it
         (`property-line.test.ts`). */}
-    <BlockProperties
-      properties={props.block.properties}
-      label="Block properties"
-      onOpen={
-        props.onOpenProperties
-          ? () => props.onOpenProperties?.(props.block.id)
-          : undefined
-      }
-    />
+    {propertiesLine()}
     {/* A block that is *only* `![[page]]` expands that
         page's top-level blocks beneath its title, through
         the same read-only `<EmbeddedSubtree />` the

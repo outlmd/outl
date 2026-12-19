@@ -203,6 +203,12 @@ Aiming it at the right page was only half of it: through `createBlock` a stale r
 Creating the first property therefore meant the TUI or the `.md`, and deleting was an invisible gesture (issue #13).
 The three verbs it owns are in [`docs/desktop-ux.md`](desktop-ux.md#properties-key-value-chip-row).
 
+`<BlockBody />` mounts it under **every** shape the text renders as, a code fence and a table included, through one `BlockPropertiesLine`.
+The fence and table branches used to `return` before the property line, so those blocks showed none of their properties, had no `+`, and the chord opened nothing on them (issue #742).
+A block's properties are not part of its text, so what the text renders as never decides whether they show.
+On those two shapes the bare `+` floats over the block's last line (`addAnchor="last-line"`), because their first line is chrome: the fence's toolbar holds Run, and a table's is its header.
+Mobile's `BlockReadBody` had the same early returns and follows the same rule.
+
 The chord has no chip to click, so `AddProperty` writes `appState.addPropertyBlockId` and `<BlockRow />` opens a blank editor on that id.
 `OpenProperties` (the TUI's `g p`) resolves to the same handler: that overlay exists to *list* a block's properties, and the chip row is already that list permanently, so the only half it lacks is the blank pair.
 The editor calls `onAddOpenChange(false)` on close, which is what lets a second press re-open it on the same block.

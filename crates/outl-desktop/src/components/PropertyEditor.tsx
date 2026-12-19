@@ -68,6 +68,15 @@ export interface PropertyEditorProps {
    * undiscoverable gesture this component exists to remove.
    */
   addAffordance?: "hover" | "always";
+  /**
+   * Which line of the row the hover `+` floats over, while it has no
+   * chips to sit beside. `"first-line"` (default) is the end of the
+   * block's first line. `"last-line"` is for a block whose first line is
+   * chrome rather than text: a code fence's toolbar holds Run there,
+   * and a table's is its header, so the `+` covered the one and cut the
+   * other (issue #742).
+   */
+  addAnchor?: "first-line" | "last-line";
   /** Noun used in titles / labels: `"property"` or `"page property"`. */
   noun?: string;
   chipClass?: string;
@@ -226,7 +235,9 @@ export function PropertyEditor(props: PropertyEditorProps): JSX.Element {
             // (selected, or holding focus), never on a hover: a button
             // blinking in under every row the pointer crosses reads as a
             // web form. Pinned by the tests.
-            "absolute top-[3px] right-6 z-10 hidden rounded bg-(--color-outl-bg-elev) group-data-[selected=true]:flex group-focus-within:flex"
+            `absolute ${
+              props.addAnchor === "last-line" ? "bottom-[3px]" : "top-[3px]"
+            } right-6 z-10 hidden rounded bg-(--color-outl-bg-elev) group-data-[selected=true]:flex group-focus-within:flex`
       }`}
       onClick={(e) => {
         // The row underneath selects / edits the block. Anything in

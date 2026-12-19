@@ -397,6 +397,25 @@ describe("the hover affordance does not move the page", () => {
     expect(`${row(host).className} ${add.className}`).not.toContain("group-hover:");
   });
 
+  it("floats over the first line unless the host asks for the last", async () => {
+    knownPropertyKeys.mockResolvedValue([]);
+    const first = mount(() => (
+      <PropertyEditor properties={[]} onCommit={vi.fn()} />
+    ));
+    await flush();
+    expect(row(first).className.split(/\s+/)).toContain("top-[3px]");
+    dispose?.();
+
+    // A fence's first line holds Run, a table's is its header (#742).
+    const last = mount(() => (
+      <PropertyEditor properties={[]} addAnchor="last-line" onCommit={vi.fn()} />
+    ));
+    await flush();
+    const cls = row(last).className.split(/\s+/);
+    expect(cls).toContain("bottom-[3px]");
+    expect(cls).not.toContain("top-[3px]");
+  });
+
   it("lays the row out normally once it has chips to show", async () => {
     knownPropertyKeys.mockResolvedValue([]);
     const host = mount(() => (

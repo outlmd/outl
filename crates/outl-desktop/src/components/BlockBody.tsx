@@ -18,6 +18,56 @@ import { CodeFenceView } from "./CodeFenceView";
 import { PropertyEditor } from "./PropertyEditor";
 
 /**
+ * The block's `key:: value` line, under whatever its text renders as.
+ *
+ * Its own component because every shape needs it: the fence and table
+ * branches used to `return` before reaching it, so a block whose text
+ * was a table or a code fence showed none of its properties, had no
+ * "Add property" button, and ignored `AddProperty` (issue #742). The
+ * properties are the block's, not the prose's.
+ *
+ * `remind::` and friends were invisible once for the same reason: the
+ * chord wrote the rule and the block looked untouched. Clicking a chip
+ * opens the rule for editing.
+ *
+ * A host with no `onSetProperty` (a backlink row) gets the shared
+ * read-only line instead, with no `onOpen`, so nothing on it pretends
+ * to be editable: an editor whose commit goes nowhere repaints the
+ * chip as if the write had landed.
+ */
+function BlockPropertiesLine(props: {
+  block: BlockNode;
+  cb: BodyCallbacks;
+  /** A fence or a table: its first line is chrome, so the `+` floats
+   *  over its last one instead. See `PropertyEditor`'s `addAnchor`. */
+  chromeFirstLine?: boolean;
+}) {
+  return (
+    <Show
+      when={props.cb.onSetProperty}
+      fallback={<BlockProperties properties={props.block.properties} />}
+    >
+      {(setProperty) => (
+        <PropertyEditor
+          properties={props.block.properties}
+          onCommit={(key, value) => setProperty()(props.block.id, key, value)}
+          onError={(msg) => setAppState("lastError", msg)}
+          addOpen={appState.addPropertyBlockId === props.block.id}
+          addAnchor={props.chromeFirstLine ? "last-line" : "first-line"}
+          onAddOpenChange={(open) => {
+            if (!open) {
+              setAppState("addPropertyBlockId", null);
+            }
+          }}
+          chipClass="rounded bg-(--color-outl-fg)/8 px-1.5 py-0.5 text-xs opacity-70 hover:opacity-100"
+          inputClass="rounded border border-(--color-outl-accent)/50 bg-(--color-outl-bg) px-1.5 py-0.5 text-xs outline-none"
+        />
+      )}
+    </Show>
+  );
+}
+
+/**
  * A block in read mode — the rendered half of a row.
  *
  * One of four shapes, decided by what the backend says the block *is*,
@@ -40,6 +90,10 @@ import { PropertyEditor } from "./PropertyEditor";
  * table has no cell editor, and a fence has no fence editor. Editing
  * anything means editing the raw markdown.
  *
+ * Every shape also ends in the same `<BlockPropertiesLine />`: the
+ * shape is what the text renders as, and a block's properties are not
+ * part of its text.
+ *
  * Mounted by an outline row and by a backlink row (`<BacklinkRow />`),
  * which is why it asks for {@link BodyCallbacks} and not the whole
  * row contract: one renderer, so a backlink can never draw a block
@@ -56,16 +110,19 @@ export function BlockBody(props: {
   const fence = detectFence(props.block.text);
   if (fence) {
     return (
-      <CodeFenceView
-        blockId={props.block.id}
-        language={fence.language}
-        body={fence.body}
-        onEdit={props.onStartEdit}
-        onRun={() => props.cb.onRunCodeBlock(props.block.id)}
-        onOpenPage={props.cb.onOpenPage}
-        onRefClick={props.cb.onRefClick}
-        onLinkClick={props.cb.onLinkClick}
-      />
+      <>
+        <CodeFenceView
+          blockId={props.block.id}
+          language={fence.language}
+          body={fence.body}
+          onEdit={props.onStartEdit}
+          onRun={() => props.cb.onRunCodeBlock(props.block.id)}
+          onOpenPage={props.cb.onOpenPage}
+          onRefClick={props.cb.onRefClick}
+          onLinkClick={props.cb.onLinkClick}
+        />
+        <BlockPropertiesLine block={props.block} cb={props.cb} chromeFirstLine />
+      </>
     );
   }
   if (props.block.table) {
@@ -73,17 +130,20 @@ export function BlockBody(props: {
     // click edits the raw markdown (no cell editor, by design —
     // issue #329).
     return (
-      <MarkdownTable
-        table={props.block.table}
-        variant="inline"
-        onRefClick={props.cb.onRefClick}
-        onBlockRefClick={props.cb.onBlockRefClick}
-        onTagClick={props.cb.onTagClick}
-        onLinkClick={props.cb.onLinkClick}
-        embeds={appState.embeds}
-        pageEmbeds={appState.pageEmbeds}
-        onEdit={props.onStartEdit}
-      />
+      <>
+        <MarkdownTable
+          table={props.block.table}
+          variant="inline"
+          onRefClick={props.cb.onRefClick}
+          onBlockRefClick={props.cb.onBlockRefClick}
+          onTagClick={props.cb.onTagClick}
+          onLinkClick={props.cb.onLinkClick}
+          embeds={appState.embeds}
+          pageEmbeds={appState.pageEmbeds}
+          onEdit={props.onStartEdit}
+        />
+        <BlockPropertiesLine block={props.block} cb={props.cb} chromeFirstLine />
+      </>
     );
   }
   // The chrome lives on the wrapper a level up — here we just strip
@@ -155,34 +215,7 @@ export function BlockBody(props: {
           />
         </Show>
       </div>
-      {/* `remind::` and friends were invisible here: the chord wrote
-          the rule and the block looked untouched. Clicking a chip
-          opens the rule for editing.
-
-          A host with no `onSetProperty` (a backlink row) gets the
-          shared read-only line instead, with no `onOpen`, so nothing
-          on it pretends to be editable: an editor whose commit goes
-          nowhere repaints the chip as if the write had landed. */}
-      <Show
-        when={props.cb.onSetProperty}
-        fallback={<BlockProperties properties={props.block.properties} />}
-      >
-        {(setProperty) => (
-          <PropertyEditor
-            properties={props.block.properties}
-            onCommit={(key, value) => setProperty()(props.block.id, key, value)}
-            onError={(msg) => setAppState("lastError", msg)}
-            addOpen={appState.addPropertyBlockId === props.block.id}
-            onAddOpenChange={(open) => {
-              if (!open) {
-                setAppState("addPropertyBlockId", null);
-              }
-            }}
-            chipClass="rounded bg-(--color-outl-fg)/8 px-1.5 py-0.5 text-xs opacity-70 hover:opacity-100"
-            inputClass="rounded border border-(--color-outl-accent)/50 bg-(--color-outl-bg) px-1.5 py-0.5 text-xs outline-none"
-          />
-        )}
-      </Show>
+      <BlockPropertiesLine block={props.block} cb={props.cb} />
       <Show when={embedded()?.children?.length}>
         <EmbeddedSubtree
           nodes={embedded()!.children}
