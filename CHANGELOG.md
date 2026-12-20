@@ -7,6 +7,11 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Added
 
+- **On mobile, spreading two fingers over a task opens its subtasks.**
+  In the Tasks sheet a task with children reads "4 subtasks", or "4 subtasks · 1 done".
+  A vertical two-finger spread, or a tap on that line, lists them under it with "2/4 done" on the task, and a pinch closes them.
+  On a page the same gesture folds and unfolds a task that has children, the same fold as the triangle, so it syncs and the `.md` does not change.
+  The desktop task panel and the TUI do not expand subtasks yet ([Tasks](docs/mobile.md#tasks), [#747](https://github.com/outlmd/outl/issues/747)).
 - **The desktop app can import a Roam, Logseq, Obsidian or Markdown graph.**
   It previews the counts and warnings first and only writes into an empty folder, from the first-run screen, File → Import…, Settings or the command palette ([Importing a graph](docs/import.md)).
 - **The desktop app keeps a backend log.**
