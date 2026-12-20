@@ -37,6 +37,9 @@ updates:
       # cfg(target_os = "macos") and breaks the iOS device build.
       - dependency-name: "libc"
         versions: [">0.2.189"]
+      # Major bumps are migrations: they get their own PR, not a weekly one.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       cargo-minor-patch:
         update-types: ["minor", "patch"]
@@ -53,6 +56,10 @@ updates:
       interval: "weekly"
     commit-message:
       prefix: "chore(deps)"
+    # Major bumps are migrations: they get their own PR, not a weekly one.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       bun-minor-patch:
         update-types: ["minor", "patch"]
