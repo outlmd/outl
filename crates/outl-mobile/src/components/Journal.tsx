@@ -556,11 +556,9 @@ export function Journal() {
   };
 
   /**
-   * Bridge between the native UIKit keyboard accessory view (defined
-   * in `gen/apple/Sources/outl-mobile/main.mm`) and the Solid handlers
-   * below. The native buttons call `evaluateJavaScript` with
-   * `window.__outlToolbar(action)`; the switch (and the tap counting)
-   * lives in `Journal.toolbar-dispatch.ts`, shared with the Android bar.
+   * Bridge from the native accessory bar (`OutlToolbar.swift`), whose
+   * buttons call `window.__outlToolbar(action)`. The switch and the tap
+   * counting live in `Journal.toolbar-dispatch.ts`, shared with Android.
    */
   function dispatchToolbarAction(action: string) {
     dispatch(action, {
@@ -579,6 +577,7 @@ export function Journal() {
       insertPair: (open, close) => insertAtCursor("pair", open, close),
       insertText: (text) => insertAtCursor("text", text),
       commitEdit,
+      dismissKeyboard: () => (document.activeElement as HTMLElement | null)?.blur(),
     });
   }
 

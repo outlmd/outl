@@ -24,6 +24,12 @@ export interface ToolbarHandlers {
   insertPair: (open: string, close: string) => void;
   insertText: (text: string) => void;
   commitEdit: () => void;
+  /**
+   * Drop focus from whatever field holds it. For a field the page's
+   * `editingId` does not track (a backlink row's own editor), where
+   * blur is the commit point and the only way the keyboard goes down.
+   */
+  dismissKeyboard: () => void;
 }
 
 /**
@@ -96,6 +102,7 @@ export function dispatchToolbarAction(
       return;
     case "done":
       if (id) h.commitEdit();
+      else h.dismissKeyboard();
       return;
   }
 }

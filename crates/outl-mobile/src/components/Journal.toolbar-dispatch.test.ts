@@ -52,6 +52,7 @@ function handlers(editingId: string | null = "blk-1") {
     insertPair: note("pair"),
     insertText: note("text"),
     commitEdit: note("commit"),
+    dismissKeyboard: note("dismiss"),
   };
   return { h, calls };
 }
@@ -115,6 +116,21 @@ describe("toolbar dispatch — routing", () => {
     dispatchToolbarAction("undo", h);
     dispatchToolbarAction("redo", h);
     expect(calls).toEqual(["undo", "redo"]);
+  });
+
+  it("done commits the block being edited", () => {
+    const { h, calls } = handlers("blk-7");
+    dispatchToolbarAction("done", h);
+    expect(calls).toEqual(["commit"]);
+  });
+
+  /** A backlink row edits through its own `BacklinkRowEditor`, which
+   *  the page's `editingId` never sees. "Hide keyboard" still has to
+   *  drop the keyboard there: the row commits on blur. */
+  it("done drops focus when the field is not the page's block", () => {
+    const { h, calls } = handlers(null);
+    dispatchToolbarAction("done", h);
+    expect(calls).toEqual(["dismiss"]);
   });
 
   it("ignores an id the catalog doesn't have", () => {
