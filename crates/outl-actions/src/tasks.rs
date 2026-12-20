@@ -134,12 +134,7 @@ pub fn collect_open_tasks<'a>(
             TaskHit {
                 id: b.id.to_string(),
                 source_slug: b.source_slug.clone(),
-                status: if s == TodoState::Doing {
-                    "doing"
-                } else {
-                    "todo"
-                }
-                .into(),
+                status: s.as_str().to_lowercase(),
                 text: one_line(body),
                 children: subtasks.children,
                 children_total: b.children.len(),
@@ -189,14 +184,7 @@ impl Subtasks {
                 .map_or(parent.id, |entry| entry.id);
             children.push(TaskChild {
                 id: id.to_string(),
-                status: state.map(|s| {
-                    match s {
-                        TodoState::Todo => "todo",
-                        TodoState::Doing => "doing",
-                        TodoState::Done => "done",
-                    }
-                    .to_string()
-                }),
+                status: state.map(|s| s.as_str().to_lowercase()),
                 text: one_line(body),
             });
         }

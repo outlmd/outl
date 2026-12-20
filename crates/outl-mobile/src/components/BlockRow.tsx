@@ -155,14 +155,10 @@ export function BlockRow(props: BlockRowProps): JSX.Element {
     // Not while selecting (every gesture extends the range) and not on
     // the row being edited, whose layout the keyboard is holding.
     if (selectionMode() || isEditing() || !pinchable()) return;
-    const collapsed = props.block.collapsed;
-    if (e.detail.direction === "spread" && collapsed) {
-      haptic("light");
-      props.onToggleCollapse(props.block.id, false);
-    } else if (e.detail.direction === "pinch" && !collapsed) {
-      haptic("light");
-      props.onToggleCollapse(props.block.id, true);
-    }
+    const fold = e.detail.direction === "pinch";
+    if (fold === props.block.collapsed) return;
+    haptic("light");
+    props.onToggleCollapse(props.block.id, fold);
   };
 
   return (

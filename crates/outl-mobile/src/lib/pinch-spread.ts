@@ -132,14 +132,12 @@ export function installPinchSpread(doc: Document, opts: PinchSpreadOptions = {})
 
   function onTouchEnd(e: TouchEvent) {
     fingers = e.touches.length;
-    if (e.touches.length < 2) {
-      if (e.touches.length === 0) reset();
-      else {
-        // One finger left: the gesture is over, but a new second finger
-        // must not start another one until all lift.
-        target = null;
-        aborted = true;
-      }
+    if (e.touches.length === 0) reset();
+    else if (e.touches.length === 1) {
+      // One finger left: the gesture is over, but a new second finger
+      // must not start another one until all lift.
+      target = null;
+      aborted = true;
     }
   }
 

@@ -98,10 +98,7 @@ export function SwipeRow(props: SwipeRowProps): JSX.Element {
     if (captured) commit();
   }
   function onPointerCancel() {
-    if (!active) return;
-    active = false;
-    setAnimating(true);
-    setOffset(0);
+    if (active) abort();
   }
 
   onCleanup(() => {
