@@ -55,3 +55,43 @@ export function groupTasksByPage<T extends { source_slug: string }>(
   }
   return out;
 }
+
+/**
+ * What the task list says about a task's subtasks.
+ *
+ * **Why the phrasing lives here.** Both GUI clients render the same
+ * sentence ("2/4 done", "3 subtasks · 1 done"), and a sentence written
+ * twice drifts. The *counting rule* is not here: which children count,
+ * and which of them are done, is `outl_actions::tasks`' (direct children
+ * only, `split_todo`'s marker vocabulary, plain blocks counted in
+ * `children_total` alone). This only words numbers that arrive decided.
+ * The parameter is structural for the reason `groupTasksByPage`'s is:
+ * the clients mock `@outl/shared/api/overview` wholesale.
+ */
+export interface SubtaskCounts {
+  children_total: number;
+  subtasks_total: number;
+  subtasks_done: number;
+}
+
+const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+
+/** The parent's subtitle. `null` when the task has no children. */
+export function subtaskSummary(t: SubtaskCounts, expanded: boolean): string | null {
+  if (t.children_total === 0) return null;
+  if (t.subtasks_total === 0) return plural(t.children_total, "nested block", "nested blocks");
+  if (expanded) return `${t.subtasks_done}/${t.subtasks_total} done`;
+  const total = plural(t.subtasks_total, "subtask", "subtasks");
+  return t.subtasks_done > 0 ? `${total} \u00b7 ${t.subtasks_done} done` : total;
+}
+
+/** Spoken with the parent: "2 of 4 subtasks done". `null` without subtasks. */
+export function subtaskProgressLabel(t: SubtaskCounts): string | null {
+  if (t.subtasks_total === 0) return null;
+  return `${t.subtasks_done} of ${plural(t.subtasks_total, "subtask", "subtasks")} done`;
+}
+
+/** True when at least one marked child is still open. */
+export function hasOpenSubtasks(t: SubtaskCounts): boolean {
+  return t.subtasks_done < t.subtasks_total;
+}

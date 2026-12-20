@@ -184,6 +184,22 @@ A block that starts with `TODO` is a task.
 Tap its checkbox to walk `TODO`, `DOING`, `DONE`, then back to a plain block.
 **Tasks** in the bottom bar lists everything still open.
 
+A task that has children shows a line under its text.
+Collapsed, it counts them: "3 subtasks", or "3 subtasks · 1 done" once some are finished.
+A child that is not a task counts as a "nested block" and never as a subtask.
+**Spread two fingers apart vertically** over the row to open its subtasks inline, with the progress ("1/3 done") on the parent.
+**Pinch them together** to close it again.
+Tapping that line ("3 subtasks") or the arrow at the row's right edge does the same with one hand.
+VoiceOver reads the line as a button, expanded or collapsed, reads the progress with the task's name, and reads each subtask's state.
+Tap a subtask to open it on its page.
+The list shows the first 50 children, then a "N more on the page" row.
+Opening and closing here only changes what the list shows, and it resets when you close the sheet.
+
+On a page, the same gesture folds and unfolds a task that has children.
+Put your fingers on the task or anywhere over its open subtasks: the pinch folds the innermost task under them.
+It does nothing on the task you are typing in.
+That is the ordinary fold, so it syncs between your devices like the triangle does, and your `.md` file does not change.
+
 ### Links, tags and references
 
 | Type | Result |

@@ -58,3 +58,31 @@ describe("the swipe action cannot leak past the row", () => {
     expect(cover!.style.transform).toBe("translateX(0px)");
   });
 });
+
+describe("a second finger aborts the swipe", () => {
+  function ptr(type: string, id: number, x: number, y = 0) {
+    const e = new Event(type, { bubbles: true, cancelable: true });
+    Object.assign(e, { pointerId: id, pointerType: "touch", clientX: x, clientY: y, button: 0 });
+    return e;
+  }
+
+  it("snaps back when a second pointer goes down mid-swipe", () => {
+    const root = mount();
+    const cover = root.querySelector<HTMLElement>(".relative.bg-\\(--color-outl-bg\\)")!;
+    cover.dispatchEvent(ptr("pointerdown", 1, 200));
+    cover.dispatchEvent(ptr("pointermove", 1, 120));
+    expect(cover.style.transform).toBe("translateX(-80px)");
+    cover.dispatchEvent(ptr("pointerdown", 2, 150));
+    expect(cover.style.transform).toBe("translateX(0px)");
+    cover.dispatchEvent(ptr("pointermove", 1, 100));
+    expect(cover.style.transform).toBe("translateX(0px)");
+  });
+
+  it("ignores moves from a pointer that does not own the swipe", () => {
+    const root = mount();
+    const cover = root.querySelector<HTMLElement>(".relative.bg-\\(--color-outl-bg\\)")!;
+    cover.dispatchEvent(ptr("pointerdown", 1, 200));
+    cover.dispatchEvent(ptr("pointermove", 2, 100));
+    expect(cover.style.transform).toBe("translateX(0px)");
+  });
+});

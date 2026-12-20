@@ -6,6 +6,7 @@ import { rawTextWithTodo } from "@outl/shared/outline";
 import { createSettle } from "@outl/shared/polish";
 import { haptic } from "../lib/haptics";
 import { landedMarks } from "../lib/landed";
+import type { PinchDetail } from "../lib/pinch-spread";
 import { savedMarks } from "../lib/saved";
 import { BlockBody, rowPadLeft } from "./BlockBody";
 import { SwipeRow } from "./SwipeRow";
@@ -146,8 +147,32 @@ export function BlockRow(props: BlockRowProps): JSX.Element {
   const selectionMode = () => props.selectionMode ?? false;
   const selected = () => props.selectionSet?.has(props.block.id) ?? false;
 
+  // A TODO with children answers a two-finger spread / pinch with the
+  // same synced fold as the triangle (`Op::SetCollapsed`), so there is
+  // one fold state and the triangle stays the one-handed fallback.
+  const pinchable = () => props.block.todo !== null && hasChildren();
+  const onPinch = (e: CustomEvent<PinchDetail>) => {
+    // Not while selecting (every gesture extends the range) and not on
+    // the row being edited, whose layout the keyboard is holding.
+    if (selectionMode() || isEditing() || !pinchable()) return;
+    const collapsed = props.block.collapsed;
+    if (e.detail.direction === "spread" && collapsed) {
+      haptic("light");
+      props.onToggleCollapse(props.block.id, false);
+    } else if (e.detail.direction === "pinch" && !collapsed) {
+      haptic("light");
+      props.onToggleCollapse(props.block.id, true);
+    }
+  };
+
   return (
-    <div class="relative">
+    <div
+      class="relative"
+      // `PINCH_TARGET_ATTR`, spelled as a plain attribute so it follows
+      // the block gaining or losing children and its marker.
+      data-pinch-target={pinchable() ? "" : undefined}
+      on:outlpinch={onPinch}
+    >
       {/* `outl-row` is the hook focus mode dims; it wraps the row only,
           never the children, so nested rows don't compound the fade. */}
       <div class="outl-row relative" data-editing={isEditing() ? "true" : "false"}>

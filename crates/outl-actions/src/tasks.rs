@@ -34,6 +34,22 @@ use crate::{split_todo, TodoState};
 /// with more open tasks than this says so instead of looking complete.
 pub const TASK_LIMIT: usize = 200;
 
+/// Direct children shipped per task. Counts are never capped.
+pub const SUBTASK_LIMIT: usize = 50;
+
+/// One direct child of an open task, for the inline subtask list.
+#[derive(Debug, Clone, Serialize)]
+pub struct TaskChild {
+    /// Node id of the child block, so the client can open it. The
+    /// parent's id when the index has no entry for the child, which
+    /// opens the page the child is on.
+    pub id: String,
+    /// `todo`, `doing` or `done`; `None` for a plain block.
+    pub status: Option<String>,
+    /// Child text with the marker stripped, on one line.
+    pub text: String,
+}
+
 /// One open task on the wire.
 #[derive(Debug, Clone, Serialize)]
 pub struct TaskHit {
@@ -45,6 +61,14 @@ pub struct TaskHit {
     pub status: String,
     /// Block text with the task marker stripped, on one line.
     pub text: String,
+    /// Direct children in outline order, at most [`SUBTASK_LIMIT`].
+    pub children: Vec<TaskChild>,
+    /// Every direct child, uncapped.
+    pub children_total: usize,
+    /// Direct children carrying a task marker, uncapped.
+    pub subtasks_total: usize,
+    /// Of those, the ones that are done.
+    pub subtasks_done: usize,
 }
 
 /// The open tasks plus the count they were cut from.
@@ -103,19 +127,85 @@ pub fn collect_open_tasks<'a>(
     let tasks = open
         .into_iter()
         .take(limit)
-        .map(|(s, b, body)| TaskHit {
-            id: b.id.to_string(),
-            source_slug: b.source_slug.clone(),
-            status: if s == TodoState::Doing {
-                "doing"
-            } else {
-                "todo"
+        .map(|(s, b, body)| {
+            // Only for the emitted rows: the uncapped set never pays
+            // for its children (invariant 15).
+            let subtasks = Subtasks::of(b, pages);
+            TaskHit {
+                id: b.id.to_string(),
+                source_slug: b.source_slug.clone(),
+                status: if s == TodoState::Doing {
+                    "doing"
+                } else {
+                    "todo"
+                }
+                .into(),
+                text: one_line(body),
+                children: subtasks.children,
+                children_total: b.children.len(),
+                subtasks_total: subtasks.total,
+                subtasks_done: subtasks.done,
             }
-            .into(),
-            text: body.replace('\n', " ").trim().to_string(),
         })
         .collect();
     OpenTasks { total, tasks }
+}
+
+fn one_line(body: &str) -> String {
+    body.replace('\n', " ").trim().to_string()
+}
+
+/// A task's direct children and the marker counts over all of them.
+struct Subtasks {
+    children: Vec<TaskChild>,
+    total: usize,
+    done: usize,
+}
+
+impl Subtasks {
+    /// Counts come from the cloned subtree on the entry, so they never
+    /// depend on the id lookup. A child the index has no entry for is
+    /// shipped under the parent's id: tapping it opens the parent, where
+    /// the child is on screen. Dropping it instead made
+    /// `children_total - children.len()` read as "more beyond the cap"
+    /// for a child that was not beyond it, and a parent whose children
+    /// all missed expanded into an empty list.
+    fn of(parent: &BlockEntry, pages: &WorkspaceIndex) -> Self {
+        let (mut total, mut done) = (0, 0);
+        let mut children = Vec::new();
+        for (i, child) in parent.children.iter().enumerate() {
+            let (state, body) = split_todo(&child.text);
+            if let Some(state) = state {
+                total += 1;
+                done += usize::from(state == TodoState::Done);
+            }
+            if children.len() == SUBTASK_LIMIT {
+                continue;
+            }
+            let mut path = parent.source_block_path.clone();
+            path.push(i);
+            let id = pages
+                .block_at_location(&parent.source_slug, &path)
+                .map_or(parent.id, |entry| entry.id);
+            children.push(TaskChild {
+                id: id.to_string(),
+                status: state.map(|s| {
+                    match s {
+                        TodoState::Todo => "todo",
+                        TodoState::Doing => "doing",
+                        TodoState::Done => "done",
+                    }
+                    .to_string()
+                }),
+                text: one_line(body),
+            });
+        }
+        Self {
+            children,
+            total,
+            done,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -123,6 +213,7 @@ mod tests {
     use super::*;
     use outl_core::id::NodeId;
     use outl_md::index::PageEntry;
+    use outl_md::IdentifiedNode;
 
     /// The page-kind signal the ordering reads, built by hand so the
     /// test needs no workspace on disk. `is_journal` is the only field
@@ -204,6 +295,133 @@ mod tests {
         assert_eq!(out.total, 6);
         assert_eq!(out.tasks[0].status, "doing");
         assert_eq!(out.tasks[1].status, "todo");
+    }
+
+    /// A page whose first top-level block is `parent_text` with the
+    /// given children (each `(text, grandchildren)`), indexed for real
+    /// so `block_at_location` resolves the ids.
+    fn indexed_page(
+        parent_text: &str,
+        kids: &[(&str, &[&str])],
+    ) -> (WorkspaceIndex, BlockEntry, Vec<NodeId>) {
+        let node = |text: &str, children: Vec<IdentifiedNode>| IdentifiedNode {
+            id: NodeId::new(),
+            text: text.into(),
+            properties: Vec::new(),
+            children,
+        };
+        let children: Vec<_> = kids
+            .iter()
+            .map(|(t, gs)| node(t, gs.iter().map(|g| node(g, Vec::new())).collect()))
+            .collect();
+        let ids = children.iter().map(|c| c.id).collect();
+        let parent = node(parent_text, children);
+        let mut idx = pages(&[("inbox", false)]);
+        idx.collect_page_blocks_from_tree(
+            "inbox",
+            "inbox.md".as_ref(),
+            std::slice::from_ref(&parent),
+        );
+        let entry = idx.block_by_id(parent.id).expect("indexed").clone();
+        (idx, entry, ids)
+    }
+
+    #[test]
+    fn counts_direct_children_and_resolves_their_ids() {
+        let (idx, parent, ids) = indexed_page(
+            "TODO ship",
+            &[
+                ("DONE write", &[]),
+                ("TODO review", &["TODO grandchild", "DONE grandchild"]),
+                ("DOING test", &[]),
+                ("just a note", &[]),
+            ],
+        );
+        let out = collect_open_tasks([&parent].into_iter(), &idx, 10);
+        let t = &out.tasks[0];
+        assert_eq!(t.children_total, 4);
+        assert_eq!(
+            t.subtasks_total, 3,
+            "plain block and grandchildren excluded"
+        );
+        assert_eq!(t.subtasks_done, 1);
+        let got: Vec<_> = t
+            .children
+            .iter()
+            .map(|c| (c.id.clone(), c.status.as_deref(), c.text.as_str()))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                (ids[0].to_string(), Some("done"), "write"),
+                (ids[1].to_string(), Some("todo"), "review"),
+                (ids[2].to_string(), Some("doing"), "test"),
+                (ids[3].to_string(), None, "just a note"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_task_without_children_reports_zeroes() {
+        let blocks = [block("inbox", &[0], "TODO alone")];
+        let out = collect_open_tasks(blocks.iter(), &pages(&[("inbox", false)]), 10);
+        let t = &out.tasks[0];
+        assert!(t.children.is_empty());
+        assert_eq!(
+            (t.children_total, t.subtasks_total, t.subtasks_done),
+            (0, 0, 0)
+        );
+    }
+
+    #[test]
+    fn the_subtask_cap_keeps_the_totals() {
+        let texts: Vec<String> = (0..SUBTASK_LIMIT + 5)
+            .map(|i| format!("{} item {i}", if i % 2 == 0 { "DONE" } else { "TODO" }))
+            .collect();
+        let kids: Vec<(&str, &[&str])> = texts.iter().map(|t| (t.as_str(), &[][..])).collect();
+        let (idx, parent, _) = indexed_page("TODO big", &kids);
+        let out = collect_open_tasks([&parent].into_iter(), &idx, 10);
+        let t = &out.tasks[0];
+        assert_eq!(t.children.len(), SUBTASK_LIMIT);
+        assert_eq!(t.children_total, SUBTASK_LIMIT + 5);
+        assert_eq!(t.subtasks_total, SUBTASK_LIMIT + 5);
+        assert_eq!(t.subtasks_done, (SUBTASK_LIMIT + 5).div_ceil(2));
+    }
+
+    /// A child the index cannot resolve is still shipped, under the
+    /// parent's id, so `children_total - children.len()` only ever
+    /// means "past the cap".
+    #[test]
+    fn an_unresolvable_child_opens_its_parent() {
+        let (_, parent, _) = indexed_page("TODO ship", &[("DONE a", &[]), ("TODO b", &[])]);
+        let empty = pages(&[("inbox", false)]);
+        let out = collect_open_tasks([&parent].into_iter(), &empty, 10);
+        let t = &out.tasks[0];
+        let parent_id = parent.id.to_string();
+        assert_eq!(
+            t.children.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(),
+            [parent_id.as_str(), parent_id.as_str()]
+        );
+        assert_eq!(t.children[0].status.as_deref(), Some("done"));
+        assert_eq!(t.children[1].text, "b");
+        assert_eq!(
+            (t.children_total, t.subtasks_total, t.subtasks_done),
+            (2, 2, 1)
+        );
+    }
+
+    /// The cap cuts rows before their children are built. This pins the
+    /// shape (a cut-off row is not on the wire, children and all); that
+    /// it is never *visited* rests on `.take(limit)` running before
+    /// `.map`, which no count here can observe.
+    #[test]
+    fn only_emitted_rows_carry_children() {
+        let (idx, parent, _) = indexed_page("TODO ship", &[("TODO a", &[])]);
+        let plain = block("inbox", &[5], "TODO later");
+        let out = collect_open_tasks([&parent, &plain].into_iter(), &idx, 1);
+        assert_eq!(out.total, 2);
+        assert_eq!(out.tasks.len(), 1);
+        assert_eq!(out.tasks[0].children.len(), 1);
     }
 
     #[test]

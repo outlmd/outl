@@ -15,6 +15,27 @@ export interface TaskHit {
   status: "todo" | "doing";
   /** Block text with the task marker stripped, on one line. */
   text: string;
+  /**
+   * Direct children in outline order, at most `SUBTASK_LIMIT` (50) of them.
+   * Mirrors `outl_actions::tasks::TaskHit::children`.
+   */
+  children: TaskChild[];
+  /** Every direct child, uncapped: `children.length` may be smaller. */
+  children_total: number;
+  /** Direct children carrying a task marker (todo, doing or done), uncapped. */
+  subtasks_total: number;
+  /** Of `subtasks_total`, the ones that are done. */
+  subtasks_done: number;
+}
+
+/** One direct child of a task. Mirrors `outl_actions::tasks::TaskChild`. */
+export interface TaskChild {
+  /** Node id of the child block; the parent's id when the index had no entry for it. */
+  id: string;
+  /** `null` for a plain block that carries no marker. */
+  status: "todo" | "doing" | "done" | null;
+  /** Marker stripped, newlines folded to spaces, trimmed (as `TaskHit.text`). */
+  text: string;
 }
 
 /** Mirrors `outl_tauri_shared::commands::tasks::OpenTasks`. */

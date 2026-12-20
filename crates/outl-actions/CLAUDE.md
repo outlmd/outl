@@ -583,6 +583,11 @@ The historical "auto-preserve prefix" behaviour was removed because it made `TOD
 
 `collect_open_tasks(blocks, pages, limit)` is the single owner of **"what do I still have to do"**, with `OpenTasks` / `TaskHit` / `TASK_LIMIT`.
 
+Each emitted `TaskHit` also carries its direct children (`TaskChild`, at most `SUBTASK_LIMIT`) and the uncapped counts `children_total`, `subtasks_total` and `subtasks_done`.
+Only direct children count, the marker vocabulary is `split_todo`'s, and the children are built after `.take(limit)` so the uncapped set never pays for them (invariant 15).
+Child ids come from `WorkspaceIndex::block_at_location(slug, source_block_path + [i])`; a child with no entry is shipped under the parent's id, so a tap opens the parent and `children_total - children.len()` only ever means "past the cap".
+The phrasing ("2/4 done") is TypeScript's (`@outl/shared/tasks`), and `Capability::TaskSubtasks` records that only mobile expands them.
+
 **The ordering is the product decision, and no client re-derives it**: started tasks first, then journals newest-first, then named pages alphabetically, each page in outline order. Journals and named pages need separate comparison arms — one descending slug compare for both sorts every letter-initial slug above every ISO date (`i` is 0x69, `2` is 0x32), which put journals last and named pages Z-to-A. Journal-ness is `PageEntry::is_journal`, asked of the same index the blocks came from, so it cannot disagree with the rest of the app about what a journal is.
 
 It lived in `outl-tauri-shared` until [#454](https://github.com/outlmd/outl/issues/454). That crate is the Tauri backend, so the TUI cannot depend on it, and `Capability::TaskList` was `Missing` there for a reason about crate layout rather than about the terminal. Third time this move was the answer: `take_due` came down for the TUI's OSC 9 delivery, and `ProjectionRefusal` came down in [#292](https://github.com/outlmd/outl/issues/292) because the client with the hardest failure mode had no verdict at all.

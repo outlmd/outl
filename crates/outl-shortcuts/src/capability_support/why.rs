@@ -157,6 +157,18 @@ pub const NO_TASK_LIST: &str =
     "There's no task list here yet. Add a `query` code block with `status: open` to any page \
      and it lists every open task in the workspace.";
 
+/// Only mobile's Tasks sheet expands subtasks inline. The desktop panel
+/// is one row per task, and the subtasks sit under it on the page.
+pub const NO_INLINE_SUBTASKS: &str =
+    "The task list doesn't expand subtasks here. Open the task to see its subtasks in the page.";
+
+/// The TUI has no task list to expand anything in (`NO_TASK_LIST`), so
+/// its sentence points at the page outline, where a task's subtasks are
+/// already its children.
+pub const TUI_SUBTASKS_LIVE_IN_THE_PAGE: &str =
+    "There's no task list here to expand. A task's subtasks are its children in the page, \
+     so open the page and unfold the task.";
+
 /// The TUI paints the fence bytes. Diagrams are a GUI surface.
 pub const TUI_KEEPS_MERMAID_SOURCE: &str =
     "The terminal keeps a mermaid fence as source. Open the page in the desktop or mobile \

@@ -177,11 +177,61 @@ The CSS baseline (`@outl/shared/native/styles`) stops the selection itself; this
 
 The shell carries the rest:
 
-- `touch-action: manipulation` on `html` turns off double-tap zoom, and the 300 ms the browser waits to tell a double tap apart. Page pinch is off too (the viewport sets `user-scalable=no`): text size follows the system setting, and a block image opens a viewer that pinches.
+- `touch-action: manipulation` on `html` turns off double-tap zoom, and the 300 ms the browser waits to tell a double tap apart. Page pinch is off too (the viewport sets `user-scalable=no`): text size follows the system setting, and the only pinches left are the image viewer's and the task spread below.
 - `"allowLinkPreview": false` on the main window in `tauri.conf.json`, so a hold on a link does not open WKWebView's preview.
 - `MainActivity.onWebViewCreate` sets `OVER_SCROLL_NEVER` on the root WebView, which never scrolls. No long-click listener there, because it would take select and Paste away from the editor.
 
 What only a device proves (the iOS simulator through argent is enough): a hold on the journal title and on a block opens the app's menu with no selection, loupe or callout, a hold inside the textarea in edit still selects and offers Paste, and a double tap does not zoom.
+
+## Two-finger spread / pinch: expand a task's subtasks
+
+The image viewer is not the only pinch.
+A **vertical** two-finger spread opens a task's subtasks and a pinch closes them, in the Tasks sheet and in the outline.
+One recogniser owns it, `installPinchSpread` (`src/lib/pinch-spread.ts`), installed once at boot beside `installNativeTouch`.
+It knows nothing about tasks: it dispatches a non-bubbling `outlpinch` event (`detail.direction` is `"spread"` or `"pinch"`) on the element marked `data-pinch-target`, and that element decides what it means.
+
+- **The target comes from the midpoint.**
+  When the second finger lands, the recogniser hit-tests the midpoint of the two touches and takes `closest("[data-pinch-target]")`.
+  Fingers do not need to start on the row: a pinch-in anywhere over an expanded task's subtree resolves to the innermost task with children under that point, because the outline's wrapper spans its subtree.
+  No target means the gesture is ignored.
+- **The measure is the vertical gap** between the fingers, `classifySpread(startGap, gap)`.
+  A change of 40 px (`SPREAD_MIN_PX`) either way counts, and it fires **once**, as soon as it is crossed, not on lift.
+  A third finger ends the gesture until every finger is up.
+- **Touch events, not pointer events.**
+  Rows carry `touch-action: pan-y`, and once WebKit starts a pan it cancels the pointers, while touch events keep flowing.
+- **Every listener is passive, and nothing calls `preventDefault`.**
+  A non-passive `touchmove` on the document makes the browser wait on script before it moves any scroll in the app, to serve a gesture used a few times a day ([invariant 15](../CLAUDE.md#critical-invariants-never-violate)).
+  Nothing needs stopping anyway: a two-finger pan scrolls by the midpoint, and a vertical spread or pinch keeps the midpoint roughly still.
+- **The target buzzes, the recogniser does not.**
+  `haptic("light")` fires only when the state actually changes, so a spread on an open task is silent.
+
+The single-finger recognisers had to learn that a second finger exists, or every pinch started with a misfire:
+
+- `createLongPress` tracks the ids of the pointers down.
+  A second `pointerdown` cancels the hold and does not re-arm it until every pointer is up.
+  Ids, not a count: a touch fires `pointerleave` right after `pointerup`, so a count read zero with a finger still down.
+  A primary `pointerdown` starts afresh, so a lost `pointerup` cannot refuse every later hold.
+  The fingers of a spread usually land on two different rows, and a touch pointer stays with the element it started on, so the row under the first finger never hears the second.
+  The hold therefore also asks `fingersDown()` when its timer fires: the document-wide count the pinch recogniser keeps from its own `touchstart` / `touchend`, `0` when no recogniser is installed.
+- `SwipeRow` remembers its first `pointerId`.
+  A second, non-primary `pointerdown` aborts the swipe and snaps the row back to 0, and moves from other pointers are ignored.
+
+**Where the state lives differs, on purpose.**
+In the **Tasks sheet** the expansion is view state of the sheet (a set of task ids), never an op and never written anywhere, so it dies when the sheet closes.
+In the **outline** the pinch is the existing fold: spread calls the same path as the triangle (`onToggleCollapse(id, false)`), which is the synced `Op::SetCollapsed` and never touches the `.md`.
+The triangle stays the one-handed fallback.
+In the Tasks sheet the summary line ("4 subtasks") is the disclosure button: it carries `aria-expanded`, a fixed name (`Subtasks of “…”`, the state is the attribute's job) and `aria-controls` only while the list exists.
+The `▸` beside it toggles too, as a pointer target hidden from assistive tech, so a screen reader meets one toggle and the task button, whose name ends with the progress.
+Each subtask button speaks its state ("Done: …") instead of leaving it to the strikethrough.
+On a page the pinch is refused on the row being edited, as it is in selection mode.
+
+Two questions the issue left open, answered:
+
+- **Which task gets the pinch** when tasks nest: the innermost one under the midpoint.
+- **What a collapsed parent shows:** the child count, plus the done count once any is done ("3 subtasks · 1 done"), and "1/3 done" while expanded.
+  Wording is `subtaskSummary` in `@outl/shared/tasks`, and the counting rule belongs to `outl_actions::tasks`.
+
+The desktop's task panel does not expand subtasks yet, and the TUI does not either: the verdict is `Capability::TaskSubtasks` in [`client-parity.md`](client-parity.md).
 
 ## The long-press menu is the OS's
 

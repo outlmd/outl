@@ -7,6 +7,7 @@ import { installSafeArea } from "./lib/safe-area";
 import { installTextScale } from "./lib/text-scale";
 import { installDocumentScrollLock } from "./lib/document-scroll-lock";
 import { installNativeTouch } from "./lib/native-touch";
+import { installPinchSpread } from "./lib/pinch-spread";
 import { installNativeContextMenu } from "./lib/native-menu";
 import "./styles.css";
 
@@ -32,6 +33,11 @@ installDocumentScrollLock();
 // text field, and `:active` press states paint on iOS. See
 // `lib/native-touch.ts`.
 installNativeTouch(document);
+// One two-finger recogniser for every row that folds or expands on a
+// pinch; the rows opt in with `data-pinch-target`. Document-level because
+// a per-row listener cannot beat the scroller for the second finger. See
+// `lib/pinch-spread.ts`.
+installPinchSpread(document);
 // iOS draws the long-press menu itself and asks the page for its rows.
 // Without the handshake (a browser, Android, an older shell) the JS hold
 // keeps opening the menu. See `lib/native-menu.ts`.

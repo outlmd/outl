@@ -25,6 +25,7 @@ vi.mock("./native-menu", () => ({
 import { createRoot } from "solid-js";
 
 import { createLongPress, lastLongPressAnchor, resetLongPressAnchor } from "./long-press";
+import { installPinchSpread } from "./pinch-spread";
 
 function press(x = 0, y = 0): PointerEvent {
   return { clientX: x, clientY: y } as PointerEvent;
@@ -109,6 +110,83 @@ describe("createLongPress", () => {
     lp.cancel();
     vi.advanceTimersByTime(500);
     expect(onLongPress).not.toHaveBeenCalled();
+  });
+});
+
+describe("a second finger", () => {
+  // A pinch or spread starts as two pointers on one row. The hold must
+  // not fire for it, and must not re-arm when one finger lifts.
+  const finger = (pointerId: number, isPrimary = pointerId === 1) =>
+    ({ clientX: 0, clientY: 0, pointerId, isPrimary }) as PointerEvent;
+
+  it("cancels the hold and does not re-arm until every pointer is up", () => {
+    const onLongPress = vi.fn();
+    const h = createLongPress({ onLongPress }).bind();
+    h.onPointerDown(finger(1));
+    h.onPointerDown(finger(2));
+    vi.advanceTimersByTime(500);
+    expect(onLongPress).not.toHaveBeenCalled();
+    h.onPointerUp(finger(1));
+    h.onPointerDown(finger(3, false));
+    vi.advanceTimersByTime(500);
+    expect(onLongPress).not.toHaveBeenCalled();
+    h.onPointerUp(finger(2));
+    h.onPointerUp(finger(3, false));
+    h.onPointerDown(finger(1));
+    vi.advanceTimersByTime(500);
+    expect(onLongPress).toHaveBeenCalledTimes(1);
+  });
+
+  // A touch pointer fires `pointerleave` right after `pointerup`. With a
+  // count, lifting one finger of two decremented twice and the next
+  // finger re-armed the hold while the other was still down.
+  it("does not count a finger twice when leave follows up", () => {
+    const onLongPress = vi.fn();
+    const h = createLongPress({ onLongPress }).bind();
+    h.onPointerDown(finger(1));
+    h.onPointerDown(finger(2));
+    h.onPointerUp(finger(1));
+    h.onPointerLeave(finger(1));
+    h.onPointerDown(finger(3, false));
+    vi.advanceTimersByTime(500);
+    expect(onLongPress).not.toHaveBeenCalled();
+  });
+
+  // A spread puts its fingers on two rows; the second pointerdown goes to
+  // the neighbour, so only the document-wide count can tell this row.
+  it("refuses the hold while a second finger is down on another element", () => {
+    const uninstall = installPinchSpread(document, { hitTest: () => null });
+    const touches = (n: number) => {
+      const e = new Event(n > 1 ? "touchstart" : "touchend");
+      Object.defineProperty(e, "touches", {
+        value: Array.from({ length: n }, (_, i) => ({ clientX: 0, clientY: i * 50 })),
+      });
+      document.dispatchEvent(e);
+    };
+    try {
+      const onLongPress = vi.fn();
+      const h = createLongPress({ onLongPress }).bind();
+      h.onPointerDown(finger(1));
+      touches(2);
+      vi.advanceTimersByTime(500);
+      expect(onLongPress).not.toHaveBeenCalled();
+      touches(0);
+      h.onPointerUp(finger(1));
+      h.onPointerDown(finger(1));
+      vi.advanceTimersByTime(500);
+      expect(onLongPress).toHaveBeenCalledTimes(1);
+    } finally {
+      uninstall();
+    }
+  });
+
+  it("a new primary press is never blocked by a pointer whose up was lost", () => {
+    const onLongPress = vi.fn();
+    const h = createLongPress({ onLongPress }).bind();
+    h.onPointerDown(finger(7, false));
+    h.onPointerDown(finger(1));
+    vi.advanceTimersByTime(500);
+    expect(onLongPress).toHaveBeenCalledTimes(1);
   });
 });
 

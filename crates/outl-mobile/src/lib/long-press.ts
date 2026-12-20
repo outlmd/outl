@@ -22,6 +22,7 @@ import {
   type NativeMenuTargetKind,
 } from "./native-menu";
 import { isTextField } from "./native-touch";
+import { fingersDown } from "./pinch-spread";
 
 /** Hold time before the gesture counts. iOS uses ~500ms for its own
  *  context menus; 450 lands just inside that so ours never feels
@@ -107,9 +108,9 @@ function anchorOf(bullet: Element | null, x: number, y: number): PressAnchor {
 export interface LongPressBinding {
   onPointerDown: (e: PointerEvent) => void;
   onPointerMove: (e: PointerEvent) => void;
-  onPointerUp: () => void;
-  onPointerCancel: () => void;
-  onPointerLeave: () => void;
+  onPointerUp: (e?: PointerEvent) => void;
+  onPointerCancel: (e?: PointerEvent) => void;
+  onPointerLeave: (e?: PointerEvent) => void;
   /** Refuses the OS callout over the element, except inside a field. */
   onContextMenu: (e: MouseEvent) => void;
   /** Registers a menu target's element; only on a `menu` binding. */
@@ -124,7 +125,7 @@ export interface LongPressBinding {
 export interface LongPressHandlers {
   onPointerDown: (e: PointerEvent) => void;
   onPointerMove: (e: PointerEvent) => void;
-  onPointerUp: () => void;
+  onPointerUp: (e?: PointerEvent) => void;
   /** Drop a hold in flight. Same effect as lifting the finger, named
    *  for the callers that are not a pointer event (unmount, a sheet
    *  opening over the element). */
@@ -150,6 +151,12 @@ export function createLongPress(opts: LongPressOptions): LongPressHandlers {
   let downX = 0;
   let downY = 0;
   let fired = false;
+  // Pointers currently down on the element. A second finger means the
+  // user is pinching or spreading, not holding, so the hold is dropped
+  // and stays dropped until every finger is up. Ids, not a count: a
+  // touch pointer fires `pointerleave` right after `pointerup`, and a
+  // count decremented by both reads zero while a finger is still down.
+  const down = new Set<number>();
   let bullet: Element | null = null;
   let target: { el: Element; dispose: () => void } | null = null;
 
@@ -186,7 +193,22 @@ export function createLongPress(opts: LongPressOptions): LongPressHandlers {
     }
   }
 
+  function release(e?: PointerEvent) {
+    cancel();
+    if (e) down.delete(e.pointerId);
+    else down.clear();
+  }
+
   function onPointerDown(e: PointerEvent) {
+    // The primary pointer starts a new gesture, so an id whose up never
+    // reached us (the row re-rendered under the finger) cannot leave
+    // every later hold refused.
+    if (e.isPrimary) down.clear();
+    down.add(e.pointerId);
+    if (down.size > 1) {
+      cancel();
+      return;
+    }
     // A new press clears a flag a hold left behind with no click after
     // it (the OS took the touch), so this tap is not swallowed for it.
     fired = false;
@@ -203,8 +225,12 @@ export function createLongPress(opts: LongPressOptions): LongPressHandlers {
     bullet = bulletFor(e);
     cancel();
     timer = window.setTimeout(() => {
-      fired = true;
       timer = undefined;
+      // A second finger on a neighbouring row never reached this
+      // element's handlers (touch pointers stay with the element they
+      // started on), so the hold also asks the document-wide count.
+      if (fingersDown() > 1) return;
+      fired = true;
       // Written before `onLongPress`, which may open a menu that reads
       // it synchronously; put back if the caller refuses the hold.
       const previous = anchor;
@@ -233,16 +259,16 @@ export function createLongPress(opts: LongPressOptions): LongPressHandlers {
   return {
     onPointerDown,
     onPointerMove,
-    onPointerUp: cancel,
+    onPointerUp: release,
     cancel,
     consumedClick,
     bind: () => ({
       ...(opts.menu ? { ref: attach } : {}),
       onPointerDown,
       onPointerMove,
-      onPointerUp: cancel,
-      onPointerCancel: cancel,
-      onPointerLeave: cancel,
+      onPointerUp: release,
+      onPointerCancel: release,
+      onPointerLeave: release,
       onContextMenu(e: MouseEvent) {
         if (!isTextField(e.target)) e.preventDefault();
       },
