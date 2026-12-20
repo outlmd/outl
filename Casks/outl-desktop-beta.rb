@@ -15,8 +15,8 @@
 # the warning. Once we wire an Apple Developer ID + notarisation
 # (release.yml step pending), this caveat goes away.
 cask "outl-desktop-beta" do
-  version "0.14.0-beta.349"
-  sha256 "dfb0e07c20bd109f9db8b3227b43bda83c87702977f98dab9bad5a6660cec23b" # anchor: macos
+  version "0.14.0-beta.350"
+  sha256 "314d4bb8e165b1f41f759ef9ca8e8ef61ae6d074ddf22a2420c5a0fbaa339dac" # anchor: macos
 
   url "https://github.com/outlmd/outl/releases/download/v#{version}/outl-desktop-macos.dmg"
   name "outl Desktop"
