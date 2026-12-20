@@ -284,14 +284,27 @@ export function createMockBackend(ws = new MockWorkspace(), today = new Date()) 
         .map(([p, n]) => ({ handle: `blk-${n.id}`, id: n.id, text: n.text, source_slug: p.meta.slug }));
     },
     list_open_tasks: () => {
+      const strip = (t: string) => t.replace(/^(TODO|DOING|DONE) /, "");
       const tasks = [...ws.walk()]
         .filter(([, n]) => n.todo === "TODO" || n.todo === "DOING")
-        .map(([p, n]) => ({
-          id: n.id,
-          source_slug: p.meta.slug,
-          status: n.todo === "DOING" ? "doing" : "todo",
-          text: n.text.replace(/^(TODO|DOING) /, ""),
-        }));
+        .map(([p, n]) => {
+          const marked = n.children.filter((c) => c.todo !== null);
+          return {
+            id: n.id,
+            source_slug: p.meta.slug,
+            status: n.todo === "DOING" ? "doing" : "todo",
+            text: strip(n.text),
+            // Same cap as `outl_actions::tasks::SUBTASK_LIMIT`; counts stay uncapped.
+            children: n.children.slice(0, 50).map((c) => ({
+              id: c.id,
+              status: c.todo === null ? null : c.todo.toLowerCase(),
+              text: strip(c.text),
+            })),
+            children_total: n.children.length,
+            subtasks_total: marked.length,
+            subtasks_done: marked.filter((c) => c.todo === "DONE").length,
+          };
+        });
       return { total: tasks.length, tasks };
     },
     journal_days_with_content: (a) =>

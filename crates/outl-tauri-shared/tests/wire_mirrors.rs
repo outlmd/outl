@@ -30,7 +30,7 @@ use outl_tauri_shared::commands::page_merge::{
     MergePagesReply, MergePagesReport, PropertyConflictView, RenamePageReport,
 };
 use outl_tauri_shared::commands::shortcuts::SupportDto;
-use outl_tauri_shared::commands::tasks::{OpenTasks, TaskHit};
+use outl_tauri_shared::commands::tasks::{OpenTasks, TaskChild, TaskHit};
 use outl_tauri_shared::plugin_dto::PluginKeybindingDto;
 use outl_tauri_shared::state::{BlockHit, RefProjectionFailed};
 use outl_tauri_shared::WorkspaceOpenFailure;
@@ -87,12 +87,22 @@ fn workspace_open_failure_matches_its_interface() {
 
 #[test]
 fn open_tasks_match_their_interfaces() {
+    let child = TaskChild {
+        id: "01J0000000000000000000001".into(),
+        status: Some("todo".into()),
+        text: "find the number".into(),
+    };
     let hit = TaskHit {
         id: "01J0000000000000000000000".into(),
         source_slug: "2026-10-12".into(),
         status: "todo".into(),
         text: "call the bank".into(),
+        children: vec![child.clone()],
+        children_total: 2,
+        subtasks_total: 1,
+        subtasks_done: 0,
     };
+    assert_wire_shape(&child, "TaskChild", &[]);
     assert_wire_shape(&hit, "TaskHit", &[]);
     let dto = OpenTasks {
         total: 1,

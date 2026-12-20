@@ -28,10 +28,30 @@ export function SwipeRow(props: SwipeRowProps): JSX.Element {
   let startY = 0;
   let active = false;
   let captured = false;
+  // The pointer that owns the swipe. A second finger means a pinch or
+  // spread (see `lib/pinch-spread.ts`), which must not drag the row.
+  let pointerId: number | null = null;
+
+  function abort() {
+    active = false;
+    pointerId = null;
+    if (offset() !== 0) {
+      setAnimating(true);
+      setOffset(0);
+    }
+  }
 
   function onPointerDown(e: PointerEvent) {
+    // A primary pointer is a new gesture, never a second finger: an up
+    // the row never saw (it re-rendered under the finger) must not
+    // turn the next swipe into an abort.
+    if (active && !e.isPrimary) {
+      abort();
+      return;
+    }
     if (props.disabled) return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
+    pointerId = e.pointerId;
     startX = e.clientX;
     startY = e.clientY;
     active = true;
@@ -39,7 +59,7 @@ export function SwipeRow(props: SwipeRowProps): JSX.Element {
     setAnimating(false);
   }
   function onPointerMove(e: PointerEvent) {
-    if (!active) return;
+    if (!active || e.pointerId !== pointerId) return;
     const dx = e.clientX - startX;
     const dy = e.clientY - startY;
     if (!captured) {
@@ -78,10 +98,7 @@ export function SwipeRow(props: SwipeRowProps): JSX.Element {
     if (captured) commit();
   }
   function onPointerCancel() {
-    if (!active) return;
-    active = false;
-    setAnimating(true);
-    setOffset(0);
+    if (active) abort();
   }
 
   onCleanup(() => {

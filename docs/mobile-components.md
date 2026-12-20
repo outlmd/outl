@@ -22,10 +22,10 @@ User-facing behaviour lives in [`mobile.md`](mobile.md); the rules a contributor
 | Bottom bar | `BottomBar.tsx` | [mobile-ux.md → Bottom bar](mobile-ux.md#bottom-bar) |
 | Search, new page, rename, merge | `PageSwitcher.tsx`, `PageSwitcher.page-actions.tsx`, `PageNameSheet.tsx` | [mobile-ux.md](mobile-ux.md#search-sheet--what-one-box-lists-and-when-it-asks-the-backend) |
 | `+` quick capture sheet | `CaptureSheet.tsx`, `Journal.capture.ts` | [mobile-ux.md → Capturing](mobile-ux.md#capturing-without-opening-the-app) |
-| Tasks list | `TasksSheet.tsx` | this page |
+| Tasks list, with inline subtasks (spread / pinch, disclosure button, progress) | `TasksSheet.tsx` (the sheet), `TasksSheet.row.tsx` (a row, its subtasks and the sheet-local expansion), `lib/pinch-spread.ts` (the recogniser, which only dispatches `outlpinch` and keeps the `fingersDown()` count long-press asks), wording from `@outl/shared/tasks` | [mobile-ux.md → Two-finger spread](mobile-ux.md#two-finger-spread--pinch-expand-a-tasks-subtasks) |
 | Count at the end of a cited block, and the sheet of what cites it | `BlockBody.tsx` (the count), `BlockRefsSheet.tsx`, `Journal.blockRefs.ts`, `Journal.embeds.ts` (`refCounts`) | this page |
 | Reminders list and authoring | `RemindersSheet.tsx`, `RemindSheet.tsx`, `lib/remind-fields.ts`, `lib/quiet-hours.ts`, `lib/reminder-actions.ts` | [mobile-internals.md → Reminders](mobile-internals.md#reminders-remind) |
-| Block row, bullet, checkbox, swipe-to-delete | `BlockRow.tsx`, `BlockBody.tsx`, `BlockMarkers.tsx`, `SwipeRow.tsx`, `lib/long-press.ts` | below |
+| Block row, bullet, checkbox, swipe-to-delete | `BlockRow.tsx`, `BlockBody.tsx`, `BlockMarkers.tsx`, `SwipeRow.tsx`, `lib/long-press.ts` (both ignore a second finger); a task with children also folds on spread / pinch, see [mobile-ux.md](mobile-ux.md#two-finger-spread--pinch-expand-a-tasks-subtasks) | below |
 | Long-press menu | `BlockContextMenu.tsx`, `Journal.context-actions.ts` | this page |
 | Full-screen image viewer | `ImageViewer.tsx` (gesture plumbing), `lib/pinch-zoom.ts` (where the image ends up), opened by `BlockReadBody` through `MarkdownInline`'s `onImageOpen` | [mobile-ux.md → Images](mobile-ux.md#images-tap-to-view-pinch-inside-the-viewer) |
 | `/` menu, emoji and ref chips above the keyboard, the `/date` sheet | `Journal.suggester.ts`, `Journal.slash.ts`, `Journal.slash-actions.ts`, `Journal.date-pick.ts`, `Calendar.tsx`, `lib/native-suggester.ts`, the iOS strip in `swift/OutlKit/Suggester` | [mobile-ux.md → Slash menu](mobile-ux.md#slash-menu) |

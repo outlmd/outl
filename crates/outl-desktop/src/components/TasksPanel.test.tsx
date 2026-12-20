@@ -18,7 +18,7 @@ vi.mock("@outl/shared/api/overview", () => ({
 let dispose: (() => void) | undefined;
 
 function task(id: string, slug: string, text: string, status: "todo" | "doing" = "todo"): TaskHit {
-  return { id, source_slug: slug, status, text };
+  return { id, source_slug: slug, status, text, children: [], children_total: 0, subtasks_total: 0, subtasks_done: 0 };
 }
 
 function view(slug: string): PageView {

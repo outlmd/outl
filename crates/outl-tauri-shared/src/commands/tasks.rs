@@ -7,7 +7,9 @@
 //! the offload, because the index is read off disk and the IPC thread
 //! may not do that work.
 
-pub use outl_actions::tasks::{collect_open_tasks, OpenTasks, TaskHit, TASK_LIMIT};
+pub use outl_actions::tasks::{
+    collect_open_tasks, OpenTasks, TaskChild, TaskHit, SUBTASK_LIMIT, TASK_LIMIT,
+};
 
 use crate::host::AppHost;
 

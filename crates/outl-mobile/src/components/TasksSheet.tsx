@@ -1,9 +1,10 @@
-import { For, Show, createMemo, createResource } from "solid-js";
+import { For, Show, createEffect, createMemo, createResource } from "solid-js";
 import { listOpenTasks, type TaskHit } from "@outl/shared/api/overview";
 import { journalHeading } from "@outl/shared/journal";
 import { groupTasksByPage } from "@outl/shared/tasks";
 
 import { createSheetDrag } from "../lib/sheet-drag";
+import { TaskRow, createExpansion } from "./TasksSheet.row";
 
 /**
  * The workspace's open tasks, grouped by the page they live on — the
@@ -21,7 +22,7 @@ export function TasksSheet(props: {
   open: boolean;
   todaySlug: string | null;
   onClose: () => void;
-  onOpenTask: (task: TaskHit) => void;
+  onOpenTask: (task: Pick<TaskHit, "id" | "source_slug">) => void;
 }) {
   const [data] = createResource(
     () => props.open || null,
@@ -32,6 +33,11 @@ export function TasksSheet(props: {
     const h = journalHeading(slug, props.todaySlug);
     return h ? `${h.title}, ${h.date}` : slug;
   };
+  // Local view state, never an op: read and written by this sheet only, cleared on close.
+  const expansion = createExpansion();
+  createEffect(() => {
+    if (!props.open) expansion.reset();
+  });
   const drag = createSheetDrag(() => props.onClose());
 
   return (
@@ -93,27 +99,7 @@ export function TasksSheet(props: {
                   <ul class="overflow-hidden rounded-xl bg-(--color-outl-bg-elev)">
                     <For each={g.tasks}>
                       {(t) => (
-                        <li class="border-b border-(--color-outl-border)/50 last:border-b-0">
-                          <button
-                            type="button"
-                            onClick={() => props.onOpenTask(t)}
-                            class="flex w-full items-start gap-3 px-3 py-2.5 text-left active:bg-(--color-outl-border)/40"
-                          >
-                            <span
-                              aria-hidden="true"
-                              class="mt-[3px] h-[18px] w-[18px] shrink-0 rounded-full border-[1.5px] border-(--color-outl-todo-open-fg)"
-                              classList={{ "bg-(--color-outl-todo-open-fg)/25": t.status === "doing" }}
-                            />
-                            <span class="min-w-0 flex-1 text-subheadline leading-snug">
-                              {t.text || "Untitled task"}
-                            </span>
-                            <Show when={t.status === "doing"}>
-                              <span class="shrink-0 text-caption2 font-medium uppercase text-(--color-outl-todo-open-fg)">
-                                Doing
-                              </span>
-                            </Show>
-                          </button>
-                        </li>
+                        <TaskRow task={t} expansion={expansion} onOpenTask={props.onOpenTask} />
                       )}
                     </For>
                   </ul>

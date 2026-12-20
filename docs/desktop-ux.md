@@ -603,6 +603,7 @@ The link lands in the drop-on block — else the selection, else the block being
 That command caps the rows at `TASK_LIMIT` (200) and reports the uncapped total, so the header reads `200 of 1431 open` rather than looking complete; the tail is not reachable from the panel.
 
 It is built the way `RemindersPanel` is: mounted for the app's life, every `createResource` gated on `appState.tasksOpen`, `rovingKeydown` for arrows, `Esc` to close.
+It lists each task on its own: the subtasks the phone shows inline are not there yet (verdict in [`client-parity.md`](client-parity.md)).
 Open it with `g t` or `Cmd/Ctrl+Shift+L` (`OpenTaskList`); it is also in the `Cmd+P` palette.
 A row opens through `openPageBySlug`, selects the block, and zooms into it when it has children — the same rule a block hit in the picker follows.
 

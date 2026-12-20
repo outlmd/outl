@@ -19,7 +19,10 @@ use Support::{Full, Missing, Native, NotApplicable, Partial};
 // Shared with `support.rs`'s `OpenTaskList` row; the rest of `why` stays private.
 pub(crate) use why::NO_TASK_LIST;
 
+mod cli_only;
 mod why;
+
+pub use cli_only::CLI_ONLY;
 
 /// Per-client support for every capability in the catalog.
 ///
@@ -27,25 +30,6 @@ mod why;
 /// [`crate::support::support`]: adding a [`Capability`] variant
 /// breaks the build here until all three clients have declared what
 /// they do with it.
-/// Capabilities that no client reaches, because their only surface is
-/// the CLI (and the MCP tools built on it).
-///
-/// `no_capability_is_out_of_reach_on_every_client` would otherwise be
-/// right to reject them: a capability nobody can reach is normally a
-/// feature that does not exist, and the catalog exists to stop those
-/// going unrecorded. A CLI-only capability is the one case where
-/// "missing on all three" is a true and useful statement rather than a
-/// bug — the feature ships, the surface does not.
-///
-/// So it is a declared list with a reason, the same shape
-/// `outl-tauri-shared`'s `DECLARED_GAPS` uses, rather than a weakened
-/// assertion. A row here is a decision; an empty reason is not one.
-///
-/// **Empty today, and that is the point.** `Capability::Trash` was the
-/// only row, retired once the desktop and the TUI reached the trash (#287);
-/// the self-retiring test fails if an exemption outlives its reason.
-pub const CLI_ONLY: &[(Capability, &str)] = &[];
-
 pub fn capability_support(cap: Capability) -> ClientSupport {
     match cap {
         // Desktop: `TimelinePanel.tsx`, opened by the page header's
@@ -287,6 +271,13 @@ pub fn capability_support(cap: Capability) -> ClientSupport {
         Capability::TaskList => ClientSupport {
             tui: Missing(why::NO_TASK_LIST),
             desktop: Full,
+            mobile: Full,
+        },
+        // Mobile `TasksSheet.tsx` expands a task's direct children in
+        // place (pinch or disclosure button); `list_open_tasks` ships them.
+        Capability::TaskSubtasks => ClientSupport {
+            tui: Missing(why::TUI_SUBTASKS_LIVE_IN_THE_PAGE),
+            desktop: Missing(why::NO_INLINE_SUBTASKS),
             mobile: Full,
         },
         // Desktop `CodeFenceView` and mobile `BlockBody` both render a

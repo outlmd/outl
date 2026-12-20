@@ -1137,7 +1137,7 @@ export function Journal() {
     await openBlock(hit.source_slug, hit.id);
   }
 
-  function openTask(task: TaskHit) {
+  function openTask(task: Pick<TaskHit, "id" | "source_slug">) {
     setTasksOpen(false);
     void openBlock(task.source_slug, task.id);
   }

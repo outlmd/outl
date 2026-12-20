@@ -170,6 +170,13 @@ pub enum Capability {
     /// question on every client, inside a page; this is whether the
     /// client has a place for it of its own.
     TaskList,
+    /// Expanding a task's subtasks inline in the task list, with the
+    /// progress shown on the parent.
+    ///
+    /// Mobile does it with a pinch (or the disclosure button) on a row
+    /// of the Tasks sheet. Everywhere else the subtasks live under the
+    /// task on its own page.
+    TaskSubtasks,
     /// Drawing a mermaid fence as a diagram.
     ///
     /// Desktop and mobile do this with Pele when `[editor] diagrams`
@@ -473,6 +480,7 @@ impl Capability {
         Capability::QuickCapture,
         Capability::CaptureOutsideTheApp,
         Capability::TaskList,
+        Capability::TaskSubtasks,
         Capability::DiagramRendering,
         Capability::SlashCommandMenu,
         Capability::SlashDatePicker,
@@ -504,7 +512,7 @@ mod tests {
     /// what makes forgetting impossible: it will not compile once a
     /// new variant exists until this function's `match` grows an arm
     /// for it too.
-    const EXPECTED_38: usize = 38;
+    const EXPECTED_39: usize = 39;
 
     fn name(cap: Capability) -> &'static str {
         match cap {
@@ -526,6 +534,7 @@ mod tests {
             Capability::QuickCapture => "QuickCapture",
             Capability::CaptureOutsideTheApp => "CaptureOutsideTheApp",
             Capability::TaskList => "TaskList",
+            Capability::TaskSubtasks => "TaskSubtasks",
             Capability::DiagramRendering => "DiagramRendering",
             Capability::SlashCommandMenu => "SlashCommandMenu",
             Capability::SlashDatePicker => "SlashDatePicker",
@@ -562,9 +571,9 @@ mod tests {
         );
         assert_eq!(
             names.len(),
-            EXPECTED_38,
-            "Capability::ALL has {} entries but the enum has {EXPECTED_38} variants \
-             : add the new variant to Capability::ALL (and bump EXPECTED_38)",
+            EXPECTED_39,
+            "Capability::ALL has {} entries but the enum has {EXPECTED_39} variants \
+             : add the new variant to Capability::ALL (and bump EXPECTED_39)",
             names.len(),
         );
     }
