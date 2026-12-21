@@ -430,6 +430,7 @@ LaunchServices only registers `outl://` and reads `CFBundleDocumentTypes` from t
 - **Keys cross days.** In Normal mode `j` / `k` and the arrows past a day's last or first row (backlinks included) call `stepInStream` with a landing, never `openJournalFor`, and add no history entry.
 
 - **A reply is about its page.** Every async reply that applies a view goes through `applyViewIfShown` / `applyViewIfCurrent` (`lib/view-guard.ts`) or `createHandlerCtx`'s guarded `applyView`; a refused reply refreshes the unfocused day's snapshot instead of repainting the day left.
+- **A plugin reply lands seconds late.** Every `pluginRun` / `pluginSyncHooks` / `pluginPageCommand` reply goes through `applyPluginReply` / `applyPluginView` (`lib/view-guard.ts`): notifications and errors always show, the view applies only if its page is still open and no block is being edited (otherwise `takeDeferredRefresh` makes `<AppShell />` re-read the page when the edit ends). Chords, slash rows and the palette run through `lib/plugin-run.ts`, which ignores a repeat of a command still in flight.
 - **Stream steps are re-checked after every await** (`stepInStream` returns `"stale"`).
 - **A peer reload refreshes snapshots** (`refreshSnapshots` in `lib/stream-peer.ts`); a snapshot wins over the batch, so nothing else reaches it.
 - **The held reconcile lives in the store** (`holdReconcile`), and `applyPageState` discards it.

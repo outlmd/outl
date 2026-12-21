@@ -12,6 +12,26 @@ So this document leads with a changelog and treats every entry as a promise.
 
 ## API changelog
 
+### API 1.2
+
+Additive: everything in 1.1 behaves exactly as before, a plugin built against 1.0 or 1.1 needs no change, and a manifest that asks for `^1.1` still loads.
+
+- **Host namespace (new):** `ctx.writes`, with `tag(label)`, `rejected()` and `ack(upToSeq)`.
+  It tells a plugin which of its writes the host did not land: see [Rejected writes](#rejected-writes-api-12).
+- **Capabilities, permissions, manifest:** none new.
+  `ctx.writes` needs no permission, not even `storage:local`.
+- **Detect it, because older hosts do not have it.**
+  `ctx.writes` is absent before 1.2, and the manifest's `api` range is not checked at load (see [Versioning](#versioning)):
+
+  ```ts
+  if (typeof ctx.writes?.rejected === "function") {
+    // this host reports skipped writes
+  }
+  ```
+
+`HOST_API_VERSION` is `1.2.0`, and `@outl/plugin-sdk` exports the same constant.
+A manifest asks for the 1.2 surface with `"api": "^1.2"`.
+
 ### API 1.1
 
 Additive: everything in 1.0 behaves exactly as before, and a plugin built against 1.0 needs no change.
@@ -22,7 +42,7 @@ Additive: everything in 1.0 behaves exactly as before, and a plugin built agains
 - **Manifest (new):** `contributes.pageViews[]`, `{ pageType }`.
 - **Capabilities (new, additive, same API line):** `bootstrap` and `timer`, with `contributes.bootstrap[]` and `contributes.timers[]`.
   A plugin can run a declared command when outl loads it and on a fixed interval, with no new host call: see [Bootstrap and timers](#bootstrap-and-timers).
-  `HOST_API_VERSION` stays `1.1.0`.
+  `HOST_API_VERSION` stayed `1.1.0` for them; API 1.2 is the next bump.
 - **Host namespaces (new):** `ctx.views.register(pageType, fn)` and `ctx.capture.onReadLater(cb)`.
 - **Host calls (new):** `ctx.page.setProp(slug, key, value | null)`, `ctx.blocks.setProp(id, key, value | null)` and `ctx.page.today()`.
   `ctx.page.today()` was typed in 1.0 and threw; it now answers.
@@ -37,7 +57,7 @@ Additive: everything in 1.0 behaves exactly as before, and a plugin built agains
   `network:*` stays rejected, and `capture:read-later` grants no network access: see [Read-later hook](#read-later-hook-api-11).
 
 A manifest asks for the 1.1 surface with `"api": "^1.1"`.
-The host reports `HOST_API_VERSION` `1.1.0`, and `@outl/plugin-sdk` exports the same constant.
+A 1.1 host reports `HOST_API_VERSION` `1.1.0`; a later minor reports its own, and `@outl/plugin-sdk` exports the same constant.
 
 **The 1.1 additions arrive together, in one release, and no 1.1 tag exists yet.**
 `ctx.assets.readText`, `TreeNode.props` and `PageViewPage.form` need a host from the same release as the rest of API 1.1.
@@ -62,8 +82,11 @@ The day-zero surface.
 
 - **Capabilities (live):** `op-hook`, `slash-command`, read-only `config-schema`, `keybinding`, `toolbar-button`, `ui-render`, and `content-transformer:text` / `:rich`.
   `keybinding` fires the bound command from a chord on the **TUI** (Normal mode, single + two-chord, never overriding a native binding) and the **desktop** (a native binding always wins); mobile has no keyboard.
+  On the desktop the first chord needs Ctrl, Alt or Cmd, or has to be F1 to F12; any other binding is ignored with a console warning.
   `toolbar-button` renders a chrome button on **desktop** and **mobile**, and surfaces the command in the **TUI** slash menu (a terminal has no chrome bar).
   `ui-render` and `content-transformer:rich` run author-written HTML/JS in a sandboxed iframe on the **GUI clients** (desktop + mobile); the TUI/CLI drop HTML.
+  A Content-Security-Policy keeps that HTML from loading scripts, images, fonts or data from a remote host: fetch with `ctx.net.fetch` and inline the result.
+  At most 3 `ui-render` overlays stay open, and a new one closes the oldest.
   `content-transformer:text` renders on every read surface (inline in the TUI).
   `sync-transport` is **core-ready** (the host serializes and applies ops through a registered `{push, pull}`) but no client polls it yet — see [Roadmap](#roadmap-not-yet-available).
 - **Host namespaces (live):** `ctx.ops`, `ctx.blocks`, `ctx.page`, `ctx.commands`, `ctx.config`, `ctx.content`, `ctx.storage`, `ctx.secrets`, `ctx.net`, `ctx.sync`, `ctx.log`, `ctx.ui`. (`ctx.sync.register` is live; the client polling that drives it is roadmap.)
@@ -340,6 +363,7 @@ The typed signatures live in `@outl/plugin-sdk`; the runtime ships the subset be
 | `ctx.views` | `register(pageType, fn)` — `fn(page) → { kind: "rich", html } \| { kind: "text", content } \| null` renders every page whose `type::` is `pageType` (1.1) | capability `page-view` |
 | `ctx.capture` | `onReadLater(cb)` — `cb(event)` receives a link the host already fetched and cleaned (1.1) | capability `capture:read-later` |
 | `ctx.assets` | `readText(path) → string \| null`: the text of a read-later article, synchronous, see [Reading an asset](#reading-an-asset-api-11) (1.1) | `read-page` |
+| `ctx.writes` | `tag(label \| null)`, `rejected() → RejectedWrite[]`, `ack(upToSeq)`: which writes the host did not land, see [Rejected writes](#rejected-writes-api-12) (1.2). Absent on a host older than 1.2 | — |
 | `ctx.sync` | `register({ push(opsJsonl), pull() → jsonl \| null })` — register a sync transport (core live; client polling is roadmap) | capability `sync-transport` |
 | `ctx.log` | `info(m)` / `warn(m)` / `error(m)` | — |
 | `ctx.ui` | `notify(m)` | — |
@@ -358,7 +382,7 @@ A few load-bearing notes:
 
 - **`ctx.ops.onOp`** receives a `LogOp` that has **already been applied** — local edits and ops arriving from sync alike.
   Use it to react, not to gate; you can't veto an op.
-  Your own writes never re-fire your hook (the host advances its log mark past them).
+  Your own writes never re-fire your hook (the host remembers which ops are yours and skips them).
 - **`ctx.blocks` writes need `write-page`**, and every mutating call (`edit`/`create`/`createAfter`/`appendTree`/`move`/`toggleTodo`/`delete`) is checked.
   A plugin granted only `read-page` can read but every write is dropped with a recorded error, never a crash.
   Reads are not checked today (see [Permissions: what is enforced](#permissions-what-is-enforced)).
@@ -368,6 +392,12 @@ A few load-bearing notes:
 - **Reads are a turn snapshot, writes are deferred.**
   `query`/`get` read the workspace as it was at the start of the turn; a write you emit is *not* visible to a later read in the same handler — it lands on the next turn.
   This is the describe → apply model ([architecture](plugin-architecture.md#execution-model-describe--apply)).
+- **The user can edit while your handler runs, and a stale write is skipped.**
+  A handler that waits on `ctx.net.fetch` can take seconds, and the app does not freeze meanwhile.
+  If the user changed a block you wrote to (its text for `edit`, its state for `toggleTodo`, its parent for `move`, the key for `setProp`, a block with different children for `delete`) between your read and the apply, that one write is **skipped**, not merged, and the run's errors say so.
+  The rest of your writes still land.
+  Your handler cannot see which writes were skipped in the same turn, so do not assume a write you emitted landed. From API 1.2 it learns on its next turn through `ctx.writes`: a plugin that keeps its own record of what it wrote (a sync state) tags its writes, reads `ctx.writes.rejected()` and restores what it assumed. Do not guess by comparing live blocks with your saved state: a block that shows the old value was either skipped or edited back by the user. See [Rejected writes](#rejected-writes-api-12).
+  See [The user can edit during a run](plugin-architecture.md#the-user-can-edit-during-a-run).
 - **`ctx.page.appendTree(slug, tree)` / `ctx.blocks.appendTree(parentId, tree)`** build a whole nested `TreeNode[]` in one turn.
   This is the escape hatch for the describe→apply limitation above: `create` needs a parent id, but a plugin can't obtain the id of a block (or a fresh page's first block) it just created this turn.
   `appendTree` sidesteps it — the host threads the new ids through internally as it applies, so you can **seed a brand-new page in a single run** (`page.appendTree` creates the page if missing) instead of running the command twice.
@@ -599,6 +629,70 @@ The host's size and UTF-8 refusals say `-byte limit` and `not valid UTF-8`, whic
 - **A saved article is data from a web page.**
   Escape it before it reaches a view, and never put it in a property: a property is one line.
 
+### Rejected writes (API 1.2)
+
+Your code runs while the user keeps typing, and your writes are applied after the handler returns.
+The host skips a write whose target the user changed meanwhile (see the [describe → apply note](#api-changelog)), and you cannot see that in the same turn.
+If you saved "this landed" in `ctx.storage`, you are now wrong, and re-reading the block does not tell you why: a block that shows the old value was either skipped or edited back by the user.
+Only the host knows, so it keeps a ledger and you ask it on a later turn.
+
+```ts
+export default definePlugin({
+  activate(ctx) {
+    ctx.commands.register("sync", async () => {
+      const last = ctx.storage.get("lastRun") as { id: string } | null;
+      const seen = ctx.writes?.rejected() ?? [];
+      for (const w of seen.filter((w) => w.tag === last?.id)) {
+        // w.kind, w.block / w.page / w.key, w.reason: restore what you assumed landed
+      }
+      if (seen.length) ctx.writes?.ack(seen[seen.length - 1].seq);
+
+      const runId = String(Date.now());
+      ctx.writes?.tag(runId); // every write below carries runId
+      ctx.blocks.edit(id, text);
+      ctx.storage.set("lastRun", { id: runId });
+    });
+  },
+});
+```
+
+- `ctx.writes.tag(label)` stamps the writes the turn makes after the call. `null` clears it. The tag resets at the start of every turn, so set it again each turn. It is cut to 256 characters.
+- `ctx.writes.rejected()` lists the entries, oldest first, as of the start of the turn. Calling it twice in one turn gives the same list, and the host copies the ledger into your code once per turn, however often you call it.
+- `ctx.writes.ack(upToSeq)` forgets every entry with `seq <= upToSeq`. A value that is not a number of at least 1 (`NaN`, negative, zero, a string such as `'7'`, an array) is ignored. It takes effect when the turn is applied, and never past the newest entry the turn could see, so it cannot remove an entry the same turn's writes earned.
+
+An entry is `{ seq, tag, kind, block?, page?, key?, reason, message }`:
+
+| Field | Meaning |
+|---|---|
+| `seq` | Grows with every entry and is never reused, even after the ledger is emptied. |
+| `tag` | The tag in force when the write was made, or `null`. |
+| `kind` | The write: `edit-text`, `create-under`, `create-after`, `move`, `toggle-todo`, `delete`, `ensure-page`, `instantiate-template`, `append-tree` or `set-prop`. The one exception is `"unknown"`, below. |
+| `block`, `page`, `key` | What the write addressed: the block id (the parent for a create, the target of an `append-tree` under a block), the page slug (`ensure-page`, `append-tree` to a page, `set-prop` on a page) and the property key (`set-prop`). Absent when the write did not have one. |
+| `reason` | `stale` (the user changed the target while you ran), `denied` (your approved permissions did not cover it), `failed` (the action returned an error, or the write was malformed: an `append-tree` can fail partway, so its tree may be partly there), `abandoned` or `overflow`. |
+| `message` | Text for a log. Do not parse it. |
+
+- **`abandoned`:** when the user opens another workspace while you run, the host drops every write of the run (it keeps your `ctx.storage` writes, since your code already ran).
+  Each write of an opted-in turn comes back as `abandoned`.
+- **`overflow`:** the host keeps at most 10000 entries per plugin.
+  Past that it drops the oldest and keeps one `overflow` entry in their place, with `kind: "unknown"` and the highest dropped `seq`.
+  Treat every write of an earlier run as rejected.
+  `"unknown"` is also the `kind` of a malformed write whose `op` is none of the ten names, which only a plugin calling the bridge by hand can produce.
+
+What the ledger does not cover:
+
+- **It is opt in, per turn.** A turn records only if you called a `ctx.writes` method in that same turn. A plugin that never does gets no file and behaves exactly as before.
+- **A turn that throws drops all its writes, records nothing and acks nothing.** The writes of a turn that returned are the ones that get an answer. In a read-later capture, if a later plugin's handler throws, the writes of the earlier plugins that opted in are dropped with it and come back to them as `abandoned`.
+- **A failure to save the whole batch** (the disk is full, say) is a line in the run's `errors` and nothing else. No entry is made for it.
+- **An `ack` in a page view or a content transformer is ignored**: they have no apply step.
+- **A hook sweep** runs your `onOp` once per op. Each call is its own turn for `tag`, opt-in and `ack`, and the entries of the sweep are appended together when it is applied.
+
+The ledger lives in `<workspace>/.outl/plugins/<id>/writes.json`, next to `storage.json`, local to the device, and needs no permission.
+The host appends the entries first, then saves your `ctx.storage`, then applies the ack, so a crash in between gives you a report twice, never loses one.
+Handle a report you have already handled.
+A file whose content is corrupt is moved aside to `writes.json.bad`, logged and treated as empty, and its `seq` restarts far above any earlier one, so an `ack` you remembered from before cannot remove a new entry. A file the host fails to read (a transient I/O error) is never written over: new entries wait in memory until it reads again.
+
+A plugin is not trusted here either: a huge tag, an `ack(NaN)`, a negative or absurd number, or thousands of calls only ever cost that plugin its own reports.
+
 ### Secrets — the full flow
 
 A secret (an API token, a webhook key) should never live in the lockfile or the
@@ -691,7 +785,7 @@ The remaining tooling roadmap (`outl plugin update`, `.outlpkg` pack, dev hot-re
 There are **two independent semver axes**, and keeping them separate is what lets the plugin API stay stable while the binary moves fast.
 
 - **`api`** — the plugin's required range against the **plugin API surface** (the host API + capabilities described here), e.g. `^1.0`.
-  The host implements API `1.1.0` (`HOST_API_VERSION`).
+  The host implements API `1.2.0` (`HOST_API_VERSION`).
   `api` must parse as a semver range, and the matcher (`is_api_compatible`) is tested.
   **The loader does not call it yet**: a plugin that asks for `^2.0` still loads on today's host, and a plugin that asks for `^1.1` is not refused on a 1.0 host either, where `ctx.views` and `ctx.capture` do not exist and its `activate` throws.
   **Marketplace install does call it**, and also refuses a manifest with a capability this host does not know, with "`<Name>` needs a newer outl (…)" and nothing staged.
@@ -702,7 +796,7 @@ There are **two independent semver axes**, and keeping them separate is what let
   This tracks the fast-moving binary; `api` tracks the slow, long-lived contract.
 
 A plugin built against API 1.0 keeps working on every host that still implements API 1.x, regardless of how many binary releases ship in between.
-A plugin that uses an addition (a 1.1 view, say) declares `"api": "^1.1"`, which is what tells a reader of the manifest it needs a host at least that new.
+A plugin that uses an addition (a 1.1 view, or 1.2 `ctx.writes`, say) declares `"api": "^1.1"` or `"^1.2"`, which is what tells a reader of the manifest it needs a host at least that new.
 
 ### Changelog discipline
 

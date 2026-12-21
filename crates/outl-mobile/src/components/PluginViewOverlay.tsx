@@ -1,6 +1,9 @@
 import { For, createSignal } from "solid-js";
 import { Portal } from "solid-js/web";
 
+import { keepNewest } from "@outl/shared/plugins/overlays";
+import { withPageViewCsp } from "@outl/shared/plugins/page-view-csp";
+
 /**
  * `<PluginViewOverlay />` — paints plugin-emitted `ctx.ui.render(html)`
  * payloads as **sandboxed, ephemeral** fullscreen iframes.
@@ -54,7 +57,7 @@ export function PluginViewOverlay(props: {
 
   function push(html: string) {
     const key = nextKey++;
-    setViews((cur) => [...cur, { key, html }]);
+    setViews((cur) => keepNewest([...cur, { key, html }]));
     // Ephemeral: drop the frame after the TTL so a plugin can't pin an
     // invisible (pointer-events:none) iframe over the app indefinitely.
     window.setTimeout(() => {
@@ -72,7 +75,7 @@ export function PluginViewOverlay(props: {
             // OMITTING `allow-same-origin` is the whole point — see the
             // module doc. Do not add it alongside `allow-scripts`.
             sandbox="allow-scripts"
-            srcdoc={v.html}
+            srcdoc={withPageViewCsp(v.html)}
             title="plugin view"
             style={{
               position: "fixed",

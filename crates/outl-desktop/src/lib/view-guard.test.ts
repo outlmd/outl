@@ -2,10 +2,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PageMeta, PageView } from "@outl/shared/api/types";
 
-import { applyViewIfCurrent, applyViewIfShown, clearEditingIfStill } from "./view-guard";
+import {
+  applyPluginReply,
+  applyPluginView,
+  applyViewIfCurrent,
+  applyViewIfShown,
+  clearEditingIfStill,
+  takeDeferredRefresh,
+} from "./view-guard";
 import { daySnapshots, recordSnapshot, resetStreamSlice } from "./journal-stream-store";
 import { appState, setAppState } from "./store";
 
+const playPluginViews = vi.hoisted(() => vi.fn());
+vi.mock("./plugin-views", () => ({ playPluginViews }));
 vi.mock("./outline-navigation", () => ({
   applyView: vi.fn((v: PageView) => setAppState("page", v.page)),
 }));
@@ -86,5 +95,63 @@ describe("view guard", () => {
     resetStreamSlice();
     applyViewIfShown(fresh);
     expect(daySnapshots().has("2026-12-06")).toBe(false);
+  });
+});
+
+describe("plugin replies that land late", () => {
+  beforeEach(() => {
+    setAppState("page", view("2026-12-06").page);
+    setAppState("editingBlockId", null);
+    setAppState("lastError", null);
+    takeDeferredRefresh();
+    playPluginViews.mockClear();
+  });
+
+  const reply = (over = {}) => ({
+    applied: 1,
+    notifications: [] as string[],
+    errors: [] as string[],
+    views: [] as string[],
+    view: view("2026-12-06"),
+    ...over,
+  });
+
+  it("a_late_reply_after_navigation_is_dropped", () => {
+    setAppState("page", view("2026-12-05").page);
+    const apply = vi.fn();
+    expect(applyPluginView(view("2026-12-06"), apply)).toBe("dropped");
+    expect(apply).not.toHaveBeenCalled();
+    // Navigating away is not an edit: nothing to catch up on.
+    expect(takeDeferredRefresh()).toBe(false);
+  });
+
+  it("a_late_reply_while_editing_does_not_apply_and_catches_up_after", () => {
+    setAppState("editingBlockId", "blk-1");
+    const apply = vi.fn();
+    expect(applyPluginView(view("2026-12-06"), apply)).toBe("deferred");
+    expect(apply).not.toHaveBeenCalled();
+    expect(appState.editingBlockId).toBe("blk-1");
+    // The shell drains this once the edit ends, once.
+    expect(takeDeferredRefresh()).toBe(true);
+    expect(takeDeferredRefresh()).toBe(false);
+  });
+
+  it("applies when the page is shown and nothing is edited", () => {
+    const apply = vi.fn();
+    expect(applyPluginView(view("2026-12-06"), apply)).toBe("applied");
+    expect(apply).toHaveBeenCalledTimes(1);
+  });
+
+  it("notifications_and_errors_show_whatever_page_is_open", () => {
+    setAppState("page", view("2026-12-05").page);
+    setAppState("editingBlockId", "blk-1");
+    const apply = vi.fn();
+    applyPluginReply(
+      reply({ notifications: ["synced"], errors: ["boom"], views: ["<p>x</p>"] }),
+      apply,
+    );
+    expect(appState.lastError).toBe("plugin: boom");
+    expect(apply).not.toHaveBeenCalled();
+    expect(playPluginViews).toHaveBeenCalledWith(["<p>x</p>"]);
   });
 });

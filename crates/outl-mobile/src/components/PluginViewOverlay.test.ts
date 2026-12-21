@@ -1,6 +1,8 @@
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { PAGE_VIEW_CSP_META } from "@outl/shared/plugins/page-view-csp";
+
 import { PluginViewOverlay } from "./PluginViewOverlay";
 
 /**
@@ -46,7 +48,7 @@ describe("PluginViewOverlay", () => {
     // The whole point of the sandbox — never co-present with allow-scripts.
     expect(sandbox).not.toContain("allow-same-origin");
     // Content goes in via srcdoc (no network), not a plugin-controlled src.
-    expect(frame!.getAttribute("srcdoc")).toBe("<script>1</script>");
+    expect(frame!.getAttribute("srcdoc")).toBe(PAGE_VIEW_CSP_META + "<script>1</script>");
     expect(frame!.hasAttribute("src")).toBe(false);
   });
 
@@ -62,6 +64,13 @@ describe("PluginViewOverlay", () => {
     push("<p>a</p>");
     push("<p>b</p>");
     expect(document.querySelectorAll("iframe").length).toBe(2);
+  });
+
+  it("keeps three live overlays after ten pushes, oldest evicted", () => {
+    const push = mount();
+    for (let i = 1; i <= 10; i++) push(`<p>v${i}</p>`);
+    const docs = [...document.querySelectorAll("iframe")].map((f) => f.getAttribute("srcdoc"));
+    expect(docs).toEqual(["<p>v8</p>", "<p>v9</p>", "<p>v10</p>"].map((h) => PAGE_VIEW_CSP_META + h));
   });
 
   it("auto-removes a view after the TTL", () => {

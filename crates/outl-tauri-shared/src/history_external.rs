@@ -15,8 +15,9 @@ use outl_core::id::NodeId;
 use outl_core::op::op_node;
 use outl_core::workspace::Workspace;
 
-use crate::helpers::{parse_node_id, with_ws};
-use crate::host::AppHost;
+use parking_lot::Mutex;
+
+use crate::plugin_dto::PluginUndo;
 
 type History = HashMap<NodeId, HistoryStacks<String>>;
 
@@ -66,25 +67,31 @@ pub fn record_plugin_change(page: NodeId, before: String, after: &str, history: 
     }
 }
 
-/// The on-screen page's render before a plugin runs, so its write can be
-/// undone (RFC 0362, "Undo across sync and plugins").
-pub fn page_before<S: AppHost>(state: &S, page_id: Option<&str>) -> Option<(NodeId, String)> {
-    let page = parse_node_id(page_id?).ok()?;
-    state.history()?;
-    with_ws(state, |ws| Ok(render_page_md(ws, page)))
-        .ok()
-        .map(|md| (page, md))
-}
-
-/// After a plugin applied ops: push the before render if the page changed.
-pub fn record_plugin_step<S: AppHost>(state: &S, before: Option<(NodeId, String)>) {
-    let (Some((page, md)), Some(history)) = (before, state.history()) else {
+/// After a plugin applied ops: push the step the apply slice captured, **if**
+/// the page on screen still renders to its `after`.
+///
+/// The plugin ran for seconds without the lock, so the user may have typed on
+/// that page since the apply. Then `before` (taken at the apply) is still the
+/// right state to step back to for the plugin's own change, but a step whose
+/// `after` no longer matches would make undo drop the user's edit along with
+/// it, so nothing is recorded. Lock order is workspace -> history, the order
+/// every other path in this crate takes.
+pub(crate) fn record_plugin_step(
+    workspace: &Mutex<Option<Workspace>>,
+    history: Option<&Mutex<History>>,
+    undo: Option<PluginUndo>,
+) {
+    let (Some(undo), Some(history)) = (undo, history) else {
         return;
     };
-    let Ok(after) = with_ws(state, |ws| Ok(render_page_md(ws, page))) else {
+    let guard = workspace.lock();
+    let Some(ws) = guard.as_ref() else {
         return;
     };
-    record_plugin_change(page, md, &after, &mut history.lock());
+    if render_page_md(ws, undo.page) != undo.after {
+        return;
+    }
+    record_plugin_change(undo.page, undo.before, &undo.after, &mut history.lock());
 }
 
 #[cfg(test)]

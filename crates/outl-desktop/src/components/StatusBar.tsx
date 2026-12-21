@@ -2,6 +2,7 @@ import { For, Show } from "solid-js";
 
 import { isMac } from "../lib/palette-results";
 import { detectMode, type ResolvedMode as Mode } from "../lib/mode";
+import { runningPluginCommands } from "../lib/plugin-run";
 import { appState, setAppState } from "../lib/store";
 
 /**
@@ -139,6 +140,13 @@ export function StatusBar() {
           </span>
         </Show>
       </span>
+
+      {/* A plugin command still running: its reply lands seconds later. */}
+      <Show when={runningPluginCommands().length > 0}>
+        <span role="status" class="shrink-0 text-(--color-outl-fg-dim)">
+          Running {runningPluginCommands()[0]?.split(":")[1]}…
+        </span>
+      </Show>
 
       {/* Hints — fill remaining space; truncate from the end. */}
       <span class="ml-auto flex min-w-0 items-center gap-3 overflow-hidden whitespace-nowrap text-(--color-outl-fg-dim)">

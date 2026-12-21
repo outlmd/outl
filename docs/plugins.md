@@ -294,13 +294,13 @@ Do not edit `bundleHash` by hand to silence the warning, that is the check doing
 | `Applied 0 change(s).` and nothing else | The command id does not exist (a typo is not an error), or the command only reads and shows nothing. | Compare against `outl plugin list`, which prints each `/command-id`. |
 | The command is missing from `outl plugin list` and the slash menu | The plugin did not declare the `slash-command` capability, or the id in `contributes.commands` is not the one it registers. | A plugin author fix. Ask the author, or see the [tutorial](plugin-tutorial.md#step-10--debug-when-it-doesnt-work). |
 | `permission denied` / a write does nothing | The plugin never asked for `write-page`, or you approved a smaller set earlier. | Remove and install again; the new prompt shows the full list. |
-| `<Name> needs a newer outl (unknown capability <x>)` or `(needs plugin API ^1.2, this outl has 1.1.0)` | The plugin was written for a newer outl than the one you run. Nothing was installed. | Update outl. |
+| `<Name> needs a newer outl (unknown capability <x>)` or `(needs plugin API ^1.3, this outl has 1.2.0)` | The plugin was written for a newer outl than the one you run. Nothing was installed. | Update outl. |
 | `plugin manifest error: …` on a marketplace install | The `plugin.json` the registry serves for that plugin is not a valid manifest (not JSON, or a required field is missing). Nothing was installed. | Author fix in the registry repo. |
 | `invalid manifest: invalid id` | The id is not lowercase reverse-DNS with at least two labels. | Author fix. |
 | `invalid manifest: main must be a relative path inside the plugin` | A `main` or `configSchema` path with `..`, a leading `/` or `~`, or a `:`. | Author fix. |
 | Install: `reading plugin.json from <source>` | The folder has no `plugin.json`, usually because you pointed at the repo root of a plugin whose output is in a subfolder. | Use `github:owner/repo/subdir`. |
 | `not a TTY — pass --value` | `plugin secret set` without a terminal. | Pass `--value`, mind your shell history. |
-| A chord does nothing | Another binding owns it (built-ins always win), the plugin is missing the `keybinding` capability, the chord is longer than two parts, or it does not parse. A bad chord is skipped without a message. | Pick a free chord such as `Ctrl+G A`. |
+| A chord does nothing | Another binding owns it (built-ins always win), the plugin is missing the `keybinding` capability, the chord is longer than two parts, or it does not parse. A bad chord is skipped without a message. On the desktop, a first chord without Ctrl, Alt or Cmd (F1 to F12 are fine) is ignored with a console warning. | Pick a free chord such as `Ctrl+G A`. |
 | A code fence shows raw source | No plugin claims that language on this client. The TUI never draws `rich` output. Your cursor is on the block (the TUI shows source while you edit it). | Move off the block, or use the desktop or mobile app. |
 | The toolbar button is missing on the TUI | A terminal has no toolbar. | Use `/` and the command id. |
 

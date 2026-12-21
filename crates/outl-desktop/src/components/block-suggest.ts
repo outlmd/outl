@@ -31,6 +31,7 @@ import {
   nativeSlashCommands,
   runNativeSlashCommand,
 } from "../lib/shortcuts";
+import { slashPickIndex } from "../lib/slash-pick";
 import {
   NATIVE_ACTION_PLUGIN_ID,
   NATIVE_INSERT_PLUGIN_ID,
@@ -152,16 +153,42 @@ export function createBlockSuggest(deps: BlockSuggestDeps): BlockSuggest {
   // Lazily-loaded, cached backend half of the menu (null until the
   // first `/`). The order and the projection are `buildSlashUniverse`'s;
   // `inserts` is kept raw because `isDatePickRow` asks it at accept time.
-  let fetched: Omit<SlashUniverseInput, "actions"> | null = null;
+  let fetched: Omit<SlashUniverseInput, "actions" | "plugins"> | null = null;
+  // The plugin half is a plugin call, which can be slow or never answer. It
+  // is asked once, never awaited by the menu: built-ins show at once and the
+  // plugin rows join the open popup when the list arrives.
+  let plugins: PluginCommand[] = [];
+  let pluginsAsked = false;
+  // Set when the plugin rows arrive into an open popup: the user's pick
+  // must stay on the same command although rows join above it.
+  let keepSlashPick = false;
+  function askPlugins() {
+    if (pluginsAsked) return;
+    pluginsAsked = true;
+    void pluginList().then(
+      (list) => {
+        plugins = list;
+        if (list.length > 0 && lastQuery?.startsWith("slash:")) {
+          lastQuery = null;
+          keepSlashPick = true;
+          refreshSuggest();
+        }
+      },
+      // A host that was not ready: the next `/` asks again, as on the phone.
+      () => {
+        pluginsAsked = false;
+      },
+    );
+  }
   async function ensureSlashCommands(): Promise<PluginCommand[]> {
     if (!fetched) {
-      const [plugins, templates, inserts] = await Promise.all([
-        pluginList().catch(() => []),
+      const [templates, inserts] = await Promise.all([
         listTemplates().catch(() => []),
         listInsertCommands().catch(() => []),
       ]);
-      fetched = { plugins, templates, inserts, datePicker: true };
+      fetched = { templates, inserts, datePicker: true };
     }
+    askPlugins();
     // The client's own actions are appended, not cached with the rest:
     // they come from the live dispatcher, which re-installs on a
     // workspace swap. Caching them would pin the first workspace's
@@ -172,7 +199,7 @@ export function createBlockSuggest(deps: BlockSuggestDeps): BlockSuggest {
     // whatever templates and plugins a workspace happened to have, so a
     // workspace with neither opened a one-row popup while the TUI's `/`
     // listed 31 built-ins.
-    return buildSlashUniverse({ ...fetched, actions: nativeSlashCommands() });
+    return buildSlashUniverse({ ...fetched, plugins, actions: nativeSlashCommands() });
   }
   // `query` last sent to the backend — skip redundant round-trips when
   // the caret moves without changing the in-ref text (mirrors mobile's
@@ -237,10 +264,12 @@ export function createBlockSuggest(deps: BlockSuggestDeps): BlockSuggest {
           // TUI / CLI) and the human title. Rank id-prefix first, then
           // id-substring, then title — so `/sta` puts `stats` on top.
           const ranked = rankSlashCommands(all, cur.query);
+          const picked = keepSlashPick ? slashCommands()[slashIndex()] : undefined;
+          keepSlashPick = false;
           if (suggestions().length > 0) setSuggestions([]);
           if (emojiSuggestions().length > 0) setEmojiSuggestions([]);
           setSlashCommands(ranked);
-          setSlashIndex(0);
+          setSlashIndex(slashPickIndex(ranked, picked));
         })
         .catch(() => closeSuggest());
       return;

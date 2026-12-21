@@ -52,13 +52,14 @@ impl<R: StorageRootProvider> Background<'_, R> {
     /// Run one command nobody is watching: its toasts are logged, never
     /// shown, and the client hears about it only when something changed.
     fn run(&self, host: &mut PluginHost, plugin: &str, command: &str) {
-        let dto = match super::run_command(
+        let dto = match super::runs::run_command(
             host,
             self.workspace,
             self.storage_root,
             self.hlc,
             plugin,
             command,
+            None,
         ) {
             Ok(dto) => dto,
             Err(e) => {

@@ -396,6 +396,32 @@ pub fn apply_all_pages_md(workspace: &Workspace, root: &Path) -> ProjectionSweep
     report
 }
 
+/// [`apply_all_pages_md`] for the pages a mutation is known to have changed.
+///
+/// Same guarded writer and the same report. A page that is no longer a live
+/// page (trashed or deleted since the caller learned of it) is skipped, not
+/// reported: it has no content left to project, and writing it would bring
+/// back a file the user removed.
+pub fn apply_pages_md(workspace: &Workspace, root: &Path, pages: &[NodeId]) -> ProjectionSweep {
+    let mut report = ProjectionSweep::default();
+    for &page in pages {
+        if workspace.tree().parent(page) != Some(NodeId::root()) {
+            continue;
+        }
+        let Some(meta) = page_meta(workspace, page) else {
+            continue;
+        };
+        match apply_page_md_with_sidecar_guarded(workspace, root, page) {
+            Ok(path) => report.written.push(path),
+            Err(error) => report.failures.push(ProjectionFailure {
+                path: page_md_path(root, &meta),
+                error,
+            }),
+        }
+    }
+    report
+}
+
 /// Non-atomic result of a workspace-wide projection pass.
 ///
 /// Pages are independent projections, so one refusal must not leave every page

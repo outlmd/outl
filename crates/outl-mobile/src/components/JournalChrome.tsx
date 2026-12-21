@@ -7,6 +7,7 @@ import { focusMode } from "@outl/shared/polish";
 import { journalHeading } from "@outl/shared/journal";
 import { haptic } from "../lib/haptics";
 import { createLongPress, type LongPressHandlers } from "../lib/long-press";
+import { pluginFlight } from "../lib/plugin-reply";
 import { bringBackOpenDay } from "../lib/stream-anchor";
 
 /**
@@ -327,7 +328,8 @@ export function JournalChrome(props: {
                 aria-label={btn.title ?? `Plugin: ${btn.command_id}`}
                 title={btn.title ?? btn.command_id}
                 onClick={() => props.onRunToolbarButton(btn)}
-                class="flex h-9 w-9 items-center justify-center rounded-full text-body leading-none text-(--color-outl-accent) active:bg-(--color-outl-border)/40"
+                disabled={pluginFlight.running().includes(`${btn.plugin_id}:${btn.command_id}`)}
+                class="flex h-9 w-9 items-center justify-center rounded-full text-body leading-none text-(--color-outl-accent) active:bg-(--color-outl-border)/40 disabled:opacity-50"
               >
                 {btn.icon}
               </button>

@@ -89,10 +89,12 @@ function harness(over: Partial<JournalSlashDeps> = {}) {
   };
 }
 
+/** What the strip ends up showing: the late message when plugins add one. */
 async function chips(h: ReturnType<typeof harness>, value: string) {
   const q = h.branch.detect(value, value.length);
   if (!q) throw new Error(`no slash at ${JSON.stringify(value)}`);
-  return (await q.load()) as SuggesterShowMessage;
+  const first = (await q.load()) as SuggesterShowMessage;
+  return ((await q.later?.()) ?? first) as SuggesterShowMessage;
 }
 
 /** Let a pick's awaits settle. */
@@ -134,6 +136,43 @@ describe("createSlashBranch — what it lists", () => {
     h.setEditing("b2");
     await chips(h, "/d");
     expect(commands.listInsertCommands).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows the built-ins at once when pluginList never resolves", async () => {
+    seed();
+    commands.pluginList.mockReturnValue(new Promise(() => {}));
+    const q = harness().branch.detect("/", 1)!;
+    const msg = (await Promise.race([
+      q.load(),
+      new Promise((r) => setTimeout(() => r("hung"), 200)),
+    ])) as SuggesterShowMessage | "hung";
+    expect(msg).not.toBe("hung");
+    const titles = (msg as SuggesterShowMessage).items.map((i) => i.title);
+    expect(titles).toEqual(expect.arrayContaining(["/upload", "/meeting", "/indent"]));
+    expect(titles).not.toContain("/stats");
+  });
+
+  it("adds the plugin rows in a later message once the list arrives", async () => {
+    seed();
+    let arrive!: (v: unknown) => void;
+    commands.pluginList.mockReturnValue(new Promise((r) => (arrive = r)));
+    const q = harness().branch.detect("/", 1)!;
+    const first = (await q.load()) as SuggesterShowMessage;
+    expect(first.items.map((i) => i.title)).not.toContain("/stats");
+    const later = q.later!();
+    arrive([{ plugin_id: "acme", command_id: "stats", title: "Show stats" }]);
+    const msg = (await later) as SuggesterShowMessage;
+    expect(msg.items.map((i) => i.title)).toEqual(
+      expect.arrayContaining(["/stats", "/meeting", "/indent"]),
+    );
+  });
+
+  it("has nothing to add later when the plugin list is empty", async () => {
+    seed();
+    commands.pluginList.mockResolvedValue([]);
+    const q = harness().branch.detect("/", 1)!;
+    await q.load();
+    expect(await q.later!()).toBeNull();
   });
 
   it("keeps the menu when one source fails", async () => {
@@ -250,6 +289,24 @@ describe("createSlashBranch — picking", () => {
     expect(h.deps.pluginReply).toHaveBeenCalledWith(reply);
   });
 
+  it("a double trigger of the same plugin command runs it once", async () => {
+    seed();
+    let release!: (r: unknown) => void;
+    commands.pluginRun.mockReturnValue(new Promise((r) => (release = r)));
+    const h = harness();
+    await chips(h, "/stats");
+    h.branch.pick!(textarea("/stats"), chip("acme", "stats"), "command");
+    await settle();
+    h.setEditing("b1");
+    await chips(h, "/stats");
+    h.branch.pick!(textarea("/stats"), chip("acme", "stats"), "command");
+    await settle();
+    expect(commands.pluginRun).toHaveBeenCalledTimes(1);
+    release({ applied: 0, notifications: [], errors: [], views: [] });
+    await settle();
+    expect(h.deps.pluginReply).toHaveBeenCalledTimes(1);
+  });
+
   it("runs an action row against the block the slash was typed in", async () => {
     seed();
     const h = harness();
@@ -286,5 +343,18 @@ describe("createSlashBranch — picking", () => {
     h.branch.pick!(el, chip(NATIVE_BLOCK_PLUGIN_ID, "quote"), "command");
     await settle();
     expect(readOnlyDuringCommit).toBe(true);
+  });
+});
+
+describe("createSlashBranch: plugin rows already known", () => {
+  it("publishes plugin rows with the first strip once the host has answered", async () => {
+    seed();
+    const h = harness();
+    await chips(h, "/");
+    const q = h.branch.detect("/s", 2);
+    if (!q) throw new Error("no slash");
+    const first = (await q.load()) as SuggesterShowMessage;
+    expect(first.items.map((i) => i.title)).toContain("/stats");
+    expect(await q.later?.()).toBeNull();
   });
 });

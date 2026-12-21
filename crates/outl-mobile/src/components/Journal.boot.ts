@@ -124,6 +124,8 @@ export interface JournalBoot {
   pullAndReload: (opts?: { background?: boolean }) => Promise<void>;
   /** Was a peer reload deferred because the user was editing? Clears on read. */
   takePendingReload: () => boolean;
+  /** Owe the page a reload once the edit ends (a reply that could not land mid-edit). */
+  deferReload: () => void;
 }
 
 export function createJournalBoot(deps: JournalBootDeps): JournalBoot {
@@ -327,6 +329,9 @@ export function createJournalBoot(deps: JournalBootDeps): JournalBoot {
   return {
     loadTodayWithRetry,
     pullAndReload,
+    deferReload: () => {
+      reloadPendingWhileEditing = true;
+    },
     takePendingReload: () => {
       if (!reloadPendingWhileEditing) return false;
       reloadPendingWhileEditing = false;

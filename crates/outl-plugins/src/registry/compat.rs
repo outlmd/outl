@@ -105,8 +105,9 @@ mod tests {
         assert!(entry(r#", "api": "^9.0""#).incompatible_reason().is_some());
         assert_eq!(entry(r#", "api": "^1.0""#).incompatible_reason(), None);
         assert_eq!(entry(r#", "api": "^1.1""#).incompatible_reason(), None);
-        // The host is 1.1.0, so a plugin asking for 1.2 needs a newer outl.
-        assert!(entry(r#", "api": "^1.2""#).incompatible_reason().is_some());
+        assert_eq!(entry(r#", "api": "^1.2""#).incompatible_reason(), None);
+        // The host is 1.2.0, so a plugin asking for 1.3 needs a newer outl.
+        assert!(entry(r#", "api": "^1.3""#).incompatible_reason().is_some());
         let bad = entry(r#", "api": "not a range""#).incompatible_reason();
         assert!(bad.unwrap().contains("unreadable api range"));
     }

@@ -167,9 +167,9 @@ pub use history::{restore_page_md, HistoryStacks, DEFAULT_HISTORY_CAP};
 pub use journal::{
     apply_all_pages_md, apply_page_md, apply_page_md_with_sidecar,
     apply_page_md_with_sidecar_guarded, apply_page_md_with_sidecar_if_absent,
-    apply_page_md_with_sidecar_if_stale, content_lines_missing_from, journals_dir, mutate_page_md,
-    page_md_path, pages_dir, remove_page_projection, render_block_md, render_page_md,
-    reproject_stale_md, sidecar_can_answer, sidecar_can_vouch_for, write_md_atomic,
+    apply_page_md_with_sidecar_if_stale, apply_pages_md, content_lines_missing_from, journals_dir,
+    mutate_page_md, page_md_path, pages_dir, remove_page_projection, render_block_md,
+    render_page_md, reproject_stale_md, sidecar_can_answer, sidecar_can_vouch_for, write_md_atomic,
     ProjectionFailure, ProjectionRefusal, ProjectionSweep,
 };
 pub use journal_stream::{

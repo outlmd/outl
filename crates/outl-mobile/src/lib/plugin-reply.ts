@@ -9,6 +9,7 @@
  * resets a textarea under the user's thumb.
  */
 import type { PageView, PluginRunReply } from "@outl/shared/api/types";
+import { createSingleFlight } from "@outl/shared/plugins/single-flight";
 
 export interface PluginReplySink {
   /** Put one sentence in the toast. */
@@ -24,4 +25,31 @@ export function applyPluginReply(reply: PluginRunReply, sink: PluginReplySink): 
   for (const err of reply.errors) sink.message(`plugin: ${err}`);
   if (reply.views.length > 0) sink.views(reply.views);
   if (reply.view) sink.view(reply.view);
+}
+
+/**
+ * One run per plugin command at a time, shared by the sheet, the header
+ * buttons and the `/` menu. A run takes seconds, so a second tap on the
+ * same command is ignored. `running()` is what a button reads to show it.
+ */
+export const pluginFlight = createSingleFlight();
+
+/**
+ * The `view` of a {@link PluginReplySink}. A reply lands seconds after the
+ * tap: a page the user left hands it to the stream as that day's fresh
+ * read, and an open editor keeps its textarea (the reload that catches the
+ * page up is deferred to the end of the edit, `defer`).
+ */
+export function guardPluginView(env: {
+  openPageId: () => string | null;
+  editing: () => boolean;
+  apply: (view: PageView) => void;
+  refused: (view: PageView) => void;
+  defer: () => void;
+}): (view: PageView) => void {
+  return (view) => {
+    if (env.openPageId() !== view.page.id) env.refused(view);
+    else if (env.editing()) env.defer();
+    else env.apply(view);
+  };
 }

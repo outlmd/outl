@@ -67,6 +67,9 @@
 //!   is absent. It does **not** ask `guard_absent_markdown`, so it can
 //!   still write over bytes that are merely not downloaded yet; the
 //!   `_if_stale` gate subsumes it and is what the read paths call.
+//! - `apply_pages_md` — the same sweep over only the pages a plugin run
+//!   touched. Not a writer of its own: it skips a page that is not live
+//!   and asks the post-mutation gate for the rest.
 //! - `apply_all_pages_md` — not a writer of its own, a sweep over the
 //!   post-mutation gate. Refusals come back per page in
 //!   `super::apply::ProjectionSweep::failures`.

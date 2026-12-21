@@ -110,7 +110,7 @@ pub(crate) async fn plugin_transform(
 /// reply carries its refreshed page view so the frontend re-renders
 /// without a second round-trip.
 #[tauri::command]
-pub(crate) fn plugin_run(
+pub(crate) async fn plugin_run(
     plugin_id: String,
     command_id: String,
     page_id: Option<String>,
@@ -124,6 +124,7 @@ pub(crate) fn plugin_run(
         command_id,
         page_id,
     )
+    .await
 }
 
 /// The page `slug` as a plugin draws it, or `None` to keep the outline
@@ -146,7 +147,7 @@ pub(crate) async fn plugin_page_view(
 /// bridge may run lives in `PluginHost::run_bridge_command`; this wrapper
 /// adds none and removes none.
 #[tauri::command]
-pub(crate) fn plugin_page_command(
+pub(crate) async fn plugin_page_command(
     plugin_id: String,
     slug: String,
     command: String,
@@ -162,17 +163,18 @@ pub(crate) fn plugin_page_command(
         command,
         args_json,
     )
+    .await
 }
 
 /// Fire the plugins' `onOp` hook sweep after a user mutation — see the
 /// shared body for the re-render / views contract.
 #[tauri::command]
-pub(crate) fn plugin_sync_hooks(
+pub(crate) async fn plugin_sync_hooks(
     page_id: Option<String>,
     plugins: State<'_, PluginService>,
     state: State<'_, AppState>,
 ) -> Result<PluginSyncHooksReply, String> {
-    shared::sync_hooks(state.inner(), plugins.inner(), page_id)
+    shared::sync_hooks(state.inner(), plugins.inner(), page_id).await
 }
 
 /// Marketplace rows: the official registry (`plugins.outl.app`) crossed with
@@ -228,37 +230,37 @@ pub(crate) async fn plugin_uninstall(
 
 /// Describe a plugin's settings form (config + secret fields).
 #[tauri::command]
-pub(crate) fn plugin_settings_describe(
+pub(crate) async fn plugin_settings_describe(
     plugin_id: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<SettingsField>, String> {
-    shared::settings_describe(state.inner(), plugin_id)
+    shared::settings_describe(state.inner(), plugin_id).await
 }
 
 /// Set a plaintext config field (coerced to its schema type), then reload.
 #[tauri::command]
-pub(crate) fn plugin_config_set(
+pub(crate) async fn plugin_config_set(
     plugin_id: String,
     key: String,
     value: String,
     plugins: State<'_, PluginService>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    shared::config_set(state.inner(), plugins.inner(), plugin_id, key, value)
+    shared::config_set(state.inner(), plugins.inner(), plugin_id, key, value).await
 }
 
 /// Store a secret field in the OS keychain.
 #[tauri::command]
-pub(crate) fn plugin_secret_set(
+pub(crate) async fn plugin_secret_set(
     plugin_id: String,
     key: String,
     value: String,
 ) -> Result<(), String> {
-    shared::secret_set(plugin_id, key, value)
+    shared::secret_set(plugin_id, key, value).await
 }
 
 /// Delete a secret field from the keychain.
 #[tauri::command]
-pub(crate) fn plugin_secret_remove(plugin_id: String, key: String) -> Result<(), String> {
-    shared::secret_remove(plugin_id, key)
+pub(crate) async fn plugin_secret_remove(plugin_id: String, key: String) -> Result<(), String> {
+    shared::secret_remove(plugin_id, key).await
 }

@@ -12,24 +12,17 @@ use std::time::Duration;
 
 use outl_core::hlc::HlcGenerator;
 use outl_core::workspace::Workspace;
-use outl_plugins::{
-    load_installed, plugins_dir, ClientCapabilities, MarketplaceItem, PluginHost, ReadLaterEvent,
-    ReadLaterVerdict,
-};
+use outl_plugins::{load_installed, plugins_dir, ClientCapabilities, MarketplaceItem, PluginHost};
 use parking_lot::Mutex;
 use tracing::warn;
 
 use crate::host::StorageRootProvider;
-use crate::plugin_dto::{PluginPageViewDto, PluginRunDto};
-use crate::plugin_service::{
-    BridgeCommandOutcome, PluginClock, PluginRequest, PluginRunNotifier, ReadLaterCache,
-    SyncHooksOutcome,
-};
-use crate::read_later::Delivery;
-use crate::state::ERR_LOADING;
+use crate::plugin_service::{PluginClock, PluginRequest, PluginRunNotifier, ReadLaterCache};
 
 mod background;
+mod runs;
 use background::{timers_may_run, Background};
+use runs::BridgeCall;
 
 /// Longest the loop sleeps without looking at the clock: bounds how late a
 /// timer fires after the machine slept, and how long a freshly opened
@@ -154,20 +147,23 @@ pub(crate) fn run_plugin_thread<R: StorageRootProvider>(
             PluginRequest::RunCommand {
                 plugin_id,
                 command_id,
+                page,
                 reply,
             } => {
-                let result = run_command(
+                let result = runs::run_command(
                     &mut host,
                     &workspace,
                     &storage_root,
                     &hlc,
                     &plugin_id,
                     &command_id,
+                    page,
                 );
                 let _ = reply.send(result);
             }
-            PluginRequest::SyncHooks { reply } => {
-                let outcome = run_sync_hooks(&mut host, &workspace, &storage_root, &hlc);
+            PluginRequest::SyncHooks { page, reply } => {
+                let outcome =
+                    runs::run_sync_hooks(&mut host, &workspace, &storage_root, &hlc, page);
                 let _ = reply.send(outcome);
             }
             PluginRequest::ListTransformers { reply } => {
@@ -227,16 +223,17 @@ pub(crate) fn run_plugin_thread<R: StorageRootProvider>(
                 let _ = reply.send(Ok(()));
             }
             PluginRequest::PageView { slug, reply } => {
-                let _ = reply.send(page_view(&mut host, &workspace, &slug));
+                let _ = reply.send(runs::page_view(&mut host, &workspace, &slug));
             }
             PluginRequest::BridgeCommand {
                 plugin_id,
                 slug,
                 command,
                 args_json,
+                page,
                 reply,
             } => {
-                let result = run_bridge_command(
+                let result = runs::run_bridge_command(
                     &mut host,
                     &workspace,
                     &storage_root,
@@ -247,6 +244,7 @@ pub(crate) fn run_plugin_thread<R: StorageRootProvider>(
                         command: &command,
                         args_json: &args_json,
                     },
+                    page,
                 );
                 let _ = reply.send(result);
             }
@@ -254,7 +252,8 @@ pub(crate) fn run_plugin_thread<R: StorageRootProvider>(
                 let _ = reply.send(host.has_read_later_handler());
             }
             PluginRequest::ReadLater { event, reply } => {
-                let result = run_read_later(&mut host, &workspace, &storage_root, &hlc, &event);
+                let result =
+                    runs::run_read_later(&mut host, &workspace, &storage_root, &hlc, &event);
                 let _ = reply.send(result);
             }
             PluginRequest::Wake => {
@@ -329,10 +328,14 @@ fn ensure_loaded<R: StorageRootProvider>(
     if loaded_root.as_ref() == Some(&root) {
         return false; // already loaded against this root
     }
-    let guard = workspace.lock();
-    let Some(ws) = guard.as_ref() else {
+    // The workspace is only asked for twice, each time under a short lock:
+    // first whether there is one to load against (so a still-opening
+    // workspace costs no plugin loads), then to mark the log synced. Reading
+    // manifests and bundles and evaluating each plugin's top level happen
+    // with no lock held.
+    if !workspace_is_at(workspace, &root) {
         return false; // opener still running — retry on the next request
-    };
+    }
 
     // A (re)load means a brand-new host: after a swap the old one carries
     // the previous workspace's plugins + `last_seen` cursor.
@@ -347,7 +350,18 @@ fn ensure_loaded<R: StorageRootProvider>(
 
     // Mark synced against the live log so pre-existing ops don't fire
     // `onOp` hooks at boot — only ops produced *after* this point should.
-    fresh.mark_synced(ws);
+    // Asked again: the workspace may have been swapped while plugins loaded,
+    // and a host marked against another workspace's log would be wrong.
+    {
+        let guard = workspace.lock();
+        let Some(ws) = guard.as_ref() else {
+            return false;
+        };
+        if ws.root.as_deref().is_some_and(|r| r != root) {
+            return false;
+        }
+        fresh.mark_synced(ws);
+    }
 
     // Start the timer clock at load: the first tick is one interval away,
     // never back to back with the bootstrap.
@@ -359,224 +373,10 @@ fn ensure_loaded<R: StorageRootProvider>(
     true
 }
 
-/// Run a plugin command under the workspace lock, then re-project `.md`
-/// if it mutated anything.
-fn run_command<R: StorageRootProvider>(
-    host: &mut PluginHost,
-    workspace: &Arc<Mutex<Option<Workspace>>>,
-    storage_root: &R,
-    hlc: &HlcGenerator,
-    plugin_id: &str,
-    command_id: &str,
-) -> Result<PluginRunDto, String> {
-    let mut guard = workspace.lock();
-    let Some(ws) = guard.as_mut() else {
-        return Err("workspace_loading".to_string());
-    };
-    let run = host
-        .run_command(ws, hlc, plugin_id, command_id)
-        .map_err(|e| e.to_string())?;
-    let mut dto: PluginRunDto = run.into();
-    if dto.applied > 0 {
-        dto.projection_errors = reproject(ws, storage_root);
-    }
-    Ok(dto)
-}
-
-/// The page's `type::`, lowercased, read straight off its node.
-///
-/// This is what lets [`page_view`] skip the page snapshot for every page
-/// that is not a view: the plugin host's own snapshot reads the same key
-/// the same way (`type`, case-insensitive, a single value), so the two
-/// have to agree on it.
-fn page_type_of(ws: &Workspace, slug: &str) -> Option<String> {
-    use outl_core::property::PropValue;
-    let page = outl_actions::page::find_by_slug(ws, slug)?;
-    let (_, value) = ws
-        .tree()
-        .properties_of(page)
-        .find(|(key, _)| key.eq_ignore_ascii_case("type"))?;
-    match value {
-        PropValue::Text(s) | PropValue::PageRef(s) | PropValue::Tag(s) => {
-            let ty = s.trim().to_lowercase();
-            (!ty.is_empty()).then_some(ty)
-        }
-        PropValue::List(_) => None,
-    }
-}
-
-/// Render `slug` through the first plugin that declared a view for its
-/// type. A failing plugin is logged and skipped: a page always opens.
-fn page_view(
-    host: &mut PluginHost,
-    workspace: &Arc<Mutex<Option<Workspace>>>,
-    slug: &str,
-) -> Option<PluginPageViewDto> {
-    let entries = host.page_views();
-    if entries.is_empty() {
-        return None; // the common case: no lock, no page lookup
-    }
-    let guard = workspace.lock();
-    let ws = guard.as_ref()?;
-    let page_type = page_type_of(ws, slug)?;
-    for entry in entries.into_iter().filter(|e| e.page_type == page_type) {
-        match host.render_page_view(ws, &entry.plugin_id, slug) {
-            Ok(Some(view)) => return Some(PluginPageViewDto::new(entry, view)),
-            Ok(None) => {}
-            Err(e) => warn!("plugin {} page view failed: {e}", entry.plugin_id),
-        }
-    }
-    None
-}
-
-/// A bridge message's arguments, as the webview sent them.
-struct BridgeCall<'a> {
-    plugin_id: &'a str,
-    slug: &'a str,
-    command: &'a str,
-    args_json: &'a str,
-}
-
-/// Run a bridge command under the workspace lock, re-project `.md` if it
-/// mutated anything, and wrap the re-rendered view.
-fn run_bridge_command<R: StorageRootProvider>(
-    host: &mut PluginHost,
-    workspace: &Arc<Mutex<Option<Workspace>>>,
-    storage_root: &R,
-    hlc: &HlcGenerator,
-    call: BridgeCall<'_>,
-) -> Result<BridgeCommandOutcome, String> {
-    let mut guard = workspace.lock();
-    let Some(ws) = guard.as_mut() else {
-        return Err("workspace_loading".to_string());
-    };
-    let outcome = host
-        .run_bridge_command(
-            ws,
-            hlc,
-            call.plugin_id,
-            call.slug,
-            call.command,
-            call.args_json,
-        )
-        .map_err(|e| e.to_string())?;
-    let mut run: PluginRunDto = outcome.run.into();
-    if run.applied > 0 {
-        run.projection_errors = reproject(ws, storage_root);
-    }
-    let page_type = page_type_of(ws, call.slug);
-    let view = outcome.view.and_then(|view| {
-        let entry = host
-            .page_views()
-            .into_iter()
-            .find(|e| e.plugin_id == call.plugin_id && Some(&e.page_type) == page_type.as_ref())?;
-        Some(PluginPageViewDto::new(entry, view))
-    });
-    Ok(BridgeCommandOutcome { run, view })
-}
-
-/// Hand a prepared capture to the read-later plugins and re-project what
-/// they wrote. The projection failures are logged, not returned: the
-/// capture was handled and its file is going away either way.
-fn run_read_later<R: StorageRootProvider>(
-    host: &mut PluginHost,
-    workspace: &Arc<Mutex<Option<Workspace>>>,
-    storage_root: &R,
-    hlc: &HlcGenerator,
-    event: &ReadLaterEvent,
-) -> Result<Delivery, String> {
-    let mut guard = workspace.lock();
-    let Some(ws) = guard.as_mut() else {
-        return Err(ERR_LOADING.to_string());
-    };
-    let before = ws.log().len();
-    let dispatched = host
-        .dispatch_read_later(ws, hlc, event)
-        .map_err(|e| e.to_string());
-    // Whatever the verdict, and before the `?`: a hook whose writes were
-    // only partly applied answers `Fallback` with part of its work already
-    // in the op log, and the `.md` has to agree with the log.
-    if ws.log().len() != before {
-        for failure in reproject(ws, storage_root) {
-            warn!(
-                "markdown projection failed after read-later: {}",
-                failure.error
-            );
-        }
-    }
-    let verdict = dispatched?;
-    // One pass over the tree, once per declined capture, never polled. Asked
-    // after the hook ran, because a partial write may now mention the asset.
-    let asset_in_use = verdict == ReadLaterVerdict::Fallback
-        && event
-            .asset_path
-            .as_deref()
-            .is_some_and(|rel| outl_actions::asset::is_asset_referenced(ws, rel));
-    Ok(Delivery {
-        verdict,
-        asset_in_use,
-    })
-}
-
-/// Dispatch the `onOp` sweep under the workspace lock, re-projecting if a
-/// hook mutated the workspace. Returns the intents applied + any
-/// `ui-render` views the hooks emitted.
-fn run_sync_hooks<R: StorageRootProvider>(
-    host: &mut PluginHost,
-    workspace: &Arc<Mutex<Option<Workspace>>>,
-    storage_root: &R,
-    hlc: &HlcGenerator,
-) -> SyncHooksOutcome {
-    let mut guard = workspace.lock();
-    let Some(ws) = guard.as_mut() else {
-        return SyncHooksOutcome::default();
-    };
-    match host.sync_hooks(ws, hlc) {
-        Ok(run) => {
-            let projection_errors = if run.applied > 0 {
-                reproject(ws, storage_root)
-            } else {
-                Vec::new()
-            };
-            SyncHooksOutcome {
-                applied: run.applied,
-                views: run.views,
-                projection_errors,
-            }
-        }
-        Err(e) => {
-            warn!("plugin op-hook sweep failed: {e}");
-            SyncHooksOutcome::default()
-        }
-    }
-}
-
-/// Re-project every page's `.md` after a plugin mutated the in-memory
-/// workspace.
-///
-/// A plugin's intents land in the op log via `outl-actions` →
-/// `Workspace::apply`, but **don't** touch the `.md` projection on their
-/// own. A plugin can mutate any page (`archive-done` moves blocks to a
-/// *different* page), so we render every page from the workspace
-/// (`apply_all_pages_md`) — the same "we don't know which pages moved"
-/// path the TUI uses. A failure is returned separately from the successful
-/// mutation so callers can surface it without claiming the op-log write failed.
-fn reproject<R: StorageRootProvider>(
-    ws: &Workspace,
-    storage_root: &R,
-) -> Vec<crate::state::ProjectionFailure> {
-    let Some(root) = storage_root.current() else {
-        return vec![crate::state::ProjectionFailure {
-            path: None,
-            md_ahead_of_log: None,
-            error: "markdown projection skipped: no workspace storage root is available".into(),
-        }];
-    };
-    outl_actions::apply_all_pages_md(ws, &root)
-        .failures
-        .into_iter()
-        .map(|failure| {
-            crate::state::ProjectionFailure::from_error_at(Some(&failure.path), &failure.error)
-        })
-        .collect()
+/// Whether a workspace is open and, if it records a root, it is `root`.
+fn workspace_is_at(workspace: &Mutex<Option<Workspace>>, root: &std::path::Path) -> bool {
+    workspace
+        .lock()
+        .as_ref()
+        .is_some_and(|ws| ws.root.as_deref().is_none_or(|r| r == root))
 }

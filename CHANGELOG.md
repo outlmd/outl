@@ -7,6 +7,12 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Added
 
+- **A plugin can ask which of its writes the host did not land, with plugin API 1.2.**
+  `ctx.writes` has `tag(label)`, `rejected()` and `ack(upToSeq)`.
+  Plugin code runs while you keep typing, so the host skips a write whose block you changed meanwhile, and the plugin had already saved that it landed.
+  It now gets each skipped, denied, failed or abandoned write back on its next run, with the tag, the kind, the block or page and the reason, kept in `.outl/plugins/<id>/writes.json` and never lost to a crash.
+  Only a plugin that uses it is affected, a plugin that asks for `^1.1` still loads, and the host version is now `1.2.0` ([Rejected writes](docs/plugin-api.md#rejected-writes-api-12)).
+  A read-later capture whose later handler throws reports the earlier plugins' writes as `abandoned`, a ledger file that fails to read is no longer overwritten (a corrupt one is kept as `writes.json.bad`), and the host copies the ledger into a plugin once per turn.
 - **A plugin can run on its own, at start and on a timer.**
   A manifest lists the commands to run when the plugin loads (`contributes.bootstrap`) and on an interval of a minute or more (`contributes.timers`), and each needs its capability, `bootstrap` or `timer`.
   A run in the background shows no toast and refreshes the screen only when it changed something.
@@ -77,6 +83,14 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Changed
 
+- **A plugin overlay can no longer load anything from the network by itself.**
+  Overlays from `ctx.ui.render` and rich fences now carry the Content-Security-Policy page views already had.
+  A script, image, font or `fetch` from a remote host inside one stops working, because it went around the plugin's `network:` permission.
+  Fetch with `ctx.net.fetch` in the plugin and put the result in the HTML ([Permissions](docs/plugin-api.md#permissions-what-is-enforced)).
+  At most 3 overlays stay open, and a new one closes the oldest.
+- **On the desktop, a plugin keybinding has to start with Ctrl, Alt or Cmd, or be F1 to F12.**
+  A plugin could bind Space or a plain letter and take it from your typing.
+  A binding without one is ignored, with a console warning that names the plugin.
 - **Settings is a two-pane window on the desktop and a full-screen page on mobile.**
   The desktop groups its settings into sections and can now set `[calendar] week_start` and `timezone`, which lived only in `config.toml`.
   A timezone change applies the next time outl opens.
@@ -91,6 +105,14 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Fixed
 
+- **A plugin that waits on the network no longer freezes the app.**
+  Clicking a plugin's toolbar button could lock the desktop for minutes: the run held the workspace for the whole network wait, then rewrote every page's `.md`.
+  A run now holds the workspace only to copy out what the plugin reads and to apply what it asked for, so you keep typing meanwhile, and it re-writes only the pages it changed.
+  If you edit a block the plugin was about to change, that one change is skipped and listed in the run's errors, and your edit stays.
+  If you open another workspace during a run, the run is dropped and writes nothing.
+  Undo after a plugin run steps back the plugin's change and never your edits made during the run.
+  The plugin commands on the desktop and mobile apps no longer run on the UI thread ([Plugin architecture](docs/plugin-architecture.md#the-user-can-edit-during-a-run)).
+  The `/` menu and the app's own shortcuts also show up without waiting for plugins to answer.
 - **`tags::` on a page now tags the page.**
   `outl tag pages`, `outl tag list`, `outl query --tag` / `--not-tag`, `outl page list --filter tag:` and their MCP tools ignored a page's `tags::` property and only looked for `#tag` in its blocks.
   The property counts now: `#tag`, `[[Multi Word]]` as one tag, and bare words split on commas or whitespace.

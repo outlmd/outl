@@ -15,7 +15,6 @@
  * precedence between overlays, Visual, and focus.
  */
 
-import { pluginRun } from "@outl/shared/api/commands";
 import type { PluginCommand } from "@outl/shared/api/types";
 
 import {
@@ -38,10 +37,10 @@ import { normalizedKey } from "./key-normalize";
 import { detectMode } from "./mode";
 import { editorOwnsHold, setEditorOwnsHold } from "./move-gate";
 import { paletteActions } from "./palette-results";
-import { playPluginViews } from "./plugin-views";
+import { vetPluginKeybindings } from "./plugin-keybindings";
+import { runPluginCommand } from "./plugin-run";
 import { installMenuSelectAll } from "./select-all";
 import { actionSlashCommands } from "@outl/shared/slash";
-import { appState, setAppState, setOutline } from "./store";
 import { createYankEcho } from "./yank-echo";
 
 // ---------------------------------------------------------------------------
@@ -243,34 +242,9 @@ async function dispatch(action: Action, handlers: ActionHandlers) {
 // Plugin keybinding dispatch
 // ---------------------------------------------------------------------------
 
-/**
- * Run a plugin-contributed chord: fire the plugin's command, surface its
- * notifications / errors on the status line, re-render the page if it
- * mutated, and play any `ui-render` overlays — exactly what the plugin
- * palette does for a click. Best-effort: a failure lands on the status
- * line, never throws out of the dispatcher.
- */
+/** A plugin-contributed chord runs like the palette row (`./plugin-run`). */
 async function runPluginChord(kb: PluginKeybinding) {
-  try {
-    const reply = await pluginRun(
-      kb.plugin_id,
-      kb.command_id,
-      appState.page?.id ?? null,
-    );
-    for (const note of reply.notifications) setAppState("lastError", note);
-    for (const err of reply.errors)
-      setAppState("lastError", `plugin: ${err}`);
-    // Re-render the on-screen page from the refreshed view — same fields
-    // `<AppShell>`'s `applyView` writes. Backlinks are fetched lazily by
-    // OutlineView's per-slug effect, not carried on the view.
-    if (reply.view) {
-      setAppState({ page: reply.view.page });
-      setOutline(reply.view.outline);
-    }
-    playPluginViews(reply.views);
-  } catch (e) {
-    setAppState("lastError", e instanceof Error ? e.message : String(e));
-  }
+  await runPluginCommand(kb.plugin_id, kb.command_id);
 }
 
 // ---------------------------------------------------------------------------
@@ -312,7 +286,13 @@ export async function installShortcuts(
   // BUT only after the native catalog has had its say, and only when no
   // native binding (in any mode) already owns that exact chord. Native
   // always wins; a plugin can never shadow `Cmd+B` / `Cmd+P` / etc.
-  const pluginBindings = await loadPluginBindings();
+  // Not awaited: a plugin host that is slow, or never answers, must not
+  // keep the app's own chords from installing. They join when they arrive.
+  let pluginBindings: PluginKeybinding[] = [];
+  let installed = true;
+  void loadPluginBindings().then((list) => {
+    if (installed) pluginBindings = vetPluginKeybindings(list);
+  });
   const nativeOwnsChord = (seq: Chord[]): boolean =>
     bindings.some((b) => seqEq(b.chord, seq));
 
@@ -469,6 +449,7 @@ export async function installShortcuts(
   const disposeMenuSelectAll = installMenuSelectAll(handlers);
   return () => {
     window.removeEventListener("keydown", onKey);
+    installed = false;
     disposeMenuSelectAll();
     resetPending();
     yankEcho.reset();

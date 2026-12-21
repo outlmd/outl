@@ -1,14 +1,14 @@
 //! Applying what a plugin turn emitted.
 //!
 //! The JS engine never holds `&mut Workspace`. It emits [`HostIntent`]s into a
-//! buffer and the host drains it here, which makes this the **only** place in
-//! the host that mutates a workspace. Both rules that make a plugin op
-//! trustworthy therefore live in one file and are checked in one order: the
-//! intent is refused unless the approved [`PermissionSet`] covers it, and then
-//! it runs through `outl-actions` → `Workspace::apply` → op log — never against
+//! buffer and the host drains it, which makes `turn::apply_turn` plus this file
+//! the **only** place in the host that mutates a workspace. Two rules make a
+//! plugin op trustworthy: the intent is refused unless the approved
+//! `PermissionSet` covers it (`turn`, via `stale::judge`), and then it runs
+//! through `outl-actions` → `Workspace::apply` → op log, here; never against
 //! `outl-core` directly, never by editing a `.md`.
 //!
-//! A refused or failing intent is a line in [`PluginRun::errors`], not a
+//! A refused or failing intent is a line in `PluginRun::errors`, not a
 //! `Result::Err`: one bad intent does not abandon the rest of the turn, and the
 //! client shows the user which plugin was denied what.
 
@@ -24,36 +24,16 @@ use outl_core::workspace::Workspace;
 
 use crate::error::{PluginError, Result};
 use crate::model::{HostIntent, MoveTarget, PropTarget, TreeNode};
-use crate::permission::PermissionSet;
 
 use super::project::page_slug_of;
-use super::PluginRun;
 
-/// Apply a plugin's intents, gating each on the approved permission set.
-pub(super) fn apply_intents(
+/// Apply one intent through `outl-actions`. The permission gate and the
+/// stale-target check are the caller's (`turn::apply_turn`).
+pub(super) fn apply_one(
     workspace: &mut Workspace,
     hlc: &HlcGenerator,
-    perms: &PermissionSet,
-    plugin_id: &str,
-    intents: &[HostIntent],
-    run: &mut PluginRun,
-) {
-    for intent in intents {
-        if !perms.check(&intent.required_permission()) {
-            run.errors.push(format!(
-                "{plugin_id}: denied `{}` for intent",
-                intent.required_permission()
-            ));
-            continue;
-        }
-        match apply_one(workspace, hlc, intent) {
-            Ok(()) => run.applied += 1,
-            Err(e) => run.errors.push(format!("{plugin_id}: {e}")),
-        }
-    }
-}
-
-fn apply_one(workspace: &mut Workspace, hlc: &HlcGenerator, intent: &HostIntent) -> Result<()> {
+    intent: &HostIntent,
+) -> Result<()> {
     match intent {
         HostIntent::EditText { node, text } => {
             block::edit_text(workspace, hlc, parse_node(node)?, text).map_err(act)

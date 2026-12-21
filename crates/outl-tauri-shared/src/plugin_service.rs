@@ -9,11 +9,15 @@
 //! into `AppState`.
 //!
 //! The `Workspace` itself **is** `Send` and is shared through the same
-//! `Arc<Mutex<Option<Workspace>>>` every Tauri command already locks. The
-//! plugin thread locks it per request, runs the host, re-projects the
-//! `.md` of every page when a plugin mutated anything, then replies over
-//! the request's reply channel. The Boa `Context` therefore never crosses
-//! a thread boundary.
+//! `Arc<Mutex<Option<Workspace>>>` every Tauri command already locks. A
+//! plugin turn holds that lock twice and only briefly: once to copy out what
+//! the JS will read, once to apply what it asked for. The JS itself, and
+//! whatever HTTP it waits on, runs with no lock, so the user keeps typing.
+//! After the apply the thread re-projects the `.md` of the pages the run
+//! touched (one lock per page), then replies over the request's reply
+//! channel. The Boa `Context` therefore never crosses a thread boundary.
+//! See `plugin_thread/runs.rs` for the turn and `outl_plugins::host::turn`
+//! for what a stale intent is.
 //!
 //! ## Per-client parameters
 //!
@@ -35,6 +39,7 @@ use std::thread;
 use std::time::Instant;
 
 use outl_core::hlc::HlcGenerator;
+use outl_core::id::NodeId;
 use outl_core::workspace::Workspace;
 use outl_plugins::{ClientCapabilities, MarketplaceItem, ReadLaterEvent};
 use parking_lot::Mutex;
@@ -47,6 +52,8 @@ use crate::plugin_dto::{
 };
 use crate::plugin_thread::{run_plugin_thread, ThreadParams};
 use crate::read_later::Delivery;
+
+mod page_requests;
 
 /// Called from the plugin thread after a background run (bootstrap or timer)
 /// that applied ops or reported errors. The client uses it to drop caches and
@@ -88,8 +95,8 @@ pub fn app_run_notifier<S: AppHost + Send + Sync + 'static>(
 
 /// A request handed to the plugin thread. Each carries a one-shot reply
 /// channel the thread sends the result back on; the caller blocks on the
-/// matching `Receiver` (`recv()`), so the Tauri command stays synchronous
-/// and never holds the workspace `Mutex` across the wait.
+/// matching `Receiver` (`recv()`) from the blocking pool, and never holds the
+/// workspace `Mutex` across the wait.
 pub(crate) enum PluginRequest {
     /// List every command contributed by a loaded plugin.
     ListCommands {
@@ -111,6 +118,8 @@ pub(crate) enum PluginRequest {
     RunCommand {
         plugin_id: String,
         command_id: String,
+        /// The page on screen, rendered around the apply for the undo step.
+        page: Option<NodeId>,
         reply: Sender<Result<PluginRunDto, String>>,
     },
     /// Run every plugin's `onOp` hook over ops applied since the last
@@ -119,7 +128,10 @@ pub(crate) enum PluginRequest {
     /// the hooks emitted (the confetti path: a DONE toggle fires `onOp`,
     /// the plugin emits HTML, the client plays it as an overlay).
     /// Best-effort.
-    SyncHooks { reply: Sender<SyncHooksOutcome> },
+    SyncHooks {
+        page: Option<NodeId>,
+        reply: Sender<SyncHooksOutcome>,
+    },
     /// List every content transformer a plugin declared for a code-fence
     /// language (gated by `content-transformer:text` / `:rich` upstream).
     ListTransformers { reply: Sender<Vec<TransformerDto>> },
@@ -174,6 +186,7 @@ pub(crate) enum PluginRequest {
         slug: String,
         command: String,
         args_json: String,
+        page: Option<NodeId>,
         reply: Sender<Result<BridgeCommandOutcome, String>>,
     },
     /// Evaluate due timers now. No reply: it is queued behind whatever the
@@ -240,6 +253,8 @@ pub struct SyncHooksOutcome {
     pub views: Vec<String>,
     /// Projection failures after hook intents were durably applied.
     pub(crate) projection_errors: Vec<crate::state::ProjectionFailure>,
+    /// See [`PluginRunDto`]'s `undo`.
+    pub(crate) undo: Option<crate::plugin_dto::PluginUndo>,
 }
 
 /// `Send + Sync` handle to the plugin thread. Stored in `AppState`.
@@ -376,16 +391,7 @@ impl PluginService {
         plugin_id: String,
         command_id: String,
     ) -> Result<PluginRunDto, String> {
-        let (reply, rx) = mpsc::channel();
-        self.tx
-            .send(PluginRequest::RunCommand {
-                plugin_id,
-                command_id,
-                reply,
-            })
-            .map_err(|_| "plugin host unavailable".to_string())?;
-        rx.recv()
-            .map_err(|_| "plugin host did not reply".to_string())?
+        self.run_command_on_page(plugin_id, command_id, None)
     }
 
     /// List plugin-contributed content transformers. Empty if the plugin
@@ -436,11 +442,7 @@ impl PluginService {
     /// (plugins must never block editing). The caller must NOT hold the
     /// workspace `Mutex` — the plugin thread locks it to run the hooks.
     pub fn sync_hooks(&self) -> SyncHooksOutcome {
-        let (reply, rx) = mpsc::channel();
-        if self.tx.send(PluginRequest::SyncHooks { reply }).is_err() {
-            return SyncHooksOutcome::default();
-        }
-        rx.recv().unwrap_or_default()
+        self.sync_hooks_on_page(None)
     }
 
     /// Marketplace rows: the official registry crossed with the lockfile.
@@ -518,18 +520,7 @@ impl PluginService {
         command: String,
         args_json: String,
     ) -> Result<BridgeCommandOutcome, String> {
-        let (reply, rx) = mpsc::channel();
-        self.tx
-            .send(PluginRequest::BridgeCommand {
-                plugin_id,
-                slug,
-                command,
-                args_json,
-                reply,
-            })
-            .map_err(|_| "plugin host unavailable".to_string())?;
-        rx.recv()
-            .map_err(|_| "plugin host did not reply".to_string())?
+        self.bridge_command_on_page(plugin_id, slug, command, args_json, None)
     }
 
     /// Whether a loaded plugin handles read-later captures, from the

@@ -199,7 +199,7 @@ impl App {
         self.drain_one_capture(&done.capture_id, verdict);
         if handled {
             // The plugin may have touched any page.
-            self.reproject_after_plugin();
+            self.reproject_after_plugin(None);
             self.toast(ToastKind::Info, "saved a read-later link");
         }
     }

@@ -106,7 +106,12 @@ src/
 │   ├── intents.rs       # the ONLY place the host mutates: permission-gated HostIntent -> outl-actions
 │   ├── contributions.rs # manifest.contributes -> palette / chords / toolbar / transformers, capability-gated
 │   ├── props.rs         # which property keys a plugin may write (reserved keys, one-line values) + what the snapshot shows
-│   ├── views.rs         # page views, the bridge (run_bridge_command) and the read-later hook (dispatch_read_later)
+│   ├── views.rs         # page views, the bridge (run_bridge_command, check_bridge_command) and the read-later hook (dispatch_read_later)
+│   ├── turn.rs          # the split turn: TurnSnapshot, run_*_turn, apply_turn / abandon_turn (see "A turn is three steps")
+│   ├── stale.rs         # the stale-intent verdicts, computed for the whole turn before any intent is applied
+│   ├── ledger.rs        # ctx.writes (API 1.2): the per-plugin writes.json of writes that did not land, the ack, the cap
+│   ├── ledger/tests.rs  # cap and ack arithmetic; the turn-level tests are ledger_tests.rs and ledger_ack_tests.rs
+│   ├── applied.rs       # what an applied turn left behind: touched pages and the plugin's own ops
 │   └── sync.rs          # sync-transport push + pull, including the HLC skew gate (non-negotiable 7)
 ├── loader.rs      # disk loader + install_from_dir (.outl/plugins/<id>/ + installed.json + _dev)
 └── registry.rs    # registry index (fetch/search) + marketplace API (feature `registry`)
@@ -156,9 +161,28 @@ The plugin **reads** from it and **emits** `HostIntent`s into a buffer.
 The host then drains the buffer and applies each intent through `outl-actions` (permission-gated).
 Plugin handlers live in JS-land (`globalThis.__OUTL`), so no `JsFunction` is ever stored in Rust.
 
-**Anti-loop:** `PluginHost` tracks `last_seen` log length.
-Ops a plugin produces advance `last_seen` too, so they never re-trigger `onOp` — no plugin→op→plugin cycle.
+**Anti-loop:** `PluginHost` tracks `last_seen` (the sweep cursor) and `own_ops`, the timestamps of the ops its plugins wrote.
+The sweep skips an own op and forgets it as it passes, so there is no plugin→op→plugin cycle.
+A command, a bridge command or a read-later hook does **not** move `last_seen`: it would swallow a user op that landed between the snapshot and the apply.
 `sync_hooks` is the single post-mutation entry point a client calls after any action.
+
+### A turn is three steps
+
+Every turn is snapshot, run, apply, and only the first and the last touch a `Workspace` (`host/turn.rs`):
+
+1. **Snapshot**, `&Workspace`: `TurnSnapshot::capture` copies out the read model, the slug→page map and `Workspace::root`.
+2. **Run**, no workspace: `run_command_turn`, `run_hooks_turn`, `run_read_later_turn`, `run_page_view_turn` execute the JS against the snapshot and return a `PendingTurn` holding the intents. A plugin waits on the network here, so a client holds no lock.
+3. **Apply**, `&mut Workspace`: `apply_turn` judges every intent first (`host/stale.rs`), then applies the rest in one `begin_batch`, so N intents cost one append per destination.
+
+`run_command`, `run_command_with_args`, `sync_hooks`, `run_bridge_command`, `dispatch_read_later` and `render_page_view` are these calls back to back, for the clients that can hold the workspace the whole time (TUI, CLI). The GUI clients' plugin thread calls the pieces itself, so the lock is held for the snapshot and the apply only.
+
+- **A stale intent is skipped, not applied.** The user can edit during a run. Each verdict compares the live block with the one the JS saw (its `BlockView`) and a skip is a line in `PluginRun::errors` (`"{plugin}: skipped `edit-text`: block X changed (its text) while the plugin ran"`), not counted in `applied`. Edit-text skips when the live text or todo changed (unless it already equals the wanted text); toggle-todo when the todo changed; delete when text, todo, parent or the child set changed; move when the parent (or, for a top-level block, the page) changed; set-prop when that key changed; an intent by page slug when the slug no longer resolves to the page it did; anything on a block gone or trashed. Create, append-tree to a block and template instantiation have no check beyond liveness. All verdicts are computed before the first apply, so a plugin's own earlier intent never makes a later one look stale (toggle plus edit on one block both apply).
+- **A flush failure is reported**, never swallowed: `"plugin ops were applied but not persisted: ..."`.
+- **`PluginRun::touched_pages`** lists the live pages the run changed, without repeats: the page of every block that was moved or deleted (taken before the apply) and the page of every op the plugin wrote (after). A client re-projects those and nothing else.
+- **Abandoning.** A caller whose workspace can be swapped compares `PendingTurn::root()` with the live root and calls `abandon_turn` instead of `apply_turn`. That discards the intents but still persists the `ctx.storage` writes (the JS already ran, and plugins record external side effects there), and does not advance the sweep, so the same ops are dispatched again. A sweep in which a hook threw counts as consumed. Dropping a `PendingTurn` discards both, so call `abandon_turn`.
+- **`ctx.writes` (API 1.2) is the rejected-write ledger** (`host/ledger.rs`, `engine/writes.rs`). The apply knows which intents it skipped (`Verdict::Stale`), refused (`Denied`) or failed (`apply_one` error, or an intent the engine could not parse, kept in `TurnOutput::malformed`), and `abandon_turn` knows it dropped them all. For a plugin that called a `ctx.writes` method **in that same turn** (`TurnOutput::writes_used`, per step, so a sweep keeps each step's own opt-in, tag and ack) each becomes an entry in `<plugin dir>/writes.json`. A turn that throws records nothing and acks nothing; a whole-batch flush failure stays in `PluginRun::errors` only. **Order at apply is load-bearing:** ops, ledger append without the ack, `storage.json`, then the ack, so a crash redelivers and never loses; the ack is clamped to what its step could see (`StepWrites::visible`) so it never removes an entry the same turn appended, and `abandon_turn` commits it as it does storage. `seq` only grows (`next_seq` is in the file); a corrupt file is moved aside to `writes.json.bad`, logged and read as empty with `next_seq` at the clock in ms, while a read that fails (I/O error) blocks the ledger: the file is never written over and new entries wait in `held` until a read works; a read-later sweep whose later handler throws records the earlier steps as abandoned before dropping their intents (`StepWrites::written_off`); `drafts()` keeps only the newest entries of a step (`keep_newest`); the native copies the ledger into JS once per turn and `ack` takes only a JS number; at most `MAX_ENTRIES` (10000), the oldest dropped and one `overflow` entry (`kind: "unknown"`, the highest dropped `seq`) left. Every plugin-supplied string is clipped (`MAX_LEDGER_FIELD_CHARS`) and `ack` accepts only a finite number >= 1 (`engine/writes.rs::parse_ack`): a plugin is untrusted, and misusing the API may only cost it its own reports. The file is written only when it changed. No wire change: `PluginRun` is as before.
+- **`ctx.storage`** writes of a turn persist when the apply runs (a throwing handler still persists what it wrote, as before). Within one turn, later steps see the earlier steps' writes through an in-memory overlay.
+- **`build_read_model` memoizes** the page slug per parent, so it is O(nodes). `project_tests.rs` has an equivalence test against the plain climb and an `#[ignore]`d timing probe (`cargo test -p outl-plugins --release --lib -- --ignored --nocapture projection_time`).
 
 **Every entry point that runs JS goes through `prepare_turn` / `finish_turn`.**
 A turn needs two things set up before the engine runs — the plugin's local KV (`ctx.storage`) and its keychain access (`ctx.secrets`) — and each used to be wired at the call site.

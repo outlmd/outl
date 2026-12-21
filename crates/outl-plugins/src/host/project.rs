@@ -19,24 +19,55 @@ use outl_actions::template as tpl_actions;
 use outl_actions::todo::{split_todo, TodoState};
 use outl_core::id::NodeId;
 use outl_core::op::{LogOp, Op};
+use outl_core::property::PropValue;
 use outl_core::workspace::Workspace;
 
 use crate::model::{BlockView, LogOpView, PageView, ReadModel, TemplateView};
 
+/// The read model plus the page roots it was built from.
+pub(super) struct Projection {
+    /// What the JS side queries this turn.
+    pub read_model: ReadModel,
+    /// Which node each slug resolved to when the snapshot was taken, picked
+    /// by the same rule `page::find_by_slug` uses. The apply side compares it
+    /// with the live tree to tell a page the plugin saw from one that was
+    /// renamed, deleted or replaced while it ran.
+    pub page_ids: HashMap<String, NodeId>,
+}
+
 /// Build the read-only snapshot the JS side queries this turn.
+#[cfg(test)]
 pub(super) fn build_read_model(workspace: &Workspace) -> ReadModel {
+    build_projection(workspace).read_model
+}
+
+/// [`build_read_model`] plus the slug → page root map the apply side needs.
+pub(super) fn build_projection(workspace: &Workspace) -> Projection {
     // One pass over the property map the tree already holds, grouped by node.
     // A per-node `properties_of` would filter the whole map once per block.
     let mut props = props_by_node(workspace);
-    let pages: Vec<PageView> = page::list_all(workspace)
+    let metas = page::list_all(workspace);
+    let mut roots: HashMap<&str, Vec<NodeId>> = HashMap::new();
+    for m in &metas {
+        if let Some(id) = parse_id(&m.id) {
+            roots.entry(m.slug.as_str()).or_default().push(id);
+        }
+    }
+    let page_ids: HashMap<String, NodeId> = roots
+        .into_iter()
+        .filter_map(|(slug, ids)| {
+            page::canonical_root_for_slug(slug, ids).map(|id| (slug.to_string(), id))
+        })
+        .collect();
+    let pages: Vec<PageView> = metas
         .into_iter()
         .map(|m| PageView {
-            slug: m.slug,
-            title: m.title,
-            kind: m.kind.as_str().to_string(),
             props: parse_id(&m.id)
                 .and_then(|id| props.remove(&id))
                 .unwrap_or_default(),
+            slug: m.slug,
+            title: m.title,
+            kind: m.kind.as_str().to_string(),
         })
         .collect();
 
@@ -49,13 +80,14 @@ pub(super) fn build_read_model(workspace: &Workspace) -> ReadModel {
         })
         .collect();
 
+    let mut slugs = PageSlugs::default();
     let mut blocks = Vec::new();
     for (node, parent, _pos) in workspace.tree().iter_nodes() {
         if node == NodeId::root() || node == NodeId::trash() {
             continue;
         }
         // Skip page nodes themselves — plugins operate on blocks, not pages.
-        if page::page_meta(workspace, node).is_some() {
+        if is_page_node(workspace, node) {
             continue;
         }
         let Some(raw) = workspace.block_text(node) else {
@@ -66,7 +98,7 @@ pub(super) fn build_read_model(workspace: &Workspace) -> ReadModel {
         // report `null` so the plugin sees "no addressable parent block".
         let parent_id = if parent == NodeId::root()
             || parent == NodeId::trash()
-            || page::page_meta(workspace, parent).is_some()
+            || slugs.is_page(workspace, parent)
         {
             None
         } else {
@@ -77,16 +109,82 @@ pub(super) fn build_read_model(workspace: &Workspace) -> ReadModel {
             text: body.to_string(),
             todo: todo.map(|t| t.as_str().to_string()),
             parent: parent_id,
-            page: page_slug_of(workspace, node).unwrap_or_default(),
+            page: slugs.slug_above(workspace, parent).unwrap_or_default(),
             props: props.remove(&node).unwrap_or_default(),
         });
     }
-    ReadModel {
-        blocks,
-        pages,
-        templates,
-        op: None,
-        today: today_slug(),
+    Projection {
+        read_model: ReadModel {
+            blocks,
+            pages,
+            templates,
+            op: None,
+            today: today_slug(),
+        },
+        page_ids,
+    }
+}
+
+/// Whether `node` is a page root (carries the `page-slug` property).
+///
+/// The same test `page::page_meta(..).is_some()` ends in, without building
+/// the title and icon nobody asked for.
+pub(super) fn is_page_node(workspace: &Workspace, node: NodeId) -> bool {
+    page_slug_prop(workspace, node).is_some()
+}
+
+fn page_slug_prop(workspace: &Workspace, node: NodeId) -> Option<String> {
+    match workspace.tree().property(node, page::SLUG_KEY)? {
+        PropValue::Text(s) => Some(s.clone()),
+        _ => None,
+    }
+}
+
+/// Memo for "which page is this node under", so projecting every block costs
+/// O(nodes) instead of O(nodes × depth × page-meta).
+///
+/// Keyed by the **parent**: all of a page's blocks share a handful of parents,
+/// and every ancestor on the way up is answered once.
+#[derive(Default)]
+struct PageSlugs {
+    is_page: HashMap<NodeId, bool>,
+    slug_above: HashMap<NodeId, Option<String>>,
+}
+
+impl PageSlugs {
+    fn is_page(&mut self, workspace: &Workspace, node: NodeId) -> bool {
+        *self
+            .is_page
+            .entry(node)
+            .or_insert_with(|| is_page_node(workspace, node))
+    }
+
+    /// Slug of the first page at or above `start`, `None` when the climb
+    /// reaches the root (or the trash) without meeting one. What
+    /// [`page_slug_of`] answers for the child of `start`.
+    fn slug_above(&mut self, workspace: &Workspace, start: NodeId) -> Option<String> {
+        let mut chain = Vec::new();
+        let mut cur = start;
+        let found = loop {
+            if let Some(known) = self.slug_above.get(&cur) {
+                break known.clone();
+            }
+            chain.push(cur);
+            if let Some(slug) = page_slug_prop(workspace, cur) {
+                break Some(slug);
+            }
+            if cur == NodeId::root() {
+                break None;
+            }
+            match workspace.tree().parent(cur) {
+                Some(parent) => cur = parent,
+                None => break None,
+            }
+        };
+        for node in chain {
+            self.slug_above.insert(node, found.clone());
+        }
+        found
     }
 }
 

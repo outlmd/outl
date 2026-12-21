@@ -21,10 +21,11 @@
  * The plugin API version this SDK describes (`major.minor.patch`).
  *
  * `1.1.0` adds page views, properties and read-later hooks on top of `1.0.0`;
- * everything in 1.0 behaves as before. A manifest asks for a range with its
- * `api` field (`^1.1` for a plugin that needs the 1.1 surface).
+ * `1.2.0` adds `ctx.writes`, the list of writes the host did not land.
+ * Everything in an earlier minor behaves as before. A manifest asks for a
+ * range with its `api` field (`^1.2` for a plugin that needs the 1.2 surface).
  */
-export const HOST_API_VERSION = "1.1.0";
+export const HOST_API_VERSION = "1.2.0";
 
 // ---------------------------------------------------------------------------
 // Core identifiers and data shapes
@@ -473,6 +474,11 @@ export interface UiApi {
  * no-op.
  */
 export interface PluginContext {
+  /**
+   * The writes the host did not land. Absent on a host older than API 1.2:
+   * test `typeof ctx.writes?.rejected === "function"` before using it.
+   */
+  writes?: WritesApi;
   assets: AssetsApi;
   ops: OpsApi;
   blocks: BlocksApi;
@@ -489,6 +495,104 @@ export interface PluginContext {
   ui: UiApi;
   views: ViewsApi;
   capture: CaptureApi;
+}
+
+/**
+ * The kind of a write: what `ctx.blocks.*` and `ctx.page.*` emit. API 1.2.
+ */
+export type WriteKind =
+  | "edit-text"
+  | "create-under"
+  | "create-after"
+  | "move"
+  | "toggle-todo"
+  | "delete"
+  | "ensure-page"
+  | "instantiate-template"
+  | "append-tree"
+  | "set-prop";
+
+/**
+ * Why a write did not land. API 1.2.
+ *
+ * - `stale`: the user changed the target while the plugin ran.
+ * - `denied`: the approved permissions did not cover it.
+ * - `failed`: the action returned an error, or the write was malformed.
+ *   An `append-tree` can fail partway, so its tree may be partly there.
+ * - `abandoned`: the run was abandoned (the workspace changed under it), so
+ *   every write of the run was dropped.
+ * - `overflow`: the host keeps at most 10000 entries per plugin. This entry
+ *   stands for the older ones it dropped, so treat every write of an earlier
+ *   run as rejected. Its `seq` is the highest dropped.
+ */
+export type RejectReason = "stale" | "denied" | "failed" | "abandoned" | "overflow";
+
+/**
+ * One write that did not land. API 1.2.
+ *
+ * `kind` is a `WriteKind`, except `"unknown"`, which only an `overflow` entry
+ * and a malformed write with an unrecognized `op` carry: neither names one
+ * write the plugin made.
+ */
+export interface RejectedWrite {
+  /** Grows with every entry, never reused, even after the ledger is emptied. */
+  seq: number;
+  /** The `ctx.writes.tag` in force when the write was made, or `null`. */
+  tag: string | null;
+  kind: WriteKind | "unknown";
+  /** The block the write addressed, when it addressed one. */
+  block?: BlockId;
+  /** The page it addressed by slug, when it did. */
+  page?: PageSlug;
+  /** The property key, for `set-prop`. */
+  key?: string;
+  reason: RejectReason;
+  /** Human text for a log; do not parse it. */
+  message: string;
+}
+
+/**
+ * `ctx.writes` (API 1.2): learn which writes the host did not land.
+ *
+ * Plugin code runs while the user keeps typing, so the host skips a write whose
+ * target changed meanwhile. The plugin cannot see that in the same turn: its
+ * writes are applied after the handler returns. This is how it learns, on a
+ * later turn.
+ *
+ * ```ts
+ * ctx.writes?.tag(runId);                  // stamp this turn's writes
+ * ctx.blocks.edit(id, text);
+ * // ...next run:
+ * for (const w of ctx.writes?.rejected() ?? []) {
+ *   if (w.tag === lastRunId && w.kind === "edit-text") redo(w.block);
+ * }
+ * ctx.writes?.ack(lastSeq);                // forget what was handled
+ * ```
+ *
+ * Using any of the three methods in a turn opts that turn in: a turn that never
+ * touches `ctx.writes` records nothing, and a plugin that never does behaves as
+ * before. A turn that throws drops all its writes, records nothing and acks
+ * nothing. If the whole batch fails to flush, that is only a line in the run's
+ * errors, not an entry. An `ack` in a page view or a transformer is ignored.
+ */
+export interface WritesApi {
+  /**
+   * Stamp the writes this turn makes after this call. `null` clears it. The tag
+   * resets at the start of every turn and is cut to 256 characters.
+   */
+  tag(label: string | null): void;
+  /**
+   * What the host did not land, oldest first, as of the start of the turn:
+   * the same list however many times you call it in one turn.
+   */
+  rejected(): RejectedWrite[];
+  /**
+   * Forget every entry with `seq <= upToSeq`. Committed when the turn is
+   * applied, and never past the newest entry this turn could see, so it cannot
+   * remove an entry its own writes earned. Not a number of at least 1 (`NaN`,
+   * negative, zero) is ignored.
+   */
+  ack(upToSeq: number): void;
 }
 
 /**

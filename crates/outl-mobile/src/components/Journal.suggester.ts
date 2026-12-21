@@ -60,6 +60,12 @@ export interface SuggestQuery {
   key: string;
   /** Fetch the chips. Resolve `HIDE_MESSAGE` when nothing matched. */
   load: () => Promise<SuggesterMessage>;
+  /**
+   * Chips that need a slower source (a plugin host). Asked once `load` has
+   * published; a message replaces the strip while this query is still the
+   * current one, `null` leaves it as it is. Never delays `load`.
+   */
+  later?: () => Promise<SuggesterMessage | null>;
 }
 
 /** One kind of trigger the strip answers. */
@@ -235,6 +241,9 @@ export function createNativeSuggester(deps: NativeSuggesterDeps): void {
       // A newer query overtook this one while it was in flight.
       if (token !== queryToken) return;
       setNativeSuggesterState(msg);
+      void query.later?.().then((more) => {
+        if (more && token === queryToken) setNativeSuggesterState(more);
+      });
     });
   });
 }

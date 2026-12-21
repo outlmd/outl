@@ -1,6 +1,7 @@
 import { Match, Show, Switch, createResource } from "solid-js";
 
 import type { PluginTransformer } from "@outl/shared/api/types";
+import { withPageViewCsp } from "@outl/shared/plugins/page-view-csp";
 import { runTransform } from "@outl/shared/plugins/transformer-registry";
 
 /**
@@ -74,7 +75,7 @@ export function PluginFence(props: {
               // OMITTING `allow-same-origin` is the whole point — see the
               // module doc. Do not add it alongside `allow-scripts`.
               sandbox="allow-scripts"
-              srcdoc={r.content}
+              srcdoc={withPageViewCsp(r.content)}
               title="plugin content"
               class="w-full rounded-md border-0 bg-transparent"
               style={{ height: RICH_FRAME_HEIGHT }}

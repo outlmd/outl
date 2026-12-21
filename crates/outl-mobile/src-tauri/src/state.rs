@@ -78,7 +78,7 @@ pub(crate) struct AppState {
     /// that's equivalent to desktop's workspace switch: there isn't one
     /// today (a folder swap is a relaunch, see the struct doc above), so
     /// in practice these stacks live for the whole process lifetime.
-    pub(crate) history: Mutex<HashMap<NodeId, HistoryStacks<String>>>,
+    pub(crate) history: Arc<Mutex<HashMap<NodeId, HistoryStacks<String>>>>,
     /// Pre-computed backlinks index over the whole workspace. `None`
     /// while stale — `finish_in_page` clears it after a mutation and the
     /// peer reload clears it too, so the next `page_backlinks` rebuilds
@@ -170,6 +170,10 @@ impl AppHost for AppState {
 
     fn history(&self) -> Option<&Mutex<HashMap<NodeId, HistoryStacks<String>>>> {
         Some(&self.history)
+    }
+
+    fn history_arc(&self) -> Option<Arc<outl_tauri_shared::host::HistoryMap>> {
+        Some(self.history.clone())
     }
 
     fn backlink_index(&self) -> Option<Arc<Mutex<Option<BacklinkIndex>>>> {

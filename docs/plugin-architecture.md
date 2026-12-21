@@ -69,7 +69,8 @@ A "turn" is one unit of plugin work — running a command, dispatching one appli
    It *reads* from the snapshot (`ctx.blocks.query`, `ctx.page.list`, `ctx.config.get`) and *emits* `HostIntent`s into a buffer (`ctx.blocks.edit`, `ctx.blocks.move`, …).
    It cannot mutate anything itself; an "edit" is just a description of an edit pushed onto the buffer.
 3. **Apply.**
-   When the handler returns, the host **drains the buffer** and applies each intent through `outl-actions` → `Workspace::apply` → the op log — one at a time, each gated on the plugin's approved permissions.
+   When the handler returns, the host **drains the buffer** and applies each intent through `outl-actions` → `Workspace::apply` → the op log, each gated on the plugin's approved permissions, all in one batch (one append per destination, not one fsync per intent).
+   First it drops the intents the user made stale while the plugin ran: see [The user can edit during a run](#the-user-can-edit-during-a-run).
 
 ```mermaid
 flowchart TB
@@ -91,20 +92,58 @@ If your plugin needs to act on the result of its own write, that happens on a *l
 
 This is a deliberate trade: it's what lets the engine stay ignorant of the workspace and stay `!Send`-friendly, and it's why a plugin can never observe a half-applied tree.
 
+### The user can edit during a run
+
+A run can take seconds, because a plugin waits on the network (`ctx.net.fetch`), and the GUI clients do not hold the workspace while it does.
+The workspace is touched only at the two ends of a turn: the host copies out the snapshot, releases everything, runs the JS, and takes the workspace again to apply.
+So the user keeps typing, and the snapshot a plugin read can be out of date by the time its intents land.
+
+The host judges every intent of the turn against the live workspace before it applies any of them, and **skips an intent whose target the user changed** since the snapshot:
+
+- `edit` is skipped when the block's text or todo state changed (unless it already reads as the wanted text), `toggleTodo` when the todo state changed, `delete` when the block's text, state, parent or children changed, `move` when its parent (or page) changed, `setProp` when that key changed.
+- An intent addressed by page slug is skipped when the slug no longer resolves to the page it did.
+- Any intent on a block that is gone or in the trash is skipped.
+- `create`, `appendTree` under a block and `template.instantiate` have no check beyond the block being alive.
+
+A skipped intent is a line in the run's `errors` (``<id>: skipped `edit-text`: block X changed (its text) while the plugin ran``) and is not counted as applied.
+The verdicts are computed for the whole turn before the first apply, so one of the plugin's own earlier intents never makes a later one look stale (a `toggleTodo` and an `edit` on the same block both land).
+
+A client that can swap its workspace mid-run (the desktop, when the user opens another folder) compares the root the run was snapshotted from with the live one and **abandons** the run if they differ: no intent is applied, the plugin's `ctx.storage` writes of that turn are still persisted (the JS already ran and its external side effects happened), and the `onOp` sweep does not advance.
+A peer reload keeps the root and does not abandon.
+
+### The rejected-write ledger (`ctx.writes`, API 1.2)
+
+The JS of a turn finished before the apply, so a plugin cannot see in the same turn that the host skipped one of its writes, and the state it saved already says the write landed.
+The host keeps the answer, per plugin, in `.outl/plugins/<id>/writes.json` (`host/ledger.rs`), and the plugin reads it on a later turn through `ctx.writes.rejected()`.
+
+- **Opt in per turn, stateless.** A turn records only when its plugin used `ctx.writes` in that same turn (the engine reports it in `TurnOutput::writes_used`). A plugin that never does gets no file.
+- **What lands in it:** `stale`, `denied` and `failed` entries come from the apply (`Verdict::Stale`, `Verdict::Denied`, an `apply_one` error, or an intent the engine could not parse), and `abandoned` from `abandon_turn`, which discards every intent and so records every intent of an opted-in turn. A turn whose JS threw records nothing and acks nothing, and a whole-batch flush failure stays a line in `PluginRun::errors`.
+- **Order at apply:** the ops, then the ledger append **without** the ack, then `storage.json`, then the ack. A crash redelivers a report and never loses one. The ack is clamped to the highest `seq` the turn could see, so it cannot remove an entry the same turn appended. `abandon_turn` commits the ack too, as it does the storage.
+- **A sweep** has one step per op and plugin. Each step keeps its own tag, opt-in and ack, and the entries of all of them are appended together at the apply.
+- **The file** is read the first time a plugin runs a turn, written only when it changed (temp file, then rename), and keeps `next_seq` so `seq` never restarts. A file that cannot be read is logged and treated as empty, with `next_seq` set past any `seq` an earlier file could have used. At most 10000 entries per plugin; past that the oldest are dropped and one `overflow` entry stands for them.
+- **No wire change.** `PluginRun` and the client commands are as before; the TUI, the CLI and the plugin thread all reach this through `apply_turn` and `abandon_turn`.
+
+After the apply, the client re-projects the `.md` of the pages the run reports as touched (`PluginRun::touched_pages`), one page at a time, and only those.
+
 ---
 
-## Anti-loop: `last_seen`
+## Anti-loop: `last_seen` and the plugin's own ops
 
 Op hooks are the obvious place to create an infinite loop: an `onOp` handler that reacts to an op by emitting an op would re-trigger itself forever.
-The host kills that with a high-water mark.
+The host kills that with a high-water mark and a set of its own ops.
 
-`PluginHost` tracks `last_seen` — how far into the op log it has already dispatched.
+`PluginHost` tracks `last_seen` (how far into the op log the `onOp` sweep has already dispatched) and `own_ops`, the timestamps of the ops its plugins wrote.
 `sync_hooks` is the single entry point a client calls after any action.
-It projects the ops appended *since* `last_seen`, dispatches each to the `onOp` hooks, applies whatever they emit, and then advances `last_seen` **past the plugin's own ops too.**
-Because the plugin's writes are already behind the mark, they never re-enter the hook dispatch.
+It projects the ops appended *since* `last_seen`, **skips the plugin's own ops**, dispatches the rest to the `onOp` hooks, applies whatever they emit, and advances `last_seen`.
+The own ops it walked past are forgotten as it goes.
 There is no plugin → op → plugin cycle.
 
-A `dispatching` re-entrancy flag adds a second guard, and `mark_synced` lets a client catch the host up to the current log at startup so pre-existing ops don't fire hooks on boot.
+The mark is *not* moved by a command, a bridge command or a read-later hook.
+The user can type between a run's snapshot and its apply, and moving `last_seen` over the plugin's writes would also move it over that op, which would never reach `onOp`.
+A set of the plugin's own ops is what lets the sweep tell the two apart.
+
+`mark_synced` lets a client catch the host up to the current log at startup so pre-existing ops don't fire hooks on boot (and clears the own-op set).
+If a sweep is abandoned (the workspace was swapped before its results landed), `last_seen` stays put and the same ops are dispatched next time; a sweep in which a hook threw counts as consumed.
 
 ### Gas: a runaway plugin can't wedge the engine
 
@@ -122,10 +161,11 @@ That's fine for the TUI and CLI — they're single-threaded around the workspace
 
 GUI clients can't do that: Tauri's app state must be `Send + Sync`.
 So desktop and mobile run the host on a **dedicated plugin thread** that owns it for the process lifetime.
-The thread holds a clone of the same `Arc<Mutex<…Workspace>>` every Tauri command already locks (the `Workspace` itself *is* `Send`).
-Tauri commands talk to the thread over an `mpsc` channel and block on a one-shot reply; the Boa `Context` never crosses a thread boundary.
+The thread holds a clone of the same `Arc<Mutex<…Workspace>>` every Tauri command already locks (the `Workspace` itself *is* `Send`), and takes it only for the snapshot and for the apply of a turn, never while the JS or its HTTP runs.
+Tauri commands talk to the thread over an `mpsc` channel and wait on a one-shot reply from the blocking pool, so a slow plugin never sits on the IPC thread; the Boa `Context` never crosses a thread boundary.
 
-The contract is uniform: every client constructs a `PluginHost` with its own `ClientCapabilities`, loads installed plugins into it, and calls `run_command` / `sync_hooks`.
+The contract is uniform: every client constructs a `PluginHost` with its own `ClientCapabilities`, loads installed plugins into it, and runs turns.
+The TUI and CLI call `run_command` / `sync_hooks`, which are the three steps back to back; the plugin thread calls the steps (`TurnSnapshot::capture`, `run_command_turn`, `apply_turn`, and their siblings for hooks, read-later and page views) so it can release the lock in between.
 Only the *plumbing* (inline vs. dedicated thread) differs.
 
 ---
@@ -305,6 +345,7 @@ It's **best-effort**: a plugin with an invalid manifest, a hash mismatch, or a J
 
 Both Tauri clients expose the host through the same commands (`commands/plugin.rs` in each crate; the bodies live in `outl-tauri-shared`).
 Mobile registers the subset its capabilities allow — no `keybinding`, since there is no chord surface on a phone.
+`plugin_run`, `plugin_page_command`, `plugin_sync_hooks` and the settings commands are `async` and run on the blocking pool: each waits on the plugin thread, the keychain or the workspace lock, and none of that belongs on the IPC thread.
 
 | Command | Returns | Behaviour |
 |---|---|---|
@@ -316,7 +357,7 @@ Mobile registers the subset its capabilities allow — no `keybinding`, since th
 | `plugin_transformers` | `Vec<TransformerDto>` (`plugin_id`, `lang`, `kind`) | Content transformers a plugin declared for a code-fence language (best-effort; empty until plugins load) |
 | `plugin_transform(plugin_id, lang, input)` | `Option<TransformResultDto>` (`kind`, `content`) | Runs the content transformer for `lang` against a fence body. **Read-only** — never mutates the workspace, no re-projection. `None` when the transformer declined or no plugin owns `lang` |
 | `plugin_page_view(slug)` | `Option<PluginPageViewDto>` (`plugin_id`, `page_type`, `kind`, `html?`, `content?`, `commands`) | The plugin view for a page, or `None` to show the outline. Never an error |
-| `plugin_page_command(plugin_id, slug, command, args_json)` | `PluginPageCommandReply` (the `plugin_run` shape plus `view`, `null` when the plugin no longer renders one) | The bridge. Checks are `PluginHost::run_bridge_command`'s; the wrapper adds none |
+| `plugin_page_command(plugin_id, slug, command, args_json)` | `PluginPageCommandReply` (the `plugin_run` shape plus `view`, `null` when the plugin no longer renders one) | The bridge. Checks are `PluginHost::check_bridge_command`'s; the wrapper adds none |
 
 ## Where the code lives
 

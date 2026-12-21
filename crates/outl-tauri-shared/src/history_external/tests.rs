@@ -101,3 +101,46 @@ fn a_plugin_write_to_the_page_on_screen_is_undoable() {
     record_plugin_change(alpha, same.clone(), &same, &mut untouched);
     assert!(untouched.is_empty(), "a no-op run adds no step");
 }
+
+/// What the apply slice hands back for a plugin that appended `plugin` to
+/// `alpha`: the render before and the render right after.
+fn plugin_step(ws: &mut Workspace, hlc: &HlcGenerator, alpha: NodeId) -> PluginUndo {
+    let before = render_page_md(ws, alpha);
+    append_block(ws, hlc, Some(alpha), Some("plugin")).unwrap();
+    PluginUndo {
+        page: alpha,
+        before,
+        after: render_page_md(ws, alpha),
+    }
+}
+
+#[test]
+fn a_plugin_step_is_recorded_while_the_page_still_renders_to_its_after() {
+    let (mut ws, hlc, alpha, _) = base();
+    let undo = plugin_step(&mut ws, &hlc, alpha);
+    let (before, after) = (undo.before.clone(), undo.after.clone());
+    let slot = Mutex::new(Some(ws));
+    let history = Mutex::new(History::new());
+
+    record_plugin_step(&slot, Some(&history), Some(undo));
+
+    let mut stacks = history.lock();
+    assert_eq!(stacks.get_mut(&alpha).unwrap().undo(after), Some(before));
+}
+
+#[test]
+fn nothing_is_recorded_when_the_user_edited_after_the_apply() {
+    let (mut ws, hlc, alpha, _) = base();
+    let undo = plugin_step(&mut ws, &hlc, alpha);
+    // The user types after the apply and before the step is recorded.
+    append_block(&mut ws, &hlc, Some(alpha), Some("typed after")).unwrap();
+    let slot = Mutex::new(Some(ws));
+    let history = Mutex::new(History::new());
+
+    record_plugin_step(&slot, Some(&history), Some(undo));
+
+    assert!(
+        history.lock().is_empty(),
+        "an undo step built on a stale `after` would drop the user's edit"
+    );
+}

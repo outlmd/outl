@@ -45,6 +45,22 @@ function __outl_ctx() {
             list: () => read({ kind: 'templates' }),
             instantiate: (name, targetBlock) => __outl_emit(JSON.stringify({ op: 'instantiate-template', name, under: targetBlock })),
         },
+        // API 1.2: which writes the host did not land. `tag` stamps the writes
+        // that follow in this turn, `rejected` lists what earlier runs lost,
+        // `ack` forgets what the plugin has handled.
+        writes: {
+            tag: (label) => __outl_writes_tag(JSON.stringify(label == null ? null : String(label))),
+            // The host hands the list over on the first call of a turn and
+            // `undefined` after that; it is parsed once per distinct list. A
+            // copy of the array, so one call cannot reorder what the next returns.
+            rejected: () => {
+                const raw = __outl_writes_rejected();
+                if (raw !== undefined && raw !== O.rejectedRaw) { O.rejectedRaw = raw; O.rejectedVal = JSON.parse(raw); }
+                return O.rejectedVal.slice();
+            },
+            // Only a number is a sequence number; text and arrays are ignored.
+            ack: (upToSeq) => __outl_writes_ack(typeof upToSeq === 'number' ? String(upToSeq) : 'not a number'),
+        },
         config: { get: () => JSON.parse(__outl_config()) },
         log: { info: (m) => __outl_log(String(m)), warn: (m) => __outl_log(String(m)), error: (m) => __outl_log(String(m)) },
         ui: {

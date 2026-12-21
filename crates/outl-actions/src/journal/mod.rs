@@ -51,7 +51,7 @@ mod tests;
 pub use apply::{
     apply_all_pages_md, apply_page_md, apply_page_md_with_sidecar,
     apply_page_md_with_sidecar_guarded, apply_page_md_with_sidecar_if_absent,
-    apply_page_md_with_sidecar_if_stale, ProjectionFailure, ProjectionSweep,
+    apply_page_md_with_sidecar_if_stale, apply_pages_md, ProjectionFailure, ProjectionSweep,
 };
 pub use guard::{content_lines_missing_from, sidecar_can_answer, sidecar_can_vouch_for};
 pub use mutate::mutate_page_md;

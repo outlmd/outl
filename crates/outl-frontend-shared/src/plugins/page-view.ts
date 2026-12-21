@@ -75,8 +75,9 @@ export function createPluginPageView(opts: PluginPageViewOptions) {
     const mine = epoch;
     pluginPageCommand(current.plugin_id, opts.slug(), cmd.command, JSON.stringify(cmd.args))
       .then((reply) => {
-        if (mine !== epoch) return;
-        setView(reply.view);
+        // Notifications and errors are the user's to read on any page; only
+        // the view is about the page that was open when the command ran.
+        if (mine === epoch) setView(reply.view);
         opts.onRun?.(reply.run);
       })
       .catch((e) => console.debug("plugin_page_command failed", e));

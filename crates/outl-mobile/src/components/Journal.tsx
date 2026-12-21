@@ -27,7 +27,6 @@ import {
   pageBacklinks,
   peerStatus,
   pluginRun,
-  pluginSyncHooks,
   pluginToolbar,
   redoPage,
   runCodeBlock,
@@ -97,7 +96,8 @@ import { createNativeSuggester } from "./Journal.suggester";
 import { createSlashBranch } from "./Journal.slash";
 import { buildSlashActionHandlers } from "./Journal.slash-actions";
 import { calendarRoute, createDatePick } from "./Journal.date-pick";
-import { applyPluginReply } from "../lib/plugin-reply";
+import { applyPluginReply, guardPluginView, pluginFlight } from "../lib/plugin-reply";
+import { syncHooks } from "../lib/sync-hooks";
 import { createNewBlockOps } from "./Journal.new-block";
 import { createSelectionOps } from "./Journal.selection-ops";
 import {
@@ -141,7 +141,7 @@ import { createCapture } from "./Journal.capture";
 import type { TaskHit } from "@outl/shared/api/overview";
 import { journalHeading } from "@outl/shared/journal";
 import { buildContextActions } from "./Journal.context-actions";
-import { replyRouter } from "../lib/stream-focus";
+import { offerRefusedReply, replyRouter } from "../lib/stream-focus";
 import { notifyStreamReload } from "../lib/stream-reload";
 import { JournalDays } from "./JournalStream";
 import { streamEnabled } from "@outl/shared/journal-stream";
@@ -386,8 +386,8 @@ export function Journal() {
     if (!views || !pushPluginView) return;
     for (const html of views) pushPluginView(html);
   }
-  // A plugin run outside the sheet (header button, `/` menu) never resets a textarea mid-edit.
-  const pluginSink = { message: (t: string) => setError(t), views: showPluginViews, view: (v: PageView) => { if (!editingId()) applyView(v); } };
+  // A plugin reply lands seconds late: `guardPluginView` keeps it off a page left and out of a textarea.
+  const pluginSink = { message: (t: string) => setError(t), views: showPluginViews, view: guardPluginView({ openPageId: pageId, editing: () => editingId() !== null, apply: applyView, refused: offerRefusedReply, defer: () => boot.deferReload() }) };
 
   // Refresh the plugin-contributed toolbar buttons. Best-effort: plugins
   // load lazily on the host's first request, so this is called after the
@@ -406,7 +406,8 @@ export function Journal() {
   async function runToolbarButton(btn: PluginToolbarButton) {
     haptic("light");
     try {
-      applyPluginReply(await pluginRun(btn.plugin_id, btn.command_id, pageId()), pluginSink);
+      const reply = await pluginFlight.run(`${btn.plugin_id}:${btn.command_id}`, () => pluginRun(btn.plugin_id, btn.command_id, pageId()));
+      if (reply) applyPluginReply(reply, pluginSink);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -705,7 +706,7 @@ export function Journal() {
       // and any failure stays out of the edit path entirely.
       void (async () => {
         try {
-          const reply = await pluginSyncHooks(pid);
+          const reply = await syncHooks(pid);
           // Paint any `ctx.ui.render` payloads the hooks emitted — this is
           // the confetti path: marking a block DONE → commit → this sweep
           // → a confetti plugin emits HTML → sandboxed iframe overlay.
@@ -713,11 +714,9 @@ export function Journal() {
           // when the workspace didn't change.
           showPluginViews(reply.views);
           for (const err of reply.errors) setError(err);
-          // Re-render only if a hook actually mutated the workspace AND
-          // the user hasn't started editing again in the meantime (so
-          // we never reset a fresh textarea mid-edit).
-          // …and only onto the page the commit was about (see `replyRouter`).
-          if (reply.view && !editingId()) routeReply(pid, reply.view);
+          // Re-render only if a hook mutated the workspace, on the page
+          // still open and with no textarea in Insert (`guardPluginView`).
+          if (reply.view) pluginSink.view(reply.view);
         } catch {
           // Plugins must never break editing.
         }
@@ -1534,7 +1533,7 @@ export function Journal() {
         pageId={pageId()}
         onClose={() => setPluginsOpen(false)}
         onMessage={(text) => setError(text)}
-        onView={(v) => applyView(v)}
+        onView={pluginSink.view}
         onViews={(views) => showPluginViews(views)}
       />
 

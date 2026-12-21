@@ -53,8 +53,9 @@ pub mod settings;
 pub use capability::{Capability, CapabilityMatch, ClientCapabilities};
 pub use error::{PluginError, Result};
 pub use host::{
-    BridgeOutcome, CommandEntry, PageViewEntry, PluginBinding, PluginHost, PluginRun,
-    ReadLaterVerdict, ToolbarButtonEntry, TransformerEntry, MAX_BRIDGE_ARGS_BYTES,
+    BridgeOutcome, CommandEntry, HookSweep, PageViewEntry, PageViewSnapshot, PendingTurn,
+    PluginBinding, PluginHost, PluginRun, ReadLaterVerdict, ToolbarButtonEntry, TransformerEntry,
+    TurnSnapshot, MAX_BRIDGE_ARGS_BYTES,
 };
 pub use loader::{
     install_from_dir, load_installed, lockfile_path, plugins_dir, uninstall, workspace_root_of,
@@ -83,17 +84,38 @@ pub use engine::BoaEngine;
 
 /// The plugin-API version this host implements. A plugin whose manifest `api`
 /// range does not match this is refused at load (`outl plugin install` and the
-/// in-client loader both check it). Bumped only on a breaking API change, never
-/// in a patch.
-pub const HOST_API_VERSION: semver::Version = semver::Version::new(1, 1, 0);
+/// in-client loader both check it). The minor number grows with an additive
+/// change (`1.2` added `ctx.writes`) and a manifest that asks for `^1.1` still
+/// loads; the major number moves only on a breaking change. Never bumped in a
+/// patch.
+pub const HOST_API_VERSION: semver::Version = semver::Version::new(1, 2, 0);
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn host_api_is_one_point_one() {
-        assert_eq!(HOST_API_VERSION, semver::Version::new(1, 1, 0));
+    fn host_api_is_one_point_two() {
+        assert_eq!(HOST_API_VERSION, semver::Version::new(1, 2, 0));
+    }
+
+    #[test]
+    fn a_manifest_for_1_0_1_1_and_1_2_loads_and_one_for_1_3_does_not() {
+        let manifest = |api: &str| {
+            PluginManifest::parse(
+                format!(
+                    r#"{{ "id": "app.outl.x", "name": "X", "version": "1.0.0", "api": "{api}",
+                        "main": "index.js", "capabilities": [], "permissions": [] }}"#
+                )
+                .as_bytes(),
+            )
+            .unwrap()
+        };
+        for api in ["^1.0", "^1.1", "^1.2", "1.x"] {
+            assert!(manifest(api).is_api_compatible(&HOST_API_VERSION), "{api}");
+        }
+        assert!(!manifest("^1.3").is_api_compatible(&HOST_API_VERSION));
+        assert!(!manifest("^2.0").is_api_compatible(&HOST_API_VERSION));
     }
 
     #[test]

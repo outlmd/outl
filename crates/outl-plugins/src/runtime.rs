@@ -119,6 +119,11 @@ pub trait PluginEngine {
     /// each turn, like `set_storage`. An engine without assets ignores it.
     fn set_assets_root(&mut self, _root: Option<PathBuf>) {}
 
+    /// The plugin's rejected writes (`ctx.writes.rejected()`) as a JSON array,
+    /// for the next turn. Called before each turn, like `set_storage`; an
+    /// engine without `ctx.writes` ignores it.
+    fn set_rejected(&mut self, _entries_json: Rc<str>) {}
+
     /// Run a content transformer registered for `lang` against `input`,
     /// returning the descriptor JSON it produced (`{kind, content}`), or `None`
     /// when the plugin has no transformer for that language. Unlike the other

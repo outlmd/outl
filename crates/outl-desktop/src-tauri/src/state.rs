@@ -92,7 +92,7 @@ pub(crate) struct AppState {
     /// workspace **switch**; on a peer-driven **reload** only the
     /// pages whose projection changed lose their stacks (see
     /// `commands::workspace::reload_workspace`).
-    pub history: Mutex<HashMap<NodeId, HistoryStacks<String>>>,
+    pub history: Arc<Mutex<HashMap<NodeId, HistoryStacks<String>>>>,
     /// Pre-computed backlinks index over the whole workspace. `None`
     /// while stale — `finish_in_page` clears it after a mutation and the
     /// peer reload clears it too, so the next `page_backlinks` rebuilds
@@ -183,6 +183,10 @@ impl AppHost for AppState {
 
     fn history(&self) -> Option<&Mutex<HashMap<NodeId, HistoryStacks<String>>>> {
         Some(&self.history)
+    }
+
+    fn history_arc(&self) -> Option<Arc<outl_tauri_shared::host::HistoryMap>> {
+        Some(self.history.clone())
     }
 
     fn backlink_index(&self) -> Option<Arc<Mutex<Option<BacklinkIndex>>>> {

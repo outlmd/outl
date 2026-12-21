@@ -16,7 +16,9 @@
  */
 
 import type { PageView } from "@outl/shared/api/types";
-import { editBlock, pluginSyncHooks } from "@outl/shared/api/commands";
+import { editBlock } from "@outl/shared/api/commands";
+
+import { syncHooks } from "../lib/sync-hooks";
 
 export interface CommitOpsDeps {
   /** The open page's id, or `undefined` before the first view lands. */
@@ -30,6 +32,8 @@ export interface CommitOpsDeps {
   /** The fading "saved" dot: the op is on disk. */
   markSaved: (id: string) => void;
   setLastError: (message: string) => void;
+  /** Fold a hook sweep's view in: dropped off-page, deferred mid-edit. */
+  applyPluginView: (view: PageView) => void;
   playPluginViews: (html: readonly string[] | undefined) => void;
 }
 
@@ -50,8 +54,8 @@ export function createCommitOps(deps: CommitOpsDeps) {
     // ops (indent / move / delete). The re-render / confetti overlay
     // land whenever the hook resolves. Async-by-default (see the outl
     // async-writes principle): nothing the user waits on runs a plugin.
-    void deps.handleError(pluginSyncHooks(pageId)).then((hooked) => {
-      if (hooked?.view) deps.applyViewIfCurrent(pageId, hooked.view);
+    void deps.handleError(syncHooks(pageId)).then((hooked) => {
+      if (hooked?.view) deps.applyPluginView(hooked.view);
       for (const err of hooked?.errors ?? []) deps.setLastError(err);
       if (hooked) deps.playPluginViews(hooked.views);
     });

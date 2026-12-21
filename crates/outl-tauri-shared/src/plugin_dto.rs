@@ -6,6 +6,7 @@
 //! The keybinding DTO is consumed only by the desktop (mobile has no
 //! chord surface), but the shape is owned here so it can't fork.
 
+use outl_core::id::NodeId;
 use outl_plugins::{
     CommandEntry, PageViewEntry, PageViewResult, PluginBinding, PluginRun, ToolbarButtonEntry,
     TransformResult, TransformerEntry,
@@ -190,6 +191,23 @@ pub struct PluginRunDto {
     /// `errors`.
     #[serde(skip)]
     pub(crate) projection_errors: Vec<crate::state::ProjectionFailure>,
+    /// The on-screen page rendered right before and right after the apply,
+    /// when the request named one and the run changed something. The command
+    /// body turns it into an undo step. Never on the wire.
+    #[serde(skip)]
+    pub(crate) undo: Option<PluginUndo>,
+}
+
+/// What the apply slice saw of the page on screen: its render before the
+/// plugin's ops and right after them, taken under the same workspace lock.
+///
+/// `before` is therefore never older than the plugin's own write, so an undo
+/// step built from it cannot hide an edit the user made while the plugin ran.
+#[derive(Debug, Clone)]
+pub(crate) struct PluginUndo {
+    pub(crate) page: NodeId,
+    pub(crate) before: String,
+    pub(crate) after: String,
 }
 
 impl From<PluginRun> for PluginRunDto {
@@ -200,6 +218,7 @@ impl From<PluginRun> for PluginRunDto {
             errors: r.errors,
             views: r.views,
             projection_errors: Vec::new(),
+            undo: None,
         }
     }
 }

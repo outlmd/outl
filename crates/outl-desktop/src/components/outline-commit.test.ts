@@ -38,6 +38,7 @@ function makeDeps(): CommitOpsDeps {
     markSaved: vi.fn(),
     setLastError: vi.fn(),
     playPluginViews: vi.fn(),
+    applyPluginView: vi.fn(),
   };
 }
 
@@ -100,5 +101,38 @@ describe("createCommitOps — onCommit", () => {
     expect(deps.markSaved).toHaveBeenCalledWith("blk-1");
     expect(deps.clearEditingIfStill).toHaveBeenCalledWith("blk-1");
     expect(pluginSyncHooks).toHaveBeenCalledWith("page-1");
+  });
+});
+
+describe("createCommitOps — the hook sweep reply", () => {
+  it("goes through the plugin view guard, not the commit's page guard", async () => {
+    vi.mocked(editBlock).mockResolvedValue(makeView());
+    const hookView = makeView();
+    vi.mocked(pluginSyncHooks).mockResolvedValue({
+      view: hookView,
+      errors: ["boom"],
+      views: ["<p>x</p>"],
+    } as never);
+    const deps = makeDeps();
+
+    await createCommitOps(deps).onCommit("blk-1", "texto");
+    await vi.waitFor(() => expect(deps.applyPluginView).toHaveBeenCalledWith(hookView));
+
+    // Only the commit's own reply takes the page guard.
+    expect(deps.applyViewIfCurrent).toHaveBeenCalledTimes(1);
+    expect(deps.setLastError).toHaveBeenCalledWith("boom");
+    expect(deps.playPluginViews).toHaveBeenCalledWith(["<p>x</p>"]);
+  });
+});
+
+describe("createCommitOps — hook sweeps are single-flight", () => {
+  it("starts one sync call for 50 commits against a host that never answers", async () => {
+    vi.mocked(editBlock).mockResolvedValue(makeView());
+    vi.mocked(pluginSyncHooks).mockReturnValue(new Promise(() => {}));
+    const ops = createCommitOps(makeDeps());
+
+    for (let i = 0; i < 50; i++) await ops.onCommit(`blk-${i}`, `t${i}`);
+
+    expect(pluginSyncHooks).toHaveBeenCalledTimes(1);
   });
 });

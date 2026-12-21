@@ -101,6 +101,7 @@ Silently changing pinned behaviour is the regression this process exists to catc
 | [0683](0683-synced-backlinks-view.md) | The backlinks view (filter, order, section folds) converges between devices as an op | Accepted | #683, #685 |
 | [0723](0723-plugin-api-1-1.md) | Plugin API 1.1: a plugin can draw a page and file a link, and the host does the fetching | Accepted | PR #723 |
 | [0753](0753-plugin-timers-and-bootstrap.md) | Plugin timers and bootstrap: a plugin can run on a schedule, and the host owns the clock | Draft | PR #753 |
+| [0760](0760-plugin-runs-do-not-hold-the-workspace.md) | A plugin run never holds the workspace while it waits | Draft | none yet |
 
 ## How the retroactive set was chosen
 

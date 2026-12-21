@@ -28,9 +28,13 @@ use serde_json::Value;
 use outl_md::search::SearchQuery;
 
 use crate::block_query::block_matches;
-use crate::model::{HostIntent, LogOpView, ReadModel, TurnOutput};
+use crate::model::{
+    HostIntent, LogOpView, MalformedWrite, ReadModel, TurnOutput, MAX_LEDGER_ENTRIES,
+};
 use crate::runtime::{EngineError, PluginEngine};
 use crate::secrets::SecretStore;
+
+mod writes;
 
 /// State the native bridge functions read and write. Lives behind an `Rc<
 /// RefCell<>>` shared between the `Context` closures and the engine.
@@ -57,6 +61,15 @@ struct EngineShared {
     secret_store: Option<Rc<dyn SecretStore>>,
     /// Workspace root `ctx.assets.readText` reads under; `None` without `read-page`.
     assets_root: Option<PathBuf>,
+    /// The `ctx.writes.tag` in force; resets every turn.
+    write_tag: Option<String>,
+    /// What `ctx.writes.rejected()` returns this turn: the ledger as the host
+    /// handed it over before the turn, JSON array.
+    rejected: Rc<str>,
+    /// What the host set for the *next* turn; `begin_turn` moves it to `rejected`.
+    rejected_next: Rc<str>,
+    /// How many times this turn copied the ledger into JS (see `engine::writes`).
+    rejected_reads: u32,
 }
 
 /// A plugin engine backed by Boa.
@@ -94,6 +107,9 @@ impl BoaEngine {
         s.read_model = read_model.clone();
         s.config = config.clone();
         s.out = TurnOutput::default();
+        s.write_tag = None;
+        s.rejected = std::mem::take(&mut s.rejected_next);
+        s.rejected_reads = 0;
     }
 
     /// Run a JS snippet, then flush the microtask queue (async handlers).
@@ -240,6 +256,10 @@ impl PluginEngine for BoaEngine {
         self.shared.borrow_mut().assets_root = root;
     }
 
+    fn set_rejected(&mut self, entries_json: Rc<str>) {
+        self.shared.borrow_mut().rejected_next = entries_json;
+    }
+
     fn sync_push(&mut self, ops_jsonl: &str, config: &Value) -> Result<(), EngineError> {
         self.begin_turn(&ReadModel::default(), config);
         let arg =
@@ -324,13 +344,32 @@ fn register_natives(
     let emit_fn = unsafe {
         NativeFunction::from_closure(move |_, args, ctx| {
             let json = arg_string(args, ctx);
-            if let Ok(intent) = serde_json::from_str::<HostIntent>(&json) {
-                emit_shared.borrow_mut().out.intents.push(intent);
+            let mut s = emit_shared.borrow_mut();
+            let tag = s.write_tag.clone();
+            match serde_json::from_str::<HostIntent>(&json) {
+                Ok(intent) => {
+                    s.out.intents.push(intent);
+                    s.out.tags.push(tag);
+                }
+                // Kept, not dropped: `ctx.writes` reports it as `failed`.
+                Err(e) if s.out.malformed.len() < MAX_LEDGER_ENTRIES => {
+                    let before = s.out.intents.len();
+                    s.out.malformed.push(MalformedWrite::from_raw(
+                        &json,
+                        before,
+                        tag,
+                        &e.to_string(),
+                    ));
+                }
+                // More than the ledger could hold anyway.
+                Err(_) => {}
             }
             Ok(JsValue::undefined())
         })
     };
     reg(context, "__outl_emit", 1, emit_fn)?;
+
+    writes::register(context, shared)?;
 
     // __outl_log(msg) and __outl_notify(msg)
     let log_shared = shared.clone();

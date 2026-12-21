@@ -28,7 +28,6 @@ import {
   moveBlockDown,
   moveBlockUp,
   outdentBlock,
-  pluginSyncHooks,
   runCodeBlock,
   setBlockCollapsed,
   setBlockRemind,
@@ -44,8 +43,10 @@ import { cycleTodoInDraft, insertLink, wrapSelection } from "./markdown-wrap";
 import { revealBlock } from "./keyboard-reach";
 import { moveOnce } from "./move-gate";
 import { playPluginViews } from "./plugin-views";
+import { syncHooks } from "./sync-hooks";
 import { type ActionHandlers } from "./shortcuts";
 import { appState, setAppState } from "./store";
+import { applyPluginView } from "./view-guard";
 
 export function blockHandlers(ctx: HandlerCtx): ActionHandlers {
   // Plain record, not Solid props — see `HandlerCtx`.
@@ -287,8 +288,8 @@ export function blockHandlers(ctx: HandlerCtx): ActionHandlers {
       // `await` (see the outl async-writes principle). A TODO toggle is an
       // op; a `ui-render` plugin emits HTML here (e.g. confetti on DONE).
       // Blocking the toggle on the plugin JS just delayed the checkbox.
-      void safeCall(pluginSyncHooks(pageId)).then((hooked) => {
-        if (hooked?.view) deps.applyView(hooked.view);
+      void safeCall(syncHooks(pageId)).then((hooked) => {
+        if (hooked?.view) applyPluginView(hooked.view, deps.applyView);
         for (const err of hooked?.errors ?? []) deps.setError(err);
         if (hooked) playPluginViews(hooked.views);
       });
@@ -336,8 +337,8 @@ export function blockHandlers(ctx: HandlerCtx): ActionHandlers {
       await runOn(markBlockDone(pageId, id));
       // Same fire-and-forget sweep as ToggleTodo: a `ui-render` plugin
       // (confetti on DONE) must not delay the checkbox.
-      void safeCall(pluginSyncHooks(pageId)).then((hooked) => {
-        if (hooked?.view) deps.applyView(hooked.view);
+      void safeCall(syncHooks(pageId)).then((hooked) => {
+        if (hooked?.view) applyPluginView(hooked.view, deps.applyView);
         for (const err of hooked?.errors ?? []) deps.setError(err);
         if (hooked) playPluginViews(hooked.views);
       });

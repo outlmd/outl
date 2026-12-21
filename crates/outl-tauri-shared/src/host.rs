@@ -17,6 +17,9 @@ use outl_core::workspace::Workspace;
 use outl_exec::RuntimeRegistry;
 use parking_lot::Mutex;
 
+/// The per-page undo / redo stacks a client keeps.
+pub type HistoryMap = Mutex<HashMap<NodeId, HistoryStacks<String>>>;
+
 /// Implemented by each client's `AppState` so the shared command bodies
 /// (generic over `S: AppHost`) can run against either backend.
 pub trait AppHost: Send + Sync {
@@ -54,6 +57,13 @@ pub trait AppHost: Send + Sync {
     /// [`crate::commit::finish_in_page_with`] entirely — no per-mutation
     /// render is paid on clients without undo.
     fn history(&self) -> Option<&Mutex<HashMap<NodeId, HistoryStacks<String>>>> {
+        None
+    }
+
+    /// The same stacks as [`Self::history`], owned, for a body that moved
+    /// onto the blocking pool (the plugin commands record an undo step
+    /// there). A host that answers `Some` to one answers `Some` to both.
+    fn history_arc(&self) -> Option<Arc<HistoryMap>> {
         None
     }
 

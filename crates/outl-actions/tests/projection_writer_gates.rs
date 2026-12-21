@@ -93,6 +93,13 @@ const WRITERS: &[(&str, Gate, &str)] = &[
         "the re-projection gate — page open, and `outl serve`'s sweep",
     ),
     (
+        "apply_pages_md",
+        Gate::Delegates,
+        "the same post-mutation gate over only the pages a plugin run \
+         touched; a page that is not live is skipped, and refusals come \
+         back per page in `ProjectionSweep::failures`",
+    ),
+    (
         "apply_all_pages_md",
         Gate::Delegates,
         "a sweep over the post-mutation gate; refusals come back per page \

@@ -26,8 +26,7 @@ use crate::capability::Capability;
 use crate::error::{PluginError, Result};
 use crate::model::{PageViewResult, ReadLaterEvent};
 
-use super::project::{build_read_model, project_page};
-use super::{PluginHost, PluginRun};
+use super::{PluginHost, PluginRun, TurnSnapshot};
 
 /// Largest `args` JSON (bytes) a bridge message may carry.
 pub const MAX_BRIDGE_ARGS_BYTES: usize = 16 * 1024;
@@ -100,69 +99,27 @@ impl PluginHost {
         plugin_id: &str,
         slug: &str,
     ) -> Result<Option<PageViewResult>> {
-        let idx = self.index_of(plugin_id)?;
-        if !self.plugins[idx].has(Capability::PageView) {
-            return Ok(None);
+        match self.snapshot_page_view(workspace, plugin_id, slug)? {
+            Some(snapshot) => self.run_page_view_turn(snapshot),
+            None => Ok(None),
         }
-        let Some(mut snap) = project_page(workspace, slug) else {
-            return Ok(None);
-        };
-        // Which form the client will draw, so a view can skip HTML nobody will
-        // see. A client that can run a rich transformer has a webview; the
-        // TUI and `outl plugin view` do not declare it.
-        snap.json["form"] = if self
-            .client_caps
-            .contains(&Capability::ContentTransformerRich)
-        {
-            "rich"
-        } else {
-            "text"
-        }
-        .into();
-        let Some(page_type) = snap.page_type else {
-            return Ok(None);
-        };
-        let declared = self.plugins[idx]
-            .manifest
-            .contributes
-            .page_views
-            .iter()
-            .any(|v| v.page_type.trim().eq_ignore_ascii_case(&page_type));
-        if !declared {
-            return Ok(None);
-        }
-        // Only a page whose `type::` a plugin declared gets here, so the
-        // O(blocks) snapshot is paid for a page that renders, never per open.
-        let read_model = build_read_model(workspace);
-        self.prepare_turn(idx);
-        let config = self.plugins[idx].config.clone();
-        let produced =
-            self.plugins[idx]
-                .engine
-                .render_page_view(&page_type, &snap.json, &read_model, &config);
-        self.finish_turn(idx);
-        let Some(json) = produced.map_err(|e| PluginError::Engine(e.to_string()))? else {
-            return Ok(None);
-        };
-        Ok(Some(serde_json::from_str::<PageViewResult>(&json)?))
     }
 
-    /// Run a command a page view asked for over the bridge, then re-render.
+    /// Check what a page view's bridge message may ask for, and parse its
+    /// args: the plugin must hold `page-view`, `command` must be one the
+    /// plugin declares in `contributes.commands`, and `args_json` must be at
+    /// most [`MAX_BRIDGE_ARGS_BYTES`] and a JSON object (or empty). A refusal
+    /// is a [`PluginError::Refused`], logged by the caller; nothing runs.
     ///
-    /// The single owner of the bridge checks: the plugin must hold
-    /// `page-view`, `command` must be one the plugin declares in
-    /// `contributes.commands`, and `args_json` must be at most
-    /// [`MAX_BRIDGE_ARGS_BYTES`] and a JSON object (or empty). A refusal is a
-    /// [`PluginError::Refused`], logged by the caller; nothing runs.
-    pub fn run_bridge_command(
-        &mut self,
-        workspace: &mut Workspace,
-        hlc: &HlcGenerator,
+    /// The single owner of the bridge checks, so a client that drives the
+    /// turn in pieces (`run_command_turn`) cannot widen what the bridge
+    /// accepts.
+    pub fn check_bridge_command(
+        &self,
         plugin_id: &str,
-        slug: &str,
         command: &str,
         args_json: &str,
-    ) -> Result<BridgeOutcome> {
+    ) -> Result<Option<Value>> {
         let idx = self.index_of(plugin_id)?;
         if !self.plugins[idx].has(Capability::PageView) {
             return Err(PluginError::Refused(format!(
@@ -186,17 +143,29 @@ impl PluginHost {
                 args_json.len()
             )));
         }
-        let args: Option<Value> = if args_json.trim().is_empty() {
-            None
-        } else {
-            match serde_json::from_str::<Value>(args_json) {
-                Ok(v @ Value::Object(_)) => Some(v),
-                Ok(Value::Null) => None,
-                _ => {
-                    return Err(PluginError::Refused("args must be a JSON object".into()));
-                }
-            }
-        };
+        if args_json.trim().is_empty() {
+            return Ok(None);
+        }
+        match serde_json::from_str::<Value>(args_json) {
+            Ok(v @ Value::Object(_)) => Ok(Some(v)),
+            Ok(Value::Null) => Ok(None),
+            _ => Err(PluginError::Refused("args must be a JSON object".into())),
+        }
+    }
+
+    /// Run a command a page view asked for over the bridge, then re-render.
+    ///
+    /// Checked by [`check_bridge_command`](Self::check_bridge_command).
+    pub fn run_bridge_command(
+        &mut self,
+        workspace: &mut Workspace,
+        hlc: &HlcGenerator,
+        plugin_id: &str,
+        slug: &str,
+        command: &str,
+        args_json: &str,
+    ) -> Result<BridgeOutcome> {
+        let args = self.check_bridge_command(plugin_id, command, args_json)?;
         let run = self.run_command_with_args(workspace, hlc, plugin_id, command, args.as_ref())?;
         let view = self.render_page_view(workspace, plugin_id, slug)?;
         Ok(BridgeOutcome { run, view })
@@ -217,60 +186,17 @@ impl PluginHost {
     ///
     /// [`ReadLaterVerdict::Fallback`] when no plugin handled it, **any** hook
     /// threw, or the intents they emitted did not all apply (none emitted,
-    /// denied, failed): the capture then lands as the plain line, never lost. A hook that
-    /// threw after emitting intents has those intents dropped (the turn failed),
-    /// so a retry cannot double-apply them.
+    /// denied, failed): the capture then lands as the plain line, never lost. A
+    /// hook that threw after emitting intents has those intents dropped (the
+    /// turn failed), so a retry cannot double-apply them.
     pub fn dispatch_read_later(
         &mut self,
         workspace: &mut Workspace,
         hlc: &HlcGenerator,
         event: &ReadLaterEvent,
     ) -> Result<ReadLaterVerdict> {
-        let event_json = serde_json::to_value(event)?;
-        let handlers: Vec<usize> = (0..self.plugins.len())
-            .filter(|&i| {
-                self.plugins[i].has(Capability::CaptureReadLater)
-                    && self.plugins[i].engine.has_read_later_handler()
-            })
-            .collect();
-        if handlers.is_empty() {
-            return Ok(ReadLaterVerdict::Fallback);
-        }
-        let mut turns = Vec::new();
-        for i in handlers {
-            let read_model = build_read_model(workspace);
-            self.prepare_turn(i);
-            let config = self.plugins[i].config.clone();
-            let turn =
-                self.plugins[i]
-                    .engine
-                    .dispatch_read_later(&event_json, &read_model, &config);
-            self.finish_turn(i);
-            match turn {
-                Ok(t) => turns.push((i, t)),
-                Err(e) => {
-                    tracing::warn!(plugin = %self.plugins[i].manifest.id, "read-later hook failed: {e}");
-                    return Ok(ReadLaterVerdict::Fallback);
-                }
-            }
-        }
-        let mut run = PluginRun::default();
-        for (i, turn) in turns {
-            let perms = self.plugins[i].perms.clone();
-            let id = self.plugins[i].manifest.id.clone();
-            super::apply_intents(workspace, hlc, &perms, &id, &turn.intents, &mut run);
-        }
-        for e in &run.errors {
-            tracing::warn!("read-later: {e}");
-        }
-        self.last_seen = workspace.log().len();
-        // A hook that wrote nothing, or whose writes were denied or failed,
-        // did not take the capture: the line lands instead of the link being
-        // lost. A partial failure still falls back, since an extra line is
-        // recoverable and a missing one is not.
-        if run.applied == 0 || !run.errors.is_empty() {
-            return Ok(ReadLaterVerdict::Fallback);
-        }
-        Ok(ReadLaterVerdict::Handled)
+        let snapshot = TurnSnapshot::capture(workspace);
+        let pending = self.run_read_later_turn(snapshot, event)?;
+        Ok(self.apply_read_later(workspace, hlc, pending).0)
     }
 }

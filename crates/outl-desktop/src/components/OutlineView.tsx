@@ -14,7 +14,6 @@ import {
   importAssetFile,
   pasteMarkdown,
   pastePlain,
-  pluginRun,
   runCodeBlock,
   setBlockCollapsed,
   splitBlock,
@@ -54,7 +53,10 @@ import {
   handleRefClick,
   handleTagClick,
 } from "../lib/outline-navigation";
+import { runPluginCommand } from "../lib/plugin-run";
 import {
+  applyPluginReply,
+  applyPluginView,
   applyViewIfCurrent,
   applyViewIfShown,
   clearEditingIfStill,
@@ -203,6 +205,7 @@ export function OutlineView() {
     clearEditingIfStill,
     markSaved: (id) => savedMarks.mark(id),
     setLastError: (message) => setAppState("lastError", message),
+    applyPluginView: (view) => void applyPluginView(view),
     playPluginViews,
   });
 
@@ -235,19 +238,8 @@ export function OutlineView() {
       // the plugin popup under a reserved sentinel `plugin_id`. See
       // `@outl/shared/slash`.
       if (await nativeSlashOps.run(pluginId, commandId)) return;
-      // Same dispatch the `⧉` PluginPalette runs: surface the command's
-      // notifications / errors on the status line, re-render from the
-      // returned view, and play any `ui-render` overlays.
-      const reply = await handleError(
-        pluginRun(pluginId, commandId, appState.page?.id ?? null),
-      );
-      if (!reply) return;
-      for (const note of reply.notifications) setAppState("lastError", note);
-      for (const err of reply.errors) {
-        setAppState("lastError", `plugin: ${err}`);
-      }
-      if (reply.view) applyViewIfShown(reply.view);
-      playPluginViews(reply.views);
+      // Same dispatch the `⧉` PluginPalette runs (`lib/plugin-run.ts`).
+      await runPluginCommand(pluginId, commandId);
     },
     ...commitOps,
     onEnter: async (id, text, caretChars) => {
@@ -514,11 +506,7 @@ export function OutlineView() {
         <PluginPageView
           slug={page().slug}
           pageType={pluginPageType()}
-          onRun={(run) => {
-            if (run.errors.length > 0) setAppState("lastError", run.errors.join("; "));
-            if (run.view) applyView(run.view);
-            playPluginViews(run.views);
-          }}
+          onRun={(run) => applyPluginReply(run)}
         >
           {liveBody(false)}
         </PluginPageView>

@@ -42,7 +42,8 @@ Before this crate existed, both clients kept near-identical copies of the same n
 | `workspace_reload.rs` | `reload_workspace_into` — the reload **both** clients run (`replay_from_disk` off a blocking pool thread, then publish only a tree that is not missing a local op), plus `publish_replayed` (the retry/compare/swap core, split out so a test can supply a replay that lands an edit inside the window) and `RELOAD_ATTEMPTS`. See "A reload publishes only what it cannot have dropped" below |
 | `iroh_sync.rs` | `start_with_reload_bridge` — bridges a started transport's two signals to Tauri events. Building one belongs to `outl_sync_iroh::build_transport` (config gate, identity, peers, relay, **and the device endpoint lease** — one endpoint per device, first process in wins); each client calls it with its own identity path and handles `EndpointBusy` / `Disabled` by staying on its watcher. |
 | `plugin_service.rs` + `plugin_thread.rs` | `PluginService` — the dedicated plugin thread (Boa `Context` is `!Send`), parametrized by client id + capability set + `StorageRootProvider`. Also the page-view requests (`page_view(slug)`, which asks the page's `type::` straight off its node and renders only on a match, never a snapshot per open; `bridge_command`) and the read-later ones (`read_later(event)`, `has_read_later_handler()`). `read_later_handler_cached()` is the plugin thread's answer from its last load, readable from the IPC thread without a round trip, and `None` (not `false`) until the first load. **Bootstrap and timers** run on this thread too: bootstrap right after every fresh host load, timers when due (`due = load + every`, missed ticks collapse into one run). Timers run only with plugins loaded, the app foreground (`PluginService::set_foreground`, mobile) and a workspace open (`timers_may_run`, in `plugin_thread/background.rs` with the `Background` runner); when any is false the loop waits `MAX_WAIT` instead of the overdue due time, or `recv_timeout(0)` would spin. Background runs never toast: results are logged, and the `PluginRunNotifier` fires only when ops were applied or errors came back |
-| `plugin_dto.rs` | Plugin wire shapes (`PluginCommandDto`, `ToolbarButtonDto`, `PluginPageViewDto`, …) |
+| `plugin_dto.rs` | Plugin wire shapes (`PluginCommandDto`, `ToolbarButtonDto`, `PluginPageViewDto`, …) and the two `#[serde(skip)]` riders of a run: `projection_errors` and `undo` (the on-screen page's render before and after the apply) |
+| `plugin_thread/runs.rs` | Every run the thread makes against the workspace: `run_command`, `run_sync_hooks`, `run_bridge_command`, `run_read_later`, `page_view`, and `reproject`. See "A plugin run never holds the workspace" below |
 | `wrappers/` | The one declaration of the Tauri command *surface*. `wrappers/mod.rs` holds the `tauri_commands!` generator; `wrappers/catalog.rs` holds one `*_commands!` macro per command module (`wrappers/graph.rs`, `trash.rs`, `page_merge.rs`, `backlink_filter.rs` and `view_prefs.rs` are separate files because the catalog sits at its size ceiling; `view_prefs_commands!` declares `set_section_folded`, and **both** GUI clients register it). A client's `commands/<module>.rs` is now a single macro invocation (`outl_tauri_shared::block_commands!(crate::state::AppState);`). **A client takes a whole module or none of it** — see "One command surface, not two" below |
 
 ## Workspace locks
@@ -368,8 +369,8 @@ The drain is a command that holds the workspace lock per capture, so it hands th
   `run_read_later` answers `Delivery { verdict, asset_in_use }`, asking `outl_actions::asset::is_asset_referenced` under the workspace lock it already holds (one pass, once per declined capture).
   The worker deletes `assets/<hash>.md` only when `asset_in_use` is false and no other running job noted the same asset in the table.
   A failed delivery keeps its asset, and two declines racing can both keep it: an orphan, never a loss.
-- **`run_read_later` re-projects when the op log grew, whatever the verdict.**
-  A hook with one applied write and one refused answers `Fallback` with the write in the log, so the check is `ws.log().len()` before and after, not `Handled`.
+- **`run_read_later` re-projects the run's touched pages, whatever the verdict.**
+  A hook with one applied write and one refused answers `Fallback` with the write in the log, so the check is `PluginRun::touched_pages`, not `Handled`.
   Guard: `a_partial_write_that_falls_back_is_still_reprojected` (here) and `a_partial_write_falls_back_and_still_grows_the_log` (`outl-plugins`).
 - **No handler means the drain as it was.**
   A host without `AppHost::read_later()`, or a handler cache that says `false`, answers `Fallback` in the same drain.
@@ -377,6 +378,24 @@ The drain is a command that holds the workspace lock per capture, so it hands th
 
 Guarded by `tests/capture_read_later.rs` (the drain returns while a fetch is held, a file survives a failed or panicking worker, a vanished file's verdict is forgotten) and `tests/plugin_page_view.rs` (the thread's lookup, the bridge refusing what the host refuses, the cache before and after a load).
 The two new wire shapes, `PluginPageViewDto` and `PluginPageCommandReply`, are pinned in `tests/wire_plugins.rs`.
+
+## A plugin run never holds the workspace
+
+A plugin run takes seconds (it waits on the network), and the desktop used to freeze for about 2.5 minutes on one click: `plugin_run` was a sync command on the main thread, the plugin thread held the workspace lock across the JS and the HTTP, and the re-projection rewrote all 6,638 pages.
+`plugin_thread/runs.rs` is the fix, and it is one shape for every run (`run_command`, `run_sync_hooks`, `run_bridge_command`, `run_read_later`, `page_view`):
+
+1. **Snapshot** under the lock (`TurnSnapshot::capture`, or `PluginHost::snapshot_hooks` / `snapshot_page_view`), then release it.
+2. **Run** the JS with no lock. The user keeps typing, other commands keep answering.
+3. **Apply** under the lock (`apply_turn`). The host skips an intent whose target the user changed meanwhile and says so in `errors`; the rest land in one batch.
+4. **Re-project** `run.touched_pages` only, **one lock per page** (`outl_actions::apply_pages_md`, the guarded writer), so a keystroke waits for one page and never for the pass. A page no longer live is skipped, never rewritten; the pass stops if the root changed. The reply goes out after that.
+
+- **A run applies only to the workspace it snapshotted.** `Workspace::root` is the identity: if it differs at apply, or the slot is empty, the run is abandoned (`PluginHost::abandon_turn`), nothing is written and the reply is an error. A peer reload (`publish_replayed`) keeps the root and does **not** abandon. The root is read off the workspace, never off the storage-root slot: `set_workspace` publishes the workspace before the root slot, so the slot can lag by a step. Both clients' open paths (`workspace_open::boot`, `SyncEngine::reload_workspace`) set it.
+- **`ensure_loaded` holds the lock twice, briefly:** once to ask whether a workspace is open at this root, once for `mark_synced`. Reading manifests and bundles and running each plugin's top level happen with no lock.
+- **Undo is recorded after the run, and only if it is still true.** The apply slice renders the on-screen page (`page_id` rides the request) right before and right after the apply and hands both back in `PluginRunDto::undo`. The command body (`commands::plugin`) takes the workspace lock, and only if the page still renders to that `after` does it take `history` (order workspace, history) and record `before`. A user edit after the apply means nothing is recorded; a `before` taken at the start of the run, older than a user edit, is never recorded.
+- **The commands are async.** `plugin_run`, `plugin_page_command`, `plugin_sync_hooks`, `plugin_config_set`, `plugin_secret_set`, `plugin_secret_remove` and `plugin_settings_describe` run on the blocking pool (`offload::run`), because each waits on the plugin thread, the keychain or the workspace lock. `ReplyHost` clones out of the borrowed `AppHost` what the job needs, which is why `AppHost::history_arc` exists next to `history`.
+- **The wire did not change.** Same parameter names, same reply shapes.
+
+Guarded by `tests/plugin_nonblocking.rs` (a loopback server holds the response: another thread locks the workspace and edits within a bound, the edit survives and reaches `onOp`, a swap mid-run applies nothing, a reload mid-run still applies) and `tests/plugin_touched_pages.rs` (untouched pages are not written, a trashed page is not resurrected, the undo step is one step and never predates a user edit). The reprojection's own rules are in `plugin_thread/runs/tests.rs`, and "nothing recorded after a user edit" is `history_external::tests::nothing_is_recorded_when_the_user_edited_after_the_apply`.
 
 ## Background plugin runs
 

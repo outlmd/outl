@@ -124,7 +124,7 @@ pub(crate) fn run(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
         fs_watcher,
         iroh_transport,
         iroh_pairing,
-        history: Mutex::new(std::collections::HashMap::new()),
+        history: Arc::new(Mutex::new(std::collections::HashMap::new())),
         backlink_index: Arc::new(Mutex::new(None)),
         disk_index: Default::default(),
         projection_writer,

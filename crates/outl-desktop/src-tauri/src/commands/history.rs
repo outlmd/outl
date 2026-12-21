@@ -73,7 +73,7 @@ mod tests {
             fs_watcher: Arc::new(Mutex::new(None)),
             iroh_transport: Arc::new(Mutex::new(None)),
             iroh_pairing: Arc::new(Mutex::new(None)),
-            history: Mutex::new(HashMap::new()),
+            history: Arc::new(Mutex::new(HashMap::new())),
             backlink_index: Arc::new(Mutex::new(None)),
             disk_index: Default::default(),
             projection_writer,

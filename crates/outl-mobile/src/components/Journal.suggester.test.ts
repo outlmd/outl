@@ -83,6 +83,27 @@ afterEach(() => {
 });
 
 describe("createNativeSuggester — publishing", () => {
+  it("publishes `load` at once and the `later` message when the slow source answers", async () => {
+    const first = { action: "show", items: [{ slug: "a", title: "/a", kind: "command" }] } as const;
+    const more = { action: "show", items: [{ slug: "b", title: "/b", kind: "command" }] } as const;
+    let arrive!: (m: typeof more) => void;
+    const branch: SuggesterBranch = {
+      detect: (value) =>
+        value.startsWith("/")
+          ? {
+              key: "slash:",
+              load: async () => first as never,
+              later: () => new Promise((r) => (arrive = r as never)),
+            }
+          : null,
+    };
+    const h = harness("/", [branch]);
+    await vi.waitFor(() => expect(getNativeSuggesterState()).toMatchObject({ items: [{ title: "/a" }] }));
+    arrive(more);
+    await vi.waitFor(() => expect(getNativeSuggesterState()).toMatchObject({ items: [{ title: "/b" }] }));
+    h.dispose();
+  });
+
   it("publishes page chips for an open [[ref", async () => {
     commands.searchPages.mockResolvedValue([page("foo", "Foo")]);
     const h = harness("see [[fo");

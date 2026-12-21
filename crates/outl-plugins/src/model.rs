@@ -9,6 +9,7 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::permission::Permission;
 
@@ -330,6 +331,81 @@ pub struct TurnOutput {
     /// the string the plugin produced (so the author, not the host, owns what
     /// the effect is).
     pub views: Vec<String>,
+    /// The `ctx.writes.tag` in force when each intent was emitted, parallel to
+    /// `intents`. All `None` for a plugin that never tagged.
+    pub tags: Vec<Option<String>>,
+    /// Intents the engine could not read at all, each with where it fell among
+    /// the well-formed ones. `ctx.writes` reports them as `failed`.
+    pub malformed: Vec<MalformedWrite>,
+    /// The plugin called a `ctx.writes` method this turn: it opted in to the
+    /// rejected-write ledger, for this turn only.
+    pub writes_used: bool,
+    /// The largest valid `ctx.writes.ack` of the turn, before the host clamps it.
+    pub ack: Option<u64>,
+}
+
+/// Most rejected writes the ledger keeps per plugin, and the most unreadable
+/// intents the engine keeps from one turn.
+pub const MAX_LEDGER_ENTRIES: usize = 10_000;
+
+/// Longest tag, block id, page slug, key or message the ledger keeps, in
+/// characters. A plugin can hand the host any string; the ledger is the host's
+/// file, so it bounds what it stores.
+pub const MAX_LEDGER_FIELD_CHARS: usize = 256;
+
+/// `s` cut to at most `max` characters.
+pub fn clip(s: &str, max: usize) -> String {
+    match s.char_indices().nth(max) {
+        Some((end, _)) => s[..end].to_string(),
+        None => s.to_string(),
+    }
+}
+
+/// An emitted intent that did not parse as a [`HostIntent`]. The prelude only
+/// emits well-formed ones, so this is a plugin calling the bridge by hand or a
+/// field of the wrong type.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MalformedWrite {
+    /// How many well-formed intents the turn had emitted before this one.
+    pub before: usize,
+    /// The tag in force when it was emitted.
+    pub tag: Option<String>,
+    /// The `op` it named, when that was a string.
+    pub op: Option<String>,
+    /// The block it addressed, when it said so.
+    pub block: Option<String>,
+    /// The page it addressed, when it said so.
+    pub page: Option<String>,
+    /// The property key, when it carried one.
+    pub key: Option<String>,
+    /// Why it did not parse.
+    pub message: String,
+}
+
+impl MalformedWrite {
+    /// Read what can be told about an intent that failed to parse, clipping
+    /// every plugin-supplied string.
+    pub fn from_raw(raw: &str, before: usize, tag: Option<String>, error: &str) -> Self {
+        let value: Value = serde_json::from_str(raw).unwrap_or(Value::Null);
+        let text = |v: Option<&Value>| {
+            v.and_then(Value::as_str)
+                .map(|s| clip(s, MAX_LEDGER_FIELD_CHARS))
+        };
+        let target = value.get("target");
+        Self {
+            before,
+            tag,
+            op: text(value.get("op")),
+            block: ["node", "parent", "after", "under"]
+                .iter()
+                .find_map(|k| text(value.get(*k)))
+                .or_else(|| text(target.and_then(|t| t.get("block").or(t.get("toParent"))))),
+            page: text(value.get("slug"))
+                .or_else(|| text(target.and_then(|t| t.get("page").or(t.get("toPage"))))),
+            key: text(value.get("key")),
+            message: clip(error, MAX_LEDGER_FIELD_CHARS * 2),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -362,6 +438,40 @@ mod tests {
         let json = serde_json::to_string(&intent).unwrap();
         let back: HostIntent = serde_json::from_str(&json).unwrap();
         assert_eq!(back, intent);
+    }
+
+    #[test]
+    fn a_malformed_write_keeps_what_can_be_told_about_it() {
+        let m = MalformedWrite::from_raw(
+            r#"{"op":"set-prop","target":{"block":"b1"},"key":"k","value":5}"#,
+            2,
+            Some("t".into()),
+            "invalid type",
+        );
+        assert_eq!(m.before, 2);
+        assert_eq!(m.op.as_deref(), Some("set-prop"));
+        assert_eq!(m.block.as_deref(), Some("b1"));
+        assert_eq!(m.key.as_deref(), Some("k"));
+        assert_eq!(m.tag.as_deref(), Some("t"));
+
+        let m = MalformedWrite::from_raw(
+            r#"{"op":"append-tree","target":{"toPage":"inbox"}}"#,
+            0,
+            None,
+            "missing tree",
+        );
+        assert_eq!(m.page.as_deref(), Some("inbox"));
+        assert_eq!(m.block, None);
+
+        let m = MalformedWrite::from_raw("not json at all", 0, None, "e");
+        assert_eq!((m.op, m.block, m.page, m.key), (None, None, None, None));
+    }
+
+    #[test]
+    fn clip_cuts_on_characters_not_bytes() {
+        assert_eq!(clip("héllo", 2), "hé");
+        assert_eq!(clip("héllo", 10), "héllo");
+        assert_eq!(clip("", 3), "");
     }
 
     #[test]

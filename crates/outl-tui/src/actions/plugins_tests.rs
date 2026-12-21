@@ -397,3 +397,64 @@ fn recompute_transforms_ignores_fences_with_no_transformer() {
         "no transformer for `rust` → cache stays empty"
     );
 }
+
+/// A dev plugin whose `touch` command appends a block to the `one` page.
+fn write_toucher_plugin(root: &Path) {
+    let dir = root.join(".outl/plugins/_dev/toucher");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("plugin.json"),
+        br#"{
+            "id": "run.avelino.toucher",
+            "name": "Toucher",
+            "version": "1.0.0",
+            "api": "^1.0",
+            "main": "index.js",
+            "capabilities": ["slash-command"],
+            "permissions": ["read-page", "write-page", "submit-op"],
+            "contributes": { "commands": [{ "id": "touch", "title": "Touch" }] }
+        }"#,
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("index.js"),
+        r#"globalThis.__outl_register({ activate(ctx) {
+            ctx.commands.register('touch', () => {
+                ctx.page.appendTree('one', [{ text: 'touched' }]);
+            });
+        } });"#,
+    )
+    .unwrap();
+}
+
+#[test]
+fn a_plugin_command_projects_only_the_pages_it_touched() {
+    let dir = TempDir::new().unwrap();
+    write_toucher_plugin(dir.path());
+    let mut app = app_with(&dir);
+    app.load_plugins();
+    let mut md_of = Vec::new();
+    for (slug, title) in [("one", "One"), ("two", "Two")] {
+        let page = outl_actions::page::open_or_create(
+            &mut app.workspace,
+            &app.hlc,
+            slug,
+            title,
+            outl_actions::page::PageKind::Page,
+        )
+        .unwrap();
+        outl_actions::block::create_under(&mut app.workspace, &app.hlc, page, Some("b")).unwrap();
+        let path =
+            outl_actions::apply_page_md_with_sidecar(&app.workspace, dir.path(), page).unwrap();
+        md_of.push(path);
+    }
+    // Gone from disk, so a rewrite shows.
+    std::fs::remove_file(&md_of[1]).unwrap();
+
+    assert!(app.run_plugin_command_inner("run.avelino.toucher", "touch", true));
+
+    assert!(std::fs::read_to_string(&md_of[0])
+        .unwrap()
+        .contains("touched"));
+    assert!(!md_of[1].exists(), "an untouched page was written");
+}

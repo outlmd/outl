@@ -317,7 +317,7 @@ impl App {
                 let errors: &[String] = if toast_failures { &run.errors } else { &[] };
                 self.surface_plugin_run(&run.notifications, errors);
                 if mutated {
-                    self.reproject_after_plugin();
+                    self.reproject_after_plugin(Some(&run.touched_pages));
                 }
                 run.errors.is_empty()
             }
@@ -365,7 +365,7 @@ impl App {
                 let mutated = run.applied > 0;
                 self.surface_plugin_run(&run.notifications, &run.errors);
                 if mutated {
-                    self.reproject_after_plugin();
+                    self.reproject_after_plugin(Some(&run.touched_pages));
                 }
             }
             Err(e) => {
@@ -393,12 +393,19 @@ impl App {
     /// `Workspace::apply`, but **don't** touch the `.md` projection on
     /// their own (the action layer never writes files outside
     /// `write_md_atomic`). A plugin can mutate any page — `archive-done`
-    /// moves blocks to a *different* page — so we render every page from
-    /// the workspace (`apply_all_pages_md`, the "we don't know which
-    /// pages moved" path) before re-parsing the current view. Then
-    /// `load_current` rebuilds the AST, id map, and collapsed mirror.
-    pub(crate) fn reproject_after_plugin(&mut self) {
-        let projection = outl_actions::apply_all_pages_md(&self.workspace, &self.workspace_root);
+    /// moves blocks to a *different* page — so a run reports its
+    /// `touched_pages` (a moved block's source page included) and only those
+    /// are rendered. A path that does not know which pages moved (a
+    /// read-later capture) passes `None` and renders every page
+    /// (`apply_all_pages_md`). Then `load_current` rebuilds the AST, id map,
+    /// and collapsed mirror.
+    pub(crate) fn reproject_after_plugin(&mut self, touched: Option<&[outl_core::id::NodeId]>) {
+        let projection = match touched {
+            Some(pages) => {
+                outl_actions::apply_pages_md(&self.workspace, &self.workspace_root, pages)
+            }
+            None => outl_actions::apply_all_pages_md(&self.workspace, &self.workspace_root),
+        };
         for failure in projection.failures {
             self.toast(
                 ToastKind::Warning,

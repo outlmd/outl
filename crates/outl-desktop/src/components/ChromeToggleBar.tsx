@@ -1,11 +1,11 @@
 import { For, createSignal, onMount, type JSX } from "solid-js";
 
 import { focusMode } from "@outl/shared/polish";
-import { pluginRun, pluginToolbar } from "@outl/shared/api/commands";
+import { pluginToolbar } from "@outl/shared/api/commands";
 import type { PluginToolbarButton as ToolbarButtonEntry } from "@outl/shared/api/types";
 import { rovingKeydown } from "../lib/keyboard-reach";
-import { playPluginViews } from "../lib/plugin-views";
-import { appState, setAppState, setOutline, togglePanel } from "../lib/store";
+import { runPluginCommand } from "../lib/plugin-run";
+import { appState, togglePanel } from "../lib/store";
 import type { ActionHandlers } from "../lib/shortcuts";
 import { SyncIndicator } from "./SyncIndicator";
 
@@ -142,21 +142,7 @@ function PluginToolbarButton(props: { entry: ToolbarButtonEntry }) {
     if (busy()) return;
     setBusy(true);
     try {
-      const reply = await pluginRun(
-        props.entry.plugin_id,
-        props.entry.command_id,
-        appState.page?.id ?? null,
-      );
-      for (const note of reply.notifications) setAppState("lastError", note);
-      for (const err of reply.errors)
-        setAppState("lastError", `plugin: ${err}`);
-      if (reply.view) {
-        setAppState({ page: reply.view.page });
-        setOutline(reply.view.outline);
-      }
-      playPluginViews(reply.views);
-    } catch (e) {
-      setAppState("lastError", e instanceof Error ? e.message : String(e));
+      await runPluginCommand(props.entry.plugin_id, props.entry.command_id);
     } finally {
       setBusy(false);
     }

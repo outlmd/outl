@@ -366,7 +366,7 @@ pub fn run() {
                 storage_root,
                 registry,
                 iroh,
-                history: Mutex::new(std::collections::HashMap::new()),
+                history: Arc::new(Mutex::new(std::collections::HashMap::new())),
                 backlink_index: Arc::new(Mutex::new(None)),
                 projection_writer,
                 first_paint,

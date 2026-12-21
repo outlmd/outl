@@ -22,6 +22,7 @@
  * Multiple views stack (each gets its own iframe + timer), so two plugins
  * firing on the same op both play.
  */
+import { keepNewest } from "@outl/shared/plugins/overlays";
 import { createSignal } from "solid-js";
 
 /** A single queued view: the HTML string + a stable id for keying. */
@@ -48,7 +49,8 @@ export function playPluginViews(html: readonly string[] | undefined): void {
     .filter((h) => typeof h === "string" && h.length > 0)
     .map((h) => ({ id: nextId++, html: h }));
   if (queued.length === 0) return;
-  setViews((prev) => [...prev, ...queued]);
+  // At most three live: a plugin emitting per op must not stack frames.
+  setViews((prev) => keepNewest([...prev, ...queued]));
 }
 
 /** Remove a finished view from the queue (called by its own timer). */

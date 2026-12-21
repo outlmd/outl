@@ -1,5 +1,7 @@
 import { For, onCleanup } from "solid-js";
 
+import { withPageViewCsp } from "@outl/shared/plugins/page-view-csp";
+
 import {
   dismissPluginView,
   pluginViews,
@@ -46,7 +48,7 @@ function ViewFrame(props: { view: PluginView }) {
       // JS runs in a null origin, isolated from the app. Never add
       // allow-same-origin here.
       sandbox="allow-scripts"
-      srcdoc={props.view.html}
+      srcdoc={withPageViewCsp(props.view.html)}
       title="plugin-effect"
       style={{
         position: "fixed",

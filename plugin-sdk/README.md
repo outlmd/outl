@@ -59,6 +59,22 @@ Each namespace is gated by a permission declared in `plugin.json`; calling into 
 | `ctx.sync` | Register a sync transport (ship/receive op JSONL) | `sync-transport` |
 | `ctx.ui` | `notify` toast; `render` sandboxed HTML overlay (GUI only) | — / `ui-render` |
 | `ctx.log` | Structured logging into the client's plugin log | — |
+| `ctx.writes` | Which writes the host did not land (`tag`, `rejected`, `ack`), API 1.2. Absent on an older host, so test `typeof ctx.writes?.rejected === "function"` | — |
+
+### Rejected writes (API 1.2)
+
+Your writes are applied after the handler returns, and the host skips one whose target the user changed meanwhile. `ctx.writes` is how you find out, on a later turn:
+
+```ts
+const runId = String(Date.now());
+ctx.writes?.tag(runId); // stamps the writes this turn makes after this call
+ctx.blocks.edit(id, text);
+// next run:
+const lost = (ctx.writes?.rejected() ?? []).filter((w) => w.tag === lastRunId);
+ctx.writes?.ack(lastSeq); // forget what you handled; never past what the turn saw
+```
+
+Each entry is `{ seq, tag, kind, block?, page?, key?, reason, message }`, with `reason` one of `stale`, `denied`, `failed`, `abandoned` or `overflow`. Using any of the three methods opts that turn in; a turn that throws records nothing. The full contract is in the [plugin API docs](https://github.com/outlmd/outl/blob/main/docs/plugin-api.md#rejected-writes-api-12).
 
 ## Structured query — `outl.query`
 

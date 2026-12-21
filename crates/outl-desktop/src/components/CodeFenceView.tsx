@@ -12,6 +12,7 @@ import type { PluginTransformResult } from "@outl/shared/api/types";
 import { listTemplates } from "@outl/shared/api/commands";
 import { DiagramFence, chooseFence, diagramsMode } from "@outl/shared/diagram";
 import { HighlightedCode } from "@outl/shared/highlight";
+import { withPageViewCsp } from "@outl/shared/plugins/page-view-csp";
 import {
   runTransform,
   transformerFor,
@@ -223,7 +224,7 @@ export function CodeFenceView(props: {
  * may opt into (`parent.postMessage({ outlHeight: n }, "*")`); absent that,
  * it falls back to a reasonable default height so the content is visible.
  */
-function RichFenceFrame(props: { html: string }) {
+export function RichFenceFrame(props: { html: string }) {
   // Default height until the plugin reports its content height. Bounded so a
   // misbehaving plugin can't grow the iframe without limit.
   const DEFAULT_H = 240;
@@ -254,7 +255,7 @@ function RichFenceFrame(props: { html: string }) {
       // runs in a null origin, isolated from the app. Never add
       // allow-same-origin here (mirrors PluginEffectLayer / ui-render).
       sandbox="allow-scripts"
-      srcdoc={props.html}
+      srcdoc={withPageViewCsp(props.html)}
       title="content-transformer"
       style={{
         width: "100%",

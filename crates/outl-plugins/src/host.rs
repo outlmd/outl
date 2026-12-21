@@ -10,46 +10,75 @@
 //! - dispatches applied ops to `onOp` hooks via [`PluginHost::sync_hooks`].
 //!
 //! Anti-loop: the host tracks how far into the op log it has dispatched
-//! (`last_seen`). Ops a plugin itself produces advance `last_seen` too, so they
-//! never re-trigger hooks — no plugin → op → plugin cycle.
+//! (`last_seen`), and which ops in that stretch are the plugins' own
+//! (`own_ops`). The sweep skips the latter, so they never re-trigger hooks —
+//! no plugin → op → plugin cycle.
+//!
+//! A turn never holds the workspace while the JS runs: it is a snapshot, the
+//! run, then an apply (see `turn`). `run_command` and friends below are those
+//! three back to back for the clients that can hold the workspace throughout.
 //!
 //! # Where the rest of it lives
 //!
 //! This file keeps the plugin's *lifetime* — load it, hand it what it needs for
-//! a turn, run the turn, persist what it changed. Four jobs with their own
+//! a turn, run the turn, persist what it changed. Five jobs with their own
 //! rules moved out to siblings:
 //!
 //! - `project` — `&Workspace` → the read-only shapes the JS side sees.
 //! - `intents` — the only place the host mutates a workspace, permission-gated.
 //! - `contributions` — `manifest.contributes` → client chrome, capability-gated.
+//! - `turn` — the snapshot → run → apply split of one turn, and the own-op log.
+//! - `stale` — which intents of a turn no longer match what the plugin saw.
 //! - `sync` — the `sync-transport` trust boundary (non-negotiable 7).
 
+mod applied;
 mod contributions;
 mod intents;
+mod ledger;
 mod project;
 pub(crate) mod props;
+mod stale;
 mod sync;
+mod turn;
 mod views;
 
+#[cfg(all(test, feature = "js"))]
+mod ledger_ack_tests;
+#[cfg(all(test, feature = "js"))]
+mod ledger_hardening_tests;
+#[cfg(all(test, feature = "js"))]
+mod ledger_tests;
+#[cfg(all(test, feature = "js"))]
+mod project_tests;
+#[cfg(all(test, feature = "js"))]
+mod turn_durability_tests;
+#[cfg(all(test, feature = "js"))]
+mod turn_sweep_tests;
+#[cfg(all(test, feature = "js"))]
+mod turn_tests;
+
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use serde_json::Value;
 
-use outl_core::hlc::HlcGenerator;
+use outl_core::hlc::{Hlc, HlcGenerator};
+use outl_core::id::NodeId;
 use outl_core::workspace::Workspace;
 
 use crate::capability::{self, Capability, CapabilityMatch, ClientCapabilities};
 use crate::error::{PluginError, Result};
 use crate::manifest::PluginManifest;
-use crate::model::{LogOpView, TransformResult};
+use crate::model::TransformResult;
 use crate::permission::{Permission, PermissionSet};
 use crate::runtime::PluginEngine;
 use crate::secrets::{plugin_service, KeyringStore, SecretStore};
 
-use self::intents::apply_intents;
-use self::project::{build_read_model, project_op};
+#[cfg(test)]
+use self::project::build_read_model;
 
 pub use self::contributions::{CommandEntry, PluginBinding, ToolbarButtonEntry, TransformerEntry};
+pub use self::turn::{HookSweep, PageViewSnapshot, PendingTurn, TurnSnapshot};
 pub use self::views::{BridgeOutcome, PageViewEntry, ReadLaterVerdict, MAX_BRIDGE_ARGS_BYTES};
 
 /// One loaded, activated plugin.
@@ -94,8 +123,14 @@ pub struct PluginRun {
     /// `ctx.ui.render` payloads (author-written HTML/JS) — only populated for
     /// plugins granted the `ui-render` capability on this client.
     pub views: Vec<String>,
-    /// Non-fatal errors (denied permission, bad node id, action failure).
+    /// Non-fatal errors (denied permission, bad node id, action failure, an
+    /// intent skipped because the user changed its target during the run).
     pub errors: Vec<String>,
+    /// Live pages whose content this run changed, without repeats: the page of
+    /// every block that was moved or deleted (before) and the page of every op
+    /// the plugin wrote (after, which covers created pages and move
+    /// destinations). A client re-projects only these.
+    pub touched_pages: Vec<NodeId>,
 }
 
 /// Loads plugins and runs them against a client's workspace.
@@ -104,7 +139,12 @@ pub struct PluginHost {
     plugins: Vec<LoadedPlugin>,
     last_seen: usize,
     last_pushed: usize,
-    dispatching: bool,
+    /// Timestamps of ops the plugins themselves wrote that the `onOp` sweep
+    /// has not walked past yet. The sweep skips them (no plugin -> op ->
+    /// plugin cycle) and forgets them as it passes. A set, not a cursor: the
+    /// user's ops can land in the log between a plugin's snapshot and its
+    /// apply, and moving `last_seen` over the plugin's ops would swallow them.
+    own_ops: HashSet<Hlc>,
     /// `<root>/.outl/plugins` — where each plugin's `storage.json` lives. When
     /// unset (tests), `ctx.storage` stays in-memory and is not persisted.
     storage_dir: Option<std::path::PathBuf>,
@@ -117,6 +157,9 @@ pub struct PluginHost {
     workspace_root: Option<std::path::PathBuf>,
     /// Built lazily by `due_timers`; reset when a plugin loads.
     schedule: Option<crate::schedule::TimerSchedule>,
+    /// Each plugin's `ctx.writes` ledger, read from `writes.json` the first
+    /// time the plugin runs a turn (see `ledger`).
+    ledgers: HashMap<String, ledger::Ledger>,
 }
 
 impl PluginHost {
@@ -127,11 +170,12 @@ impl PluginHost {
             plugins: Vec::new(),
             last_seen: 0,
             last_pushed: 0,
-            dispatching: false,
+            own_ops: HashSet::new(),
             storage_dir: None,
             secret_store: Rc::new(KeyringStore::new()),
             workspace_root: None,
             schedule: None,
+            ledgers: HashMap::new(),
         }
     }
 
@@ -204,6 +248,8 @@ impl PluginHost {
         let perms = self.plugins[idx].perms.clone();
         let inputs = self.turn_inputs(&id, &perms);
         Self::apply_inputs(&mut self.plugins[idx].engine, inputs);
+        let rejected = self.rejected_json(&id);
+        self.plugins[idx].engine.set_rejected(rejected);
     }
 
     /// Persist whatever the turn changed. The counterpart to
@@ -223,13 +269,20 @@ impl PluginHost {
     fn flush_storage(&mut self, idx: usize) {
         if let Some(kv) = self.plugins[idx].engine.take_dirty_storage() {
             let id = self.plugins[idx].manifest.id.clone();
-            if let Some(path) = self.storage_path(&id) {
-                if let Some(parent) = path.parent() {
-                    let _ = std::fs::create_dir_all(parent);
-                }
-                if let Ok(json) = serde_json::to_vec_pretty(&kv) {
-                    let _ = std::fs::write(path, json);
-                }
+            self.write_storage(&id, &kv);
+        }
+    }
+
+    /// Write one plugin's KV to its `storage.json`. Best effort, like it
+    /// always was: no storage dir (tests) or a failed write loses nothing the
+    /// plugin cannot rebuild.
+    fn write_storage(&self, id: &str, kv: &serde_json::Map<String, Value>) {
+        if let Some(path) = self.storage_path(id) {
+            if let Some(parent) = path.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            if let Ok(json) = serde_json::to_vec_pretty(kv) {
+                let _ = std::fs::write(path, json);
             }
         }
     }
@@ -279,6 +332,10 @@ impl PluginHost {
         engine
             .load(bundle)
             .map_err(|e| PluginError::Engine(e.to_string()))?;
+        // A plugin loaded again starts from what is on disk.
+        // The ledger is not the plugin's code: keep it, and flush it first if a
+        // save failed earlier, or it would be lost with its entries.
+        self.ledger_flush(&manifest.id);
         self.plugins.push(LoadedPlugin {
             manifest,
             caps,
@@ -334,6 +391,7 @@ impl PluginHost {
     /// pre-existing ops don't fire hooks on startup.
     pub fn mark_synced(&mut self, workspace: &Workspace) {
         self.last_seen = workspace.log().len();
+        self.own_ops.clear();
     }
 
     /// Run a plugin command, applying whatever intents it emits.
@@ -350,6 +408,9 @@ impl PluginHost {
     /// [`run_command`](Self::run_command) with the optional JSON `args` a
     /// page-view bridge message carried. A handler that takes no parameter
     /// ignores them.
+    ///
+    /// Snapshot, run, apply back to back: a client that cannot hold the
+    /// workspace for the whole call uses the pieces in `turn` instead.
     pub fn run_command_with_args(
         &mut self,
         workspace: &mut Workspace,
@@ -358,32 +419,11 @@ impl PluginHost {
         command_id: &str,
         args: Option<&Value>,
     ) -> Result<PluginRun> {
-        let idx = self.index_of(plugin_id)?;
-
-        let read_model = build_read_model(workspace);
-        self.prepare_turn(idx);
-        let turn = {
-            let p = &mut self.plugins[idx];
-            let config = p.config.clone();
-            p.engine.run_command(command_id, args, &read_model, &config)
-        };
-        // Before the `?`: a write to `ctx.storage` made before the handler
-        // threw would otherwise be discarded by the next `prepare_turn`.
-        self.finish_turn(idx);
-        let turn = turn.map_err(|e| PluginError::Engine(e.to_string()))?;
-
-        let perms = self.plugins[idx].perms.clone();
-        let has_ui = self.plugins[idx].has(Capability::UiRender);
-        let mut run = PluginRun {
-            logs: turn.logs,
-            notifications: turn.notifications,
-            views: if has_ui { turn.views } else { Vec::new() },
-            ..Default::default()
-        };
-        apply_intents(workspace, hlc, &perms, plugin_id, &turn.intents, &mut run);
-        // Command-applied ops should not re-fire op hooks on the next sweep.
-        self.last_seen = workspace.log().len();
-        Ok(run)
+        // Before the O(nodes) snapshot, so a typo'd id costs nothing.
+        self.index_of(plugin_id)?;
+        let snapshot = TurnSnapshot::capture(workspace);
+        let pending = self.run_command_turn(snapshot, plugin_id, command_id, args)?;
+        Ok(self.apply_turn(workspace, hlc, pending))
     }
 
     fn index_of(&self, plugin_id: &str) -> Result<usize> {
@@ -400,65 +440,11 @@ impl PluginHost {
         workspace: &mut Workspace,
         hlc: &HlcGenerator,
     ) -> Result<PluginRun> {
-        let mut run = PluginRun::default();
-        if self.dispatching {
-            return Ok(run);
-        }
-        let total = workspace.log().len();
-        if total <= self.last_seen {
-            self.last_seen = total;
-            return Ok(run);
-        }
-
-        // Project the new ops before touching the workspace mutably.
-        let views: Vec<LogOpView> = workspace
-            .log()
-            .iter()
-            .skip(self.last_seen)
-            .filter_map(|lo| project_op(workspace, lo))
-            .collect();
-        // Mark seen now so plugin-applied ops below don't get re-dispatched.
-        self.last_seen = total;
-
-        self.dispatching = true;
-        let read_model = build_read_model(workspace);
-        let plugin_ids: Vec<usize> = (0..self.plugins.len())
-            .filter(|&i| self.plugins[i].has(Capability::OpHook))
-            .collect();
-
-        for view in &views {
-            for &i in &plugin_ids {
-                self.prepare_turn(i);
-                let (perms, plugin_id, has_ui, turn) = {
-                    let p = &mut self.plugins[i];
-                    let config = p.config.clone();
-                    match p.engine.dispatch_op(view, &read_model, &config) {
-                        Ok(turn) => (
-                            p.perms.clone(),
-                            p.manifest.id.clone(),
-                            p.has(Capability::UiRender),
-                            turn,
-                        ),
-                        Err(e) => {
-                            run.errors.push(format!("{}: {e}", p.manifest.id));
-                            continue;
-                        }
-                    }
-                };
-                self.finish_turn(i);
-                run.logs.extend(turn.logs);
-                run.notifications.extend(turn.notifications);
-                if has_ui {
-                    run.views.extend(turn.views);
-                }
-                apply_intents(workspace, hlc, &perms, &plugin_id, &turn.intents, &mut run);
-            }
-        }
-
-        // Plugin-applied ops advanced the log; swallow them so they don't loop.
-        self.last_seen = workspace.log().len();
-        self.dispatching = false;
-        Ok(run)
+        let Some(sweep) = self.snapshot_hooks(workspace) else {
+            return Ok(PluginRun::default());
+        };
+        let pending = self.run_hooks_turn(sweep);
+        Ok(self.apply_turn(workspace, hlc, pending))
     }
 }
 

@@ -58,9 +58,11 @@ import {
 
 import {
   HIDE_MESSAGE,
+  type SuggesterMessage,
   buildCommandShowMessage,
   parseCommandChip,
 } from "../lib/native-suggester";
+import { pluginFlight } from "../lib/plugin-reply";
 import { type SuggesterBranch, applyCompletion } from "./Journal.suggester";
 import { type SlashActionHandlers, slashActionRows } from "./Journal.slash-actions";
 
@@ -89,11 +91,20 @@ export interface JournalSlashDeps {
 }
 
 interface Universe {
-  rows: PluginCommand[];
+  /** The menu's rows with `plugins` folded in; built-ins only for `[]`. */
+  rows: (plugins: PluginCommand[]) => PluginCommand[];
   inserts: InsertCommandDto[];
   actionKinds: Map<string, Action["kind"]>;
   /** A source failed and listed nothing, so this one is not kept. */
   partial: boolean;
+  /**
+   * The plugin commands, whenever the host answers (maybe never). Kept
+   * apart from the rest so a host that is slow cannot delay a built-in.
+   * `failed` means the host errored, so the universe is not kept.
+   */
+  plugins: Promise<{ list: PluginCommand[]; failed: boolean }>;
+  /** `plugins`' list once it arrived, so later queries show it at once. */
+  known: PluginCommand[];
 }
 
 /**
@@ -131,6 +142,11 @@ export async function commitLocked(
   }
 }
 
+function show(rows: PluginCommand[], query: string): SuggesterMessage {
+  const ranked = rankSlashCommands(rows, query);
+  return ranked.length === 0 ? HIDE_MESSAGE : buildCommandShowMessage(ranked.slice(0, CHIP_LIMIT));
+}
+
 export function createSlashBranch(deps: JournalSlashDeps): SuggesterBranch {
   let cached: { id: string; universe: Promise<Universe> } | null = null;
 
@@ -143,25 +159,38 @@ export function createSlashBranch(deps: JournalSlashDeps): SuggesterBranch {
         failed = true;
         return [];
       });
-    const [inserts, templates, plugins, support] = await Promise.all([
+    const [inserts, templates, support] = await Promise.all([
       orEmpty(listInsertCommands(), "inserts"),
       orEmpty(listTemplates(), "templates"),
-      orEmpty(pluginList(), "plugins"),
       orEmpty(listActionSupport(), "action support"),
     ]);
+    const plugins = pluginList().then(
+      (list) => ({ list, failed: false }),
+      (e: unknown) => {
+        console.warn("slash menu: plugins failed", e);
+        return { list: [] as PluginCommand[], failed: true };
+      },
+    );
     const actions = slashActionRows(support, deps.actions);
-    return {
-      rows: buildSlashUniverse({
-        inserts,
-        templates,
-        plugins,
-        actions: actions.commands,
-        datePicker: true,
-      }),
+    const universe: Universe = {
+      rows: (list) =>
+        buildSlashUniverse({
+          inserts,
+          templates,
+          plugins: list,
+          actions: actions.commands,
+          datePicker: true,
+        }),
       inserts,
       actionKinds: actions.kinds,
       partial: failed,
+      plugins,
+      known: [],
     };
+    void plugins.then((p) => {
+      universe.known = p.list;
+    });
+    return universe;
   }
 
   function universeFor(id: string): Promise<Universe> {
@@ -170,6 +199,9 @@ export function createSlashBranch(deps: JournalSlashDeps): SuggesterBranch {
       cached = entry;
       void entry.universe.then((u) => {
         if (u.partial && cached === entry) cached = null;
+        void u.plugins.then((p) => {
+          if (p.failed && cached === entry) cached = null;
+        });
       });
     }
     return cached.universe;
@@ -214,7 +246,9 @@ export function createSlashBranch(deps: JournalSlashDeps): SuggesterBranch {
       attachFile: () => deps.attachFile(id),
     });
     if (await native.run(pluginId, commandId)) return;
-    const reply = await deps.withError(() => pluginRun(pluginId, commandId, deps.pageId()));
+    const reply = await pluginFlight.run(`${pluginId}:${commandId}`, () =>
+      deps.withError(() => pluginRun(pluginId, commandId, deps.pageId())),
+    );
     if (reply) deps.pluginReply(reply);
   }
 
@@ -223,13 +257,23 @@ export function createSlashBranch(deps: JournalSlashDeps): SuggesterBranch {
       const ctx = detectSlashContext(value, cursor);
       const id = deps.editingId();
       if (!ctx || !id) return null;
+      // Asked now, not when `load` runs: both halves share this one universe.
+      const universe = universeFor(id);
+      let withPlugins = false;
       return {
         key: `slash:${ctx.query}`,
+        // What is known now: built-ins, plus the plugin rows once they came.
         load: async () => {
-          const ranked = rankSlashCommands((await universeFor(id)).rows, ctx.query);
-          return ranked.length === 0
-            ? HIDE_MESSAGE
-            : buildCommandShowMessage(ranked.slice(0, CHIP_LIMIT));
+          const u = await universe;
+          withPlugins = u.known.length > 0;
+          return show(u.rows(u.known), ctx.query);
+        },
+        // Only the first arrival adds a strip; after that `load` has it all.
+        later: async () => {
+          const u = await universe;
+          if (withPlugins) return null;
+          const { list } = await u.plugins;
+          return list.length === 0 ? null : show(u.rows(list), ctx.query);
         },
       };
     },

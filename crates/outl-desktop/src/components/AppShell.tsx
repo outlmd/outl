@@ -18,6 +18,7 @@ import { CrashReportsNotice } from "@outl/shared/polish";
 
 import { trackBacklinks } from "../lib/backlinks-fetch";
 import { appState, setAppState } from "../lib/store";
+import { takeDeferredRefresh } from "../lib/view-guard";
 import {
   takePendingDeepLink,
   takePendingOpenFile,
@@ -300,6 +301,7 @@ export function AppShell() {
   let foregroundRefreshPending = false;
   createEffect(() => {
     if (isEditing()) return;
+    if (takeDeferredRefresh()) foregroundRefreshPending = true; // plugin reply refused mid-edit
     if (peerChangePending && !peerChangeInFlight) void onPeerChange();
     else if (foregroundRefreshPending) void refreshActivePage();
     foregroundRefreshPending = false;
