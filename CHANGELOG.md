@@ -7,6 +7,39 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Added
 
+- **A plugin that runs too long is stopped, and the others keep running.**
+  A turn has a time budget: 15 s for `activate`, 120 s for a command, timer run or bootstrap, 30 s for a hook or a view.
+  Every host call checks the clock, and so does the promise queue between jobs, which also stops at 100,000 jobs.
+  A turn that runs out is discarded: nothing it asked to write is applied, what it stored in `ctx.storage` stays, and a plugin that uses `ctx.writes` gets each write back as `abandoned` with the limit named.
+  A fetch is cut to the time the turn has left.
+  A plugin that panics loses its engine for the session and the other plugins carry on, and the plugin thread survives a request that panics.
+  A pure CPU loop with no host call, or a regex that backtracks forever, still cannot be interrupted ([Limits](docs/plugin-api.md#limits)).
+- **A turn that ends after its deadline is stopped, and a hang is not forgiven.**
+  A plugin that spent its budget in pure JavaScript and then returned used to count as a clean turn: its writes landed, and the clean turn erased the crash the hang had put on the record, so it was never paused.
+  The clock is now read when the turn returns, so such a turn is discarded like any other stop and keeps its strike.
+  A fetch is cut up to the next millisecond, so the plugin's next host call finds the clock out, and `ctx.storage` writes get a quarter of a second past the deadline so a sync's closing save is not left half written.
+  Time spent in `ctx.secrets.get` (the keychain may wait for you) counts as waiting, not as the plugin's own work.
+  A plugin that is stopped over and over while waiting on the network is paused after 10 runs in a row.
+  Promise jobs a turn left behind (it threw, or it was a page view) no longer run inside the next turn.
+- **A call to a plugin no longer waits forever, and a busy plugin is not called broken.**
+  The desktop and mobile apps ask one plugin thread to run every plugin, so one plugin that hangs used to make every menu, page view and command wait on it for good.
+  A menu or a page view now waits a couple of seconds behind a plugin that is running, and a command you ran waits a few, then both answer without it: the command's error names the plugin that is running (`Todoist (run.avelino.todoist) is still running a command (41 s so far). Try again when it ends.`), and the request is cancelled, so it does not run later and surprise you.
+  A plugin is called stuck only when the turn it is running now goes past its own time budget plus 10 s, and then every call gets `Todoist (run.avelino.todoist) stopped responding` at once, naming it.
+  It is not remembered: when that turn ends the plugin works again.
+  Waiting in line never counts against a plugin ([Limits](docs/plugin-api.md#limits)).
+- **A plugin that keeps failing is paused, and you can resume it.**
+  An endless loop is a stop too, unless it comes after an `await`: it is cut, but the engine does not report it.
+  Three stops in a row of the same kind of turn pause a plugin, and each stop says where it stands (`Stopped 2 of 3 times in a row`).
+  A crash (a panic, a hung turn, or a run the app was in the middle of when it ended) is one strike, two in a row pause it, and the next launch says which plugin was running.
+  A clean turn of the same kind starts the count over.
+  Quitting, and the mobile app going to the background, never count.
+  A fetch that fails, times out or eats most of a stopped turn is never held against the plugin: you are told it spent the time waiting on the network.
+  A paused plugin is not loaded, stays in the list with what happened, and has a Resume button in Settings, Plugins (desktop and mobile), `outl plugin resume <id>` on the CLI and a message in the TUI.
+  The record is per device, in the app data dir or `~/.config/outl/plugin-health`, never in the workspace ([A plugin that keeps failing is paused](docs/plugin-api.md#a-plugin-that-keeps-failing-is-paused)).
+  The apps tell you to resume from Settings and the terminal tells you to run the command, because they do not share a record.
+  A hang a caller already counted is not counted again when you restart, a turn that starts after the app went to the background is marked suspended, and nothing that starts after a normal quit leaves a marker.
+  A resume that cannot reload the plugin because another one is running leaves it paused with its button, and installing or uninstalling a plugin forgets its record.
+  A plugin that was stopped or crashed is not fed the rest of an `onOp` sweep, and a stopped timer, bootstrap or hook run now shows its line on the toast instead of only in the log.
 - **A plugin can ask which of its writes the host did not land, with plugin API 1.2.**
   `ctx.writes` has `tag(label)`, `rejected()` and `ack(upToSeq)`.
   Plugin code runs while you keep typing, so the host skips a write whose block you changed meanwhile, and the plugin had already saved that it landed.
@@ -105,6 +138,9 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Fixed
 
+- A plugin whose `toString` called the host while a host call was reading its argument could panic the plugin thread.
+- A timer `every` of more than 7 days is refused when the manifest loads. `9223372036854775807s` overflowed `Instant + Duration` and panicked at every launch.
+- The plugin thread now has a 16 MiB stack, so a deep `JSON.stringify` in a plugin no longer overflows it and aborts the app.
 - **A plugin that waits on the network no longer freezes the app.**
   Clicking a plugin's toolbar button could lock the desktop for minutes: the run held the workspace for the whole network wait, then rewrote every page's `.md`.
   A run now holds the workspace only to copy out what the plugin reads and to apply what it asked for, so you keep typing meanwhile, and it re-writes only the pages it changed.

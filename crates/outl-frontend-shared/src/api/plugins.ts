@@ -150,6 +150,12 @@ export interface RegistryItem {
   compatible: boolean;
   /** Why it cannot run, when `compatible` is false. */
   incompatible_reason: string | null;
+  /**
+   * The line to show when this device paused the plugin for being stopped or
+   * crashing over and over (null otherwise). Paused plugins stay listed, with
+   * a Resume button (`plugin_resume`).
+   */
+  paused: string | null;
 }
 
 /**

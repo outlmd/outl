@@ -49,7 +49,7 @@ use crate::permission::{NetGrant, NetworkDomain};
 
 pub(crate) mod gate;
 
-use gate::{check_hop, check_host, check_scheme, clamp_timeout_ms, Hop};
+use gate::{check_hop, check_host, check_scheme, clamp_timeout_ms, within_ms, Hop};
 
 /// Ceiling on how many bytes of a response body are handed back to the plugin.
 ///
@@ -79,7 +79,10 @@ pub(crate) const MAX_REDIRECTS: usize = 10;
 /// the timeout is clamped, and the body is capped at [`MAX_RESPONSE_BYTES`].
 /// Every refusal goes back in the error shape above **and** to the host log —
 /// a plugin can `catch (e) {}` the first one.
-pub(crate) fn fetch(grant: &NetGrant, url: &str, opts_json: &str) -> String {
+///
+/// `left` is how long the plugin's turn has: the request's timeout is cut to
+/// it, so a fetch never outlives the turn that made it.
+pub(crate) fn fetch_within(grant: &NetGrant, url: &str, opts_json: &str, left: Duration) -> String {
     let Ok(start) = Url::parse(url) else {
         return refuse(grant, url, "invalid url");
     };
@@ -92,7 +95,10 @@ pub(crate) fn fetch(grant: &NetGrant, url: &str, opts_json: &str) -> String {
 
     let opts: Value = serde_json::from_str(opts_json).unwrap_or(Value::Null);
     let req = PluginRequest::from_opts(&opts);
-    let timeout_ms = clamp_timeout_ms(opts.get("timeoutMs").and_then(Value::as_u64));
+    let timeout_ms = within_ms(
+        clamp_timeout_ms(opts.get("timeoutMs").and_then(Value::as_u64)),
+        left,
+    );
     let as_base64 = opts.get("encoding").and_then(Value::as_str) == Some("base64");
 
     // No client-level timeout: with the chain driven here that would be a
@@ -121,6 +127,12 @@ pub(crate) fn fetch(grant: &NetGrant, url: &str, opts_json: &str) -> String {
         Err(SendError::Refused(e)) => refuse(grant, url, &e),
         Err(SendError::Transport(e)) => transport_error(&e),
     }
+}
+
+/// [`fetch_within`] with the whole of the plugin's own timeout available.
+#[cfg(test)]
+pub(crate) fn fetch(grant: &NetGrant, url: &str, opts_json: &str) -> String {
+    fetch_within(grant, url, opts_json, Duration::MAX)
 }
 
 /// What the plugin asked to send, minus anything the gate has taken away.

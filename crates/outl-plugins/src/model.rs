@@ -342,6 +342,9 @@ pub struct TurnOutput {
     pub writes_used: bool,
     /// The largest valid `ctx.writes.ack` of the turn, before the host clamps it.
     pub ack: Option<u64>,
+    /// The turn reached a hard limit. Whatever the JS did after that, the turn
+    /// is abandoned: the host records the intents as such and applies none.
+    pub limit_hit: Option<crate::limits::LimitHit>,
 }
 
 /// Most rejected writes the ledger keeps per plugin, and the most unreadable

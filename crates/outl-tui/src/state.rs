@@ -913,6 +913,11 @@ pub(crate) struct App {
     /// directly in `App` with no `Arc`/`Mutex`.
     pub(crate) plugin_host: Option<outl_plugins::PluginHost>,
 
+    /// What this device remembers about each plugin that was stopped, crashed
+    /// or hung. Lives for the process: `Drop` of the quit guard in the event
+    /// loop clears the turn markers on a normal exit.
+    pub(crate) plugin_health: outl_plugins::health::HealthStore,
+
     /// Whether `contributes.bootstrap` commands already ran for the
     /// current host. Reset whenever the host is rebuilt, so bootstrap
     /// runs once per fresh load. See `actions/plugin_timers.rs`.

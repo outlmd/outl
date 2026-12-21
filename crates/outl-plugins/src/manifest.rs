@@ -338,11 +338,17 @@ impl PluginManifest {
                     Ok(every) => every,
                     Err(e) => return err(format!("timers: `every` {e}")),
                 };
-                if every < crate::schedule::MIN_TIMER_INTERVAL {
+                if every < crate::limits::MIN_TIMER_INTERVAL {
                     return err(format!(
                         "timers: `every` must be at least 1m, got `{}`",
                         t.every
                     ));
+                }
+                // `Instant + every` panics when it overflows, and a day-long
+                // timer is not a timer.
+                if every > crate::limits::MAX_TIMER_INTERVAL {
+                    return err(crate::limits::LimitHit::timer_every(&t.every)
+                        .message(&self.id, &self.name));
                 }
                 if !seen.insert(&t.command) {
                     return err(format!("timers: duplicate command `{}`", t.command));

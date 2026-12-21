@@ -120,6 +120,7 @@ fn registry_item_matches_its_interface() {
         enabled: true,
         compatible: true,
         incompatible_reason: None,
+        paused: Some("Demo (app.outl.demo) is paused: it crashed twice.".into()),
     };
     assert_wire_shape(&dto, "RegistryItem", &[]);
 }

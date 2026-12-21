@@ -78,7 +78,7 @@ mod paths;
 mod schema;
 mod tui;
 
-pub use paths::{config_dir, config_path, theme_dir};
+pub use paths::{config_dir, config_path, plugin_health_dir, theme_dir};
 pub use schema::{
     AssetsCfg, BacklinksOrder, BackupCfg, CalendarCfg, Config, DiagramsMode, DisplayCfg, EditorCfg,
     RemindersCfg, SnapshotCfg, StorageCfg, SyncConfig, SyncTransportKind, TelemetryCfg, ThemeCfg,

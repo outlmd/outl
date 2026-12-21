@@ -216,6 +216,19 @@ pub(crate) async fn plugin_set_enabled(
         .map_err(|e| format!("plugin task join: {e}"))?
 }
 
+/// Lift the pause this device put on a plugin that kept being stopped or
+/// crashing, and load it again.
+#[tauri::command]
+pub(crate) async fn plugin_resume(
+    id: String,
+    plugins: State<'_, PluginService>,
+) -> Result<(), String> {
+    let plugins = plugins.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || plugins.resume(&id))
+        .await
+        .map_err(|e| format!("plugin task join: {e}"))?
+}
+
 /// Uninstall a plugin (delete its dir + lockfile entry), then reload.
 #[tauri::command]
 pub(crate) async fn plugin_uninstall(

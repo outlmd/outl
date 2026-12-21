@@ -27,7 +27,7 @@ use outl_core::workspace::Workspace;
 
 use super::PluginHost;
 use crate::capability::Capability;
-use crate::error::{PluginError, Result};
+use crate::error::Result;
 
 impl PluginHost {
     /// Index of the first plugin granted the `sync-transport` capability, if any.
@@ -66,7 +66,7 @@ impl PluginHost {
         // Before the `?`, for the reason `transform_block` spells out: a
         // discarded write is worse than an unsaved one.
         self.finish_turn(idx);
-        pushed.map_err(|e| PluginError::Engine(e.to_string()))?;
+        pushed.map_err(|e| self.engine_error(idx, &e))?;
         Ok(count)
     }
 
@@ -93,7 +93,7 @@ impl PluginHost {
         // Before both the `?` and the early return: a transport that stored
         // its cursor keeps it whether the pull found nothing or threw.
         self.finish_turn(idx);
-        let Some(jsonl) = pulled.map_err(|e| PluginError::Engine(e.to_string()))? else {
+        let Some(jsonl) = pulled.map_err(|e| self.engine_error(idx, &e))? else {
             return Ok(0);
         };
 

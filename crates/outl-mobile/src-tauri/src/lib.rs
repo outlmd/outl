@@ -561,6 +561,7 @@ pub fn run() {
             plugin_install_official,
             plugin_set_enabled,
             plugin_uninstall,
+            plugin_resume,
             // Plugin settings (config + secrets)
             plugin_settings_describe,
             plugin_config_set,

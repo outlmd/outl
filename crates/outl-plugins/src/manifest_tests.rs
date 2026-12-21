@@ -232,6 +232,31 @@ fn timers_below_minimum() {
 }
 
 #[test]
+fn timers_above_maximum_name_the_plugin_and_the_limit() {
+    for every in ["169h", "604801s", "9223372036854775807s"] {
+        let j = with_bt(
+            &["timer"],
+            &format!("\"timers\": [{{\"command\": \"{CMD}\", \"every\": \"{every}\"}}]"),
+        );
+        let err = parse_err(&j);
+        assert!(err.contains("timer-every"), "`{every}`: {err}");
+        assert!(err.contains(&format!("`every` is `{every}`")), "{err}");
+        assert!(err.contains("app.outl.examples.todo-archiver"), "{err}");
+    }
+}
+
+#[test]
+fn timers_at_the_extremes_of_the_range_are_accepted() {
+    for every in ["60s", "168h", "604800s"] {
+        let j = with_bt(
+            &["timer"],
+            &format!("\"timers\": [{{\"command\": \"{CMD}\", \"every\": \"{every}\"}}]"),
+        );
+        assert!(PluginManifest::parse(j.as_bytes()).is_ok(), "`{every}`");
+    }
+}
+
+#[test]
 fn timers_duplicate_command() {
     let t = format!("{{\"command\": \"{CMD}\", \"every\": \"5m\"}}");
     let j = with_bt(&["timer"], &format!("\"timers\": [{t}, {t}]"));

@@ -32,6 +32,9 @@ pub struct LoadReport {
     pub loaded: Vec<String>,
     /// `(id, error)` for plugins that failed to load.
     pub failed: Vec<(String, PluginError)>,
+    /// `(id, line)` for plugins left unloaded because this device paused them
+    /// (see [`crate::health`]). The line says why and how to resume.
+    pub paused: Vec<(String, String)>,
 }
 
 /// The `.outl/plugins` directory under a workspace root.
@@ -68,6 +71,7 @@ pub fn load_installed(host: &mut PluginHost, plugins_dir: &Path) -> LoadReport {
     let mut report = LoadReport {
         loaded: Vec::new(),
         failed: Vec::new(),
+        paused: Vec::new(),
     };
     if !plugins_dir.exists() {
         return report;
@@ -86,7 +90,8 @@ pub fn load_installed(host: &mut PluginHost, plugins_dir: &Path) -> LoadReport {
         }
         let dir = plugins_dir.join(id);
         match load_one(host, &dir, Some(entry)) {
-            Ok(()) => report.loaded.push(id.clone()),
+            Ok(None) => report.loaded.push(id.clone()),
+            Ok(Some(line)) => report.paused.push((id.clone(), line)),
             Err(e) => report.failed.push((id.clone(), e)),
         }
     }
@@ -109,7 +114,8 @@ fn load_dev(host: &mut PluginHost, plugins_dir: &Path, report: &mut LoadReport) 
         }
         let label = format!("_dev/{}", entry.file_name().to_string_lossy());
         match load_one(host, &dir, None) {
-            Ok(()) => report.loaded.push(label),
+            Ok(None) => report.loaded.push(label),
+            Ok(Some(line)) => report.paused.push((label, line)),
             Err(e) => report.failed.push((label, e)),
         }
     }
@@ -118,9 +124,17 @@ fn load_dev(host: &mut PluginHost, plugins_dir: &Path, report: &mut LoadReport) 
 /// Load a single plugin directory. When `entry` is `Some`, the bundle hash is
 /// verified and the approved permission set comes from the lockfile; when
 /// `None` (dev mode), the hash is skipped and every declared permission is
-/// granted.
-fn load_one(host: &mut PluginHost, dir: &Path, entry: Option<&InstalledEntry>) -> Result<()> {
+/// granted. `Ok(Some(line))`: the device paused the plugin, so it was not
+/// loaded; `line` says why.
+fn load_one(
+    host: &mut PluginHost,
+    dir: &Path,
+    entry: Option<&InstalledEntry>,
+) -> Result<Option<String>> {
     let manifest = PluginManifest::parse(&std::fs::read(dir.join("plugin.json"))?)?;
+    if let Some(line) = host.paused_manifest(&manifest) {
+        return Ok(Some(line));
+    }
     let bundle = std::fs::read(dir.join(&manifest.main))?;
 
     let (perms, config) = match entry {
@@ -141,6 +155,7 @@ fn load_one(host: &mut PluginHost, dir: &Path, entry: Option<&InstalledEntry>) -
     let source = String::from_utf8(bundle)
         .map_err(|_| PluginError::Manifest("bundle is not valid UTF-8".into()))?;
     host.load_plugin(manifest, &source, perms, config)
+        .map(|()| None)
 }
 
 /// Install a plugin from a local directory (the installed-shape: a `plugin.json`
@@ -259,6 +274,51 @@ mod tests {
     }
 
     #[test]
+    fn a_paused_plugin_is_not_loaded_and_is_listed_with_its_reason() {
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("src");
+        write_plugin(&src);
+        let pdir = tmp.path().join(".outl/plugins");
+        std::fs::create_dir_all(&pdir).unwrap();
+        install_from_dir(&pdir, &src, "local:src", vec![Permission::ReadPage], None).unwrap();
+
+        let health = crate::health::HealthStore::open(None);
+        for _ in 0..3 {
+            health.begin_turn("app.outl.examples.hello", crate::limits::TurnKind::Command);
+            health.end_turn(
+                "app.outl.examples.hello",
+                crate::limits::TurnKind::Command,
+                crate::health::Outcome::Stopped { mostly_net: false },
+            );
+        }
+        let mut h = host();
+        h.set_health(health.clone());
+        let report = load_installed(&mut h, &pdir);
+
+        assert!(report.loaded.is_empty(), "{:?}", report.loaded);
+        assert!(report.failed.is_empty());
+        let [(id, line)] = report.paused.as_slice() else {
+            panic!("{:?}", report.paused)
+        };
+        assert_eq!(id, "app.outl.examples.hello");
+        assert!(
+            line.contains("Hello (app.outl.examples.hello) is paused"),
+            "{line}"
+        );
+        assert!(h.commands().is_empty(), "nothing of it is contributed");
+        let actor = outl_core::id::ActorId::new();
+        let mut ws = outl_core::workspace::Workspace::open_in_memory(actor).unwrap();
+        let hlc = outl_core::hlc::HlcGenerator::new(actor);
+        let err = h.run_command(&mut ws, &hlc, id, "hello").unwrap_err();
+        assert!(err.to_string().contains("is paused"), "{err}");
+
+        health.resume(id).unwrap();
+        let mut again = host();
+        again.set_health(health);
+        assert_eq!(load_installed(&mut again, &pdir).loaded, vec![id.clone()]);
+    }
+
+    #[test]
     fn install_then_load_roundtrips() {
         let tmp = tempfile::tempdir().unwrap();
         let src = tmp.path().join("src");
@@ -343,6 +403,47 @@ mod tests {
         let hlc = outl_core::hlc::HlcGenerator::new(actor);
         let run = h.run_command(&mut ws, &hlc, "run.x.reader", "go").unwrap();
         assert_eq!(run.logs, ["corpo"]);
+    }
+
+    #[test]
+    fn a_timer_too_long_to_schedule_rejects_that_plugin_and_the_rest_still_load() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dev = plugins_dir(tmp.path()).join("_dev");
+        for (dir, id, every) in [
+            ("bad", "run.x.bad", "9223372036854775807s"),
+            ("good", "run.x.good", "5m"),
+        ] {
+            let d = dev.join(dir);
+            std::fs::create_dir_all(&d).unwrap();
+            std::fs::write(
+                d.join("plugin.json"),
+                format!(
+                    r#"{{ "id": "{id}", "name": "T {dir}", "version": "1.0.0", "api": "^1.1",
+                        "main": "index.js", "capabilities": ["slash-command", "timer"],
+                        "permissions": [],
+                        "contributes": {{ "commands": [{{ "id": "go", "title": "Go" }}],
+                                          "timers": [{{ "command": "go", "every": "{every}" }}] }} }}"#
+                ),
+            )
+            .unwrap();
+            std::fs::write(d.join("index.js"), BUNDLE).unwrap();
+        }
+
+        let mut h = PluginHost::new(
+            [Capability::SlashCommand, Capability::Timer]
+                .into_iter()
+                .collect(),
+        );
+        let report = load_installed(&mut h, &plugins_dir(tmp.path()));
+
+        assert_eq!(report.loaded, vec!["_dev/good"], "{:?}", report.failed);
+        assert_eq!(report.failed.len(), 1);
+        assert_eq!(report.failed[0].0, "_dev/bad");
+        let err = report.failed[0].1.to_string();
+        assert!(err.contains("T bad (run.x.bad)"), "{err}");
+        assert!(err.contains("timer-every"), "{err}");
+        // The host is up and schedules the plugin that did load.
+        assert!(h.due_timers(std::time::Instant::now()).is_empty());
     }
 
     #[test]

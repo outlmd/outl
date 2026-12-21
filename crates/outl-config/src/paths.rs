@@ -63,6 +63,16 @@ pub fn theme_dir() -> PathBuf {
     config_dir().join("themes")
 }
 
+/// `~/.config/outl/plugin-health/` — what this device remembers about each
+/// plugin that was stopped, crashed or hung (see `outl_plugins::health`).
+///
+/// Per device and never in a workspace: a synced folder would carry a hang on
+/// one machine to every other. The TUI and `outl plugin` share it, so a plugin
+/// the TUI paused is one `outl plugin resume` can resume.
+pub fn plugin_health_dir() -> PathBuf {
+    config_dir().join("plugin-health")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -72,6 +82,11 @@ mod tests {
         let p = config_path();
         let s = p.to_string_lossy();
         assert!(s.ends_with("outl/config.toml"), "got: {s}");
+    }
+
+    #[test]
+    fn plugin_health_lives_under_the_config_dir_not_a_workspace() {
+        assert_eq!(plugin_health_dir(), config_dir().join("plugin-health"));
     }
 
     #[test]

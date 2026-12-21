@@ -163,6 +163,7 @@ export async function navigateDeepLink(
 export function installJournalListeners(deps: JournalListenerDeps): void {
   listenForWorkspaceReady(deps);
   listenForPluginRan(deps);
+  listenForPluginNotice(deps);
   listenForRefProjectionFailed(deps);
   listenForDeepLink(deps);
   listenForFileDrop(deps);
@@ -310,6 +311,27 @@ export function listenForPluginRan(deps: JournalListenerDeps): void {
     .then(keep)
     .catch((error) => {
       console.warn("failed to register plugin-ran listener", error);
+    });
+}
+
+/**
+ * A plugin run that changed nothing still has a line to say: a timer or hook
+ * a limit stopped abandons its writes, so nothing is re-read, and the line
+ * that says why (or the notice a crash left for this launch) comes on its own
+ * event. It lands on the toast, as a command's reply does.
+ */
+export function listenForPluginNotice(deps: JournalListenerDeps): void {
+  const keep = armCleanup();
+  import("@tauri-apps/api/event")
+    .then(({ listen }) =>
+      listen<{ notifications: string[]; errors: string[] }>("plugin-notice", (event) => {
+        for (const note of event.payload.notifications) deps.notify(note);
+        for (const err of event.payload.errors) deps.notify(`plugin: ${err}`);
+      }),
+    )
+    .then(keep)
+    .catch((error) => {
+      console.warn("failed to register plugin-notice listener", error);
     });
 }
 

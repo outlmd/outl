@@ -5,6 +5,8 @@
 //! refusal) are otherwise only reachable through a server that can speak
 //! TLS, which is how they went untested long enough to matter.
 
+use std::time::Duration;
+
 use reqwest::Url;
 
 use crate::permission::NetworkDomain;
@@ -33,6 +35,15 @@ pub(crate) const MAX_TIMEOUT_MS: u64 = 60_000;
 /// Resolve the plugin's requested timeout against the default and the ceiling.
 pub(super) fn clamp_timeout_ms(requested: Option<u64>) -> u64 {
     requested.unwrap_or(DEFAULT_TIMEOUT_MS).min(MAX_TIMEOUT_MS)
+}
+
+/// `timeout_ms` cut to the `left` of the turn, in whole milliseconds, rounded
+/// up. Rounded down, the fetch would end a fraction of a millisecond before the
+/// turn's deadline, and the plugin's very next host call would still find time
+/// left.
+pub(super) fn within_ms(timeout_ms: u64, left: Duration) -> u64 {
+    let whole = u64::try_from(left.as_nanos().div_ceil(1_000_000)).unwrap_or(u64::MAX);
+    timeout_ms.min(whole)
 }
 
 /// Whether the plugin's headers may travel on to this hop.
@@ -143,6 +154,19 @@ mod tests {
 
     fn url(raw: &str) -> Url {
         Url::parse(raw).expect("valid test url")
+    }
+
+    #[test]
+    fn a_fetch_cut_to_the_turn_is_cut_up_to_the_next_millisecond() {
+        assert_eq!(within_ms(8_000, Duration::from_micros(1_500)), 2);
+        assert_eq!(within_ms(8_000, Duration::from_millis(40)), 40);
+        assert_eq!(
+            within_ms(30, Duration::from_millis(40)),
+            30,
+            "never longer than asked"
+        );
+        assert_eq!(within_ms(8_000, Duration::ZERO), 0);
+        assert_eq!(within_ms(8_000, Duration::MAX), 8_000);
     }
 
     #[test]

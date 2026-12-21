@@ -7,7 +7,7 @@ import {
   pluginSetEnabled,
   pluginUninstall,
 } from "@outl/shared/api/commands";
-import { registryInstallBlocked } from "@outl/shared/api/commands-plugins";
+import { pluginResume, registryInstallBlocked } from "@outl/shared/api/commands-plugins";
 import type { RegistryItem } from "@outl/shared/api/types";
 import { PluginSettings } from "@outl/shared/plugins";
 import { appState, setAppState } from "../lib/store";
@@ -95,6 +95,8 @@ export function PluginMarketplace() {
     withBusy(i.id, () => pluginSetEnabled(i.id, !i.enabled));
   const remove = (i: RegistryItem) =>
     withBusy(i.id, () => pluginUninstall(i.id));
+  const resume = (i: RegistryItem) =>
+    withBusy(i.id, () => pluginResume(i.id));
 
   return (
     <Show when={appState.marketplaceOpen}>
@@ -146,6 +148,13 @@ export function PluginMarketplace() {
                       </Show>
                     </div>
                     <p class="mt-0.5 text-chrome opacity-70">{i.description}</p>
+                    <Show when={i.paused}>
+                      {(line) => (
+                        <p class="mt-1 text-chrome-secondary text-(--color-outl-destructive)">
+                          {line()}
+                        </p>
+                      )}
+                    </Show>
                     <Show when={registryInstallBlocked(i)}>
                       {(reason) => (
                         <p class="mt-1 text-chrome-tertiary opacity-60">
@@ -183,6 +192,16 @@ export function PluginMarketplace() {
                         </button>
                       }
                     >
+                      <Show when={i.paused}>
+                        <button
+                          type="button"
+                          disabled={busyId() === i.id}
+                          onClick={() => void resume(i)}
+                          class="rounded bg-(--color-outl-accent) px-2 py-1 text-chrome-secondary font-medium text-(--color-outl-accent-fg) hover:opacity-90 disabled:opacity-50"
+                        >
+                          Resume
+                        </button>
+                      </Show>
                       <button
                         type="button"
                         onClick={() => toggleSettings(i.id)}

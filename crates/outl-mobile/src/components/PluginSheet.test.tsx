@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { invoke } from "@tauri-apps/api/core";
 
-vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => []) }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => []), isTauri: () => false }));
 
 import { PluginSheet } from "./PluginSheet";
 
@@ -79,5 +79,34 @@ describe("PluginSheet marketplace", () => {
     expect(install!.disabled).toBe(true);
     expect(document.body.textContent).toContain("Needs a newer outl");
     expect(document.body.textContent).toContain("unknown capability page-view");
+  });
+
+  it("shows a paused plugin with what happened and a Resume that lifts it", async () => {
+    const row = {
+      id: "app.outl.demo",
+      name: "Demo",
+      description: "Demo",
+      author: null,
+      category: null,
+      capabilities: [],
+      permissions: [],
+      latest: "1.0.0",
+      installed: true,
+      enabled: true,
+      compatible: true,
+      incompatible_reason: null,
+      paused: "Demo (app.outl.demo) is paused: it was stopped 3 times in a row. Resume it in Settings, Plugins.",
+    };
+    const calls: string[] = [];
+    vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+      calls.push(cmd);
+      return cmd === "plugin_registry_list" ? [row] : [];
+    });
+    mount();
+    await vi.waitFor(() => expect(document.body.textContent).toContain("is paused"));
+    const resume = [...document.querySelectorAll("button")].find((b) => b.textContent === "Resume");
+    expect(resume).toBeDefined();
+    resume!.click();
+    await vi.waitFor(() => expect(calls).toContain("plugin_resume"));
   });
 });

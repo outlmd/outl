@@ -284,6 +284,9 @@ pub struct MarketplaceItem {
     pub compatible: bool,
     /// Why not, when `compatible` is false (`null` otherwise).
     pub incompatible_reason: Option<String>,
+    /// The line to show when this device paused the plugin for being stopped or
+    /// crashing over and over (`null` otherwise). The client offers Resume.
+    pub paused: Option<String>,
 }
 
 /// Marketplace rows for a workspace: fetch the official index, then mark each
@@ -313,6 +316,7 @@ pub fn marketplace_list(
             MarketplaceItem {
                 compatible: incompatible_reason.is_none(),
                 incompatible_reason,
+                paused: None,
                 installed: entry.is_some(),
                 enabled: entry.map(|x| x.enabled).unwrap_or(false),
                 id: e.id,

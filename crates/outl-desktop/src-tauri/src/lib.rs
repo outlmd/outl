@@ -400,6 +400,7 @@ pub fn run() {
             plugin_install_official,
             plugin_set_enabled,
             plugin_uninstall,
+            plugin_resume,
             // Plugin settings (config + secrets)
             plugin_settings_describe,
             plugin_config_set,
@@ -424,6 +425,14 @@ pub fn run() {
             if let tauri::RunEvent::Opened { urls } = &event {
                 for url in urls {
                     crate::open_with::route(app, url.as_str());
+                }
+            }
+            // A quit on purpose is not a crash: a plugin turn that ends with
+            // the app must not count against the plugin at the next launch.
+            if let tauri::RunEvent::Exit = &event {
+                use tauri::Manager;
+                if let Some(plugins) = app.try_state::<crate::plugin_service::PluginService>() {
+                    plugins.shutdown();
                 }
             }
             let _ = (app, event);

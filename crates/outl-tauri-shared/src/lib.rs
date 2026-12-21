@@ -64,7 +64,8 @@ pub use first_paint::{Expedite, FirstPaintGate};
 pub use host::{AppHost, StorageRootProvider};
 pub use page_preview::PAGE_PREVIEW_EVENT;
 pub use plugin_service::{
-    app_run_notifier, PluginClock, PluginRunNotifier, PluginService, PLUGIN_RAN_EVENT,
+    app_run_notifier, PluginClock, PluginLimits, PluginNotice, PluginRunNotifier, PluginService,
+    WaitPolicy, PLUGIN_NOTICE_EVENT, PLUGIN_RAN_EVENT,
 };
 pub use projection::ProjectionWriter;
 pub use state::{

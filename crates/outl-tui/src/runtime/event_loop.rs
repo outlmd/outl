@@ -46,6 +46,9 @@ pub(super) fn event_loop(
         shared_workspace,
         icon_style,
     )?;
+    // Every way out of the loop below is a quit on purpose: a plugin turn that
+    // ends with the process is not a crash. Not on a panic, which is one.
+    let _quit = QuitGuard(app.plugin_health.clone());
     // Backlinks direction (issue #142): the workspace's value, else the
     // config default. Render-path only, so setting it post-construction
     // keeps it out of `App::new`'s already-long signature.
@@ -243,5 +246,53 @@ pub(super) fn event_loop(
         // the workspace re-projects `.md` and reparses inside
         // `run_plugin_op_hooks`.
         app.run_plugin_op_hooks();
+    }
+}
+
+/// Clears the plugins' turn markers when the TUI exits normally.
+struct QuitGuard(outl_plugins::health::HealthStore);
+
+impl Drop for QuitGuard {
+    fn drop(&mut self) {
+        if !std::thread::panicking() {
+            self.0.shutdown();
+        }
+    }
+}
+
+#[cfg(test)]
+mod quit_guard_tests {
+    use super::QuitGuard;
+    use outl_plugins::health::HealthStore;
+    use outl_plugins::limits::TurnKind;
+
+    const ID: &str = "run.x.demo";
+
+    /// What the next launch makes of whatever marker the last run left.
+    fn notices_after(dir: &std::path::Path) -> usize {
+        let next = HealthStore::open(Some(dir.to_path_buf()));
+        next.startup_scan();
+        next.take_notices().len()
+    }
+
+    #[test]
+    fn leaving_normally_leaves_no_marker_for_the_next_launch_to_count() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = HealthStore::open_terminal(Some(tmp.path().to_path_buf()));
+        store.begin_turn(ID, TurnKind::Command); // a sync still running at `q`
+
+        drop(QuitGuard(store));
+
+        assert_eq!(notices_after(tmp.path()), 0, "a quit is not a crash");
+    }
+
+    #[test]
+    fn a_marker_nobody_cleared_is_a_crash_the_next_launch_reports() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = HealthStore::open_terminal(Some(tmp.path().to_path_buf()));
+        store.begin_turn(ID, TurnKind::Command);
+        drop(store); // the terminal was killed: no guard ran
+
+        assert_eq!(notices_after(tmp.path()), 1);
     }
 }

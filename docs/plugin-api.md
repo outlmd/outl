@@ -104,7 +104,7 @@ Anything not listed here is **not** part of API 1.0, even if a capability string
 
 > **Gas: the engine can't be wedged by a runaway plugin.**
 > Boa runs under `RuntimeLimits` — a loop-iteration cap (~20M), a recursion cap (~2000), and a stack-depth cap.
-> An infinite loop or unbounded recursion surfaces as a JS error, not a hung thread.
+> An infinite loop or unbounded recursion ends the turn, which counts as a stop ([Limits](#limits)). A plugin cannot catch it.
 > This is cooperative gas against a misbehaving plugin, not a wall-clock timeout.
 
 ---
@@ -180,7 +180,7 @@ It's validated against [`plugin-v1.json`](schemas/plugin-v1.json) at install and
 | `description` | — | One line, shown in lists and search. |
 | `icon` | — | Path to an icon inside the plugin folder. |
 | `contributes.commands[]` | — | `{ id, title }`: what the slash menu, palette and mobile sheet list. Needs the `slash-command` capability, or the command is not listed. |
-| `contributes.keybindings[]` | — | `{ command, key, when? }`: default chord for a command. `key` is `Ctrl+Shift+A` or a two-chord sequence `Ctrl+G A` (three or more parts are skipped). `when` is `tui`, `desktop` or `mobile`. Needs the `keybinding` capability. |
+| `contributes.keybindings[]` | — | `{ command, key, when? }`: default chord for a command. `key` is `Ctrl+Shift+A` or a two-chord sequence `Ctrl+G A` (three or more parts are skipped). A chord needs `Ctrl`, `Alt` or `Meta`, or is one of `F1` to `F12`: a bare letter would steal typing, so it is skipped. `when` is `tui`, `desktop` or `mobile`. Needs the `keybinding` capability. |
 | `contributes.toolbar[]` | — | `{ command, icon, title?, when? }`: a chrome button. `icon` is a short glyph or emoji, `title` the tooltip, `when` is `desktop` or `mobile`. Needs the `toolbar-button` capability. |
 | `contributes.transformers[]` | — | `{ lang, kind? }`: a code-fence language the plugin renders, `kind` is `"text"` (default) or `"rich"`. Clients only call plugins that declare the language here, so `ctx.content.register` alone is not enough. Needs `content-transformer:text` or `:rich` to match. |
 | `contributes.pageViews[]` | — | `{ pageType }`: a `type::` value whose pages the plugin renders as a view (API 1.1). Needs the `page-view` capability, and `pageType` must be non-empty and unique, compared case-insensitively. |
@@ -200,7 +200,7 @@ Validation at install and on every load, with the error you get:
 | capabilities and permissions are known strings, `network:*` is not allowed | `unknown permission`, `network:* is not allowed` |
 | `contributes.pageViews` needs the `page-view` capability, and each `pageType` is non-empty and unique | `invalid manifest: ` + ``contributes.pageViews` requires the `page-view` capability``, `pageViews: empty`, `pageViews: duplicate` |
 | `contributes.bootstrap` and `contributes.timers` need their capability, name a declared command, and list each command once | `invalid manifest: ` + ``contributes.bootstrap` requires the `bootstrap` capability``, ``contributes.timers` requires the `timer` capability``, `bootstrap references unknown command`, `timers references unknown command`, `bootstrap: duplicate command`, `timers: duplicate command` |
-| a timer's `every` matches `^[1-9][0-9]*[smh]$` and is at least 60 seconds | `invalid manifest: timers: `every` ... is not a duration like 30s, 5m or 1h`, `timers: `every` must be at least 1m` (`30s` parses, then fails the minimum) |
+| a timer's `every` matches `^[1-9][0-9]*[smh]$` and is between 60 seconds and 7 days | `invalid manifest: timers: `every` ... is not a duration like 30s, 5m or 1h`, `timers: `every` must be at least 1m` (`30s` parses, then fails the minimum), and `Name (id): timer `every` is `...`. Limit timer-every=...` above 7 days |
 
 > **The shipped schema and the loader disagree about metadata.**
 > [`plugin-v1.json`](schemas/plugin-v1.json) groups `author`, `license` and friends under a `metadata` object, and the loader reads them from the top level.
@@ -248,7 +248,7 @@ It does not schedule anything itself: it **declares** a command, and the host ru
 - **A timer** runs the command every `every`.
   The first run is one interval after the load, never together with bootstrap.
   After a run the next one is a full interval away, so a gap (a sleeping laptop, a phone in the background) gives one run, not a burst.
-- The grammar is `<n>s`, `<n>m` or `<n>h` with `n` of at least 1, and the minimum is 60 seconds.
+- The grammar is `<n>s`, `<n>m` or `<n>h` with `n` of at least 1. The interval is at least 60 seconds and at most 7 days.
 - The command is an ordinary command: the handler gets `undefined` as `args`, runs under the same permissions and writes through the same turn as a palette run.
 - **A background run is quiet.**
   It never shows a toast, and a failure goes to the log only. The TUI is the exception: it shows `notify` toasts and one failure toast per failing command.
@@ -261,6 +261,64 @@ It does not schedule anything itself: it **declares** a command, and the host ru
   See [Plugins → Capabilities per client](plugins.md#capabilities-per-client) and [RFC 0753](rfcs/0753-plugin-timers-and-bootstrap.md).
 
 Make the command idempotent: it can run on a start, a timer and a click, and a client that lacks the capability runs it only on the click.
+
+### Limits
+
+Every turn of a plugin has a time budget: 15 s for `activate`, 120 s for a command, a timer run or a bootstrap, 30 s for a hook or a view.
+The clock is read on every host call (`ctx.*`), between promise jobs and when the turn returns, and one turn may run at most 100,000 promise jobs.
+A turn that returns after its deadline is stopped like one a host call cut short: nothing it wrote is applied, even when no host call came after the deadline.
+A fetch is cut to the time the turn has left, and `ctx.storage` writes get a short grace (`STORAGE_GRACE`, a quarter of a second) past the deadline, so the closing save of a sync that spent its whole budget on the network is written whole instead of in part.
+Time spent in `ctx.net.fetch` or `ctx.secrets.get` (the keychain can wait for you to answer a prompt) is time spent waiting, not working.
+
+When a turn passes a limit it is discarded as a whole: no intent is applied, `ctx.storage` keeps what it had written, and the user sees one line, `Name (id): ... Limit turn-time=30 s. This run was discarded, nothing was written.`
+A plugin that uses `ctx.writes` finds every write of that turn as `abandoned` with the same text.
+A plugin that catches the error and keeps calling the host is stopped again by its next call.
+
+Boa has no interrupt, so a stretch of pure JavaScript that makes no host call cannot be cut: a long `filter` inside a `some`, a regex that backtracks forever, a huge `repeat`.
+Keep such loops short or do the work in pieces.
+An endless loop is cut after about 20 million iterations, but when it comes after an `await` Boa does not tell the host, so that run counts as clean and what it wrote before is applied.
+outl does not vendor Boa, so these stay uninterruptible for now: the host can only report a hang (as a crash on the record) and pause the plugin afterwards.
+A plugin whose engine panics is switched off until outl restarts, and the other plugins keep running.
+The values live in `crates/outl-plugins/src/limits.rs`.
+
+On desktop and mobile one thread runs every plugin, so a call to a plugin can be held up, and the host tells two cases apart.
+A plugin that is mid-turn and inside its budget is **busy**: a menu or a page view waits about 2 s behind it, a command the user ran about 5 s, and then the caller gets a message that names the running plugin.
+That request is cancelled, so it never runs later.
+A plugin whose current turn is past its budget plus `STUCK_SLACK` (10 s) is **stuck** (only a pure-CPU stretch can do that, see above): every call is answered at once with `Name (id) stopped responding`, and the plugin works again as soon as the turn ends.
+Waiting in line behind a healthy plugin is never held against the one waiting.
+A turn that ends late is stopped when it ends, so what it wrote is discarded, and a hang counts as one stop on top of the crash it was called.
+The waits, the slack and the poll interval are `STUCK_SLACK`, `QUICK_WAIT`, `RUN_WAIT` and `WAIT_POLL` in `limits.rs`.
+
+#### A plugin that keeps failing is paused
+
+outl keeps a small record per device (never in the workspace, so a hang on your laptop does not pause the plugin on your phone) and counts two things.
+
+- **Stops.**
+  A turn that goes past its time budget is a stop, and so is one that ends in an endless loop or endless recursion.
+  Three stops in a row of the same kind of turn (a command, a hook, a timer, a view, the bootstrap, `activate`) pause the plugin, and each stop message says where it stands: `Stopped 2 of 3 times in a row: after 3 it is paused.`
+  A turn of that kind that ends cleanly starts the count over, and a command that works does not hide a hook that keeps being stopped.
+- **Crashes.**
+  A panic in the engine, a turn that hung past its budget plus 10 s, and a turn the app was in the middle of when it died each count as one crash.
+  Two crashes of the same kind with no clean turn of that kind between them pause the plugin.
+  On the launch after the first crash, outl says which plugin was running when the app ended.
+  Quitting normally never counts, and neither does the mobile app going to the background: a turn the system froze there is marked suspended, and it counts only if it is still unfinished when the app comes back.
+
+Waiting on the network is not misbehaving.
+A fetch that fails or times out is never a stop.
+When a turn is stopped and most of its time went into `ctx.net.fetch`, the run still ends and you are told it spent the time waiting on the network, but it does not count as a stop.
+A plugin cannot hide behind the network for ever: each such run held the one plugin thread for a whole budget, so `SPARED_STOPS_TO_PAUSE` (10) of them in a row, with no clean turn of that kind between, pause it too.
+A run that cannot finish inside the time limit is discarded every time, so a sync that needs longer than its budget on a slow link has to do its work in pieces.
+A turn the mobile app was backgrounded through is never held against the plugin: the clock kept running while the process was frozen.
+
+A paused plugin is not loaded and runs no command, hook, timer or bootstrap.
+It stays in the plugin list with what happened and a **Resume** button (Settings, Plugins, on desktop and mobile).
+In the terminal, run `outl plugin resume <id>`; `outl plugin list` shows which ones are paused.
+The apps and the terminal keep separate records, so each client's messages tell you only the way that works there.
+If Resume cannot reload the plugin because another plugin is running, the plugin stays paused and Resume is still there.
+After a hang, Resume asks you to restart outl first, because the thread that hung is still running.
+Installing a plugin again, or uninstalling it, forgets its stops, its crashes and its pause: a new version starts fresh.
+The record lives in `plugin-health/<id>.json` under the app data dir (desktop and mobile) or `~/.config/outl` (TUI and CLI); the CLI reads and clears it but never counts turns.
+A stopped run that changed nothing (a timer, a bootstrap run, a hook) reaches the desktop and mobile apps as a `plugin-notice` event and shows on the same toast as a command's reply.
 
 ### `permissions[]`
 
@@ -367,7 +425,7 @@ The typed signatures live in `@outl/plugin-sdk`; the runtime ships the subset be
 | `ctx.sync` | `register({ push(opsJsonl), pull() → jsonl \| null })` — register a sync transport (core live; client polling is roadmap) | capability `sync-transport` |
 | `ctx.log` | `info(m)` / `warn(m)` / `error(m)` | — |
 | `ctx.ui` | `notify(m)` | — |
-| `ctx.ui` | `render(html)` — run author-written HTML/JS in a sandboxed iframe overlay (GUI only) | capability `ui-render` |
+| `ctx.ui` | `render(html)` — run author-written HTML/JS in a sandboxed iframe overlay (GUI only; at most 3 overlays are open at once, see [The bridge](#the-bridge)) | capability `ui-render` |
 
 `Block` is `{ id, text, parent, todo?, page, props? }` — `text` has the task prefix stripped, `todo` is `"TODO" \| "DOING" \| "DONE"` or absent, and `parent` is the parent block id or `null` for a top-level child of the page (use it to reconstruct hierarchy from a `query`).
 Branch on the state you care about and treat the rest as unfinished, rather than assuming `todo !== "DONE"` means `"TODO"`: a plugin written against two states counts every started block as neither.
@@ -508,6 +566,11 @@ Inline script, inline style and `data:` images work; `fetch`, XHR, WebSocket and
 If the document navigates away (a `location` assignment, a meta refresh, a link, a `location.reload()`), the client puts the original view back once.
 If it does it again, the client replaces the view with a short notice.
 CSP cannot block `RTCPeerConnection`, so do not put anything in the document you would not show a site you link to.
+
+Plugin overlays (`ctx.ui.render`) and rich fences (`content-transformer:rich`) carry the same policy.
+A script, image, font or `fetch` from a remote host inside an overlay or a rich fence stops working: that was a way around the `network:` permission, because the request never went through `ctx.net`.
+Inline them or fetch the data in the plugin with `ctx.net.fetch` and pass it into the document.
+At most 3 overlays are open at once; opening a fourth closes the oldest.
 It asks the host to do something by posting one message to its parent:
 
 ```js

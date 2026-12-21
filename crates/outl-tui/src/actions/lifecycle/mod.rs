@@ -128,6 +128,7 @@ impl App {
             exec_registry: RuntimeRegistry::with_builtins(),
             command_registry: CommandRegistry::with_builtins(),
             plugin_host: None,
+            plugin_health: plugin_health_store(),
             bootstrap_done: false,
             failing_background_commands: std::collections::HashSet::new(),
             collapsed: std::collections::HashSet::new(),
@@ -221,4 +222,14 @@ impl App {
 /// parent module so each submodule can `use super::file_mtime`.
 pub(super) fn file_mtime(path: &Path) -> Option<std::time::SystemTime> {
     std::fs::metadata(path).ok().and_then(|m| m.modified().ok())
+}
+
+/// The device's plugin record: on disk for a real run, in memory under test so
+/// no test reads or writes the developer's config directory. A marker the last
+/// process left is settled here, once per process.
+fn plugin_health_store() -> outl_plugins::health::HealthStore {
+    let dir = (!cfg!(test)).then(outl_config::plugin_health_dir);
+    let store = outl_plugins::health::HealthStore::open_terminal(dir);
+    store.startup_scan();
+    store
 }

@@ -6,9 +6,7 @@
 
 use std::time::{Duration, Instant};
 
-/// Shortest interval a timer may declare. Guards the user's network quota and
-/// battery from a plugin that polls every second.
-pub const MIN_TIMER_INTERVAL: Duration = Duration::from_secs(60);
+pub use crate::limits::MIN_TIMER_INTERVAL;
 
 /// Parse a timer `every` string (`90s`, `5m`, `1h`).
 ///
@@ -29,6 +27,16 @@ pub fn parse_every(s: &str) -> Result<Duration, String> {
     }
     let n: u64 = digits.parse().map_err(|_| bad())?;
     n.checked_mul(unit).map(Duration::from_secs).ok_or_else(bad)
+}
+
+/// `now + every`, which cannot panic: a manifest is held to
+/// [`MAX_TIMER_INTERVAL`](crate::limits::MAX_TIMER_INTERVAL), but a spec built
+/// by hand is not, and `Instant + Duration` panics when it overflows. An
+/// interval too long to add is the longest one a manifest could have asked for.
+fn after(now: Instant, every: Duration) -> Instant {
+    now.checked_add(every)
+        .or_else(|| now.checked_add(crate::limits::MAX_TIMER_INTERVAL))
+        .unwrap_or(now)
 }
 
 /// One timer a plugin declared, resolved to a duration.
@@ -61,7 +69,7 @@ impl TimerSchedule {
         let entries = specs
             .into_iter()
             .map(|spec| Entry {
-                next_due: now + spec.every,
+                next_due: after(now, spec.every),
                 spec,
             })
             .collect();
@@ -74,7 +82,7 @@ impl TimerSchedule {
         let mut out = Vec::new();
         for e in &mut self.entries {
             if e.next_due <= now {
-                e.next_due = now + e.spec.every;
+                e.next_due = after(now, e.spec.every);
                 out.push((e.spec.plugin_id.clone(), e.spec.command_id.clone()));
             }
         }
@@ -97,6 +105,17 @@ mod tests {
             command_id: cmd.into(),
             every: Duration::from_secs(secs),
         }
+    }
+
+    #[test]
+    fn an_interval_too_long_to_add_does_not_panic_the_schedule() {
+        // A manifest cannot ask for this (it is held to a week), but a spec
+        // built by hand can, and `Instant + Duration` panics on overflow.
+        let now = Instant::now();
+        let mut s = TimerSchedule::new(vec![spec("p", "c", u64::MAX)], now);
+        assert!(s.next_due().is_some());
+        assert!(s.due(now).is_empty());
+        let _ = s.due(now + Duration::from_secs(60));
     }
 
     #[test]

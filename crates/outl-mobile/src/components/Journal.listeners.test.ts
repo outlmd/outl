@@ -6,6 +6,7 @@ import { createRoot } from "solid-js";
 import {
   listenForDeepLink,
   listenForFileDrop,
+  listenForPluginNotice,
   listenForPluginRan,
   listenForRefProjectionFailed,
   listenForWorkspaceReady,
@@ -367,6 +368,24 @@ describe("plugin-ran", () => {
   });
 });
 
+describe("plugin-notice", () => {
+  it("tells the user what a plugin run that changed nothing has to say", async () => {
+    const { deps, calls } = harness();
+    createRoot(() => listenForPluginNotice(deps));
+    gate.release();
+    await vi.waitFor(() => expect(bus.handlers.has("plugin-notice")).toBe(true));
+
+    await emit("plugin-notice", {
+      notifications: ["synced"],
+      errors: ["Todoist (run.x): the timer run was stopped"],
+    });
+
+    expect(calls.notify).toHaveBeenCalledWith("synced");
+    expect(calls.notify).toHaveBeenCalledWith("plugin: Todoist (run.x): the timer run was stopped");
+    expect(calls.pullAndReload).not.toHaveBeenCalled();
+  });
+});
+
 describe("projection-write-failed", () => {
   const notice = { lines: ["a line the log never saw"] };
 
@@ -511,7 +530,7 @@ describe("installJournalListeners", () => {
     const exported = [
       ...listeners.matchAll(/export function (listenFor\w+)\(/g),
     ].map((m) => m[1]!);
-    expect(exported.length, "every listener this module exports").toBe(5);
+    expect(exported.length, "every listener this module exports").toBe(6);
     for (const fn of exported) {
       expect(
         body,

@@ -157,8 +157,8 @@ impl PluginHost {
     /// after each fresh host load.
     pub fn bootstrap_commands(&self) -> Vec<(String, String)> {
         let mut out = Vec::new();
-        for p in &self.plugins {
-            if !p.has(Capability::Bootstrap) {
+        for (i, p) in self.plugins.iter().enumerate() {
+            if !p.has(Capability::Bootstrap) || self.is_paused(i) {
                 continue;
             }
             for id in &p.manifest.contributes.bootstrap {
@@ -197,7 +197,12 @@ impl PluginHost {
         if self.schedule.is_none() {
             self.schedule = Some(TimerSchedule::new(self.timers(), now));
         }
-        self.schedule.as_mut().map_or_else(Vec::new, |s| s.due(now))
+        let due = self.schedule.as_mut().map_or_else(Vec::new, |s| s.due(now));
+        // A plugin paused since the schedule was built keeps its place in it
+        // (resume picks it up again) but runs nothing.
+        due.into_iter()
+            .filter(|(plugin, _)| self.paused(plugin).is_none())
+            .collect()
     }
 
     /// Earliest instant a timer is due, so a client can sleep exactly that

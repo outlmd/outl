@@ -15,6 +15,7 @@ use std::rc::Rc;
 
 use serde_json::Value;
 
+use crate::limits::{LimitHit, TurnKind};
 use crate::model::{LogOpView, ReadModel, TurnOutput};
 use crate::permission::NetGrant;
 use crate::secrets::SecretStore;
@@ -31,6 +32,19 @@ pub enum EngineError {
     /// Serializing to / from the JS boundary failed.
     #[error("host bridge: {0}")]
     Bridge(String),
+    /// The turn reached a hard limit and was stopped (see [`crate::limits`]).
+    /// Turns that return a [`TurnOutput`] report it there instead, so the
+    /// writes the plugin asked for can still be recorded.
+    #[error("plugin stopped: {0}")]
+    Limit(LimitHit),
+    /// The plugin is paused on this device, so the turn did not start. The
+    /// text is the whole message.
+    #[error("{0}")]
+    Paused(String),
+    /// The engine panicked. It is dropped, and every later call answers with
+    /// this again: one plugin's crash must not take the others down.
+    #[error("plugin crashed: {0}")]
+    Crashed(String),
 }
 
 /// A JS engine able to load a plugin and run its commands / op hooks.
@@ -118,6 +132,28 @@ pub trait PluginEngine {
     /// when the plugin lacks `read-page` (the read then throws). Called before
     /// each turn, like `set_storage`. An engine without assets ignores it.
     fn set_assets_root(&mut self, _root: Option<PathBuf>) {}
+
+    /// Replace the time budget of turns of `kind`. A test hook: production
+    /// budgets are [`crate::limits::budget`]. An engine without a clock ignores it.
+    fn set_turn_budget(&mut self, _kind: TurnKind, _budget: std::time::Duration) {}
+
+    /// How long the turn that ran last spent inside `ctx.net.fetch`. A turn
+    /// stopped by its budget that spent most of it here is the network's
+    /// doing, not the plugin's. An engine that cannot tell says zero.
+    fn net_wait(&self) -> std::time::Duration {
+        std::time::Duration::ZERO
+    }
+
+    /// Bracket every turn of this plugin in the device's health record, and
+    /// refuse the turns of a plugin that is paused. An engine that is not
+    /// wrapped by `Contained` ignores it.
+    fn set_health(&mut self, _link: crate::health::HealthLink) {}
+
+    /// Publish every turn of this plugin to `watch`, under the name `plugin`
+    /// (`"{name} ({id})"`). A client that waits on the plugin thread reads it to
+    /// tell a busy plugin from a stuck one. An engine that cannot say when its
+    /// JS runs ignores it.
+    fn watch_turns(&mut self, _watch: crate::watch::TurnWatch, _plugin: String) {}
 
     /// The plugin's rejected writes (`ctx.writes.rejected()`) as a JSON array,
     /// for the next turn. Called before each turn, like `set_storage`; an

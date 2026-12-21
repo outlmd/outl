@@ -12,7 +12,7 @@ use boa_engine::{js_string, Context, JsValue, NativeFunction};
 use crate::model::{clip, MAX_LEDGER_FIELD_CHARS};
 use crate::runtime::EngineError;
 
-use super::{arg_string, reg, EngineShared};
+use super::{arg_string, guard, reg, EngineShared};
 
 /// Register `__outl_writes_tag`, `__outl_writes_rejected` and
 /// `__outl_writes_ack` (the prelude wraps them as `ctx.writes`).
@@ -27,6 +27,7 @@ pub(super) fn register(
     let tag_shared = shared.clone();
     let tag_fn = unsafe {
         NativeFunction::from_closure(move |_, args, ctx| {
+            guard(&tag_shared)?;
             let label: Option<String> =
                 serde_json::from_str(&arg_string(args, ctx)).unwrap_or(None);
             let mut s = tag_shared.borrow_mut();
@@ -40,6 +41,7 @@ pub(super) fn register(
     let rejected_shared = shared.clone();
     let rejected_fn = unsafe {
         NativeFunction::from_closure(move |_, _args, _ctx| {
+            guard(&rejected_shared)?;
             let mut s = rejected_shared.borrow_mut();
             s.out.writes_used = true;
             // The list is stable within a turn, so the prelude keeps what the
@@ -62,6 +64,7 @@ pub(super) fn register(
     let ack_shared = shared.clone();
     let ack_fn = unsafe {
         NativeFunction::from_closure(move |_, args, ctx| {
+            guard(&ack_shared)?;
             let raw = arg_string(args, ctx);
             let mut s = ack_shared.borrow_mut();
             s.out.writes_used = true;

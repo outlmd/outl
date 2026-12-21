@@ -24,8 +24,9 @@ use std::sync::Arc;
 
 use outl_core::hlc::HlcGenerator;
 use outl_core::workspace::Workspace;
+use outl_plugins::health::HealthStore;
 use outl_plugins::{Capability, ClientCapabilities};
-use outl_tauri_shared::{app_run_notifier, PLUGIN_RAN_EVENT};
+use outl_tauri_shared::{app_run_notifier, PluginLimits, PLUGIN_RAN_EVENT};
 use parking_lot::Mutex;
 
 use crate::state::AppState;
@@ -85,15 +86,32 @@ pub(crate) fn spawn_plugin_service_for_app(
     hlc: HlcGenerator,
     app: tauri::AppHandle,
 ) -> PluginService {
-    PluginService::spawn_with(
+    PluginService::spawn_limited(
         CLIENT,
         client_capabilities,
         workspace,
         storage_root,
         hlc,
-        app_run_notifier::<AppState>(app, PLUGIN_RAN_EVENT),
+        app_run_notifier::<AppState>(app.clone(), PLUGIN_RAN_EVENT),
         Arc::new(std::time::Instant::now),
+        plugin_limits(&app),
     )
+}
+
+/// What this device remembers about each plugin's stops and crashes lives in
+/// the app data directory, never in the workspace: a hang on one device must
+/// not pause the plugin on the others.
+fn plugin_limits(app: &tauri::AppHandle) -> PluginLimits {
+    use tauri::Manager;
+    PluginLimits {
+        health: HealthStore::open(
+            app.path()
+                .app_data_dir()
+                .ok()
+                .map(|dir| dir.join("plugin-health")),
+        ),
+        ..PluginLimits::default()
+    }
 }
 
 /// [`spawn_plugin_service_for_app`] without a Tauri app: no refresh, the

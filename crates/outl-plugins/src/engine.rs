@@ -19,22 +19,33 @@
 #![allow(unsafe_code)]
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
-use boa_engine::{js_string, Context, JsValue, NativeFunction, Source};
+use boa_engine::{js_string, Context, JsError, JsValue, NativeFunction, Source};
 use serde_json::Value;
 
 use outl_md::search::SearchQuery;
 
 use crate::block_query::block_matches;
+use crate::limits::{self, LimitHit, Meter, TurnKind};
 use crate::model::{
     HostIntent, LogOpView, MalformedWrite, ReadModel, TurnOutput, MAX_LEDGER_ENTRIES,
 };
 use crate::runtime::{EngineError, PluginEngine};
 use crate::secrets::SecretStore;
 
+mod clock;
+mod jobs;
+#[cfg(test)]
+mod limits_tests;
+#[cfg(test)]
+mod runtime_limits_tests;
 mod writes;
+
+use clock::{guard, guard_save, limit_error, ActiveTurn};
 
 /// State the native bridge functions read and write. Lives behind an `Rc<
 /// RefCell<>>` shared between the `Context` closures and the engine.
@@ -70,40 +81,68 @@ struct EngineShared {
     rejected_next: Rc<str>,
     /// How many times this turn copied the ledger into JS (see `engine::writes`).
     rejected_reads: u32,
+    /// The turn in progress: its kind and when it must end.
+    turn: Option<ActiveTurn>,
+    /// Budget overrides by kind, for tests (see [`PluginEngine::set_turn_budget`]).
+    budgets: HashMap<TurnKind, Duration>,
+    /// What this turn has used up.
+    meter: Meter,
+    /// How long this turn has waited on the host or the network: inside
+    /// `ctx.net.fetch` and `ctx.secrets.get`.
+    net_wait: Duration,
+    /// The hard limit this turn reached. Sticky until the next turn starts, so
+    /// a plugin that catches the error and keeps calling the host is stopped
+    /// again by its next call.
+    hit: Option<LimitHit>,
 }
 
 /// A plugin engine backed by Boa.
 pub struct BoaEngine {
     context: Context,
     shared: Rc<RefCell<EngineShared>>,
+    /// Promise jobs a turn queued and did not run.
+    jobs: Rc<jobs::BudgetedJobs>,
 }
 
 impl BoaEngine {
     /// Create an engine with the bridge natives and prelude installed.
     pub fn new() -> Result<Self, EngineError> {
-        let mut context = Context::default();
+        let shared = Rc::new(RefCell::new(EngineShared::default()));
+        let jobs = Rc::new(jobs::BudgetedJobs::new(shared.clone()));
+        let mut context = Context::builder()
+            .job_executor(jobs.clone())
+            .build()
+            .map_err(|e| EngineError::Bridge(format!("context: {e}")))?;
 
         // Gas: cap loop iterations, recursion, and stack so a runaway plugin
         // (infinite loop, unbounded recursion) is interrupted with a JS error
-        // instead of hanging the thread. Boa enforces these cooperatively.
-        let limits = context.runtime_limits_mut();
-        limits.set_loop_iteration_limit(20_000_000);
-        limits.set_recursion_limit(2_000);
-        limits.set_stack_size_limit(16 * 1024);
-
-        let shared = Rc::new(RefCell::new(EngineShared::default()));
+        // instead of hanging the thread. Boa enforces these cooperatively; the
+        // clock is `EngineShared::check`, read by every host call and between
+        // promise jobs.
+        let gas = context.runtime_limits_mut();
+        gas.set_loop_iteration_limit(limits::LOOP_ITERATIONS_PER_FRAME);
+        gas.set_recursion_limit(limits::RECURSION_DEPTH);
+        gas.set_stack_size_limit(limits::VM_STACK_SLOTS);
 
         register_natives(&mut context, &shared)?;
         context
             .eval(Source::from_bytes(PRELUDE))
             .map_err(|e| EngineError::Bridge(format!("prelude: {e}")))?;
 
-        Ok(Self { context, shared })
+        Ok(Self {
+            context,
+            shared,
+            jobs,
+        })
     }
 
     /// Set the per-turn read model + config, clearing last turn's output.
-    fn begin_turn(&mut self, read_model: &ReadModel, config: &Value) {
+    fn begin_turn(&mut self, kind: TurnKind, read_model: &ReadModel, config: &Value) {
+        // A turn that threw, or ended without draining, leaves jobs behind;
+        // they belong to that turn, not to this one's clock and read model.
+        self.jobs.clear();
         let mut s = self.shared.borrow_mut();
+        s.start_turn(kind);
         s.read_model = read_model.clone();
         s.config = config.clone();
         s.out = TurnOutput::default();
@@ -116,11 +155,55 @@ impl BoaEngine {
     fn eval_and_drain(&mut self, js: &str) -> Result<(), EngineError> {
         self.context
             .eval(Source::from_bytes(js))
-            .map_err(|e| EngineError::Script(e.to_string()))?;
+            .map_err(|e| self.script_error(&e))?;
         // Async command/hook bodies park their continuation on the job queue;
         // run it so the intents actually get emitted before we read them back.
+        // An error here is a rejected promise nobody awaited, except when the
+        // turn ran out of budget, which `end_turn` reads from `hit`.
         let _ = self.context.run_jobs();
         Ok(())
+    }
+
+    /// An error the JS ended with, noted as a stop when it is one of Boa's caps.
+    fn script_error(&self, e: &JsError) -> EngineError {
+        self.shared.borrow_mut().note_runtime_limit(e);
+        EngineError::Script(e.to_string())
+    }
+
+    /// Close a turn that returns its output. A limit hit wins over whatever
+    /// the JS did next (the throw it saw was the hit): the output goes back
+    /// with the hit on it, so the host can record the writes as abandoned.
+    fn end_turn(&mut self, ran: Result<(), EngineError>) -> Result<TurnOutput, EngineError> {
+        let hit = self.shared.borrow_mut().finish_turn();
+        let mut out = self.take_output();
+        match hit {
+            Some(hit) => {
+                out.limit_hit = Some(hit);
+                Ok(out)
+            }
+            None => ran.map(|()| out),
+        }
+    }
+
+    /// Close a turn that returns a value: a limit hit is an error.
+    fn check_hit<T>(&mut self, ran: Result<T, EngineError>) -> Result<T, EngineError> {
+        match self.shared.borrow_mut().finish_turn() {
+            Some(hit) => Err(EngineError::Limit(hit)),
+            None => ran,
+        }
+    }
+
+    /// A JS value as the descriptor string a turn hands back, `None` for
+    /// `null`/`undefined`.
+    fn opt_string(&mut self, value: JsValue) -> Result<Option<String>, EngineError> {
+        if value.is_null() || value.is_undefined() {
+            return Ok(None);
+        }
+        let s = value
+            .to_string(&mut self.context)
+            .map_err(|e| self.script_error(&e))?
+            .to_std_string_escaped();
+        Ok(Some(s))
     }
 
     /// Take the output accumulated this turn.
@@ -131,11 +214,15 @@ impl BoaEngine {
 
 impl PluginEngine for BoaEngine {
     fn load(&mut self, source: &str) -> Result<(), EngineError> {
-        self.context
+        self.jobs.clear();
+        self.shared.borrow_mut().start_turn(TurnKind::Activate);
+        let ran = self
+            .context
             .eval(Source::from_bytes(source))
-            .map_err(|e| EngineError::Script(e.to_string()))?;
-        // `definePlugin` stashed the def on `globalThis.__OUTL.def`; activate it.
-        self.eval_and_drain("__outl_activate();")
+            .map_err(|e| self.script_error(&e))
+            // `definePlugin` stashed the def on `globalThis.__OUTL.def`; activate it.
+            .and_then(|_| self.eval_and_drain("__outl_activate();"));
+        self.check_hit(ran)
     }
 
     fn run_command(
@@ -145,14 +232,14 @@ impl PluginEngine for BoaEngine {
         read_model: &ReadModel,
         config: &Value,
     ) -> Result<TurnOutput, EngineError> {
-        self.begin_turn(read_model, config);
+        self.begin_turn(TurnKind::Command, read_model, config);
         let id_json = serde_json::to_string(id).map_err(|e| EngineError::Bridge(e.to_string()))?;
         let args_json = match args {
             Some(a) => serde_json::to_string(a).map_err(|e| EngineError::Bridge(e.to_string()))?,
             None => "undefined".to_string(),
         };
-        self.eval_and_drain(&format!("__outl_dispatchCommand({id_json}, {args_json});"))?;
-        Ok(self.take_output())
+        let ran = self.eval_and_drain(&format!("__outl_dispatchCommand({id_json}, {args_json});"));
+        self.end_turn(ran)
     }
 
     fn render_page_view(
@@ -162,23 +249,17 @@ impl PluginEngine for BoaEngine {
         read_model: &ReadModel,
         config: &Value,
     ) -> Result<Option<String>, EngineError> {
-        self.begin_turn(read_model, config);
+        self.begin_turn(TurnKind::View, read_model, config);
         let t = serde_json::to_string(page_type).map_err(|e| EngineError::Bridge(e.to_string()))?;
         let p = serde_json::to_string(page).map_err(|e| EngineError::Bridge(e.to_string()))?;
-        let value = self
+        let evaluated = self
             .context
             .eval(Source::from_bytes(&format!(
                 "__outl_dispatchPageView({t}, {p})"
             )))
-            .map_err(|e| EngineError::Script(e.to_string()))?;
-        if value.is_null() || value.is_undefined() {
-            return Ok(None);
-        }
-        let s = value
-            .to_string(&mut self.context)
-            .map_err(|e| EngineError::Bridge(e.to_string()))?
-            .to_std_string_escaped();
-        Ok(Some(s))
+            .map_err(|e| self.script_error(&e));
+        let ran = evaluated.and_then(|value| self.opt_string(value));
+        self.check_hit(ran)
     }
 
     fn has_read_later_handler(&mut self) -> bool {
@@ -194,22 +275,24 @@ impl PluginEngine for BoaEngine {
         read_model: &ReadModel,
         config: &Value,
     ) -> Result<TurnOutput, EngineError> {
-        self.begin_turn(read_model, config);
+        self.begin_turn(TurnKind::Hook, read_model, config);
         let ev = serde_json::to_string(event).map_err(|e| EngineError::Bridge(e.to_string()))?;
-        self.eval_and_drain(&format!("__outl_dispatchReadLater({ev});"))?;
-        let rejected = self
-            .context
-            .eval(Source::from_bytes("__OUTL.rlErr"))
-            .ok()
-            .filter(|v| !v.is_null() && !v.is_undefined());
-        if let Some(e) = rejected {
-            let msg = e
-                .to_string(&mut self.context)
-                .map(|s| s.to_std_string_escaped())
-                .unwrap_or_default();
-            return Err(EngineError::Script(msg));
+        let mut ran = self.eval_and_drain(&format!("__outl_dispatchReadLater({ev});"));
+        if ran.is_ok() {
+            let rejected = self
+                .context
+                .eval(Source::from_bytes("__OUTL.rlErr"))
+                .ok()
+                .filter(|v| !v.is_null() && !v.is_undefined());
+            if let Some(e) = rejected {
+                let msg = e
+                    .to_string(&mut self.context)
+                    .map(|s| s.to_std_string_escaped())
+                    .unwrap_or_default();
+                ran = Err(EngineError::Script(msg));
+            }
         }
-        Ok(self.take_output())
+        self.end_turn(ran)
     }
 
     fn dispatch_op(
@@ -218,10 +301,10 @@ impl PluginEngine for BoaEngine {
         read_model: &ReadModel,
         config: &Value,
     ) -> Result<TurnOutput, EngineError> {
-        self.begin_turn(read_model, config);
+        self.begin_turn(TurnKind::Hook, read_model, config);
         let op_json = serde_json::to_string(op).map_err(|e| EngineError::Bridge(e.to_string()))?;
-        self.eval_and_drain(&format!("__outl_dispatchOp({op_json});"))?;
-        Ok(self.take_output())
+        let ran = self.eval_and_drain(&format!("__outl_dispatchOp({op_json});"));
+        self.end_turn(ran)
     }
 
     fn set_network(&mut self, grant: crate::permission::NetGrant) {
@@ -256,32 +339,37 @@ impl PluginEngine for BoaEngine {
         self.shared.borrow_mut().assets_root = root;
     }
 
+    fn net_wait(&self) -> Duration {
+        self.shared.borrow().net_wait
+    }
+
+    fn set_turn_budget(&mut self, kind: TurnKind, budget: Duration) {
+        self.shared.borrow_mut().budgets.insert(kind, budget);
+    }
+
     fn set_rejected(&mut self, entries_json: Rc<str>) {
         self.shared.borrow_mut().rejected_next = entries_json;
     }
 
     fn sync_push(&mut self, ops_jsonl: &str, config: &Value) -> Result<(), EngineError> {
-        self.begin_turn(&ReadModel::default(), config);
+        self.begin_turn(TurnKind::Hook, &ReadModel::default(), config);
         let arg =
             serde_json::to_string(ops_jsonl).map_err(|e| EngineError::Bridge(e.to_string()))?;
-        self.eval_and_drain(&format!("__outl_syncPush({arg});"))
+        let ran = self.eval_and_drain(&format!("__outl_syncPush({arg});"));
+        self.check_hit(ran)
     }
 
     fn sync_pull(&mut self, config: &Value) -> Result<Option<String>, EngineError> {
-        self.begin_turn(&ReadModel::default(), config);
-        let value = self
+        self.begin_turn(TurnKind::Hook, &ReadModel::default(), config);
+        let evaluated = self
             .context
             .eval(Source::from_bytes("__outl_syncPull()"))
-            .map_err(|e| EngineError::Script(e.to_string()))?;
-        let _ = self.context.run_jobs();
-        if value.is_null() || value.is_undefined() {
-            return Ok(None);
+            .map_err(|e| self.script_error(&e));
+        if evaluated.is_ok() {
+            let _ = self.context.run_jobs();
         }
-        let s = value
-            .to_string(&mut self.context)
-            .map_err(|e| EngineError::Bridge(e.to_string()))?
-            .to_std_string_escaped();
-        Ok(Some(s))
+        let ran = evaluated.and_then(|value| self.opt_string(value));
+        self.check_hit(ran)
     }
 
     fn transform(
@@ -290,25 +378,21 @@ impl PluginEngine for BoaEngine {
         input: &str,
         config: &Value,
     ) -> Result<Option<String>, EngineError> {
-        self.begin_turn(&ReadModel::default(), config);
+        self.begin_turn(TurnKind::View, &ReadModel::default(), config);
         let lang_json =
             serde_json::to_string(lang).map_err(|e| EngineError::Bridge(e.to_string()))?;
         let input_json =
             serde_json::to_string(input).map_err(|e| EngineError::Bridge(e.to_string()))?;
         let js = format!("__outl_dispatchTransform({lang_json}, {input_json})");
-        let value = self
+        let evaluated = self
             .context
             .eval(Source::from_bytes(&js))
-            .map_err(|e| EngineError::Script(e.to_string()))?;
-        let _ = self.context.run_jobs();
-        if value.is_null() || value.is_undefined() {
-            return Ok(None);
+            .map_err(|e| self.script_error(&e));
+        if evaluated.is_ok() {
+            let _ = self.context.run_jobs();
         }
-        let s = value
-            .to_string(&mut self.context)
-            .map_err(|e| EngineError::Bridge(e.to_string()))?
-            .to_std_string_escaped();
-        Ok(Some(s))
+        let ran = evaluated.and_then(|value| self.opt_string(value));
+        self.check_hit(ran)
     }
 }
 
@@ -321,6 +405,7 @@ fn register_natives(
     let read_shared = shared.clone();
     let read_fn = unsafe {
         NativeFunction::from_closure(move |_, args, ctx| {
+            guard(&read_shared)?;
             let query = arg_string(args, ctx);
             let result = read_query(&read_shared.borrow().read_model, &query);
             Ok(JsValue::from(js_string!(result)))
@@ -332,6 +417,7 @@ fn register_natives(
     let cfg_shared = shared.clone();
     let cfg_fn = unsafe {
         NativeFunction::from_closure(move |_, _args, _ctx| {
+            guard(&cfg_shared)?;
             let json = serde_json::to_string(&cfg_shared.borrow().config)
                 .unwrap_or_else(|_| "null".into());
             Ok(JsValue::from(js_string!(json)))
@@ -343,6 +429,7 @@ fn register_natives(
     let emit_shared = shared.clone();
     let emit_fn = unsafe {
         NativeFunction::from_closure(move |_, args, ctx| {
+            guard(&emit_shared)?;
             let json = arg_string(args, ctx);
             let mut s = emit_shared.borrow_mut();
             let tag = s.write_tag.clone();
@@ -375,7 +462,11 @@ fn register_natives(
     let log_shared = shared.clone();
     let log_fn = unsafe {
         NativeFunction::from_closure(move |_, args, ctx| {
-            log_shared.borrow_mut().out.logs.push(arg_string(args, ctx));
+            guard(&log_shared)?;
+            // Before the borrow: the arg's `toString` is plugin code and may
+            // call this native again.
+            let line = arg_string(args, ctx);
+            log_shared.borrow_mut().out.logs.push(line);
             Ok(JsValue::undefined())
         })
     };
@@ -384,11 +475,9 @@ fn register_natives(
     let notify_shared = shared.clone();
     let notify_fn = unsafe {
         NativeFunction::from_closure(move |_, args, ctx| {
-            notify_shared
-                .borrow_mut()
-                .out
-                .notifications
-                .push(arg_string(args, ctx));
+            guard(&notify_shared)?;
+            let text = arg_string(args, ctx);
+            notify_shared.borrow_mut().out.notifications.push(text);
             Ok(JsValue::undefined())
         })
     };
@@ -399,11 +488,9 @@ fn register_natives(
     let render_shared = shared.clone();
     let render_fn = unsafe {
         NativeFunction::from_closure(move |_, args, ctx| {
-            render_shared
-                .borrow_mut()
-                .out
-                .views
-                .push(arg_string(args, ctx));
+            guard(&render_shared)?;
+            let html = arg_string(args, ctx);
+            render_shared.borrow_mut().out.views.push(html);
             Ok(JsValue::undefined())
         })
     };
@@ -415,13 +502,24 @@ fn register_natives(
     let fetch_shared = shared.clone();
     let fetch_fn = unsafe {
         NativeFunction::from_closure(move |_, args, ctx| {
+            guard(&fetch_shared)?;
             let url = arg_string(args, ctx);
             let opts = args
                 .get(1)
                 .and_then(|v| v.to_string(ctx).ok())
                 .map(|s| s.to_std_string_escaped())
                 .unwrap_or_default();
-            let result = crate::net::fetch(&fetch_shared.borrow().net, &url, &opts);
+            // The plugin's own `timeoutMs` is cut to what the turn has left,
+            // so a fetch cannot outlive its turn.
+            let (grant, left) = {
+                let s = fetch_shared.borrow();
+                (s.net.clone(), s.time_left())
+            };
+            let began = Instant::now();
+            let result = crate::net::fetch_within(&grant, &url, &opts, left);
+            let waited = began.elapsed();
+            let mut s = fetch_shared.borrow_mut();
+            s.net_wait = s.net_wait.saturating_add(waited);
             Ok(JsValue::from(js_string!(result)))
         })
     };
@@ -432,9 +530,10 @@ fn register_natives(
     let get_shared = shared.clone();
     let storage_get = unsafe {
         NativeFunction::from_closure(move |_, args, ctx| {
+            guard(&get_shared)?;
+            let key = arg_string(args, ctx);
             let s = get_shared.borrow();
             storage_guard(&s)?;
-            let key = arg_string(args, ctx);
             let v = s.storage.get(&key).cloned().unwrap_or(Value::Null);
             Ok(JsValue::from(js_string!(v.to_string())))
         })
@@ -445,14 +544,15 @@ fn register_natives(
     let set_shared = shared.clone();
     let storage_set = unsafe {
         NativeFunction::from_closure(move |_, args, ctx| {
-            let mut s = set_shared.borrow_mut();
-            storage_guard(&s)?;
+            guard_save(&set_shared)?;
             let key = arg_string(args, ctx);
             let raw = args
                 .get(1)
                 .and_then(|v| v.to_string(ctx).ok())
                 .map(|s| s.to_std_string_escaped())
                 .unwrap_or_else(|| "null".into());
+            let mut s = set_shared.borrow_mut();
+            storage_guard(&s)?;
             let value: Value = serde_json::from_str(&raw).unwrap_or(Value::Null);
             s.storage.insert(key, value);
             s.storage_dirty = true;
@@ -465,9 +565,10 @@ fn register_natives(
     let del_shared = shared.clone();
     let storage_del = unsafe {
         NativeFunction::from_closure(move |_, args, ctx| {
+            guard_save(&del_shared)?;
+            let key = arg_string(args, ctx);
             let mut s = del_shared.borrow_mut();
             storage_guard(&s)?;
-            let key = arg_string(args, ctx);
             if s.storage.remove(&key).is_some() {
                 s.storage_dirty = true;
             }
@@ -483,13 +584,25 @@ fn register_natives(
     let secret_shared = shared.clone();
     let secret_get = unsafe {
         NativeFunction::from_closure(move |_, args, ctx| {
-            let s = secret_shared.borrow();
-            secret_guard(&s)?;
+            guard(&secret_shared)?;
             let key = arg_string(args, ctx);
-            let value = match &s.secret_store {
-                Some(store) => store.get(&s.secret_service, &key).unwrap_or(None),
+            let store = {
+                let s = secret_shared.borrow();
+                secret_guard(&s)?;
+                s.secret_store
+                    .clone()
+                    .map(|st| (st, s.secret_service.clone()))
+            };
+            // The keychain may wait on a prompt the user has not answered, so
+            // it is time spent on the host, not on the plugin's own work.
+            let began = Instant::now();
+            let value = match store {
+                Some((store, service)) => store.get(&service, &key).unwrap_or(None),
                 None => None,
             };
+            let waited = began.elapsed();
+            let mut s = secret_shared.borrow_mut();
+            s.net_wait = s.net_wait.saturating_add(waited);
             let json = match value {
                 Some(v) => serde_json::to_string(&v).unwrap_or_else(|_| "null".into()),
                 None => "null".into(),
@@ -503,6 +616,7 @@ fn register_natives(
     let asset_shared = shared.clone();
     let asset_read = unsafe {
         NativeFunction::from_closure(move |_, args, ctx| {
+            guard(&asset_shared)?;
             let rel = arg_string(args, ctx);
             let root = asset_shared.borrow().assets_root.clone();
             crate::assets::read_asset_for_plugin(root.as_deref(), &rel)
@@ -511,6 +625,17 @@ fn register_natives(
         })
     };
     reg(context, "__outl_asset_read", 1, asset_read)?;
+
+    // Fault injection for the containment test: a native that panics.
+    #[cfg(test)]
+    {
+        let boom = unsafe {
+            NativeFunction::from_closure(move |_, _, _| -> boa_engine::JsResult<JsValue> {
+                panic!("injected native panic")
+            })
+        };
+        reg(context, "__outl_test_panic", 0, boom)?;
+    }
 
     Ok(())
 }
@@ -591,127 +716,4 @@ fn read_query(model: &ReadModel, query_json: &str) -> String {
 const PRELUDE: &str = include_str!("engine/prelude.js");
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::model::{BlockView, MoveTarget};
-
-    fn rm_with(blocks: Vec<BlockView>) -> ReadModel {
-        ReadModel {
-            blocks,
-            ..Default::default()
-        }
-    }
-
-    /// A plugin written against the raw `definePlugin` contract, no SDK bundle.
-    const PLUGIN: &str = r#"
-        globalThis.__outl_register({
-            activate(ctx) {
-                ctx.commands.register('archive', () => {
-                    const done = ctx.blocks.query({ todo: 'DONE' });
-                    for (const b of done) {
-                        ctx.blocks.move(b.id, { toPage: ctx.config.get().archivePage });
-                    }
-                    ctx.ui.notify(done.length + ' archived');
-                });
-                ctx.ops.onOp((op) => {
-                    if (op.kind === 'Edit') ctx.log.info('edited ' + op.node);
-                });
-            }
-        });
-    "#;
-
-    #[test]
-    fn command_reads_model_and_emits_intents() {
-        let mut e = BoaEngine::new().unwrap();
-        e.load(PLUGIN).unwrap();
-
-        let rm = rm_with(vec![
-            BlockView {
-                id: "a".into(),
-                text: "x".into(),
-                todo: Some("DONE".into()),
-                parent: None,
-                page: "p".into(),
-                props: Default::default(),
-            },
-            BlockView {
-                id: "b".into(),
-                text: "y".into(),
-                todo: Some("TODO".into()),
-                parent: None,
-                page: "p".into(),
-                props: Default::default(),
-            },
-            BlockView {
-                id: "c".into(),
-                text: "z".into(),
-                todo: Some("DONE".into()),
-                parent: None,
-                page: "p".into(),
-                props: Default::default(),
-            },
-        ]);
-        let config = serde_json::json!({ "archivePage": "archive" });
-        let out = e.run_command("archive", None, &rm, &config).unwrap();
-
-        // Two DONE blocks → two move intents to `archive`.
-        assert_eq!(out.intents.len(), 2);
-        assert_eq!(
-            out.intents[0],
-            HostIntent::Move {
-                node: "a".into(),
-                target: MoveTarget::ToPage {
-                    to_page: "archive".into()
-                },
-            }
-        );
-        assert_eq!(out.notifications, vec!["2 archived"]);
-    }
-
-    #[test]
-    fn unknown_command_is_a_noop() {
-        let mut e = BoaEngine::new().unwrap();
-        e.load(PLUGIN).unwrap();
-        let out = e
-            .run_command("nope", None, &ReadModel::default(), &Value::Null)
-            .unwrap();
-        assert!(out.intents.is_empty());
-    }
-
-    #[test]
-    fn op_hook_fires_and_logs() {
-        let mut e = BoaEngine::new().unwrap();
-        e.load(PLUGIN).unwrap();
-        let op = LogOpView {
-            kind: "Edit".into(),
-            node: "n7".into(),
-            text: Some("hi".into()),
-            todo: None,
-        };
-        let out = e
-            .dispatch_op(&op, &ReadModel::default(), &Value::Null)
-            .unwrap();
-        assert_eq!(out.logs, vec!["edited n7"]);
-    }
-
-    #[test]
-    fn script_error_surfaces() {
-        let mut e = BoaEngine::new().unwrap();
-        assert!(e.load("this is not valid js {{{").is_err());
-    }
-
-    #[test]
-    fn gas_interrupts_runaway_recursion() {
-        // Unbounded recursion hits the recursion limit and surfaces as an
-        // error instead of blowing the stack / hanging the thread.
-        let mut e = BoaEngine::new().unwrap();
-        e.load(
-            r#"globalThis.__outl_register({ activate(ctx) {
-                ctx.commands.register('boom', () => { function f(){ return f(); } f(); });
-            }});"#,
-        )
-        .unwrap();
-        let out = e.run_command("boom", None, &ReadModel::default(), &Value::Null);
-        assert!(out.is_err(), "runaway recursion should be interrupted");
-    }
-}
+mod tests;

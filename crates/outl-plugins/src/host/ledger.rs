@@ -88,10 +88,12 @@ impl Rejection {
         }
     }
 
-    fn abandoned() -> Self {
+    /// Why a step's intents did not land: its limit, or the run was given up.
+    pub(super) fn abandoned(step: &Step) -> Self {
+        let given_up = "the run was abandoned before its writes were applied";
         Self::new(
             Reason::Abandoned,
-            "the run was abandoned before its writes were applied",
+            step.abandoned.as_deref().unwrap_or(given_up),
         )
     }
 }
@@ -270,7 +272,7 @@ pub(super) fn drafts(
                 out.push((id.clone(), RejectedWrite::of_malformed(m)));
             }
             let rejection = match rows {
-                None => Some(Rejection::abandoned()),
+                None => Some(Rejection::abandoned(step)),
                 Some(rows) => rows.get(i).and_then(|r| r.get(j)).cloned().flatten(),
             };
             if let Some(rej) = rejection {

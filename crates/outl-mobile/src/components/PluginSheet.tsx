@@ -12,7 +12,7 @@ import {
   pluginSetEnabled,
   pluginUninstall,
 } from "@outl/shared/api/commands";
-import { registryInstallBlocked } from "@outl/shared/api/commands-plugins";
+import { pluginResume, registryInstallBlocked } from "@outl/shared/api/commands-plugins";
 import type { PluginCommand, RegistryItem } from "@outl/shared/api/types";
 import { PluginSettings } from "@outl/shared/plugins";
 import { haptic } from "../lib/haptics";
@@ -123,6 +123,8 @@ export function PluginSheet(props: {
     withBusy(i.id, () => pluginSetEnabled(i.id, !i.enabled));
   const remove = (i: RegistryItem) =>
     withBusy(i.id, () => pluginUninstall(i.id));
+  const resume = (i: RegistryItem) =>
+    withBusy(i.id, () => pluginResume(i.id));
 
   async function run(cmd: PluginCommand) {
     if (busy()) return;
@@ -239,6 +241,13 @@ export function PluginSheet(props: {
                           <p class="mt-0.5 text-footnote text-(--color-outl-fg-dim)">
                             {i.description}
                           </p>
+                          <Show when={i.paused}>
+                            {(line) => (
+                              <p class="mt-1 text-caption1 text-(--color-outl-destructive)">
+                                {line()}
+                              </p>
+                            )}
+                          </Show>
                           <Show when={registryInstallBlocked(i)}>
                             {(reason) => (
                               <p class="mt-1 text-caption1 text-(--color-outl-fg-dim)">
@@ -267,6 +276,16 @@ export function PluginSheet(props: {
                             }
                           >
                             <div class="flex flex-col items-end gap-1">
+                              <Show when={i.paused}>
+                                <button
+                                  type="button"
+                                  disabled={busyId() === i.id}
+                                  onClick={() => void resume(i)}
+                                  class="rounded-full bg-(--color-outl-accent) px-2.5 py-1 text-caption1 font-medium text-(--color-outl-accent-fg) active:opacity-80 disabled:opacity-50"
+                                >
+                                  Resume
+                                </button>
+                              </Show>
                               <button
                                 type="button"
                                 onClick={() => toggleSettings(i.id)}

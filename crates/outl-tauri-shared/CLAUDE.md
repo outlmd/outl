@@ -397,6 +397,15 @@ A plugin run takes seconds (it waits on the network), and the desktop used to fr
 
 Guarded by `tests/plugin_nonblocking.rs` (a loopback server holds the response: another thread locks the workspace and edits within a bound, the edit survives and reaches `onOp`, a swap mid-run applies nothing, a reload mid-run still applies) and `tests/plugin_touched_pages.rs` (untouched pages are not written, a trashed page is not resurrected, the undo step is one step and never predates a user edit). The reprojection's own rules are in `plugin_thread/runs/tests.rs`, and "nothing recorded after a user edit" is `history_external::tests::nothing_is_recorded_when_the_user_edited_after_the_apply`.
 
+## No caller waits forever
+
+Every `PluginService` call goes through `ask` (`plugin_service/wait.rs`), never a bare `recv()`. The caller looks at the thread every `WaitPolicy::poll` while it waits and tells two things apart:
+
+- **Busy**: a plugin turn is running inside its budget. After `quick` (menus, page views, hook sweeps: 2 s) or `run` (commands, install, reload: 5 s) the caller gets a message naming the running plugin, and the request is cancelled through its `Gate`. The thread claims the gate only after the lazy load (which can run a bootstrap), so a request whose caller left is skipped, never run late. `Wait::Patient` (read-later's `has_read_later_handler`, a worker thread whose wrong `false` would be remembered) never gives up on busy.
+- **Stuck**: the turn running NOW (published by `outl_plugins::watch::TurnWatch` from the engine seam, so it knows the plugin and its own budget) is past budget + `slack` (`limits::STUCK_SLACK`), or, with no turn running, the request the thread took has made no progress for its kind's budget + slack (`judge`, a pure function). Every call is answered at once and its request cancelled. It is derived from the clock, not stored: the thread works again when the turn ends.
+
+Calls that return a list or an outcome and have nowhere to show an error return the empty value and log the reason (`Unanswered::or_default`); calls that return `Result<_, String>` return the message. `PluginService::spawn_limited` takes `PluginLimits` so a test shrinks the budgets and waits. Guarded by `tests/plugin_wait.rs` and the unit tests in `plugin_service/wait.rs`.
+
 ## Background plugin runs
 
 The plugin thread also runs what a manifest declares: `contributes.bootstrap` once after every fresh host load, and `contributes.timers` when `PluginHost::due_timers(now)` returns them ([RFC 0753](../../docs/rfcs/0753-plugin-timers-and-bootstrap.md)).
@@ -494,3 +503,9 @@ Two consequences for anything new:
 `commands/journal_stream.rs` is read-only on purpose (no `view_in`, no `reproject_stale_md`, no created day).
 `stream_days_in` takes page properties from `project_outlines_with_page_props`, one lock and one property pass per batch, and `order` as a parameter so config is read once.
 Both GUI clients use the commands, and the capability is Full on both.
+
+## Pausing, resuming and the startup notice
+
+`PluginLimits::health` is the device's `HealthStore`; the desktop and mobile spawn passes one opened under `app_data_dir/plugin-health` (`plugin_limits` in each `plugin_service.rs`), tests and `PluginLimits::default()` get an in-memory one. `plugin_thread.rs` sets it on every host (`HostFactory::build`), calls `startup_scan` once before the first load, and after the first fresh load sends `take_notices()` through the run notifier as errors only. `app_run_notifier` emits any run with a notification or an error as `plugin-notice` (`plugin_service/notice.rs`; desktop `lib/plugin-notices.ts`, mobile `listenForPluginNotice`), then re-reads only when `applied > 0`.
+
+`PluginService::resume(id)` lifts the pause and reloads (and puts the pause back when the reload is not answered: busy or stuck), `shutdown()` clears the turn markers (desktop `RunEvent::Exit`), and `set_foreground(false/true)` suspends and unsuspends them (mobile background). Registry rows carry `paused` (`registry_list`). Guarded by `tests/plugin_health.rs`.

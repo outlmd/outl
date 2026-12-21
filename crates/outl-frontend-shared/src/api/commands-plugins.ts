@@ -160,6 +160,15 @@ export function pluginSetEnabled(id: string, enabled: boolean): Promise<void> {
   return invoke<void>("plugin_set_enabled", { id, enabled });
 }
 
+/**
+ * Lift the pause this device put on a plugin that kept being stopped or
+ * crashing, and load it again. Rejects, with the reason, while the run that
+ * hung has not ended: restart outl first.
+ */
+export function pluginResume(id: string): Promise<void> {
+  return invoke<void>("plugin_resume", { id });
+}
+
 /** Uninstall a plugin; resolves `true` if anything was removed. */
 export function pluginUninstall(id: string): Promise<boolean> {
   return invoke<boolean>("plugin_uninstall", { id });

@@ -33,6 +33,7 @@ import {
   onRefProjectionFailed,
   type RefProjectionFailedPayload,
 } from "./events";
+import { installPluginNotices } from "./plugin-notices";
 import { appState, setAppState } from "./store";
 
 /** Route one async projection refusal to the banner or the toast. */
@@ -50,13 +51,16 @@ export function applyRefProjectionFailed(payload: RefProjectionFailedPayload) {
 }
 
 /**
- * Subscribe both events. Returns the combined unlisten — call it on
- * shell cleanup.
+ * Subscribe both events, and `plugin-notice` with them: a plugin run that was
+ * stopped changed nothing, so its line is all it has (see
+ * `plugin-notices.ts`). Returns the combined unlisten — call it on shell
+ * cleanup.
  */
 export async function installProjectionNotices(): Promise<() => void> {
   const unlisten = await Promise.all([
     onProjectionWriteFailed(applyProjectionWriteFailed),
     onRefProjectionFailed(applyRefProjectionFailed),
+    installPluginNotices(),
   ]);
   return () => {
     for (const off of unlisten) off();

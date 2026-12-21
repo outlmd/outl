@@ -83,6 +83,11 @@ pub enum PluginCommand {
         /// Plugin id.
         id: String,
     },
+    /// Run a plugin again after outl paused it for being stopped or crashing.
+    Resume {
+        /// Plugin id.
+        id: String,
+    },
     /// Disable an installed plugin without uninstalling it.
     Disable {
         /// Plugin id.
@@ -188,6 +193,7 @@ pub fn run(cmd: &PluginCommand, path: &Path) -> Result<()> {
         PluginCommand::View { plugin_id, slug } => super::plugin_view::run(path, plugin_id, slug),
         PluginCommand::Enable { id } => set_enabled(path, id, true),
         PluginCommand::Disable { id } => set_enabled(path, id, false),
+        PluginCommand::Resume { id } => resume(id),
         PluginCommand::Remove { id } => remove(path, id),
         PluginCommand::Config { action } => match action {
             ConfigAction::Show { plugin_id } => config_show(path, plugin_id),
@@ -215,7 +221,9 @@ fn list(path: &Path) -> Result<()> {
     let wc = open_ws(path)?;
     let pdir = plugins_dir(&wc.root);
 
+    let health = device_health();
     let mut host = PluginHost::new(cli_capabilities());
+    host.set_health(health.clone());
     let report = load_installed(&mut host, &pdir);
     let lock = InstalledPlugins::load(&lockfile_path(&pdir)).unwrap_or_default();
 
@@ -226,8 +234,16 @@ fn list(path: &Path) -> Result<()> {
 
     let commands = host.commands();
     for (id, entry) in &lock.plugins {
-        let state = if entry.enabled { "enabled" } else { "disabled" };
+        let paused = health.is_paused(id);
+        let state = match (&paused, entry.enabled) {
+            (Some(_), _) => "paused",
+            (None, true) => "enabled",
+            (None, false) => "disabled",
+        };
         println!("{id}  {}  ({state})", entry.version);
+        if let Some(p) = &paused {
+            println!("    {}", p.terminal_message(id));
+        }
         for c in commands.iter().filter(|c| &c.plugin_id == id) {
             println!("    /{}  {}", c.command_id, c.title);
         }
@@ -236,6 +252,26 @@ fn list(path: &Path) -> Result<()> {
     for (id, err) in &report.failed {
         eprintln!("warning: plugin `{id}` failed to load: {err}");
     }
+    Ok(())
+}
+
+/// What this device remembers about each plugin's stops and crashes, read from
+/// disk. Not scanned: only the process that owns the turns settles a marker.
+fn device_health() -> outl_plugins::health::HealthStore {
+    outl_plugins::health::HealthStore::open_terminal(Some(outl_config::plugin_health_dir()))
+}
+
+/// `outl plugin resume <id>`: lift the pause. The TUI reads the same record, so
+/// it picks it up on its next load. The desktop and mobile apps keep theirs in
+/// their own data directory, which this does not touch: they resume from
+/// Settings, Plugins.
+fn resume(id: &str) -> Result<()> {
+    let health = device_health();
+    if health.is_paused(id).is_none() {
+        anyhow::bail!("{id} is not paused on this device.");
+    }
+    health.resume(id).map_err(|e| anyhow::anyhow!("{e}"))?;
+    println!("{id} resumed. It runs again the next time outl loads plugins.");
     Ok(())
 }
 

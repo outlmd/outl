@@ -33,9 +33,13 @@ pub mod assets;
 mod block_query;
 pub mod capability;
 #[cfg(feature = "js")]
+mod contain;
+#[cfg(feature = "js")]
 pub mod engine;
 pub mod error;
+pub mod health;
 pub mod host;
+pub mod limits;
 pub mod loader;
 pub mod lockfile;
 pub mod manifest;
@@ -49,6 +53,7 @@ pub mod runtime;
 pub mod schedule;
 pub mod secrets;
 pub mod settings;
+pub mod watch;
 
 pub use capability::{Capability, CapabilityMatch, ClientCapabilities};
 pub use error::{PluginError, Result};

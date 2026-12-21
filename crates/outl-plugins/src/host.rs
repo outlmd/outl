@@ -43,11 +43,15 @@ mod turn;
 mod views;
 
 #[cfg(all(test, feature = "js"))]
+mod health_tests;
+#[cfg(all(test, feature = "js"))]
 mod ledger_ack_tests;
 #[cfg(all(test, feature = "js"))]
 mod ledger_hardening_tests;
 #[cfg(all(test, feature = "js"))]
 mod ledger_tests;
+#[cfg(all(test, feature = "js"))]
+mod limits_tests;
 #[cfg(all(test, feature = "js"))]
 mod project_tests;
 #[cfg(all(test, feature = "js"))]
@@ -68,10 +72,11 @@ use outl_core::workspace::Workspace;
 
 use crate::capability::{self, Capability, CapabilityMatch, ClientCapabilities};
 use crate::error::{PluginError, Result};
+use crate::limits::TurnKind;
 use crate::manifest::PluginManifest;
 use crate::model::TransformResult;
 use crate::permission::{Permission, PermissionSet};
-use crate::runtime::PluginEngine;
+use crate::runtime::{EngineError, PluginEngine};
 use crate::secrets::{plugin_service, KeyringStore, SecretStore};
 
 #[cfg(test)]
@@ -160,6 +165,14 @@ pub struct PluginHost {
     /// Each plugin's `ctx.writes` ledger, read from `writes.json` the first
     /// time the plugin runs a turn (see `ledger`).
     ledgers: HashMap<String, ledger::Ledger>,
+    /// Time budgets a test replaced, handed to every engine the host builds.
+    turn_budgets: Vec<(TurnKind, std::time::Duration)>,
+    /// Where every plugin turn is published, for a client that waits on the
+    /// thread the host runs on.
+    turn_watch: Option<crate::watch::TurnWatch>,
+    /// What this device remembers about each plugin's stops and crashes. Unset
+    /// when the client keeps no record: nothing is ever paused then.
+    health: Option<crate::health::HealthStore>,
 }
 
 impl PluginHost {
@@ -176,6 +189,78 @@ impl PluginHost {
             workspace_root: None,
             schedule: None,
             ledgers: HashMap::new(),
+            turn_budgets: Vec::new(),
+            turn_watch: None,
+            health: None,
+        }
+    }
+
+    /// Keep this device's record of how each plugin behaves: every turn of a
+    /// plugin loaded from now on is bracketed in it, a plugin that keeps being
+    /// stopped is paused, and a paused plugin does not load. Call it before
+    /// loading.
+    pub fn set_health(&mut self, health: crate::health::HealthStore) {
+        self.health = Some(health);
+    }
+
+    /// Why `plugin_id` is paused on this device, as the line to show, or
+    /// `None` when it is not (or the client keeps no record).
+    pub fn paused(&self, plugin_id: &str) -> Option<String> {
+        let health = self.health.as_ref()?;
+        health
+            .is_paused(plugin_id)
+            .map(|p| health.paused_line(plugin_id, &p))
+    }
+
+    /// [`paused`](Self::paused) for a manifest just read: the line names the
+    /// plugin, and the record keeps the name for later lines.
+    pub(crate) fn paused_manifest(&self, manifest: &PluginManifest) -> Option<String> {
+        self.health
+            .as_ref()?
+            .name_paused(&manifest.id, &manifest.name);
+        self.paused(&manifest.id)
+    }
+
+    /// Replace the time budget of turns of `kind`, for the plugins already
+    /// loaded and the ones loaded later. A test hook: a test that wants to see
+    /// a turn run out of time should not wait 30 s for it.
+    pub fn set_turn_budget(&mut self, kind: TurnKind, budget: std::time::Duration) {
+        self.turn_budgets.push((kind, budget));
+        for p in &mut self.plugins {
+            p.engine.set_turn_budget(kind, budget);
+        }
+    }
+
+    /// Publish the turns of every plugin loaded from now on to `watch`. Call it
+    /// before loading: a plugin already loaded keeps running unwatched.
+    pub fn set_turn_watch(&mut self, watch: crate::watch::TurnWatch) {
+        self.turn_watch = Some(watch);
+    }
+
+    /// What the user reads when plugin `idx`'s engine failed with `e`. A limit
+    /// or a crash names the plugin and what happens next; any other engine
+    /// error keeps its own text.
+    fn engine_error(&self, idx: usize, e: &EngineError) -> PluginError {
+        PluginError::Engine(self.engine_line(idx, e))
+    }
+
+    fn engine_line(&self, idx: usize, e: &EngineError) -> String {
+        let m = &self.plugins[idx].manifest;
+        match e {
+            EngineError::Limit(hit) => hit.message(&m.id, &m.name),
+            EngineError::Crashed(why) => crash_line(&m.id, &m.name, why),
+            other => other.to_string(),
+        }
+    }
+
+    /// [`engine_line`](Self::engine_line) for a hook, which has no caller to
+    /// hand the error to: the plugin's id goes in front of what it threw.
+    fn hook_error(&self, idx: usize, e: &EngineError) -> String {
+        match e {
+            EngineError::Limit(_) | EngineError::Crashed(_) | EngineError::Paused(_) => {
+                self.engine_line(idx, e)
+            }
+            other => format!("{}: {other}", self.plugins[idx].manifest.id),
         }
     }
 
@@ -317,6 +402,22 @@ impl PluginHost {
                 _ => None,
             })
             .collect();
+        for (kind, budget) in &self.turn_budgets {
+            engine.set_turn_budget(*kind, *budget);
+        }
+        if let Some(watch) = &self.turn_watch {
+            engine.watch_turns(
+                watch.clone(),
+                format!("{} ({})", manifest.name, manifest.id),
+            );
+        }
+        if let Some(store) = &self.health {
+            engine.set_health(crate::health::HealthLink {
+                store: store.clone(),
+                id: manifest.id.clone(),
+                name: manifest.name.clone(),
+            });
+        }
         engine.set_network(crate::permission::NetGrant {
             plugin_id: manifest.id.clone(),
             domains: net_domains,
@@ -329,9 +430,13 @@ impl PluginHost {
         let inputs = self.turn_inputs(&manifest.id, &approved);
         Self::apply_inputs(&mut engine, inputs);
 
-        engine
-            .load(bundle)
-            .map_err(|e| PluginError::Engine(e.to_string()))?;
+        engine.load(bundle).map_err(|e| {
+            PluginError::Engine(match &e {
+                EngineError::Limit(hit) => hit.message(&manifest.id, &manifest.name),
+                EngineError::Crashed(why) => crash_line(&manifest.id, &manifest.name, why),
+                other => other.to_string(),
+            })
+        })?;
         // A plugin loaded again starts from what is on disk.
         // The ledger is not the plugin's code: keep it, and flush it first if a
         // save failed earlier, or it would be lost with its entries.
@@ -380,7 +485,7 @@ impl PluginHost {
         // from disk and clears the dirty flag, so a write the plugin made
         // before it threw would not merely go unsaved — it would be discarded.
         self.finish_turn(idx);
-        let json = produced.map_err(|e| PluginError::Engine(e.to_string()))?;
+        let json = produced.map_err(|e| self.engine_error(idx, &e))?;
         match json {
             None => Ok(None),
             Some(s) => Ok(Some(serde_json::from_str::<TransformResult>(&s)?)),
@@ -430,7 +535,18 @@ impl PluginHost {
         self.plugins
             .iter()
             .position(|p| p.manifest.id == plugin_id)
-            .ok_or_else(|| PluginError::Manifest(format!("no such plugin `{plugin_id}`")))
+            .ok_or_else(|| match self.paused(plugin_id) {
+                Some(line) => PluginError::Engine(line),
+                None => PluginError::Manifest(format!("no such plugin `{plugin_id}`")),
+            })
+    }
+
+    /// Whether plugin `idx` was paused after it loaded: its hooks, timers and
+    /// bootstrap stop being dispatched at once, not at the next load.
+    fn is_paused(&self, idx: usize) -> bool {
+        self.health
+            .as_ref()
+            .is_some_and(|h| h.is_paused(&self.plugins[idx].manifest.id).is_some())
     }
 
     /// Dispatch every op applied since the last sweep to plugins' `onOp` hooks,
@@ -448,11 +564,16 @@ impl PluginHost {
     }
 }
 
+/// The line for a plugin whose engine panicked. It stays off for the session:
+/// its engine is gone and the others keep running.
+fn crash_line(id: &str, name: &str, why: &str) -> String {
+    format!("{name} ({id}): crashed ({why}). It stays off until outl restarts.")
+}
+
 #[cfg(feature = "js")]
 fn new_engine() -> Result<Box<dyn PluginEngine>> {
-    crate::engine::BoaEngine::new()
-        .map(|e| Box::new(e) as Box<dyn PluginEngine>)
-        .map_err(|e| PluginError::Engine(e.to_string()))
+    let boa = crate::engine::BoaEngine::new().map_err(|e| PluginError::Engine(e.to_string()))?;
+    Ok(Box::new(crate::contain::Contained::new(Box::new(boa))))
 }
 
 #[cfg(not(feature = "js"))]

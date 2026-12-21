@@ -118,6 +118,7 @@ fn the_drafts_of_a_flood_of_intents_stay_bounded_and_keep_the_newest() {
             used: true,
             ..StepWrites::default()
         },
+        abandoned: None,
     };
 
     let out = drafts(&[step], None);

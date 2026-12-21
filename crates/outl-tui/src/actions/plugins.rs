@@ -241,6 +241,7 @@ impl App {
     /// load.
     pub(crate) fn load_plugins(&mut self) {
         let mut host = PluginHost::new(Self::client_capabilities());
+        host.set_health(self.plugin_health.clone());
         let dir = plugins_dir(&self.workspace_root);
         let report = load_installed(&mut host, &dir);
 
@@ -248,6 +249,16 @@ impl App {
         // startup — only ops the user produces *after* boot should.
         host.mark_synced(&self.workspace);
 
+        self.report_plugin_load(&report);
+
+        self.plugin_host = Some(host);
+        self.bootstrap_done = false;
+        self.failing_background_commands.clear();
+    }
+
+    /// Say what a load did: the plugins that failed, the ones this device
+    /// paused (and how to resume them), and the crash the last run left.
+    fn report_plugin_load(&mut self, report: &outl_plugins::LoadReport) {
         for (id, err) in &report.failed {
             tracing::warn!("plugin {id} failed to load: {err}");
         }
@@ -260,10 +271,18 @@ impl App {
         if !report.loaded.is_empty() {
             tracing::info!("loaded {} plugin(s)", report.loaded.len());
         }
-
-        self.plugin_host = Some(host);
-        self.bootstrap_done = false;
-        self.failing_background_commands.clear();
+        for (id, line) in &report.paused {
+            let line = self
+                .plugin_health
+                .is_paused(id)
+                .map_or_else(|| line.clone(), |p| p.terminal_message(id));
+            tracing::warn!("{line}");
+            self.toast(ToastKind::Warning, line);
+        }
+        for notice in self.plugin_health.take_notices() {
+            tracing::warn!("{notice}");
+            self.toast(ToastKind::Warning, notice);
+        }
     }
 
     /// Resolve a command **id** (as the slash menu surfaces it) back to

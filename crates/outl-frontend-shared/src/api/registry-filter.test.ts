@@ -16,6 +16,7 @@ const item = (over: Partial<RegistryItem>): RegistryItem => ({
   enabled: false,
   compatible: true,
   incompatible_reason: null,
+  paused: null,
   ...over,
 });
 

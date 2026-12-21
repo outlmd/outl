@@ -22,8 +22,9 @@ use std::sync::Arc;
 
 use outl_core::hlc::HlcGenerator;
 use outl_core::workspace::Workspace;
+use outl_plugins::health::HealthStore;
 use outl_plugins::{Capability, ClientCapabilities};
-use outl_tauri_shared::app_run_notifier;
+use outl_tauri_shared::{app_run_notifier, PluginLimits};
 use parking_lot::Mutex;
 
 use crate::state::AppState;
@@ -91,7 +92,7 @@ pub(crate) fn spawn_plugin_service_for_app(
     hlc: HlcGenerator,
     app: tauri::AppHandle,
 ) -> PluginService {
-    PluginService::spawn_with(
+    PluginService::spawn_limited(
         CLIENT,
         client_capabilities,
         workspace,
@@ -99,9 +100,26 @@ pub(crate) fn spawn_plugin_service_for_app(
         hlc,
         // `workspace-reconciled` already re-reads the active page without
         // replaying the op log and waits out an edit in progress.
-        app_run_notifier::<AppState>(app, "workspace-reconciled"),
+        app_run_notifier::<AppState>(app.clone(), "workspace-reconciled"),
         Arc::new(std::time::Instant::now),
+        plugin_limits(&app),
     )
+}
+
+/// What this device remembers about each plugin's stops and crashes lives in
+/// the app data directory, never in the workspace: a hang on one device must
+/// not pause the plugin on the others.
+fn plugin_limits(app: &tauri::AppHandle) -> PluginLimits {
+    use tauri::Manager;
+    PluginLimits {
+        health: HealthStore::open(
+            app.path()
+                .app_data_dir()
+                .ok()
+                .map(|dir| dir.join("plugin-health")),
+        ),
+        ..PluginLimits::default()
+    }
 }
 
 /// [`spawn_plugin_service_for_app`] without a Tauri app: no refresh, the

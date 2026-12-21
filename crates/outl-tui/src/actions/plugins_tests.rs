@@ -458,3 +458,68 @@ fn a_plugin_command_projects_only_the_pages_it_touched() {
         .contains("touched"));
     assert!(!md_of[1].exists(), "an untouched page was written");
 }
+
+fn pause(app: &App, id: &str) {
+    use outl_plugins::health::Outcome;
+    use outl_plugins::limits::TurnKind;
+    for _ in 0..3 {
+        app.plugin_health.begin_turn(id, TurnKind::Command);
+        app.plugin_health.end_turn(
+            id,
+            TurnKind::Command,
+            Outcome::Stopped { mostly_net: false },
+        );
+    }
+}
+
+fn toasts_with(app: &App, needle: &str) -> Vec<String> {
+    app.toasts
+        .iter()
+        .filter(|t| t.message.contains(needle))
+        .map(|t| t.message.clone())
+        .collect()
+}
+
+#[test]
+fn a_paused_plugin_is_left_unloaded_and_the_toast_says_how_to_resume() {
+    let dir = TempDir::new().unwrap();
+    write_dev_plugin(dir.path());
+    let mut app = app_with(&dir);
+    assert!(!app.plugin_host.as_ref().unwrap().commands().is_empty());
+    pause(&app, "run.avelino.hello");
+
+    app.load_plugins();
+
+    assert!(app.plugin_host.as_ref().unwrap().commands().is_empty());
+    let told = toasts_with(&app, "paused");
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].contains("run.avelino.hello"), "{}", told[0]);
+    assert!(
+        told[0].contains("outl plugin resume run.avelino.hello"),
+        "{}",
+        told[0]
+    );
+
+    app.plugin_health.resume("run.avelino.hello").unwrap();
+    app.load_plugins();
+    assert!(!app.plugin_host.as_ref().unwrap().commands().is_empty());
+}
+
+#[test]
+fn a_crash_the_last_run_left_is_told_once_with_the_plugin_name() {
+    let dir = TempDir::new().unwrap();
+    let mut app = app_with(&dir);
+    // The state a restarted process reads: a marker nobody cleared.
+    let health_dir = dir.path().join("health");
+    let dead = outl_plugins::health::HealthStore::open(Some(health_dir.clone()));
+    dead.begin_turn("run.avelino.hello", outl_plugins::limits::TurnKind::Command);
+    drop(dead);
+    app.plugin_health = outl_plugins::health::HealthStore::open(Some(health_dir));
+    app.plugin_health.startup_scan();
+
+    app.load_plugins();
+    app.load_plugins();
+
+    let told = toasts_with(&app, "run.avelino.hello was running");
+    assert_eq!(told.len(), 1, "told once: {told:?}");
+}

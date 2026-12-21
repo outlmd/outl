@@ -19,7 +19,8 @@ use outl_actions::todo::split_todo;
 use outl_core::id::NodeId;
 use outl_core::workspace::Workspace;
 
-use crate::model::{BlockView, HostIntent, MoveTarget, PropTarget};
+use crate::manifest::PluginManifest;
+use crate::model::{BlockView, HostIntent, MoveTarget, PropTarget, TurnOutput};
 use crate::permission::PermissionSet;
 
 use super::ledger::StepWrites;
@@ -35,6 +36,8 @@ pub(super) enum Verdict {
     Denied(String),
     /// The target changed (or went away) since the snapshot. Carries why.
     Stale(String),
+    /// The step's turn reached a hard limit: nothing it asked for is applied.
+    Abandoned,
 }
 
 /// One plugin turn's intents, with the permissions they run under.
@@ -44,6 +47,16 @@ pub(super) struct Step {
     pub intents: Vec<HostIntent>,
     /// What the step did with `ctx.writes`, for the rejected-write ledger.
     pub writes: StepWrites,
+    /// Set when the turn reached a hard limit: the line the user reads. Every
+    /// intent of the step is then recorded as abandoned and none is applied.
+    pub abandoned: Option<String>,
+}
+
+impl Step {
+    /// The line for a turn that reached a hard limit, taken off its output.
+    pub(super) fn take_limit(turn: &mut TurnOutput, m: &PluginManifest) -> Option<String> {
+        turn.limit_hit.take().map(|hit| hit.message(&m.id, &m.name))
+    }
 }
 
 /// A block as it is right now, shaped like the snapshot's [`BlockView`].
@@ -63,7 +76,7 @@ pub(super) fn judge(
 ) -> Vec<Vec<Verdict>> {
     let mut wanted: HashSet<&str> = HashSet::new();
     let mut parents_of_deleted: HashSet<NodeId> = HashSet::new();
-    for step in steps {
+    for step in steps.iter().filter(|s| s.abandoned.is_none()) {
         for intent in &step.intents {
             for id in addressed_blocks(intent) {
                 wanted.insert(id);
@@ -98,6 +111,9 @@ pub(super) fn judge(
             step.intents
                 .iter()
                 .map(|intent| {
+                    if step.abandoned.is_some() {
+                        return Verdict::Abandoned;
+                    }
                     let needed = intent.required_permission();
                     if !step.perms.check(&needed) {
                         return Verdict::Denied(needed.to_string());

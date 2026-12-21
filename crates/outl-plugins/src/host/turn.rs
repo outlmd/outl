@@ -26,8 +26,7 @@
 //! persisted, because the JS already ran and its external side effects
 //! happened. Dropping a `PendingTurn` without either call discards both.
 
-use std::collections::HashMap;
-use std::path::Path;
+use std::{collections::HashMap, path::Path};
 
 use serde_json::{Map, Value};
 
@@ -36,8 +35,8 @@ use outl_core::id::NodeId;
 use outl_core::workspace::Workspace;
 
 use crate::capability::Capability;
-use crate::error::{PluginError, Result};
-use crate::model::{HostIntent, LogOpView, PageViewResult, ReadLaterEvent, ReadModel, TurnOutput};
+use crate::error::Result;
+use crate::model::{HostIntent, LogOpView, PageViewResult, ReadModel, TurnOutput};
 use crate::permission::Permission;
 
 use super::applied::{enclosing_page, kind, own_ops_since, parse_node, Touched};
@@ -47,6 +46,8 @@ use super::project::{build_projection, project_op, Projection};
 use super::stale::{judge, Step, Verdict};
 use super::views::ReadLaterVerdict;
 use super::{PluginHost, PluginRun};
+
+mod hooks;
 
 /// What the JS of one turn reads, copied out of the workspace.
 ///
@@ -258,96 +259,8 @@ impl PluginHost {
                 .run_command(command_id, args, pending.snapshot.read_model(), &config)
         };
         self.settle_storage(idx, &mut pending.storage, turn.is_err());
-        let turn = turn.map_err(|e| PluginError::Engine(e.to_string()))?;
+        let turn = turn.map_err(|e| self.engine_error(idx, &e))?;
         self.collect_step(idx, turn, &mut pending);
-        Ok(pending)
-    }
-
-    /// Dispatch the sweep's ops to every `op-hook` plugin. No workspace is
-    /// touched. A hook that throws becomes a line in the run's errors.
-    pub fn run_hooks_turn(&mut self, sweep: HookSweep) -> PendingTurn {
-        let HookSweep {
-            snapshot,
-            views,
-            end,
-        } = sweep;
-        let mut pending = PendingTurn::new(snapshot);
-        pending.sweep = Some(end);
-        let hooked: Vec<usize> = (0..self.plugins.len())
-            .filter(|&i| self.plugins[i].has(Capability::OpHook))
-            .collect();
-        for view in &views {
-            for &i in &hooked {
-                self.prepare_turn_over(i, &pending.storage);
-                let turn = {
-                    let p = &mut self.plugins[i];
-                    let config = p.config.clone();
-                    p.engine
-                        .dispatch_op(view, pending.snapshot.read_model(), &config)
-                };
-                self.settle_storage(i, &mut pending.storage, turn.is_err());
-                match turn {
-                    Ok(turn) => self.collect_step(i, turn, &mut pending),
-                    Err(e) => {
-                        pending
-                            .run
-                            .errors
-                            .push(format!("{}: {e}", self.plugins[i].manifest.id));
-                        pending.js_failed = true;
-                    }
-                }
-            }
-        }
-        pending
-    }
-
-    /// Hand a prepared capture to every read-later plugin. No workspace is
-    /// touched. Settle it with [`PluginHost::apply_read_later`].
-    pub fn run_read_later_turn(
-        &mut self,
-        snapshot: TurnSnapshot,
-        event: &ReadLaterEvent,
-    ) -> Result<PendingTurn> {
-        let event_json = serde_json::to_value(event)?;
-        let handlers: Vec<usize> = (0..self.plugins.len())
-            .filter(|&i| {
-                self.plugins[i].has(Capability::CaptureReadLater)
-                    && self.plugins[i].engine.has_read_later_handler()
-            })
-            .collect();
-        let mut pending = PendingTurn::new(snapshot);
-        if handlers.is_empty() {
-            pending.fallback = true;
-            return Ok(pending);
-        }
-        for i in handlers {
-            self.prepare_turn_over(i, &pending.storage);
-            let turn = {
-                let p = &mut self.plugins[i];
-                let config = p.config.clone();
-                p.engine
-                    .dispatch_read_later(&event_json, pending.snapshot.read_model(), &config)
-            };
-            self.settle_storage(i, &mut pending.storage, turn.is_err());
-            match turn {
-                Ok(turn) => self.collect_step(i, turn, &mut pending),
-                Err(e) => {
-                    tracing::warn!(plugin = %self.plugins[i].manifest.id, "read-later hook failed: {e}");
-                    // A hook that threw after emitting intents has them
-                    // dropped, so a retry cannot double-apply them. The
-                    // earlier handlers' writes go down with them: report
-                    // those as abandoned now, and keep each step's ack, which
-                    // commits with its storage.
-                    self.ledger_append(drafts(&pending.steps, None));
-                    for step in &mut pending.steps {
-                        step.intents.clear();
-                        step.writes.written_off();
-                    }
-                    pending.fallback = true;
-                    break;
-                }
-            }
-        }
         Ok(pending)
     }
 
@@ -364,7 +277,7 @@ impl PluginHost {
             &config,
         );
         self.finish_turn(idx);
-        let Some(json) = produced.map_err(|e| PluginError::Engine(e.to_string()))? else {
+        let Some(json) = produced.map_err(|e| self.engine_error(idx, &e))? else {
             return Ok(None);
         };
         Ok(Some(serde_json::from_str::<PageViewResult>(&json)?))
@@ -430,6 +343,7 @@ impl PluginHost {
                             run.errors.push(format!("{id}: denied `{perm}` for intent"));
                             Some(Rejection::new(Reason::Denied, format!("denied `{perm}`")))
                         }
+                        Verdict::Abandoned => Some(Rejection::abandoned(step)),
                         Verdict::Stale(why) => {
                             run.errors.push(format!(
                                 "{id}: skipped `{}`: {why} while the plugin ran",
@@ -577,6 +491,12 @@ impl PluginHost {
     /// File one plugin's output into the pending turn.
     fn collect_step(&self, idx: usize, mut turn: TurnOutput, pending: &mut PendingTurn) {
         let p = &self.plugins[idx];
+        // A limit abandons the step; its sweep is consumed, as for a throw.
+        let abandoned = Step::take_limit(&mut turn, &p.manifest);
+        if let Some(line) = &abandoned {
+            pending.js_failed = true;
+            pending.run.errors.push(line.clone());
+        }
         let writes = StepWrites::from_turn(&mut turn, self.ledger_visible(&p.manifest.id));
         pending.run.logs.extend(turn.logs);
         pending.run.notifications.extend(turn.notifications);
@@ -588,6 +508,7 @@ impl PluginHost {
             perms: p.perms.clone(),
             intents: turn.intents,
             writes,
+            abandoned,
         });
     }
 }
