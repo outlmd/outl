@@ -146,6 +146,10 @@ export interface RegistryItem {
   latest: string | null;
   installed: boolean;
   enabled: boolean;
+  /** Version in the lockfile, when installed. */
+  installed_version: string | null;
+  /** A newer published version, set even when `compatible` is false. */
+  update: string | null;
   /** False when this outl cannot run the plugin (unknown capability, newer plugin API). */
   compatible: boolean;
   /** Why it cannot run, when `compatible` is false. */
@@ -185,3 +189,19 @@ export interface PluginPageCommandReply {
   run: PluginRunReply;
   view: PluginPageViewDto | null;
 }
+
+/** An installed plugin with a newer version this outl can run (`plugin_updates`). */
+export interface PluginUpdate {
+  id: string;
+  name: string;
+  installed: string;
+  latest: string;
+}
+
+/**
+ * Reply of `plugin_update`. `needs_approval` installed nothing: the new
+ * version asks for `permissions` the user has not approved yet.
+ */
+export type PluginUpdateOutcome =
+  | { status: "updated"; name: string; version: string }
+  | { status: "needs_approval"; name: string; version: string; permissions: string[] };

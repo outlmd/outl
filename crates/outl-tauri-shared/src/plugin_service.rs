@@ -43,7 +43,9 @@ use outl_core::id::NodeId;
 use outl_core::workspace::Workspace;
 use outl_plugins::limits::TurnKind;
 use outl_plugins::watch::TurnWatch;
-use outl_plugins::{ClientCapabilities, MarketplaceItem, ReadLaterEvent};
+use outl_plugins::{
+    ClientCapabilities, MarketplaceItem, Permission, ReadLaterEvent, UpdateOutcome,
+};
 use parking_lot::Mutex;
 use tauri::{Emitter, Manager};
 
@@ -176,6 +178,13 @@ pub(crate) enum PluginRequest {
         id: String,
         reply: Sender<Result<String, String>>,
     },
+    /// Move an installed official plugin to the version the registry serves,
+    /// then reload the host. `approved` is what the user just said yes to.
+    Update {
+        id: String,
+        approved: Vec<Permission>,
+        reply: Sender<Result<UpdateOutcome, String>>,
+    },
     /// Flip a plugin's `enabled` flag in the lockfile, then reload.
     SetEnabled {
         id: String,
@@ -237,6 +246,7 @@ impl PluginRequest {
             | Self::BridgeCommand { .. }
             | Self::RegistryList { .. }
             | Self::InstallOfficial { .. }
+            | Self::Update { .. }
             | Self::SetEnabled { .. }
             | Self::Uninstall { .. }
             | Self::Reload { .. }
@@ -490,6 +500,18 @@ impl PluginService {
     pub fn install_official(&self, id: String) -> Result<String, String> {
         self.ask(Wait::Run, |reply| PluginRequest::InstallOfficial {
             id,
+            reply,
+        })
+        .map_err(Unanswered::into_message)?
+    }
+
+    /// Update an installed official plugin, keeping its config and data. When
+    /// the new version wants permissions outside `approved`, nothing changes
+    /// and the answer lists them.
+    pub fn update(&self, id: String, approved: Vec<Permission>) -> Result<UpdateOutcome, String> {
+        self.ask(Wait::Run, |reply| PluginRequest::Update {
+            id,
+            approved,
             reply,
         })
         .map_err(Unanswered::into_message)?

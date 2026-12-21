@@ -621,5 +621,6 @@ Three ways to share a plugin, from least to most public:
 - **The official registry** — list it in [`outlmd/registry`](https://github.com/outlmd/registry) so it shows up in the in-app marketplace and `outl plugin search`.
   See [Plugins → Publish a plugin](plugins.md#publish-a-plugin) for the four-step flow.
 
-Still roadmap: **`.outlpkg`** single-file packages and `outl plugin update`.
+Still roadmap: **`.outlpkg`** single-file packages.
 Reinstalling over an installed plugin works but resets its saved config, see [Plugins → Install](plugins.md#install).
+Users of a listed plugin move to a new version with [Update](plugins.md#update), which keeps it.

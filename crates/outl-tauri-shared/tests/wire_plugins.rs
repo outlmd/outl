@@ -117,12 +117,25 @@ fn registry_item_matches_its_interface() {
         permissions: vec!["workspace:read".into()],
         latest: Some("0.1.0".into()),
         installed: true,
+        installed_version: Some("0.0.9".into()),
+        update: Some("0.1.0".into()),
         enabled: true,
         compatible: true,
         incompatible_reason: None,
         paused: Some("Demo (app.outl.demo) is paused: it crashed twice.".into()),
     };
     assert_wire_shape(&dto, "RegistryItem", &[]);
+}
+
+#[test]
+fn plugin_update_matches_its_interface() {
+    let dto = outl_plugins::PluginUpdate {
+        id: "app.outl.demo".into(),
+        name: "Demo".into(),
+        installed: "0.0.9".into(),
+        latest: "0.1.0".into(),
+    };
+    assert_wire_shape(&dto, "PluginUpdate", &[]);
 }
 
 fn page_view_entry() -> PageViewEntry {

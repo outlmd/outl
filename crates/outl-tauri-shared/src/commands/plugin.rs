@@ -23,7 +23,7 @@ use parking_lot::Mutex;
 use serde::Serialize;
 
 use outl_plugins::settings::{self, SettingsField};
-use outl_plugins::KeyringStore;
+use outl_plugins::{KeyringStore, PluginUpdate};
 
 use crate::helpers::{build_page_view, parse_node_id};
 use crate::history_external::record_plugin_step;
@@ -268,6 +268,17 @@ pub async fn settings_describe<S: AppHost>(
     let root = state.storage_root()?;
     offload::run("plugin_settings_describe", move || {
         settings::describe(&root, &plugin_id, &KeyringStore::new()).map_err(|e| e.to_string())
+    })
+    .await
+}
+
+/// The installed plugins with a newer version this outl can run. Reads the
+/// lockfile and the registry directly, so a slow network never holds up the
+/// plugin thread. With no plugin installed it asks nothing of the network.
+pub async fn updates<S: AppHost>(state: &S) -> Result<Vec<PluginUpdate>, String> {
+    let root = state.storage_root()?;
+    offload::run("plugin_updates", move || {
+        outl_plugins::available_updates(&root).map_err(|e| e.to_string())
     })
     .await
 }

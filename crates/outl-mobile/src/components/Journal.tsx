@@ -49,7 +49,7 @@ import { PageAheadOfLogBanner, ParseWarningsBanner } from "@outl/shared/warnings
 import { createBacklinksKey } from "@outl/shared/namespace";
 import { parkCaret, spliceText } from "../lib/textarea";
 import { withTimeout } from "../lib/async";
-import { installPluginForeground } from "../lib/plugin-foreground";
+import { installPluginStartup } from "../lib/plugin-startup";
 import { savedMarks } from "../lib/saved";
 import {
   type BlockSelection, selectionIsLive,
@@ -530,7 +530,7 @@ export function Journal() {
         void loadTransformers();
         // Foreground: pull peers' edits, drain the capture inbox, gate plugin timers.
         installForegroundRefresh({ pull: () => pullAndReload(), notify });
-        installPluginForeground();
+        installPluginStartup();
         // Last: arm the recurring tickers. Every one of them calls a
         // Tauri command, so they go behind everything the user is waiting
         // for rather than into the render pass.

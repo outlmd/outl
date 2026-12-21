@@ -379,6 +379,8 @@ Mobile registers the subset its capabilities allow — no `keybinding`, since th
 | Property key rules (reserved keys, one-line values) | `crates/outl-plugins/src/host/props.rs` |
 | Host-side read-later fetch + extraction | `crates/outl-plugins/src/read_later/` |
 | Disk loader + `install_from_dir` | `crates/outl-plugins/src/loader.rs` |
+| Update: replace the files, keep config and data | `crates/outl-plugins/src/loader/update.rs` |
+| Update: version compare, permission check, download | `crates/outl-plugins/src/registry/{update,download}.rs` |
 
 The full crate context, invariants, and current status live in `crates/outl-plugins/CLAUDE.md`.
 

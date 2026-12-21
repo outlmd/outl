@@ -25,6 +25,9 @@ use crate::lockfile::{bundle_hash, InstalledEntry, InstalledPlugins};
 use crate::manifest::PluginManifest;
 use crate::permission::PermissionSet;
 
+mod update;
+pub use update::update_from_dir;
+
 /// Per-plugin load outcome, so one broken plugin never blocks the others.
 #[derive(Debug)]
 pub struct LoadReport {

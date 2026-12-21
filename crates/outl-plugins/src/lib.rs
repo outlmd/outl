@@ -63,8 +63,8 @@ pub use host::{
     TurnSnapshot, MAX_BRIDGE_ARGS_BYTES,
 };
 pub use loader::{
-    install_from_dir, load_installed, lockfile_path, plugins_dir, uninstall, workspace_root_of,
-    LoadReport,
+    install_from_dir, load_installed, lockfile_path, plugins_dir, uninstall, update_from_dir,
+    workspace_root_of, LoadReport,
 };
 pub use lockfile::{bundle_hash, InstalledEntry, InstalledPlugins};
 pub use manifest::PluginManifest;
@@ -73,12 +73,12 @@ pub use model::{
     TransformResult,
 };
 pub use permission::{NetworkDomain, Permission, PermissionSet};
-pub use registry::{
-    check_manifest, set_enabled, MarketplaceItem, RegistryEntry, RegistryError, RegistryIndex,
-    SkippedEntry, DEFAULT_REGISTRY_BASE, DEFAULT_REGISTRY_URL,
-};
 #[cfg(feature = "registry")]
-pub use registry::{marketplace_install, marketplace_list};
+pub use registry::{available_updates, marketplace_install, marketplace_list, marketplace_update};
+pub use registry::{
+    check_manifest, set_enabled, MarketplaceItem, PluginUpdate, RegistryEntry, RegistryError,
+    RegistryIndex, SkippedEntry, UpdateOutcome, DEFAULT_REGISTRY_BASE, DEFAULT_REGISTRY_URL,
+};
 pub use runtime::{EngineError, PluginEngine};
 pub use schedule::{parse_every, TimerSchedule, TimerSpec, MIN_TIMER_INTERVAL};
 pub use secrets::{plugin_service, KeyringStore, MemorySecretStore, SecretStore};

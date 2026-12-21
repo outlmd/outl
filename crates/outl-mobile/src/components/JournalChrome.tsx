@@ -4,11 +4,18 @@ import type { PageView, PeerStatusDto, PluginToolbarButton } from "@outl/shared"
 import { JournalHeader, PageHeader } from "./JournalHeader";
 import { SyncDot, syncState } from "@outl/shared/peers";
 import { focusMode } from "@outl/shared/polish";
+import { pluginUpdateCount } from "@outl/shared/plugins";
 import { journalHeading } from "@outl/shared/journal";
 import { haptic } from "../lib/haptics";
 import { createLongPress, type LongPressHandlers } from "../lib/long-press";
 import { pluginFlight } from "../lib/plugin-reply";
 import { bringBackOpenDay } from "../lib/stream-anchor";
+
+/** The label of the plugins button; says so when an update is waiting. */
+function pluginsLabel(): string {
+  const n = pluginUpdateCount();
+  return n > 0 ? `Plugin commands, ${n} update${n === 1 ? "" : "s"} available` : "Plugin commands";
+}
 
 /**
  * The journal's top chrome: back capsule, title / day stepper, and the
@@ -337,13 +344,20 @@ export function JournalChrome(props: {
           </For>
           <button
             type="button"
-            aria-label="Plugin commands"
+            aria-label={pluginsLabel()}
             onClick={() => {
               haptic("light");
               props.onOpenPlugins();
             }}
-            class="flex h-9 w-9 items-center justify-center rounded-full active:bg-(--color-outl-border)/40"
+            class="relative flex h-9 w-9 items-center justify-center rounded-full active:bg-(--color-outl-border)/40"
           >
+            <Show when={pluginUpdateCount() > 0}>
+              <span
+                data-testid="plugins-dot"
+                aria-hidden="true"
+                class="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-(--color-outl-destructive)"
+              />
+            </Show>
             {/* Stacked-squares "extensions/plugins" glyph, mirrors the
                 desktop's `⧉` toggle. */}
             <svg

@@ -66,6 +66,8 @@ describe("PluginSheet marketplace", () => {
       latest: "1.0.0",
       installed: false,
       enabled: false,
+      installed_version: null,
+      update: null,
       compatible: false,
       incompatible_reason: "unknown capability page-view",
     };
@@ -93,6 +95,8 @@ describe("PluginSheet marketplace", () => {
       latest: "1.0.0",
       installed: true,
       enabled: true,
+      installed_version: "1.0.0",
+      update: null,
       compatible: true,
       incompatible_reason: null,
       paused: "Demo (app.outl.demo) is paused: it was stopped 3 times in a row. Resume it in Settings, Plugins.",
@@ -108,5 +112,104 @@ describe("PluginSheet marketplace", () => {
     expect(resume).toBeDefined();
     resume!.click();
     await vi.waitFor(() => expect(calls).toContain("plugin_resume"));
+  });
+});
+
+describe("PluginSheet update", () => {
+  const row = {
+    id: "app.outl.demo",
+    name: "Demo",
+    description: "Demo",
+    author: null,
+    category: null,
+    capabilities: [],
+    permissions: [],
+    latest: "0.2.0",
+    installed: true,
+    enabled: true,
+    installed_version: "0.1.0",
+    update: "0.2.0",
+    compatible: true,
+    incompatible_reason: null,
+    paused: null,
+  };
+  const btn = (label: string) =>
+    [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === label);
+
+  async function open(rows: unknown[], onMessage = () => {}, reply?: (cmd: string) => unknown) {
+    const calls: Array<[string, unknown]> = [];
+    vi.mocked(invoke).mockImplementation(async (cmd: string, args?: unknown) => {
+      calls.push([cmd, args]);
+      if (cmd === "plugin_registry_list") return rows;
+      const out = reply?.(cmd);
+      if (out instanceof Error) throw out;
+      return out ?? [];
+    });
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    dispose = render(
+      () => <PluginSheet open pageId={null} onClose={() => {}} onMessage={onMessage} onView={() => {}} onViews={() => {}} />,
+      host,
+    );
+    await vi.waitFor(() => expect(document.body.textContent).toContain("Demo"));
+    return calls;
+  }
+
+  it("shows the version and Update as the first button, and updates in place", async () => {
+    const calls = await open([row], undefined, (cmd) =>
+      cmd === "plugin_update" ? { status: "updated", name: "Demo", version: "0.2.0" } : undefined,
+    );
+    expect(document.body.textContent).toContain("installed 0.1.0");
+    const labels = [...document.querySelectorAll("button")].map((b) => b.textContent?.trim());
+    expect(labels.indexOf("Update to 0.2.0")).toBeLessThan(labels.indexOf("Settings"));
+    btn("Update to 0.2.0")!.click();
+    await vi.waitFor(() => expect(calls.filter(([c]) => c === "plugin_registry_list")).toHaveLength(2));
+    expect(calls).toContainEqual(["plugin_update", { id: "app.outl.demo", approved: [] }]);
+  });
+
+  it("marks a disabled plugin with its version", async () => {
+    await open([{ ...row, enabled: false }]);
+    expect(document.body.textContent).toContain("disabled 0.1.0");
+  });
+
+  it("asks before new permissions; Not now never calls the backend, Allow and update does", async () => {
+    let n = 0;
+    const calls = await open([row], undefined, (cmd) =>
+      cmd === "plugin_update"
+        ? ++n === 1 || n === 2
+          ? { status: "needs_approval", name: "Demo", version: "0.2.0", permissions: ["network:x.com"] }
+          : { status: "updated", name: "Demo", version: "0.2.0" }
+        : undefined,
+    );
+    btn("Update to 0.2.0")!.click();
+    await vi.waitFor(() => expect(document.body.textContent).toContain("Version 0.2.0 asks for new permissions:"));
+    expect(document.body.textContent).toContain("network:x.com");
+    btn("Not now")!.click();
+    await vi.waitFor(() => expect(document.body.textContent).not.toContain("asks for new permissions"));
+    expect(calls.filter(([c]) => c === "plugin_update")).toHaveLength(1);
+
+    btn("Update to 0.2.0")!.click();
+    await vi.waitFor(() => expect(btn("Allow and update")).toBeDefined());
+    n = 2;
+    await vi.waitFor(() => expect(btn("Allow and update")!.disabled).toBe(false));
+    btn("Allow and update")!.click();
+    await vi.waitFor(() =>
+      expect(calls).toContainEqual(["plugin_update", { id: "app.outl.demo", approved: ["network:x.com"] }]),
+    );
+  });
+
+  it("shows a line, not a button, when this outl cannot run the update", async () => {
+    await open([{ ...row, compatible: false, incompatible_reason: "needs plugin API 1.3" }]);
+    expect(btn("Update to 0.2.0")).toBeUndefined();
+    expect(document.body.textContent).toContain("Update 0.2.0 needs a newer outl · needs plugin API 1.3");
+  });
+
+  it("reports a failure and keeps the old row", async () => {
+    const onMessage = vi.fn();
+    await open([row], onMessage, (cmd) => (cmd === "plugin_update" ? new Error("download failed") : undefined));
+    btn("Update to 0.2.0")!.click();
+    await vi.waitFor(() => expect(onMessage).toHaveBeenCalledWith("download failed"));
+    expect(document.body.textContent).toContain("installed 0.1.0");
+    expect(btn("Update to 0.2.0")).toBeDefined();
   });
 });

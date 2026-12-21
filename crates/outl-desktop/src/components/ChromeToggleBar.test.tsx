@@ -8,6 +8,9 @@
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+const ready = vi.hoisted(() => ({ handler: null as null | (() => void) }));
+const updates = vi.hoisted(() => ({ fn: vi.fn(async () => [] as unknown[]) }));
+
 vi.mock("@outl/shared/api/commands", () => ({
   pluginToolbar: () => Promise.resolve([]),
   pluginRun: vi.fn(),
@@ -17,6 +20,14 @@ vi.mock("@outl/shared/api/commands", () => ({
 }));
 vi.mock("../lib/events", () => ({
   onPeerOpsChanged: () => Promise.resolve(() => {}),
+  onWorkspaceReady: (h: () => void) => {
+    ready.handler = h;
+    return Promise.resolve(() => {});
+  },
+}));
+vi.mock("@outl/shared/api/commands-plugins", async (orig) => ({
+  ...(await orig<typeof import("@outl/shared/api/commands-plugins")>()),
+  pluginUpdates: updates.fn,
 }));
 vi.mock("../lib/plugin-views", () => ({ playPluginViews: () => {} }));
 
@@ -37,6 +48,8 @@ const labels = (el: Element) =>
   [...el.querySelectorAll("button")].map((b) => b.getAttribute("aria-label"));
 
 afterEach(() => {
+  updates.fn.mockClear();
+  updates.fn.mockImplementation(async () => []);
   dispose?.();
   dispose = undefined;
   setAppState({
@@ -122,5 +135,31 @@ describe("ago", () => {
     expect(ago(3 * 60_000)).toBe("3 min ago");
     expect(ago(2 * 3_600_000)).toBe("2 h ago");
     expect(ago(3 * 86_400_000)).toBe("3 d ago");
+  });
+});
+
+describe("ChromeToggleBar plugin updates", () => {
+  it("checks for plugin updates once the bar mounts and again on a workspace swap", async () => {
+    mount();
+    await vi.waitFor(() => expect(updates.fn).toHaveBeenCalledTimes(1));
+    ready.handler!();
+    await vi.waitFor(() => expect(updates.fn).toHaveBeenCalledTimes(2));
+  });
+
+  it("puts a dot and the count on the Plugins button when an update is waiting", async () => {
+    updates.fn.mockImplementation(async () => [{ id: "a", name: "A", installed: "1", latest: "2" }]);
+    const host = mount();
+    await vi.waitFor(() =>
+      expect(host.querySelector('button[aria-label="Plugins, 1 update available"]')).not.toBeNull(),
+    );
+    const btn = host.querySelector('button[aria-label="Plugins, 1 update available"]')!;
+    expect(btn.querySelector("[data-testid=chrome-dot]")).not.toBeNull();
+    expect(btn.getAttribute("title")).toBe("Plugins, 1 update available");
+  });
+
+  it("shows no dot when nothing is waiting", async () => {
+    const host = mount();
+    await vi.waitFor(() => expect(updates.fn).toHaveBeenCalled());
+    expect(host.querySelector("[data-testid=chrome-dot]")).toBeNull();
   });
 });

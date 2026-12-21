@@ -559,6 +559,8 @@ pub fn run() {
             // Marketplace
             plugin_registry_list,
             plugin_install_official,
+            plugin_updates,
+            plugin_update,
             plugin_set_enabled,
             plugin_uninstall,
             plugin_resume,

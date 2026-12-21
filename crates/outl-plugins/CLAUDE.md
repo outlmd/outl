@@ -114,7 +114,9 @@ src/
 │   ├── applied.rs       # what an applied turn left behind: touched pages and the plugin's own ops
 │   └── sync.rs          # sync-transport push + pull, including the HLC skew gate (non-negotiable 7)
 ├── loader.rs      # disk loader + install_from_dir (.outl/plugins/<id>/ + installed.json + _dev)
+│                  #   loader/update.rs: update_from_dir keeps config + enabled, rolls back on error
 └── registry.rs    # registry index (fetch/search) + marketplace API (feature `registry`)
+                   #   registry/update.rs: newer version?, marketplace_update; registry/download.rs: shared with install
 ```
 
 The `host/` cut is by **responsibility, not size**, and two of the four exist so a rule has one address instead of being spread across an 855-line file.

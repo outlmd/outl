@@ -11,7 +11,7 @@
 use tauri::State;
 
 use crate::state::AppState;
-use outl_plugins::{MarketplaceItem, SettingsField};
+use outl_plugins::{MarketplaceItem, Permission, PluginUpdate, SettingsField, UpdateOutcome};
 use outl_tauri_shared::commands::plugin::{
     self as shared, PluginPageCommandReply, PluginRunReply, PluginSyncHooksReply,
 };
@@ -199,6 +199,30 @@ pub(crate) async fn plugin_install_official(
 ) -> Result<String, String> {
     let plugins = plugins.inner().clone();
     tauri::async_runtime::spawn_blocking(move || plugins.install_official(id))
+        .await
+        .map_err(|e| format!("plugin task join: {e}"))?
+}
+
+/// Installed plugins with a newer version this outl can run. Drives the dot on
+/// the Plugins button.
+#[tauri::command]
+pub(crate) async fn plugin_updates(
+    state: State<'_, AppState>,
+) -> Result<Vec<PluginUpdate>, String> {
+    shared::updates(state.inner()).await
+}
+
+/// Update an installed official plugin, keeping its config and data. Answers
+/// `needs_approval` (nothing changed) when the new version wants permissions
+/// outside `approved`.
+#[tauri::command]
+pub(crate) async fn plugin_update(
+    id: String,
+    approved: Vec<Permission>,
+    plugins: State<'_, PluginService>,
+) -> Result<UpdateOutcome, String> {
+    let plugins = plugins.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || plugins.update(id, approved))
         .await
         .map_err(|e| format!("plugin task join: {e}"))?
 }

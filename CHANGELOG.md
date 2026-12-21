@@ -7,6 +7,13 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Added
 
+- **outl tells you when a plugin has a newer version, and updates it without losing your settings.**
+  The Plugins button gets a dot and the plugin's row an **Update to X** button, on desktop and mobile.
+  `outl plugin update [id]` does the same from a terminal.
+  Before, nothing compared versions and the only way to a newer one was to install again, which emptied the plugin's config.
+  An update keeps the config, the stored data and whether the plugin is disabled, asks before granting a permission the old version did not have, and leaves the old version in place if anything fails.
+  Nothing updates on its own.
+  The apps check when they open and once a day, only when a plugin is installed ([Update](docs/plugins.md#update)).
 - **A plugin that runs too long is stopped, and the others keep running.**
   A turn has a time budget: 15 s for `activate`, 120 s for a command, timer run or bootstrap, 30 s for a hook or a view.
   Every host call checks the clock, and so does the promise queue between jobs, which also stops at 100,000 jobs.

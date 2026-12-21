@@ -1,15 +1,19 @@
 import { For, Show, createEffect, createSignal, onCleanup, onMount } from "solid-js";
 
 import {
-  filterRegistryItems,
   pluginInstallOfficial,
   pluginRegistryList,
   pluginSetEnabled,
   pluginUninstall,
 } from "@outl/shared/api/commands";
-import { pluginResume, registryInstallBlocked } from "@outl/shared/api/commands-plugins";
+import {
+  browseRegistryItems,
+  pluginResume,
+  registryInstallBlocked,
+  registryUpdate,
+} from "@outl/shared/api/commands-plugins";
 import type { RegistryItem } from "@outl/shared/api/types";
-import { PluginSettings } from "@outl/shared/plugins";
+import { PluginSettings, createUpdateFlow, syncPluginUpdateCount } from "@outl/shared/plugins";
 import { appState, setAppState } from "../lib/store";
 import { rovingKeydown } from "../lib/keyboard-reach";
 
@@ -58,7 +62,9 @@ export function PluginMarketplace() {
     setLoading(true);
     setError(null);
     try {
-      setItems(await pluginRegistryList());
+      const rows = await pluginRegistryList();
+      setItems(rows);
+      syncPluginUpdateCount(rows);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setItems([]);
@@ -70,10 +76,13 @@ export function PluginMarketplace() {
   // Fetch each time it opens (the registry is remote; the lockfile changes
   // as the user installs/removes).
   createEffect(() => {
-    if (appState.marketplaceOpen) void refresh();
+    if (!appState.marketplaceOpen) return;
+    // An ask left open last time may be about a version that is gone.
+    updates.decline();
+    void refresh();
   });
 
-  const filtered = () => filterRegistryItems(items(), query());
+  const filtered = () => browseRegistryItems(items(), query());
 
   async function withBusy(id: string, fn: () => Promise<unknown>) {
     if (busyId()) return;
@@ -97,6 +106,7 @@ export function PluginMarketplace() {
     withBusy(i.id, () => pluginUninstall(i.id));
   const resume = (i: RegistryItem) =>
     withBusy(i.id, () => pluginResume(i.id));
+  const updates = createUpdateFlow(withBusy);
 
   return (
     <Show when={appState.marketplaceOpen}>
@@ -144,6 +154,7 @@ export function PluginMarketplace() {
                           }`}
                         >
                           {i.enabled ? "installed" : "disabled"}
+                          {i.installed_version ? ` ${i.installed_version}` : ""}
                         </span>
                       </Show>
                     </div>
@@ -160,6 +171,41 @@ export function PluginMarketplace() {
                         <p class="mt-1 text-chrome-tertiary opacity-60">
                           Needs a newer outl · {reason()}
                         </p>
+                      )}
+                    </Show>
+                    <Show when={registryUpdate(i)?.blocked}>
+                      {(reason) => (
+                        <p class="mt-1 text-chrome-tertiary opacity-60">
+                          Update {registryUpdate(i)?.version} needs a newer outl · {reason()}
+                        </p>
+                      )}
+                    </Show>
+                    <Show when={registryUpdate(i) && updates.pending()?.id === i.id ? updates.pending() : null}>
+                      {(ask) => (
+                        <div class="mt-2 rounded border border-(--color-outl-fg)/15 px-3 py-2 text-chrome-secondary">
+                          <p role="alert">Version {ask().version} asks for new permissions:</p>
+                          <ul class="mt-1 font-mono text-chrome-tertiary opacity-70">
+                            <For each={ask().permissions}>{(p) => <li>{p}</li>}</For>
+                          </ul>
+                          <div class="mt-2 flex gap-2">
+                            <button
+                              type="button"
+                              disabled={busyId() !== null}
+                              onClick={() => void updates.allow()}
+                              class="rounded bg-(--color-outl-accent) px-2 py-1 font-medium text-(--color-outl-accent-fg) hover:opacity-90 disabled:opacity-50"
+                            >
+                              Allow and update
+                            </button>
+                            <button
+                              type="button"
+                              disabled={updates.updating() !== null}
+                              onClick={updates.decline}
+                              class="rounded border border-(--color-outl-fg)/20 px-2 py-1 active:bg-(--color-outl-fg)/5"
+                            >
+                              Not now
+                            </button>
+                          </div>
+                        </div>
                       )}
                     </Show>
                     <div class="mt-1 flex flex-wrap gap-1">
@@ -192,6 +238,19 @@ export function PluginMarketplace() {
                         </button>
                       }
                     >
+                      <Show when={registryUpdate(i)?.blocked === null ? registryUpdate(i) : null}>
+                        {(u) => (
+                          <button
+                            type="button"
+                            disabled={busyId() === i.id}
+                            aria-label={`Update to ${u().version}, ${i.name}`}
+                            onClick={() => void updates.start(i.id)}
+                            class="rounded bg-(--color-outl-accent) px-2 py-1 text-chrome-secondary font-medium text-(--color-outl-accent-fg) hover:opacity-90 disabled:opacity-50"
+                          >
+                            {updates.updating() === i.id ? "updating…" : `Update to ${u().version}`}
+                          </button>
+                        )}
+                      </Show>
                       <Show when={i.paused}>
                         <button
                           type="button"

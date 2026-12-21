@@ -242,6 +242,20 @@ fn todo_state_matches_its_union() {
 // --- tagged enums ---------------------------------------------------------
 
 #[test]
+fn plugin_update_outcome_matches_its_union() {
+    use outl_plugins::{Permission, UpdateOutcome as O};
+    let variants = wire_variants!(O;
+        O::Updated { .. } => O::Updated { name: "Demo".into(), version: "0.2.0".into() },
+        O::NeedsApproval { .. } => O::NeedsApproval {
+            name: "Demo".into(),
+            version: "0.2.0".into(),
+            permissions: vec![Permission::ReadPage],
+        },
+    );
+    assert_tagged_enum(&variants, "PluginUpdateOutcome", "status");
+}
+
+#[test]
 fn inline_token_matches_its_union() {
     use outl_md::InlineToken as T;
     let inner = || vec![T::Plain { value: "x".into() }];

@@ -12,6 +12,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../lib/haptics", () => ({ haptic: () => {} }));
 
 import type { PageView } from "@outl/shared";
+import type { RegistryItem } from "@outl/shared/api/types";
+import { syncPluginUpdateCount } from "@outl/shared/plugins";
 import { createLongPress } from "../lib/long-press";
 import { JournalChrome } from "./JournalChrome";
 
@@ -133,6 +135,26 @@ describe("JournalChrome journal title", () => {
   it("names the day being read, not the open page", () => {
     const { host } = mount({ pageKind: "journal", todaySlug: "2026-12-07", daySlug: "2026-12-07" });
     expect(host.querySelector("h1")?.textContent).toBe("Today");
+  });
+});
+
+describe("JournalChrome plugin updates", () => {
+  afterEach(() => syncPluginUpdateCount([]));
+
+  it("keeps the plain label and no dot when nothing is waiting", () => {
+    const { host } = mount();
+    expect(host.querySelector('button[aria-label="Plugin commands"]')).not.toBeNull();
+    expect(host.querySelector("[data-testid=plugins-dot]")).toBeNull();
+  });
+
+  it("puts a dot on the plugin button and says how many updates are waiting", () => {
+    const { host } = mount();
+    syncPluginUpdateCount([
+      { installed: true, update: "2.0.0", compatible: true, incompatible_reason: null } as RegistryItem,
+    ]);
+    const btn = host.querySelector('button[aria-label="Plugin commands, 1 update available"]');
+    expect(btn).not.toBeNull();
+    expect(btn!.querySelector("[data-testid=plugins-dot]")).not.toBeNull();
   });
 });
 

@@ -20,6 +20,8 @@ import type {
   PluginToolbarButton,
   PluginTransformer,
   PluginTransformResult,
+  PluginUpdate,
+  PluginUpdateOutcome,
   RegistryItem,
 } from "./types";
 import type { PluginPageCommandReply, PluginPageViewDto } from "./plugins";
@@ -155,6 +157,23 @@ export function pluginInstallOfficial(id: string): Promise<string> {
   return invoke<string>("plugin_install_official", { id });
 }
 
+/**
+ * Installed plugins with a newer version this outl can run. Rejects when
+ * offline or no workspace is open.
+ */
+export function pluginUpdates(): Promise<PluginUpdate[]> {
+  return invoke<PluginUpdate[]>("plugin_updates");
+}
+
+/**
+ * Update an installed plugin in place (config and secrets stay). The first
+ * call passes `approved: []`; on `needs_approval` call again with exactly the
+ * permissions the user was shown, and only after an explicit yes.
+ */
+export function pluginUpdate(id: string, approved: string[]): Promise<PluginUpdateOutcome> {
+  return invoke<PluginUpdateOutcome>("plugin_update", { id, approved });
+}
+
 /** Enable / disable an installed plugin. */
 export function pluginSetEnabled(id: string, enabled: boolean): Promise<void> {
   return invoke<void>("plugin_set_enabled", { id, enabled });
@@ -239,4 +258,31 @@ export function filterRegistryItems(
 export function registryInstallBlocked(item: RegistryItem): string | null {
   if (item.installed || item.compatible !== false) return null;
   return item.incompatible_reason ?? "unknown requirement";
+}
+
+/**
+ * The update a marketplace row offers, or `null` when it is not installed or
+ * has none. `blocked` is why this outl cannot run it (the row then shows a
+ * line instead of a button).
+ */
+export function registryUpdate(item: RegistryItem): { version: string; blocked: string | null } | null {
+  if (!item.installed || !item.update) return null;
+  const blocked = item.compatible !== false ? null : (item.incompatible_reason ?? "unknown requirement");
+  return { version: item.update, blocked };
+}
+
+/** Whether a row offers an update the user can apply now. */
+export function hasActionableUpdate(item: RegistryItem): boolean {
+  return registryUpdate(item)?.blocked === null;
+}
+
+/**
+ * Rows for the marketplace list. With no query, rows with an update that can
+ * be applied come first (stable: the rest keep the registry order); a search
+ * keeps the match order.
+ */
+export function browseRegistryItems(items: readonly RegistryItem[], query: string): RegistryItem[] {
+  const rows = filterRegistryItems(items, query);
+  if (searchQuery(query)) return rows;
+  return [...rows.filter(hasActionableUpdate), ...rows.filter((i) => !hasActionableUpdate(i))];
 }

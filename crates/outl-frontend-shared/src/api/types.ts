@@ -577,6 +577,8 @@ export type {
   PluginToolbarButton,
   PluginTransformResult,
   PluginTransformer,
+  PluginUpdate,
+  PluginUpdateOutcome,
   RegistryItem,
 } from "./plugins";
 

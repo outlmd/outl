@@ -97,11 +97,35 @@ Install does five things, in this order:
 **Installing over an existing plugin resets it.**
 The new entry replaces the old one, so your saved config goes back to empty and a disabled plugin turns back on.
 Keys you stored in the keychain and `storage.json` are untouched.
-Run `outl plugin config show <id>` first and write down your settings.
-There is no `outl plugin update` yet.
+To move to a newer version and keep your settings, [update](#update) instead.
 
 > Install needs a workspace.
 > In a folder that is not one, it prints the permission list and then fails with `NO_WORKSPACE: no outl workspace at <dir> — run `outl init <dir>` first`.
+
+## Update
+
+When the registry has a newer version of a plugin you installed, the desktop and mobile apps put a dot on the Plugins button and an **Update to X** button on the plugin's row.
+From a terminal:
+
+```sh
+outl plugin update              # every plugin with a newer version
+outl plugin update <id>         # one plugin
+```
+
+- **You decide.** A plugin never updates on its own.
+- **Your settings stay.** Config, secrets, `storage.json` and whether the plugin is disabled carry over.
+- **New permissions are asked for.** If the new version wants more than you approved, outl lists only what is new and changes nothing until you say yes.
+  In a terminal, `--yes` answers for you, and is required when stdin is not a terminal.
+- **A failed update changes nothing.** The version you had keeps running.
+- **A paused plugin starts over.** The new version is not held to the old one's crashes.
+
+The apps ask `plugins.outl.app` when they open and once a day, and only if the workspace has a plugin installed.
+Offline, they show nothing and try again later.
+
+Versions are compared by number, so an author who publishes a fix without raising `version` reaches nobody who already has the plugin.
+Only a plugin you installed from the registry is offered an update.
+A copy from `github:` or a local folder may be a fork or your own build, so the apps say nothing about it and `outl plugin update` skips it.
+To replace it with the registry's version, name it: `outl plugin update <id>`.
 
 ## Run a plugin's commands
 
@@ -181,6 +205,7 @@ A secret field never shows its value on any client, only whether it is set.
 ```sh
 outl plugin list                  # every plugin, version, enabled or disabled, and its commands
 outl plugin disable <id>          # keeps it installed, stops it from loading
+outl plugin update [<id>]         # newer versions, settings kept
 outl plugin enable <id>
 outl plugin remove <id>           # aliases: uninstall, rm
 ```
@@ -361,6 +386,10 @@ It lists each plugin's id, name, repo, versions, capabilities, permissions and d
    CI validates the entry, and install re-validates the manifest anyway.
 3. **Merge.** The registry build fetches your bundle and serves it at `https://plugins.outl.app/p/<id>/`.
 4. Your plugin appears in `outl plugin search` and the in-app marketplace.
+
+To release a new version, raise `version` in `plugin.json` and push, then open a pull request that sets `latest` to it and appends it to `versions`.
+Everyone who has the plugin sees the [update](#update).
+The registry build fails when `latest` is ahead of the version in `plugin.json`.
 
 The full schema and how to pin a tag live in the registry repo's [README](https://github.com/outlmd/registry#adding-a-plugin).
 

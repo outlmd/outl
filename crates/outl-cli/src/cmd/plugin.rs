@@ -62,6 +62,16 @@ pub enum PluginCommand {
         #[arg(long)]
         yes: bool,
     },
+    /// Update installed plugins to the version in the official registry,
+    /// keeping their settings and data. Without an id, updates every plugin
+    /// that has a newer version. Asks before granting a new permission.
+    Update {
+        /// Plugin id (default: every plugin with an update).
+        id: Option<String>,
+        /// Approve new permissions without prompting.
+        #[arg(long)]
+        yes: bool,
+    },
     /// Run a plugin command, then re-render every `.md` so the effect
     /// shows up on disk.
     Run {
@@ -191,6 +201,7 @@ pub fn run(cmd: &PluginCommand, path: &Path) -> Result<()> {
             command_id,
         } => run_command(path, plugin_id, command_id),
         PluginCommand::View { plugin_id, slug } => super::plugin_view::run(path, plugin_id, slug),
+        PluginCommand::Update { id, yes } => super::plugin_update::run(path, id.as_deref(), *yes),
         PluginCommand::Enable { id } => set_enabled(path, id, true),
         PluginCommand::Disable { id } => set_enabled(path, id, false),
         PluginCommand::Resume { id } => resume(id),
@@ -257,7 +268,7 @@ fn list(path: &Path) -> Result<()> {
 
 /// What this device remembers about each plugin's stops and crashes, read from
 /// disk. Not scanned: only the process that owns the turns settles a marker.
-fn device_health() -> outl_plugins::health::HealthStore {
+pub(super) fn device_health() -> outl_plugins::health::HealthStore {
     outl_plugins::health::HealthStore::open_terminal(Some(outl_config::plugin_health_dir()))
 }
 
@@ -536,13 +547,13 @@ fn secret_remove(path: &Path, plugin_id: &str, key: &str) -> Result<()> {
 }
 
 /// Open the workspace, mapping the structured `ApiError` to `anyhow`.
-fn open_ws(path: &Path) -> Result<ws::WsCtx> {
+pub(super) fn open_ws(path: &Path) -> Result<ws::WsCtx> {
     ws::open(path).map_err(|e| anyhow::anyhow!("{}: {}", e.code, e.message))
 }
 
 /// Yes/no prompt on stderr. Defaults to "no". When stdin isn't a TTY we
 /// refuse rather than silently granting permissions to a scripted caller.
-fn confirm(question: &str) -> Result<bool> {
+pub(super) fn confirm(question: &str) -> Result<bool> {
     if !std::io::stdin().is_terminal() {
         anyhow::bail!("not a TTY — re-run with `--yes` to approve permissions non-interactively");
     }

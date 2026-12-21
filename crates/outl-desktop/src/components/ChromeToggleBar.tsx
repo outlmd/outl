@@ -1,8 +1,14 @@
-import { For, createSignal, onMount, type JSX } from "solid-js";
+import { For, Show, createSignal, onCleanup, onMount, type JSX } from "solid-js";
 
 import { focusMode } from "@outl/shared/polish";
 import { pluginToolbar } from "@outl/shared/api/commands";
 import type { PluginToolbarButton as ToolbarButtonEntry } from "@outl/shared/api/types";
+import {
+  installPluginUpdateCheck,
+  pluginUpdateCount,
+  recheckPluginUpdates,
+} from "@outl/shared/plugins";
+import { onWorkspaceReady } from "../lib/events";
 import { rovingKeydown } from "../lib/keyboard-reach";
 import { runPluginCommand } from "../lib/plugin-run";
 import { appState, togglePanel } from "../lib/store";
@@ -105,6 +111,8 @@ function ChromeToggle(props: {
   active: boolean;
   label: string;
   title: string;
+  /** Marks the button with a dot (something new inside). */
+  dot?: boolean;
   onToggle: () => void;
 }) {
   return (
@@ -114,13 +122,20 @@ function ChromeToggle(props: {
       aria-pressed={props.active}
       title={props.title}
       onClick={props.onToggle}
-      class={`flex h-8 w-8 items-center justify-center rounded-full text-[14px] leading-none transition-colors ${
+      class={`relative flex h-8 w-8 items-center justify-center rounded-full text-[14px] leading-none transition-colors ${
         props.active
           ? "bg-selected text-selected-fg"
           : "text-(--color-outl-accent) active:bg-(--color-outl-border)/40"
       }`}
     >
       <span aria-hidden="true">{props.glyph}</span>
+      <Show when={props.dot}>
+        <span
+          data-testid="chrome-dot"
+          aria-hidden="true"
+          class="absolute right-1 top-1 h-2 w-2 rounded-full bg-(--color-outl-destructive)"
+        />
+      </Show>
     </button>
   );
 }
@@ -165,6 +180,12 @@ function PluginToolbarButton(props: { entry: ToolbarButtonEntry }) {
   );
 }
 
+function pluginsLabel(open: boolean): string {
+  const n = pluginUpdateCount();
+  const base = open ? "Hide plugins" : "Plugins";
+  return n > 0 ? `${base}, ${n} update${n === 1 ? "" : "s"} available` : base;
+}
+
 /**
  * Window chrome, laid out like the mobile top bar (`JournalChrome.tsx`).
  *
@@ -191,7 +212,15 @@ export function ChromeToggleBar(props: { handlers?: ActionHandlers | null }) {
   // Plugins load lazily on the host's first request once the workspace is
   // open, so a fetch at mount may return empty on a cold boot. Best-effort:
   // a failure leaves the capsule with only the native controls.
+  // The backend rejects update checks until the workspace is open, which it
+  // is whenever this bar is mounted; a swap re-checks for the new workspace.
   onMount(() => {
+    const stopCheck = installPluginUpdateCheck();
+    const listening = onWorkspaceReady(recheckPluginUpdates);
+    onCleanup(() => {
+      stopCheck();
+      void listening.then((unlisten) => unlisten());
+    });
     void (async () => {
       try {
         setToolbar(await pluginToolbar());
@@ -292,8 +321,9 @@ export function ChromeToggleBar(props: { handlers?: ActionHandlers | null }) {
         <ChromeToggle
           glyph={<PluginsIcon />}
           active={appState.marketplaceOpen}
-          label={appState.marketplaceOpen ? "Hide plugins" : "Plugins"}
-          title="Plugins"
+          label={pluginsLabel(appState.marketplaceOpen)}
+          title={pluginUpdateCount() > 0 ? pluginsLabel(appState.marketplaceOpen) : "Plugins"}
+          dot={pluginUpdateCount() > 0}
           onToggle={() => togglePanel("marketplaceOpen")}
         />
         {/* Click syncs now, right-click opens Settings → Sync. */}

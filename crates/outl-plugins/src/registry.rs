@@ -16,8 +16,14 @@ use outl_md::search::{fold, SearchQuery};
 use serde::Deserialize;
 
 mod compat;
+#[cfg(feature = "registry")]
+mod download;
+mod update;
 
 pub use compat::check_manifest;
+#[cfg(feature = "registry")]
+pub use update::{available_updates, marketplace_update};
+pub use update::{newer, PluginUpdate, UpdateOutcome};
 
 /// Canonical registry URL (served statically via Netlify, CORS-enabled so
 /// the GUI webviews can fetch it too).
@@ -200,8 +206,8 @@ pub const DEFAULT_REGISTRY_BASE: &str = "https://plugins.outl.app";
 /// [`DEFAULT_REGISTRY_URL`] for the official index.
 #[cfg(feature = "registry")]
 pub fn fetch(url: &str) -> Result<RegistryIndex, RegistryError> {
-    let client = http_client()?;
-    let bytes = get_bytes(&client, url)?;
+    let client = download::http_client()?;
+    let bytes = download::get_bytes(&client, url)?;
     RegistryIndex::parse(&bytes)
 }
 
@@ -223,33 +229,15 @@ pub fn install_official(
     id: &str,
     installed_by: Option<String>,
 ) -> Result<crate::manifest::PluginManifest, RegistryError> {
-    let prefix = format!("{}/p/{id}", base.trim_end_matches('/'));
-    let client = http_client()?;
-
-    // Manifest first — it names the bundle file and any config schema.
-    let manifest_bytes = get_bytes(&client, &format!("{prefix}/plugin.json"))?;
-    // Refuse what this host cannot run before downloading or staging anything.
-    let manifest = check_manifest(id, &manifest_bytes)?;
-    let bundle = get_bytes(&client, &format!("{prefix}/{}", manifest.main))?;
-
-    // Stage the downloaded shape in a temp dir, then reuse the local
-    // installer (one code path for hashing + lockfile + copy).
-    let tmp = tempfile::tempdir().map_err(|e| RegistryError::Install(e.to_string()))?;
-    write_file(tmp.path().join("plugin.json"), &manifest_bytes)?;
-    write_file(tmp.path().join(&manifest.main), &bundle)?;
-    if let Some(schema) = &manifest.contributes.config_schema {
-        // Best-effort: a missing schema file shouldn't block the install.
-        if let Ok(bytes) = get_bytes(&client, &format!("{prefix}/{schema}")) {
-            write_file(tmp.path().join(schema), &bytes)?;
-        }
-    }
+    let release = download::manifest(base, id)?;
+    let staged = release.stage()?;
 
     let source_ref = format!("registry:{id}");
     crate::loader::install_from_dir(
         plugins_dir,
-        tmp.path(),
+        staged.path(),
         &source_ref,
-        manifest.permissions.clone(),
+        release.manifest.permissions.clone(),
         installed_by,
     )
     .map_err(|e| RegistryError::Install(e.to_string()))
@@ -278,6 +266,11 @@ pub struct MarketplaceItem {
     pub latest: Option<String>,
     /// Present in the workspace's lockfile.
     pub installed: bool,
+    /// The version in the workspace (`null` when not installed).
+    pub installed_version: Option<String>,
+    /// `latest`, when it is newer than the installed version. Set even when
+    /// `compatible` is false: the user learns a newer outl gets them there.
+    pub update: Option<String>,
     /// Installed **and** enabled (false when disabled or not installed).
     pub enabled: bool,
     /// Whether this outl can run the plugin. `false` rows are shown disabled.
@@ -307,7 +300,16 @@ pub fn marketplace_list(
     let pdir = crate::loader::plugins_dir(storage_root);
     let lock = crate::lockfile::InstalledPlugins::load(&crate::loader::lockfile_path(&pdir))
         .unwrap_or_default();
-    Ok(index
+    Ok(marketplace_rows(index, &lock))
+}
+
+/// Cross the index with a lockfile.
+#[cfg(feature = "registry")]
+fn marketplace_rows(
+    index: RegistryIndex,
+    lock: &crate::lockfile::InstalledPlugins,
+) -> Vec<MarketplaceItem> {
+    index
         .plugins
         .into_iter()
         .map(|e| {
@@ -318,6 +320,8 @@ pub fn marketplace_list(
                 incompatible_reason,
                 paused: None,
                 installed: entry.is_some(),
+                installed_version: entry.map(|x| x.version.clone()),
+                update: entry.and_then(|x| e.update_for(x)),
                 enabled: entry.map(|x| x.enabled).unwrap_or(false),
                 id: e.id,
                 name: e.name,
@@ -329,7 +333,7 @@ pub fn marketplace_list(
                 latest: e.latest,
             }
         })
-        .collect())
+        .collect()
 }
 
 /// Tap-to-install: download + install an official plugin into the workspace
@@ -370,35 +374,6 @@ pub fn set_enabled(
     entry.enabled = enabled;
     lock.save(&lock_path)
         .map_err(|e| RegistryError::Install(e.to_string()))
-}
-
-#[cfg(feature = "registry")]
-fn http_client() -> Result<reqwest::blocking::Client, RegistryError> {
-    reqwest::blocking::Client::builder()
-        .timeout(std::time::Duration::from_secs(15))
-        .user_agent(concat!("outl/", env!("CARGO_PKG_VERSION")))
-        .build()
-        .map_err(|e| RegistryError::Fetch(e.to_string()))
-}
-
-#[cfg(feature = "registry")]
-fn get_bytes(client: &reqwest::blocking::Client, url: &str) -> Result<Vec<u8>, RegistryError> {
-    let resp = client
-        .get(url)
-        .send()
-        .map_err(|e| RegistryError::Fetch(e.to_string()))?
-        .error_for_status()
-        .map_err(|e| RegistryError::Fetch(e.to_string()))?;
-    Ok(resp
-        .bytes()
-        .map_err(|e| RegistryError::Fetch(e.to_string()))?
-        .to_vec())
-}
-
-#[cfg(feature = "registry")]
-fn write_file(path: std::path::PathBuf, bytes: &[u8]) -> Result<(), RegistryError> {
-    std::fs::write(&path, bytes)
-        .map_err(|e| RegistryError::Install(format!("{}: {e}", path.display())))
 }
 
 #[cfg(test)]

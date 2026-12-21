@@ -133,7 +133,8 @@ The sidebar (`components/Sidebar.tsx`) is hidden at launch (`sidebarOpen: false`
 Top to bottom: Search (opens the palette), Today, a month calendar (a dot per journal that exists, a ring on today, accent on the day on screen), Pinned (pages with `pinned:: true`, alphabetical) and Recent.
 Recent lives in `localStorage` because "recent on this device" is the right scope and is not state that should converge.
 
-The plugin browser (`components/PluginMarketplace.tsx`) searches, installs official plugins, and enables, disables or removes installed ones.
+The plugin browser (`components/PluginMarketplace.tsx`) searches, installs official plugins, and updates, enables, disables or removes installed ones.
+A dot on the Plugins button means an installed plugin has a newer version ([Update](plugins.md#update)).
 
 ## Sync status dot
 

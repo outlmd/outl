@@ -344,7 +344,7 @@ Network must be scoped to a domain.
 | `read-op-log` | **No.** `onOp` is gated by the `op-hook` capability. Declare both. |
 | `submit-op` | **No.** Writes are checked against `write-page`. Declare both, as the examples do. |
 
-An update that asks for more than the user approved must be re-approved (`PermissionSet::covers`), but there is no `outl plugin update` command yet, so today the path is remove and install again.
+An update that asks for more than the user approved lists what is new and installs only after a yes ([Update](plugins.md#update)).
 
 ---
 
@@ -839,7 +839,7 @@ These are typed in `@outl/plugin-sdk` and/or enumerated in the manifest schema s
 | `{{query}}` inline | **Parser defers it** | A fenced ` ```query ` block works natively (auto-run, embeds). Plugins can call `outl.query({ … })` for structured results. Inline `{{query}}` needs a new parser token the project defers. |
 
 `github:` install and `outl plugin init` ship today (see [Plugins → Install](plugins.md#install)).
-The remaining tooling roadmap (`outl plugin update`, `.outlpkg` pack, dev hot-reload, a dev console, and discovery / marketplace / signing in the clients) is tracked in [Plugins](plugins.md). A config-editing surface now ships on every client: `outl plugin config` / `outl plugin secret` on the CLI, and a settings form per installed plugin in the desktop / mobile plugin browser and the TUI `plugin-settings` overlay.
+The remaining tooling roadmap (`.outlpkg` pack, dev hot-reload, a dev console, and discovery / marketplace / signing in the clients) is tracked in [Plugins](plugins.md). A config-editing surface now ships on every client: `outl plugin config` / `outl plugin secret` on the CLI, and a settings form per installed plugin in the desktop / mobile plugin browser and the TUI `plugin-settings` overlay.
 
 ---
 

@@ -4,7 +4,6 @@ import { Portal } from "solid-js/web";
 import type { PageView } from "@outl/shared/api/types";
 
 import {
-  filterRegistryItems,
   pluginInstallOfficial,
   pluginList,
   pluginRegistryList,
@@ -12,9 +11,14 @@ import {
   pluginSetEnabled,
   pluginUninstall,
 } from "@outl/shared/api/commands";
-import { pluginResume, registryInstallBlocked } from "@outl/shared/api/commands-plugins";
+import {
+  browseRegistryItems,
+  pluginResume,
+  registryInstallBlocked,
+  registryUpdate,
+} from "@outl/shared/api/commands-plugins";
 import type { PluginCommand, RegistryItem } from "@outl/shared/api/types";
-import { PluginSettings } from "@outl/shared/plugins";
+import { PluginSettings, createUpdateFlow, syncPluginUpdateCount } from "@outl/shared/plugins";
 import { haptic } from "../lib/haptics";
 import { applyPluginReply } from "../lib/plugin-reply";
 import { keyboardAwareMaxHeight } from "../lib/sheet-bounds";
@@ -75,7 +79,9 @@ export function PluginSheet(props: {
   async function refreshMarketplace() {
     setLoading(true);
     try {
-      setItems(await pluginRegistryList());
+      const rows = await pluginRegistryList();
+      setItems(rows);
+      syncPluginUpdateCount(rows);
     } catch (e) {
       props.onMessage(e instanceof Error ? e.message : String(e));
       setItems([]);
@@ -97,11 +103,13 @@ export function PluginSheet(props: {
   // flips (plugins + the registry load lazily / change as the user acts).
   createEffect(() => {
     if (!props.open) return;
+    // An ask left open last time may be about a version that is gone.
+    updates.decline();
     if (tab() === "browse") void refreshMarketplace();
     else void refreshCommands();
   });
 
-  const filtered = () => filterRegistryItems(items(), query());
+  const filtered = () => browseRegistryItems(items(), query());
 
   async function withBusy(id: string, fn: () => Promise<unknown>) {
     if (busyId()) return;
@@ -125,6 +133,7 @@ export function PluginSheet(props: {
     withBusy(i.id, () => pluginUninstall(i.id));
   const resume = (i: RegistryItem) =>
     withBusy(i.id, () => pluginResume(i.id));
+  const updates = createUpdateFlow(withBusy);
 
   async function run(cmd: PluginCommand) {
     if (busy()) return;
@@ -235,6 +244,7 @@ export function PluginSheet(props: {
                                 }`}
                               >
                                 {i.enabled ? "installed" : "disabled"}
+                                {i.installed_version ? ` ${i.installed_version}` : ""}
                               </span>
                             </Show>
                           </div>
@@ -253,6 +263,41 @@ export function PluginSheet(props: {
                               <p class="mt-1 text-caption1 text-(--color-outl-fg-dim)">
                                 Needs a newer outl · {reason()}
                               </p>
+                            )}
+                          </Show>
+                          <Show when={registryUpdate(i)?.blocked}>
+                            {(reason) => (
+                              <p class="mt-1 text-caption1 text-(--color-outl-fg-dim)">
+                                Update {registryUpdate(i)?.version} needs a newer outl · {reason()}
+                              </p>
+                            )}
+                          </Show>
+                          <Show when={registryUpdate(i) && updates.pending()?.id === i.id ? updates.pending() : null}>
+                            {(ask) => (
+                              <div class="mt-2 rounded-lg border border-(--color-outl-border) px-3 py-2 text-caption1 text-(--color-outl-fg)">
+                                <p role="alert">Version {ask().version} asks for new permissions:</p>
+                                <ul class="mt-1 font-mono text-micro text-(--color-outl-fg-dim)">
+                                  <For each={ask().permissions}>{(p) => <li>{p}</li>}</For>
+                                </ul>
+                                <div class="mt-2 flex gap-2">
+                                  <button
+                                    type="button"
+                                    disabled={busyId() !== null}
+                                    onClick={() => void updates.allow()}
+                                    class="rounded-full bg-(--color-outl-accent) px-2.5 py-1 font-medium text-(--color-outl-accent-fg) active:opacity-80 disabled:opacity-50"
+                                  >
+                                    Allow and update
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={updates.updating() !== null}
+                                    onClick={updates.decline}
+                                    class="rounded-full border border-(--color-outl-border) px-2.5 py-1 active:opacity-60"
+                                  >
+                                    Not now
+                                  </button>
+                                </div>
+                              </div>
                             )}
                           </Show>
                           <Show when={i.permissions.length > 0}>
@@ -276,6 +321,19 @@ export function PluginSheet(props: {
                             }
                           >
                             <div class="flex flex-col items-end gap-1">
+                              <Show when={registryUpdate(i)?.blocked === null ? registryUpdate(i) : null}>
+                                {(u) => (
+                                  <button
+                                    type="button"
+                                    disabled={busyId() === i.id}
+                                    aria-label={`Update to ${u().version}, ${i.name}`}
+                                    onClick={() => void updates.start(i.id)}
+                                    class="rounded-full bg-(--color-outl-accent) px-2.5 py-1 text-caption1 font-medium text-(--color-outl-accent-fg) active:opacity-80 disabled:opacity-50"
+                                  >
+                                    {updates.updating() === i.id ? "updating…" : `Update to ${u().version}`}
+                                  </button>
+                                )}
+                              </Show>
                               <Show when={i.paused}>
                                 <button
                                   type="button"

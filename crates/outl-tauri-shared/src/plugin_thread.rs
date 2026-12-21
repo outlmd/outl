@@ -15,7 +15,10 @@ use outl_core::hlc::HlcGenerator;
 use outl_core::workspace::Workspace;
 use outl_plugins::health::HealthStore;
 use outl_plugins::watch::TurnWatch;
-use outl_plugins::{load_installed, plugins_dir, ClientCapabilities, MarketplaceItem, PluginHost};
+use outl_plugins::{
+    load_installed, plugins_dir, ClientCapabilities, MarketplaceItem, Permission, PluginHost,
+    UpdateOutcome,
+};
 use parking_lot::Mutex;
 use tracing::warn;
 
@@ -164,6 +167,7 @@ pub(crate) fn run_plugin_thread<R: StorageRootProvider>(
             match &req {
                 PluginRequest::RegistryList { .. }
                 | PluginRequest::InstallOfficial { .. }
+                | PluginRequest::Update { .. }
                 | PluginRequest::SetEnabled { .. }
                 | PluginRequest::Uninstall { .. } => {}
                 _ => load(&mut host, &mut loaded_root),
@@ -247,6 +251,20 @@ pub(crate) fn run_plugin_thread<R: StorageRootProvider>(
                     if result.is_ok() {
                         // A new version is not the old one: its stops and its
                         // pause stay behind.
+                        hosts.limits.health.forget(&id);
+                        loaded_root = None;
+                        read_later.clear();
+                    }
+                    let _ = reply.send(result);
+                }
+                PluginRequest::Update {
+                    id,
+                    approved,
+                    reply,
+                } => {
+                    let result = update(&storage_root, &hlc, &id, &approved);
+                    if matches!(result, Ok(UpdateOutcome::Updated { .. })) {
+                        // New code, new record: the strikes were the old one's.
                         hosts.limits.health.forget(&id);
                         loaded_root = None;
                         read_later.clear();
@@ -399,6 +417,16 @@ fn install_official<R: StorageRootProvider>(
     id: &str,
 ) -> Result<String, String> {
     outl_plugins::marketplace_install(&root(storage_root)?, &hlc.actor(), id)
+        .map_err(|e| e.to_string())
+}
+
+fn update<R: StorageRootProvider>(
+    storage_root: &R,
+    hlc: &HlcGenerator,
+    id: &str,
+    approved: &[Permission],
+) -> Result<UpdateOutcome, String> {
+    outl_plugins::marketplace_update(&root(storage_root)?, &hlc.actor(), id, approved)
         .map_err(|e| e.to_string())
 }
 

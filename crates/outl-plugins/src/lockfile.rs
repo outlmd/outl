@@ -94,6 +94,18 @@ impl InstalledEntry {
     }
 }
 
+impl InstalledEntry {
+    /// What `wanted` asks for beyond the permissions approved for this plugin
+    /// and the ones in `also` (what the user just said yes to).
+    pub fn unapproved(&self, wanted: &[Permission], also: &[Permission]) -> Vec<Permission> {
+        wanted
+            .iter()
+            .filter(|p| !self.permissions_approved.contains(p) && !also.contains(p))
+            .cloned()
+            .collect()
+    }
+}
+
 impl InstalledPlugins {
     /// Load the lockfile at `path`. A missing file is an empty lockfile, not an
     /// error — a workspace with no plugins yet is valid.
@@ -106,9 +118,13 @@ impl InstalledPlugins {
     }
 
     /// Write the lockfile to `path` (pretty-printed for diffability).
+    /// Atomic: a half-written lockfile does not parse, and then no plugin loads.
     pub fn save(&self, path: &Path) -> Result<()> {
         let json = serde_json::to_string_pretty(self)?;
-        std::fs::write(path, json)?;
+        // The atomic write renames over `path`, which would turn a symlinked
+        // lockfile into a plain copy: write to what it points at.
+        let target = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        outl_md::write_atomic(&target, json.as_bytes())?;
         Ok(())
     }
 
