@@ -24,9 +24,7 @@ pub fn parse_every(s: &str) -> Result<Duration, String> {
         _ => return Err(bad()),
     };
     let digits = &s[..s.len() - 1];
-    let mut chars = digits.chars();
-    let first_ok = matches!(chars.next(), Some('1'..='9'));
-    if !first_ok || !chars.all(|c| c.is_ascii_digit()) {
+    if digits.starts_with('0') || !digits.bytes().all(|b| b.is_ascii_digit()) {
         return Err(bad());
     }
     let n: u64 = digits.parse().map_err(|_| bad())?;

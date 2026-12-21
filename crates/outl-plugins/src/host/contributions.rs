@@ -17,9 +17,7 @@ use super::PluginHost;
 use std::time::Instant;
 
 use crate::capability::Capability;
-use crate::schedule::{parse_every, TimerSchedule};
-
-pub use crate::schedule::TimerSpec;
+use crate::schedule::{parse_every, TimerSchedule, TimerSpec};
 
 /// A command a plugin contributes, surfaced to the client's palette.
 #[derive(Debug, Clone, PartialEq, Eq)]

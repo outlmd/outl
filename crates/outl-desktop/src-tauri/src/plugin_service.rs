@@ -23,10 +23,8 @@ use std::sync::Arc;
 use outl_core::hlc::HlcGenerator;
 use outl_core::workspace::Workspace;
 use outl_plugins::{Capability, ClientCapabilities};
-use outl_tauri_shared::PluginRunNotifier;
+use outl_tauri_shared::app_run_notifier;
 use parking_lot::Mutex;
-use tauri::{Emitter, Manager};
-use tracing::warn;
 
 use crate::state::AppState;
 
@@ -66,7 +64,7 @@ fn client_capabilities() -> ClientCapabilities {
     // journal line.
     // Bootstrap / Timer: the plugin thread runs `contributes.bootstrap` after
     // each fresh load and `contributes.timers` while the app is open. A run
-    // that changed the workspace refreshes the view (see `run_notifier`).
+    // that changed the workspace refreshes the view (see `spawn_plugin_service_for_app`).
     [
         Capability::SlashCommand,
         Capability::OpHook,
@@ -99,30 +97,11 @@ pub(crate) fn spawn_plugin_service_for_app(
         workspace,
         storage_root,
         hlc,
-        run_notifier(app),
+        // `workspace-reconciled` already re-reads the active page without
+        // replaying the op log and waits out an edit in progress.
+        app_run_notifier::<AppState>(app, "workspace-reconciled"),
         Arc::new(std::time::Instant::now),
     )
-}
-
-/// A bootstrap or timer run applied ops: drop the backlinks index and reuse
-/// the `workspace-reconciled` event, which already re-reads the active page
-/// without replaying the op log and waits out an edit in progress.
-///
-/// `AppState` is managed after the plugin thread spawns, so it is looked up
-/// per call: a run cannot happen before the workspace opens, but `try_state`
-/// keeps that an invariant of the data rather than of the startup order.
-fn run_notifier(app: tauri::AppHandle) -> PluginRunNotifier {
-    Arc::new(move |run| {
-        if run.applied == 0 {
-            return;
-        }
-        if let Some(state) = app.try_state::<AppState>() {
-            outl_tauri_shared::commit::invalidate_backlink_index(&*state);
-        }
-        if let Err(e) = app.emit("workspace-reconciled", ()) {
-            warn!("emit workspace-reconciled: {e}");
-        }
-    })
 }
 
 /// [`spawn_plugin_service_for_app`] without a Tauri app: no refresh, the

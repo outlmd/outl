@@ -527,11 +527,8 @@ export function Journal() {
         // unchanged and fences as plain highlighted code.
         void loadToolbar();
         void loadTransformers();
-        // Back in the foreground: pull peers' edits and drain the
-        // capture inbox.
+        // Foreground: pull peers' edits, drain the capture inbox, gate plugin timers.
         installForegroundRefresh({ pull: () => pullAndReload(), notify });
-        // Plugin timers run only while the app is visible. Armed for the
-        // life of the app, like the foreground refresh above.
         installPluginForeground();
         // Last: arm the recurring tickers. Every one of them calls a
         // Tauri command, so they go behind everything the user is waiting

@@ -38,8 +38,9 @@ use outl_core::hlc::HlcGenerator;
 use outl_core::workspace::Workspace;
 use outl_plugins::{ClientCapabilities, MarketplaceItem, ReadLaterEvent};
 use parking_lot::Mutex;
+use tauri::{Emitter, Manager};
 
-use crate::host::StorageRootProvider;
+use crate::host::{AppHost, StorageRootProvider};
 use crate::plugin_dto::{
     PluginCommandDto, PluginKeybindingDto, PluginPageViewDto, PluginRunDto, ToolbarButtonDto,
     TransformResultDto, TransformerDto,
@@ -59,6 +60,31 @@ pub type PluginClock = Arc<dyn Fn() -> Instant + Send + Sync>;
 /// Event a client emits (mobile) when a background plugin run changed the
 /// workspace, so the webview re-reads the current view.
 pub const PLUGIN_RAN_EVENT: &str = "plugin-ran";
+
+/// The notifier both GUI clients install: when a background run applied ops,
+/// drop the backlinks index and emit `event` so the webview re-reads what is
+/// on screen. Each client picks the event (desktop reuses
+/// `workspace-reconciled`, mobile emits [`PLUGIN_RAN_EVENT`]).
+///
+/// `S` is managed after the plugin thread spawns, so it is looked up per call:
+/// a run cannot happen before the workspace opens, but `try_state` keeps that
+/// an invariant of the data rather than of the startup order.
+pub fn app_run_notifier<S: AppHost + Send + Sync + 'static>(
+    app: tauri::AppHandle,
+    event: &'static str,
+) -> PluginRunNotifier {
+    Arc::new(move |run| {
+        if run.applied == 0 {
+            return;
+        }
+        if let Some(state) = app.try_state::<S>() {
+            crate::commit::invalidate_backlink_index(&*state);
+        }
+        if let Err(e) = app.emit(event, ()) {
+            tracing::warn!("emit {event}: {e}");
+        }
+    })
+}
 
 /// A request handed to the plugin thread. Each carries a one-shot reply
 /// channel the thread sends the result back on; the caller blocks on the

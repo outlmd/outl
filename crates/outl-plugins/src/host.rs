@@ -49,9 +49,7 @@ use crate::secrets::{plugin_service, KeyringStore, SecretStore};
 use self::intents::apply_intents;
 use self::project::{build_read_model, project_op};
 
-pub use self::contributions::{
-    CommandEntry, PluginBinding, TimerSpec, ToolbarButtonEntry, TransformerEntry,
-};
+pub use self::contributions::{CommandEntry, PluginBinding, ToolbarButtonEntry, TransformerEntry};
 pub use self::views::{BridgeOutcome, PageViewEntry, ReadLaterVerdict, MAX_BRIDGE_ARGS_BYTES};
 
 /// One loaded, activated plugin.

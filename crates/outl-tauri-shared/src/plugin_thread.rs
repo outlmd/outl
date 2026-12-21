@@ -5,10 +5,10 @@
 //! `outl-plugin-host` thread that owns the (`!Send`) Boa `Context`.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use outl_core::hlc::HlcGenerator;
 use outl_core::workspace::Workspace;
@@ -27,6 +27,9 @@ use crate::plugin_service::{
 };
 use crate::read_later::Delivery;
 use crate::state::ERR_LOADING;
+
+mod background;
+use background::{timers_may_run, Background};
 
 /// Longest the loop sleeps without looking at the clock: bounds how late a
 /// timer fires after the machine slept, and how long a freshly opened
@@ -76,6 +79,22 @@ pub(crate) fn run_plugin_thread<R: StorageRootProvider>(
         hlc: &hlc,
         notifier: &notifier,
     };
+    // A fresh load is always followed by bootstrap, so the pair has one
+    // spelling no caller can split.
+    let load = |host: &mut PluginHost, loaded_root: &mut Option<PathBuf>| {
+        let fresh = ensure_loaded(
+            host,
+            capabilities,
+            &workspace,
+            &storage_root,
+            loaded_root,
+            &read_later,
+            &clock,
+        );
+        if fresh {
+            background.bootstrap(host);
+        }
+    };
 
     loop {
         // Only wait for a due time when a timer could actually run then:
@@ -93,17 +112,7 @@ pub(crate) fn run_plugin_thread<R: StorageRootProvider>(
             Err(RecvTimeoutError::Timeout) => {
                 // Also the first load when nothing else talks to the thread
                 // (a workspace that opened after the last request).
-                if ensure_loaded(
-                    &mut host,
-                    capabilities,
-                    &workspace,
-                    &storage_root,
-                    &mut loaded_root,
-                    &read_later,
-                    &clock,
-                ) {
-                    background.bootstrap(&mut host);
-                }
+                load(&mut host, &mut loaded_root);
                 if timers_may_run(&loaded_root, &foreground, &workspace) {
                     background.timers(&mut host, clock());
                 }
@@ -119,19 +128,7 @@ pub(crate) fn run_plugin_thread<R: StorageRootProvider>(
             | PluginRequest::InstallOfficial { .. }
             | PluginRequest::SetEnabled { .. }
             | PluginRequest::Uninstall { .. } => {}
-            _ => {
-                if ensure_loaded(
-                    &mut host,
-                    capabilities,
-                    &workspace,
-                    &storage_root,
-                    &mut loaded_root,
-                    &read_later,
-                    &clock,
-                ) {
-                    background.bootstrap(&mut host);
-                }
-            }
+            _ => load(&mut host, &mut loaded_root),
         }
         match req {
             PluginRequest::ListCommands { reply } => {
@@ -265,69 +262,6 @@ pub(crate) fn run_plugin_thread<R: StorageRootProvider>(
                     background.timers(&mut host, clock());
                 }
             }
-        }
-    }
-}
-
-/// Timers run only with plugins loaded, the app in the foreground and a
-/// workspace open.
-fn timers_may_run(
-    loaded_root: &Option<PathBuf>,
-    foreground: &AtomicBool,
-    workspace: &Mutex<Option<Workspace>>,
-) -> bool {
-    loaded_root.is_some() && foreground.load(Ordering::Acquire) && workspace.lock().is_some()
-}
-
-/// What a bootstrap or timer run needs, borrowed from the thread.
-struct Background<'a, R> {
-    workspace: &'a Arc<Mutex<Option<Workspace>>>,
-    storage_root: &'a R,
-    hlc: &'a HlcGenerator,
-    notifier: &'a PluginRunNotifier,
-}
-
-impl<R: StorageRootProvider> Background<'_, R> {
-    /// Run every bootstrap command, in order. A failing one never stops the
-    /// rest.
-    fn bootstrap(&self, host: &mut PluginHost) {
-        for (plugin, command) in host.bootstrap_commands() {
-            self.run(host, &plugin, &command);
-        }
-    }
-
-    /// Run the timers due at `now`.
-    fn timers(&self, host: &mut PluginHost, now: Instant) {
-        for (plugin, command) in host.due_timers(now) {
-            self.run(host, &plugin, &command);
-        }
-    }
-
-    /// Run one command nobody is watching: its toasts are logged, never
-    /// shown, and the client hears about it only when something changed.
-    fn run(&self, host: &mut PluginHost, plugin: &str, command: &str) {
-        let dto = match run_command(
-            host,
-            self.workspace,
-            self.storage_root,
-            self.hlc,
-            plugin,
-            command,
-        ) {
-            Ok(dto) => dto,
-            Err(e) => {
-                warn!("plugin {plugin} background command {command} failed: {e}");
-                return;
-            }
-        };
-        for note in &dto.notifications {
-            tracing::info!("plugin {plugin} command {command}: {note}");
-        }
-        for error in &dto.errors {
-            warn!("plugin {plugin} command {command}: {error}");
-        }
-        if dto.applied > 0 || !dto.errors.is_empty() {
-            (self.notifier)(&dto);
         }
     }
 }

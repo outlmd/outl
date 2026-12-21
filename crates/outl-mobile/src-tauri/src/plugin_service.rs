@@ -25,10 +25,8 @@ use std::sync::Arc;
 use outl_core::hlc::HlcGenerator;
 use outl_core::workspace::Workspace;
 use outl_plugins::{Capability, ClientCapabilities};
-use outl_tauri_shared::{PluginRunNotifier, PLUGIN_RAN_EVENT};
+use outl_tauri_shared::{app_run_notifier, PLUGIN_RAN_EVENT};
 use parking_lot::Mutex;
-use tauri::{Emitter, Manager};
-use tracing::warn;
 
 use crate::state::AppState;
 
@@ -93,29 +91,9 @@ pub(crate) fn spawn_plugin_service_for_app(
         workspace,
         storage_root,
         hlc,
-        run_notifier(app),
+        app_run_notifier::<AppState>(app, PLUGIN_RAN_EVENT),
         Arc::new(std::time::Instant::now),
     )
-}
-
-/// A bootstrap or timer run applied ops: drop the backlinks index and tell the
-/// webview to re-read what is on screen (`plugin-ran`).
-///
-/// `AppState` is managed after the plugin thread spawns, so it is looked up
-/// per call: a run cannot happen before the workspace opens, but `try_state`
-/// keeps that an invariant of the data rather than of the startup order.
-fn run_notifier(app: tauri::AppHandle) -> PluginRunNotifier {
-    Arc::new(move |run| {
-        if run.applied == 0 {
-            return;
-        }
-        if let Some(state) = app.try_state::<AppState>() {
-            outl_tauri_shared::commit::invalidate_backlink_index(&*state);
-        }
-        if let Err(e) = app.emit(PLUGIN_RAN_EVENT, ()) {
-            warn!("emit {PLUGIN_RAN_EVENT}: {e}");
-        }
-    })
 }
 
 /// [`spawn_plugin_service_for_app`] without a Tauri app: no refresh, the
