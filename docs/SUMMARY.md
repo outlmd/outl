@@ -159,3 +159,4 @@
   * [0683: The backlinks view (filter, order, section folds) converges between devices as an op](rfcs/0683-synced-backlinks-view.md)
   * [0723: Plugin API 1.1 — properties, page views and the read-later hook, with the host doing the fetch](rfcs/0723-plugin-api-1-1.md)
   * [0753: Plugin timers and bootstrap](rfcs/0753-plugin-timers-and-bootstrap.md)
+  * [0760: Plugin runs do not hold the workspace](rfcs/0760-plugin-runs-do-not-hold-the-workspace.md)
