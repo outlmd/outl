@@ -119,7 +119,7 @@ The `host/` cut is by **responsibility, not size**, and two of the four exist so
 
 ## Bootstrap and timers
 
-`contributes.bootstrap` (command ids) and `contributes.timers` (`{ command, every }`) are gated by the `bootstrap` and `timer` capabilities ([RFC 0000](../../docs/rfcs/0000-plugin-timers-and-bootstrap.md)).
+`contributes.bootstrap` (command ids) and `contributes.timers` (`{ command, every }`) are gated by the `bootstrap` and `timer` capabilities ([RFC 0753](../../docs/rfcs/0753-plugin-timers-and-bootstrap.md)).
 `host/contributions.rs` lists them: `PluginHost::bootstrap_commands`, `timers`, `due_timers(now)`, `next_timer_due`.
 **The host only lists and schedules.**
 The client calls `due_timers(now)` and runs each result through `run_command`, so a timer run has a palette run's permissions and turn.

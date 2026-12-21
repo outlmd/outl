@@ -235,7 +235,7 @@ It does not schedule anything itself: it **declares** a command, and the host ru
   A slow fetch delays other plugin requests (toolbar, page view, op hooks) by up to the plugin's `timeoutMs`, so keep background commands fast.
 - **Where it runs:** desktop and TUI always; mobile only while the app is in the foreground, with one catch-up run on return; `outl plugin run` ignores both.
   The TUI never runs them in Insert mode.
-  See [Plugins → Capabilities per client](plugins.md#capabilities-per-client) and [RFC 0000](rfcs/0000-plugin-timers-and-bootstrap.md).
+  See [Plugins → Capabilities per client](plugins.md#capabilities-per-client) and [RFC 0753](rfcs/0753-plugin-timers-and-bootstrap.md).
 
 Make the command idempotent: it can run on a start, a timer and a click, and a client that lacks the capability runs it only on the click.
 

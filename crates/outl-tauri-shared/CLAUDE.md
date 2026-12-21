@@ -380,7 +380,7 @@ The two new wire shapes, `PluginPageViewDto` and `PluginPageCommandReply`, are p
 
 ## Background plugin runs
 
-The plugin thread also runs what a manifest declares: `contributes.bootstrap` once after every fresh host load, and `contributes.timers` when `PluginHost::due_timers(now)` returns them ([RFC 0000](../../docs/rfcs/0000-plugin-timers-and-bootstrap.md)).
+The plugin thread also runs what a manifest declares: `contributes.bootstrap` once after every fresh host load, and `contributes.timers` when `PluginHost::due_timers(now)` returns them ([RFC 0753](../../docs/rfcs/0753-plugin-timers-and-bootstrap.md)).
 The loop waits on its channel with `recv_timeout(min(next_timer_due, 15 s))`, not on a ticker thread, because `PluginHost` is `!Send` and a ticker could only enqueue.
 
 - **Quiet.** A background run never toasts and never returns an error to a caller. It logs with `tracing`, and the `PluginRunNotifier` fires **only when the run applied ops**. Both clients build it with `app_run_notifier`, which drops the backlink index and emits the client's event: `workspace-reconciled` on the desktop, `plugin-ran` on mobile.

@@ -174,7 +174,7 @@ A client calls `due_timers(now)` and sends each result down the same path as a p
   A slow command stalls the UI up to the plugin's `timeoutMs`.
 - **Quiet.** A background run logs with `tracing`, never toasts (except in the TUI, which shows `notify` toasts and one failure toast per failing command), and notifies the UI only when it applied ops.
 
-Why this shape and what was rejected: [RFC 0000](rfcs/0000-plugin-timers-and-bootstrap.md).
+Why this shape and what was rejected: [RFC 0753](rfcs/0753-plugin-timers-and-bootstrap.md).
 
 ### Page views and the bridge
 
