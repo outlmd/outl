@@ -519,10 +519,9 @@ pub(crate) fn page_has_tag(
     let needle = outl_md::normalize_tag_needle(tag);
     // One property read, asked first: it answers without the subtree
     // walk for every page tagged at the page level.
-    if !needle.is_empty()
-        && outl_actions::page_tags(workspace, page)
-            .iter()
-            .any(|t| t == needle)
+    if outl_actions::page_tags(workspace, page)
+        .iter()
+        .any(|t| t == needle)
     {
         return true;
     }

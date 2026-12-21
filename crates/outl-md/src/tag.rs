@@ -131,8 +131,8 @@ fn bare_tag_word(word: &str) -> Option<&str> {
     (whole && word.chars().any(char::is_alphanumeric)).then_some(word)
 }
 
-/// `name` without its `#`, appended once. A plain `#` before `[[…]]`
-/// strips to nothing and is dropped here.
+/// `name` trimmed and without its `#`, appended once; a name that is
+/// empty after that (`[[ ]]`) is dropped.
 fn push_tag_name(name: &str, out: &mut Vec<String>) {
     let name = name.trim().trim_start_matches('#').trim();
     if !name.is_empty() && !out.iter().any(|n| n == name) {

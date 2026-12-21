@@ -43,7 +43,6 @@ pub fn run(args: &WorkspaceInfoArgs, path: &Path) -> i32 {
 /// text by the `.md` ingest), read by the same owner `outl tag list`
 /// uses so the two cannot disagree about a property tag (issue 649).
 fn count_tags(workspace: &outl_core::workspace::Workspace) -> usize {
-    let tree = workspace.tree();
     fn collect_tags(value: &PropValue, out: &mut HashSet<String>) {
         match value {
             PropValue::Tag(name) => {
@@ -59,7 +58,7 @@ fn count_tags(workspace: &outl_core::workspace::Workspace) -> usize {
     }
 
     let mut tags = HashSet::new();
-    for (node, key, value) in tree.iter_properties() {
+    for (node, key, value) in workspace.tree().iter_properties() {
         if key == outl_actions::page_tags::TAGS_KEY {
             tags.extend(outl_actions::page_tags(workspace, node));
         } else {
