@@ -91,6 +91,13 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Fixed
 
+- **`tags::` on a page now tags the page.**
+  `outl tag pages`, `outl tag list`, `outl query --tag` / `--not-tag`, `outl page list --filter tag:` and their MCP tools ignored a page's `tags::` property and only looked for `#tag` in its blocks.
+  The property counts now: `#tag`, `[[Multi Word]]` as one tag, and bare words split on commas or whitespace.
+  `outl export hugo` reads the same way, so `[[Multi Word]]` stays one tag and commas split.
+  `outl workspace info` counts those names in its `tags` total, and the Obsidian importer writes a multi-word frontmatter tag as `[[Multi Word]]` so it stays one tag.
+  Matching is still exact and case-sensitive, and a `#tag` in another property value (`color:: #ff0000`) is still not a tag ([#649](https://github.com/outlmd/outl/issues/649)).
+
 - **The desktop app opens when its log file cannot.**
   A log folder or file the app could not write (permissions, a read-only volume, a file owned by another user) failed plugin setup and crashed the launch with `PluginInitialization("log", ...)`.
   The app now starts without the file and says once which path failed (OUTL-8).

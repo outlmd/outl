@@ -131,11 +131,17 @@ pub fn block_embed_token(handle: &str) -> String {
     format!("!(({handle}))")
 }
 
+/// The tag alphabet: what may follow `#` in a `#tag` token. One owner,
+/// so a `tags::` value and a block cannot disagree on what a tag is.
+pub(crate) fn is_tag_char(ch: char) -> bool {
+    ch.is_alphanumeric() || ch == '-' || ch == '_' || ch == '/'
+}
+
 pub(crate) fn try_tag(s: &str) -> Option<(InlineTok<'_>, usize)> {
     let rest = s.strip_prefix('#')?;
     let mut tag_byte_end = 0usize;
     for (rel, ch) in rest.char_indices() {
-        if ch.is_alphanumeric() || ch == '-' || ch == '_' || ch == '/' {
+        if is_tag_char(ch) {
             tag_byte_end = rel + ch.len_utf8();
         } else {
             break;

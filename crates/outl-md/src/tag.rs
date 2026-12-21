@@ -27,8 +27,16 @@
 //! Both are boundary-aware, and that is the property the negative
 //! filter depends on: `not-tag: work` must not silently swallow
 //! `#workflow`.
+//!
+//! A page also carries tags in its `tags::` property, and
+//! [`tags_property_names`] is the single owner of reading them, for
+//! the same reason the two predicates exist: the tag index, the query
+//! filter and the Hugo export each split that value their own way
+//! before, and a page tagged in one of them was untagged in another
+//! ([issue 649](https://github.com/outlmd/outl/issues/649)).
 
 use crate::inline::{tokenize, InlineTok};
+use crate::reference::is_tag_char;
 
 /// True when `text` mentions `#tag` as a whole tag token.
 ///
@@ -36,7 +44,7 @@ use crate::inline::{tokenize, InlineTok};
 /// `#tag-longer` / `#tag/sub` do **not** match `"tag"` — the token
 /// name must be equal, not a prefix.
 pub fn text_contains_tag(text: &str, tag: &str) -> bool {
-    let tag = normalize(tag);
+    let tag = normalize_tag_needle(tag);
     any_tag(&tokenize(text), &|name| name == tag)
 }
 
@@ -47,9 +55,12 @@ pub fn text_contains_tag(text: &str, tag: &str) -> bool {
 /// on the negative side of a filter, where it means the caller gets
 /// back exactly the rows they asked to hide. Since the hash is how a
 /// tag is spelled everywhere the user reads one, accept it here, at
-/// the single owner, rather than in each caller.
-fn normalize(tag: &str) -> &str {
-    tag.trim().strip_prefix('#').unwrap_or(tag).trim()
+/// the single owner, rather than in each caller. Public because the
+/// page-level match (a `tags::` value) must read the same needle as
+/// the block-level one, or `--tag '##x'` answers two ways.
+pub fn normalize_tag_needle(tag: &str) -> &str {
+    let tag = tag.trim();
+    tag.strip_prefix('#').unwrap_or(tag).trim()
 }
 
 /// True when `text` mentions `#tag` or any tag nested under it.
@@ -59,7 +70,7 @@ fn normalize(tag: &str) -> &str {
 /// ` ```query ` DSL. `#opsec` does **not** match: the name has to end
 /// at the boundary or continue with `/`.
 pub fn text_contains_tag_or_child(text: &str, tag: &str) -> bool {
-    let needle = normalize(tag).to_lowercase();
+    let needle = normalize_tag_needle(tag).to_lowercase();
     if needle.is_empty() {
         return false;
     }
@@ -68,6 +79,65 @@ pub fn text_contains_tag_or_child(text: &str, tag: &str) -> bool {
         let name = name.to_lowercase();
         name == needle || name.starts_with(&child)
     })
+}
+
+/// The tag names a `tags::` property value declares, in order, without
+/// duplicates and without the leading `#`.
+///
+/// A property value is a list, not prose, so it reads three spellings:
+/// a `#tag` token, a `[[Multi Word]]` ref (what the Logseq importer
+/// writes for a tag outside the tag alphabet; `#[[…]]` too), and a
+/// bare word, split on commas and whitespace (`tags:: a, b`). A
+/// `` `code` `` span names nothing, like it does in a block. Case and
+/// `/` survive, so `#Ops/deploy` here is the same name a block's
+/// `#Ops/deploy` tokenizes to.
+pub fn tags_property_names(value: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    collect_property_tags(&tokenize(value), &mut out);
+    out
+}
+
+fn collect_property_tags(toks: &[InlineTok<'_>], out: &mut Vec<String>) {
+    for tok in toks {
+        match tok {
+            InlineTok::Tag { name } | InlineTok::PageRef { name } => push_tag_name(name, out),
+            InlineTok::Plain(text) => {
+                for word in text.split(|c: char| c == ',' || c.is_whitespace()) {
+                    if let Some(name) = bare_tag_word(word) {
+                        push_tag_name(name, out);
+                    }
+                }
+            }
+            InlineTok::Bold { inner }
+            | InlineTok::Italic { inner, .. }
+            | InlineTok::Strike { inner }
+            | InlineTok::Highlight { inner } => collect_property_tags(inner, out),
+            _ => {}
+        }
+    }
+}
+
+/// A bare word that names a tag: quotes and brackets around it are a
+/// list's punctuation (`[a, b]`, `"a"`), a trailing `.`/`;` ends a
+/// sentence, and what is left must be a whole name in the tag
+/// alphabet. Anything else (`.2` after `#v1`, `++`, `a+b`) is the
+/// residue of a tag the tokenizer already ended, not a tag.
+fn bare_tag_word(word: &str) -> Option<&str> {
+    let word = word
+        .trim_start_matches(['"', '\'', '(', '[', '{'])
+        .trim_end_matches(['"', '\'', ')', ']', '}', '.', ';', ':', '!', '?'])
+        .trim_start_matches('#');
+    let whole = !word.is_empty() && word.chars().all(is_tag_char);
+    (whole && word.chars().any(char::is_alphanumeric)).then_some(word)
+}
+
+/// `name` without its `#`, appended once. A plain `#` before `[[…]]`
+/// strips to nothing and is dropped here.
+fn push_tag_name(name: &str, out: &mut Vec<String>) {
+    let name = name.trim().trim_start_matches('#').trim();
+    if !name.is_empty() && !out.iter().any(|n| n == name) {
+        out.push(name.to_string());
+    }
 }
 
 fn any_tag(toks: &[InlineTok<'_>], pred: &dyn Fn(&str) -> bool) -> bool {
@@ -190,6 +260,81 @@ mod tests {
         // Still not a wildcard.
         assert!(!text_contains_tag("ship it #urgent", "#"));
         assert!(!text_contains_tag_or_child("ship it #urgent", "#"));
+    }
+
+    #[test]
+    fn a_tags_property_yields_each_hash_tag() {
+        assert_eq!(tags_property_names("#product #q2"), ["product", "q2"]);
+    }
+
+    #[test]
+    fn a_tags_property_takes_bare_words_and_commas() {
+        // Logseq's `tags:: a, b` and a YAML-ish `a b` both name tags,
+        // which is what `merge_pages` and the Hugo export already read.
+        assert_eq!(tags_property_names("product, q2"), ["product", "q2"]);
+        assert_eq!(tags_property_names("#product,#q2"), ["product", "q2"]);
+    }
+
+    #[test]
+    fn a_tags_property_keeps_a_multi_word_ref_whole() {
+        // The Logseq importer writes a tag that leaves the tag alphabet
+        // as `[[Title]]`; splitting it on whitespace would invent two
+        // tags nobody wrote.
+        assert_eq!(
+            tags_property_names("#product [[Multi Word]] #[[Other One]]"),
+            ["product", "Multi Word", "Other One"]
+        );
+    }
+
+    #[test]
+    fn a_tags_property_dedups_and_drops_empties() {
+        assert_eq!(tags_property_names("#a  #a , ,#"), ["a"]);
+        assert!(tags_property_names("").is_empty());
+        assert!(tags_property_names("   ").is_empty());
+    }
+
+    #[test]
+    fn a_tags_property_keeps_case_and_namespaces_like_a_block_tag() {
+        assert_eq!(
+            tags_property_names("#Ops #ops/deploy"),
+            ["Ops", "ops/deploy"]
+        );
+    }
+
+    #[test]
+    fn a_tags_property_ignores_code_spans() {
+        assert_eq!(tags_property_names("#a `#b`"), ["a"]);
+    }
+
+    #[test]
+    fn a_tags_property_drops_punctuation_left_beside_a_tag() {
+        // The tokenizer ends `#a` at the first character outside the
+        // tag alphabet; what is left must not become a tag of its own,
+        // or `tag list` fills with `.` and `;`.
+        assert_eq!(
+            tags_property_names("#a. #b; (#c) - #d"),
+            ["a", "b", "c", "d"]
+        );
+        assert_eq!(tags_property_names("#v1.2 #c++"), ["v1", "c"]);
+    }
+
+    #[test]
+    fn a_tags_property_unwraps_quoted_and_bracketed_bare_words() {
+        assert_eq!(tags_property_names("[a, b]"), ["a", "b"]);
+        assert_eq!(tags_property_names("\"a\", 'b'"), ["a", "b"]);
+    }
+
+    #[test]
+    fn a_bare_word_outside_the_tag_alphabet_is_not_a_tag() {
+        // A block could never carry `#v1.2` as one tag either.
+        assert!(tags_property_names("v1.2 a+b").is_empty());
+    }
+
+    #[test]
+    fn the_needle_normalizer_strips_one_hash_and_whitespace() {
+        assert_eq!(normalize_tag_needle(" #ops "), "ops");
+        assert_eq!(normalize_tag_needle("ops"), "ops");
+        assert_eq!(normalize_tag_needle("#"), "");
     }
 
     #[test]

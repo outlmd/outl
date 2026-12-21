@@ -104,20 +104,14 @@ pub fn hugo(ctx: &WsCtx, slug: &str, out_dir: &Path) -> Result<Value, ApiError> 
     if let Some(icon) = read_text_prop(&ctx.workspace, id, "icon") {
         frontmatter.push_str(&format!("icon = {}\n", toml_string(&icon)));
     }
-    if let Some(tags) = read_text_prop(&ctx.workspace, id, "tags") {
-        let split: Vec<String> = tags
-            .split_whitespace()
-            .map(|s| s.trim_start_matches('#').to_string())
-            .filter(|s| !s.is_empty())
-            .collect();
-        if !split.is_empty() {
-            let serialized = split
-                .iter()
-                .map(|s| toml_string(s))
-                .collect::<Vec<_>>()
-                .join(", ");
-            frontmatter.push_str(&format!("tags = [{serialized}]\n"));
-        }
+    let tags = outl_actions::page_tags(&ctx.workspace, id);
+    if !tags.is_empty() {
+        let serialized = tags
+            .iter()
+            .map(|s| toml_string(s))
+            .collect::<Vec<_>>()
+            .join(", ");
+        frontmatter.push_str(&format!("tags = [{serialized}]\n"));
     }
     // Carry over any other top-level `key:: value` properties the
     // markdown projection already surfaces.

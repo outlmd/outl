@@ -38,8 +38,12 @@ pub fn run(args: &WorkspaceInfoArgs, path: &Path) -> i32 {
     emit(args.json, result, print_info)
 }
 
-/// Count every unique tag name stored in property values.
-fn count_tags(tree: &outl_core::tree::Tree) -> usize {
+/// Count every unique tag name stored in property values: structured
+/// `Tag` values, and the names a `tags::` value declares (stored as
+/// text by the `.md` ingest), read by the same owner `outl tag list`
+/// uses so the two cannot disagree about a property tag (issue 649).
+fn count_tags(workspace: &outl_core::workspace::Workspace) -> usize {
+    let tree = workspace.tree();
     fn collect_tags(value: &PropValue, out: &mut HashSet<String>) {
         match value {
             PropValue::Tag(name) => {
@@ -55,8 +59,12 @@ fn count_tags(tree: &outl_core::tree::Tree) -> usize {
     }
 
     let mut tags = HashSet::new();
-    for (_, _, value) in tree.iter_properties() {
-        collect_tags(value, &mut tags);
+    for (node, key, value) in tree.iter_properties() {
+        if key == outl_actions::page_tags::TAGS_KEY {
+            tags.extend(outl_actions::page_tags(workspace, node));
+        } else {
+            collect_tags(value, &mut tags);
+        }
     }
     tags.len()
 }
@@ -156,7 +164,7 @@ pub fn info(ctx: &WsCtx) -> Result<Value, outl_core::workspace::WorkspaceError> 
         "blocks": blocks,
         "tree_nodes": tree_nodes,
         "properties": ctx.workspace.tree().property_count(),
-        "tags": count_tags(ctx.workspace.tree()),
+        "tags": count_tags(&ctx.workspace),
         "backlinks": build_backlink_index(&ctx.workspace, &ctx.root).len(),
         "assets": count_assets(&ctx.root),
         "trashed": trashed,

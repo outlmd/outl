@@ -215,6 +215,21 @@ fn tags_scalar_comma_separated_and_hash_prefixed() {
 }
 
 #[test]
+fn a_tag_outside_the_tag_alphabet_is_written_as_a_ref() {
+    // `#Multi Word` would read back as two tags (`Multi`, `Word`); the
+    // Logseq importer spells the same thing `[[Multi Word]]`.
+    let fm = parse_frontmatter("tags: [Multi Word, foo]", &[]).unwrap();
+    assert_eq!(
+        fm.props,
+        vec![("tags".to_string(), "[[Multi Word]] #foo".to_string())]
+    );
+    assert_eq!(
+        crate::tags_property_names(&fm.props[0].1),
+        ["Multi Word", "foo"]
+    );
+}
+
+#[test]
 fn unknown_scalar_keys_pass_through_in_order() {
     let fm = parse_frontmatter("author: jane\nrating: 7\ndone: true", &[]).unwrap();
     assert_eq!(

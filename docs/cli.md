@@ -181,6 +181,7 @@ The MCP tool column is the name Claude Desktop (or any MCP host) sees.
 
 `page get` returns page meta plus the outline tree.
 `page list --filter` takes `tag:<name>` or `kind:journal` / `kind:page`.
+A `tag:` filter matches a page tagged by its `tags::` property as well as one with `#tag` in a block ([Tags](#tags--properties)).
 **`<slug>` is the file name under `pages/`, and the page's identity.**
 Every command that names a page takes the slug, not the title: `outl page list` prints both, side by side.
 `page create "My New Page"` uses that text literally as the slug (`pages/My New Page.md`), so pass `--slugify` when you are typing a name.
@@ -408,7 +409,7 @@ The MCP tool spells the two as the arrays `not_tags` / `not_props` (a bare strin
 **`outl query` filters pages; the ` ```query ` fence filters blocks** ([`query.md`](query.md)), and the fence skips blocks on template pages unless it says `templates: include`.
 They share a name and not a matcher, in three ways worth knowing before you trust a negative:
 
-- `--tag=ops` matches `#ops` **exactly and case-sensitively** — `#ops/deploy` and `#Ops` are different tags. The fence's `tag: ops` matches both. A leading `#` is accepted on either (`--tag '#ops'`).
+- `--tag=ops` matches a page whose `tags::` property names `ops`, or whose blocks mention `#ops`, **exactly and case-sensitively** — `#ops/deploy` and `#Ops` are different tags. The fence's `tag: ops` matches both. A leading `#` is accepted on either (`--tag '#ops'`). The fence reads blocks only, so it does not see a page's `tags::` property.
 - A property filter reads the page's **own** `key::` property, not properties on blocks inside it, and compares key and value case-sensitively. The fence's `prop:` reads block properties and folds case.
 - The separator is `key=value` here and `key: value` in a fence. Passing the fence spelling (`--not-prop "status: done"`) is rejected rather than read as a key nothing carries.
 
@@ -467,6 +468,10 @@ Per-client reach is recorded as `Capability::Trash` in [docs/client-parity.md](c
 
 ### Tags / Properties
 
+`tag list` and `tag pages` count a page's `tags::` property as well as `#tag` in its blocks.
+A page with `tags:: #work [[Side Project]], notes` is listed under `work`, `Side Project` and `notes`, with no `#tag` in any block.
+The match is exact and case-sensitive, and a `#tag` inside a property value elsewhere (`color:: #ff0000`) is not a tag.
+
 | CLI                                              | MCP tool             |
 |--------------------------------------------------|----------------------|
 | `outl tag list [--json]`                         | `outl_tag_list`      |
@@ -520,7 +525,7 @@ A multi-line value lands as a stray line inside the page's `key::` header, and t
 
 `export hugo` writes `<out>/<slug>.md` and creates `--out` if it is missing.
 The front matter is TOML (`+++`) with `title`, `slug`, `icon` when set, and every other page property as a quoted string, so a `draft:: false` property on the page becomes `draft = "false"` in the post.
-`tags::` is the one exception: it is split on whitespace, loses any leading `#`, and is written as a TOML array (`tags = ["a", "b"]`).
+`tags::` is the one exception: it is read the way `tag pages` reads it (`#a`, `[[Multi Word]]` as one tag, commas or whitespace between bare words), loses any leading `#`, and is written as a TOML array (`tags = ["a", "b"]`).
 The `page-slug` and `page-kind` properties are left out.
 The bare `outl export --to hugo` spelling is a legacy placeholder that only prints a pointer to the three subcommands above.
 
@@ -765,7 +770,7 @@ Other fields:
 | `blocks` | Nodes that are not pages or journals. |
 | `tree_nodes` | Total nodes in the materialized tree. |
 | `properties` | Property bindings on all nodes. |
-| `tags` | Unique `#tag` names in properties. |
+| `tags` | Unique tag names in properties: every name a `tags::` value declares (read like `outl tag list` reads it) plus structured tag values. `#tag` in block text is not counted here; `outl tag list` has those. |
 | `backlinks` | Referencing blocks across the whole workspace. |
 | `assets` | Files in `assets/`. |
 | `trashed` | Nodes currently under the trash root. |

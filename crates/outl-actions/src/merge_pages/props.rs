@@ -11,11 +11,9 @@ use outl_md::parse_alias_list;
 
 use super::PropertyConflict;
 use crate::page::{read_text_prop, ALIAS_KEY, TITLE_KEY};
+use crate::page_tags::TAGS_KEY;
 use crate::template::{PARAMS_KEY, TEMPLATE_KEY};
 use crate::tree::is_page_model_key;
-
-/// The page-level tag list.
-const TAGS_KEY: &str = "tags";
 
 /// What the property merge decided.
 #[derive(Debug, Default)]
