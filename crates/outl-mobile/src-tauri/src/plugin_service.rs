@@ -25,7 +25,10 @@ use std::sync::Arc;
 use outl_core::hlc::HlcGenerator;
 use outl_core::workspace::Workspace;
 use outl_plugins::{Capability, ClientCapabilities};
+use outl_tauri_shared::{app_run_notifier, PLUGIN_RAN_EVENT};
 use parking_lot::Mutex;
+
+use crate::state::AppState;
 
 pub(crate) use outl_tauri_shared::PluginService;
 
@@ -53,6 +56,10 @@ fn client_capabilities() -> ClientCapabilities {
     // CaptureReadLater: the capture drain hands a fetched read-later link to
     // the plugin's `onReadLater` hook; without it the link lands as a plain
     // journal line.
+    // Bootstrap / Timer: the plugin thread runs `contributes.bootstrap` after
+    // each fresh load and `contributes.timers` while the app is in the
+    // foreground (`plugin_set_foreground`); a mobile OS gives no background
+    // ticks.
     [
         Capability::SlashCommand,
         Capability::OpHook,
@@ -62,6 +69,8 @@ fn client_capabilities() -> ClientCapabilities {
         Capability::ContentTransformerRich,
         Capability::PageView,
         Capability::CaptureReadLater,
+        Capability::Bootstrap,
+        Capability::Timer,
     ]
     .into_iter()
     .collect()
@@ -70,6 +79,26 @@ fn client_capabilities() -> ClientCapabilities {
 /// Spawn the shared plugin thread with the mobile client id, capability
 /// set, and fixed storage root. Called once in `lib.rs::setup`; the
 /// returned handle goes into Tauri's managed state.
+pub(crate) fn spawn_plugin_service_for_app(
+    workspace: Arc<Mutex<Option<Workspace>>>,
+    storage_root: PathBuf,
+    hlc: HlcGenerator,
+    app: tauri::AppHandle,
+) -> PluginService {
+    PluginService::spawn_with(
+        CLIENT,
+        client_capabilities,
+        workspace,
+        storage_root,
+        hlc,
+        app_run_notifier::<AppState>(app, PLUGIN_RAN_EVENT),
+        Arc::new(std::time::Instant::now),
+    )
+}
+
+/// [`spawn_plugin_service_for_app`] without a Tauri app: no refresh, the
+/// real clock. For tests.
+#[cfg(test)]
 pub(crate) fn spawn_plugin_service(
     workspace: Arc<Mutex<Option<Workspace>>>,
     storage_root: PathBuf,
@@ -113,6 +142,16 @@ mod tests {
         let caps = client_capabilities();
         assert!(caps.contains(&Capability::PageView));
         assert!(caps.contains(&Capability::CaptureReadLater));
+    }
+
+    #[test]
+    fn client_declares_timer_and_bootstrap() {
+        // A plugin's `contributes.timers` / `contributes.bootstrap` are listed
+        // only when this client declares the capability; dropping either leaves
+        // a plugin's background sync silently never running.
+        let caps = client_capabilities();
+        assert!(caps.contains(&Capability::Timer));
+        assert!(caps.contains(&Capability::Bootstrap));
     }
 
     /// A dev-mode plugin (no lockfile — `_dev/` grants permissions

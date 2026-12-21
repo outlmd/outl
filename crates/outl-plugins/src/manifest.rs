@@ -109,6 +109,21 @@ pub struct Contributes {
     /// `ctx.views.register(pageType, fn)`.
     #[serde(default, rename = "pageViews")]
     pub page_views: Vec<PageViewDecl>,
+    /// Commands run once on every fresh host load (capability `bootstrap`).
+    #[serde(default)]
+    pub bootstrap: Vec<String>,
+    /// Commands run on an interval (capability `timer`).
+    #[serde(default)]
+    pub timers: Vec<TimerDecl>,
+}
+
+/// A timer a plugin declares: run `command` every `every`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TimerDecl {
+    /// The command id to run.
+    pub command: String,
+    /// Interval like `90s`, `5m` or `1h` (minimum `1m`).
+    pub every: String,
 }
 
 /// One page type a plugin renders as a view: a page whose `type::` property
@@ -284,7 +299,57 @@ impl PluginManifest {
                 )));
             }
         }
-        self.validate_page_views()
+        self.validate_page_views()?;
+        self.validate_bootstrap_and_timers()
+    }
+
+    /// `bootstrap` and `timers` each need their capability, reference declared
+    /// commands, and stay unique; `every` must parse and be at least 1m.
+    fn validate_bootstrap_and_timers(&self) -> Result<()> {
+        use crate::capability::Capability;
+        let has_command = |id: &str| self.contributes.commands.iter().any(|c| c.id == id);
+        let err = |m: String| Err(PluginError::Manifest(m));
+
+        if !self.contributes.bootstrap.is_empty() {
+            if !self.capabilities.contains(&Capability::Bootstrap) {
+                return err("contributes.bootstrap requires the `bootstrap` capability".into());
+            }
+            let mut seen = std::collections::BTreeSet::new();
+            for id in &self.contributes.bootstrap {
+                if !has_command(id) {
+                    return err(format!("bootstrap references unknown command `{id}`"));
+                }
+                if !seen.insert(id) {
+                    return err(format!("bootstrap: duplicate command `{id}`"));
+                }
+            }
+        }
+
+        if !self.contributes.timers.is_empty() {
+            if !self.capabilities.contains(&Capability::Timer) {
+                return err("contributes.timers requires the `timer` capability".into());
+            }
+            let mut seen = std::collections::BTreeSet::new();
+            for t in &self.contributes.timers {
+                if !has_command(&t.command) {
+                    return err(format!("timers references unknown command `{}`", t.command));
+                }
+                let every = match crate::schedule::parse_every(&t.every) {
+                    Ok(every) => every,
+                    Err(e) => return err(format!("timers: `every` {e}")),
+                };
+                if every < crate::schedule::MIN_TIMER_INTERVAL {
+                    return err(format!(
+                        "timers: `every` must be at least 1m, got `{}`",
+                        t.every
+                    ));
+                }
+                if !seen.insert(&t.command) {
+                    return err(format!("timers: duplicate command `{}`", t.command));
+                }
+            }
+        }
+        Ok(())
     }
 
     /// `pageViews` needs the `page-view` capability, and each `pageType` must
@@ -398,166 +463,5 @@ fn validate_id(id: &str) -> Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const VALID: &str = r#"{
-        "id": "app.outl.examples.todo-archiver",
-        "name": "Todo Archiver",
-        "version": "1.2.0",
-        "api": "^1.0",
-        "engines": { "outl": ">=0.7.0" },
-        "main": "index.js",
-        "capabilities": ["op-hook", "slash-command", "keybinding", "config-schema"],
-        "permissions": ["read-page", "submit-op", "storage:local"],
-        "contributes": {
-            "commands": [{ "id": "todo-archive-done", "title": "Archive DONE blocks" }],
-            "keybindings": [{ "command": "todo-archive-done", "key": "Ctrl+T A", "when": "tui" }],
-            "configSchema": "config.schema.json"
-        },
-        "author": { "name": "Avelino", "url": "https://avelino.run" },
-        "license": "MIT",
-        "category": "productivity"
-    }"#;
-
-    #[test]
-    fn parses_a_valid_manifest() {
-        let m = PluginManifest::parse(VALID.as_bytes()).unwrap();
-        assert_eq!(m.id, "app.outl.examples.todo-archiver");
-        assert_eq!(m.version, Version::new(1, 2, 0));
-        assert_eq!(m.capabilities.len(), 4);
-        assert_eq!(
-            m.contributes.config_schema.as_deref(),
-            Some("config.schema.json")
-        );
-        assert_eq!(m.meta.author.unwrap().display_name(), "Avelino");
-    }
-
-    #[test]
-    fn author_accepts_npm_string_form() {
-        let json = VALID.replace(
-            r#"{ "name": "Avelino", "url": "https://avelino.run" }"#,
-            r#""Avelino <avelinorun@gmail.com>""#,
-        );
-        let m = PluginManifest::parse(json.as_bytes()).unwrap();
-        assert_eq!(m.meta.author.unwrap().display_name(), "Avelino");
-    }
-
-    /// The shipped example plugin's manifest must always pass the validator —
-    /// it is the canonical template authors copy.
-    #[test]
-    fn example_plugin_manifest_is_valid() {
-        const EXAMPLE: &str = include_str!("../../../examples/todo-archiver/plugin.json");
-        let m = PluginManifest::parse(EXAMPLE.as_bytes()).unwrap();
-        assert_eq!(m.id, "app.outl.examples.todo-archiver");
-        assert!(m.is_api_compatible(&semver::Version::new(1, 0, 0)));
-    }
-
-    #[test]
-    fn api_compat_is_range_based() {
-        let m = PluginManifest::parse(VALID.as_bytes()).unwrap();
-        assert!(m.is_api_compatible(&Version::new(1, 4, 0)));
-        assert!(!m.is_api_compatible(&Version::new(2, 0, 0)));
-    }
-
-    #[test]
-    fn an_unknown_capability_is_named_not_buried_in_serde() {
-        let json = VALID.replace("\"op-hook\"", "\"future-cap\"");
-        let err = PluginManifest::parse(json.as_bytes()).unwrap_err();
-        assert!(matches!(&err, PluginError::Capability(l) if l == "future-cap"));
-        assert!(err.to_string().contains("needs a newer outl"));
-    }
-
-    #[test]
-    fn rejects_non_reverse_dns_id() {
-        let json = VALID.replace("app.outl.examples.todo-archiver", "todoarchiver");
-        assert!(PluginManifest::parse(json.as_bytes()).is_err());
-    }
-
-    #[test]
-    fn rejects_uppercase_id() {
-        let json = VALID.replace("app.outl.examples.todo-archiver", "run.Avelino.Todo");
-        assert!(PluginManifest::parse(json.as_bytes()).is_err());
-    }
-
-    #[test]
-    fn rejects_empty_main() {
-        let json = VALID.replace("\"index.js\"", "\"\"");
-        assert!(PluginManifest::parse(json.as_bytes()).is_err());
-    }
-
-    #[test]
-    fn rejects_main_path_traversal() {
-        // `main` is joined onto the plugin dir on install + every load, so a
-        // traversal / absolute path must be rejected (it would read/write
-        // outside `.outl/plugins/<id>/`).
-        for evil in [
-            "../../etc/passwd",
-            "../index.js",
-            "a/../../b.js",
-            "/etc/passwd",
-            "\\\\server\\share",
-            "..\\\\windows\\\\x",
-            "~/secret",
-            "C:/x.js",
-        ] {
-            let json = VALID.replace("\"index.js\"", &format!("\"{evil}\""));
-            assert!(
-                PluginManifest::parse(json.as_bytes()).is_err(),
-                "main `{evil}` must be rejected"
-            );
-        }
-    }
-
-    #[test]
-    fn rejects_config_schema_traversal() {
-        let json = VALID.replace(
-            "\"configSchema\": \"config.schema.json\"",
-            "\"configSchema\": \"../../steal.json\"",
-        );
-        // The VALID fixture may not declare configSchema; build one that does.
-        let with_schema = json.replace(
-            "\"contributes\": {",
-            "\"contributes\": {\n    \"configSchema\": \"../../steal.json\",",
-        );
-        assert!(PluginManifest::parse(with_schema.as_bytes()).is_err());
-    }
-
-    #[test]
-    fn accepts_subdir_main() {
-        // A relative path into a subdirectory is fine — only escapes are rejected.
-        let json = VALID.replace("\"index.js\"", "\"dist/index.js\"");
-        assert!(PluginManifest::parse(json.as_bytes()).is_ok());
-    }
-
-    #[test]
-    fn rejects_keybinding_to_unknown_command() {
-        let json = VALID.replace(
-            "\"command\": \"todo-archive-done\"",
-            "\"command\": \"ghost\"",
-        );
-        assert!(PluginManifest::parse(json.as_bytes()).is_err());
-    }
-
-    #[test]
-    fn rejects_network_star_permission_via_serde() {
-        let json = VALID.replace("\"storage:local\"", "\"network:*\"");
-        assert!(PluginManifest::parse(json.as_bytes()).is_err());
-    }
-
-    #[test]
-    fn missing_optional_sections_default() {
-        let minimal = r#"{
-            "id": "app.outl.examples.min",
-            "name": "Min",
-            "version": "0.1.0",
-            "api": "^1.0",
-            "main": "index.js"
-        }"#;
-        let m = PluginManifest::parse(minimal.as_bytes()).unwrap();
-        assert!(m.capabilities.is_empty());
-        assert!(m.permissions.is_empty());
-        assert!(m.contributes.commands.is_empty());
-        assert_eq!(m.engines.outl, VersionReq::STAR);
-    }
-}
+#[path = "manifest_tests.rs"]
+mod tests;

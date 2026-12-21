@@ -62,12 +62,17 @@ pub(crate) enum TargetKey {
 /// used to be read by two different rules, and one `` `code` `` span
 /// then produced two opposite verdicts inside a single block. The
 /// callable channel reads the fence invocation name from the text.
-/// The `from-template::` provenance value is passed in by the caller —
-/// the workspace build reads it off the tree, the from-disk build reads
-/// it off the parsed `.md` block properties — so this one function stays
-/// the sole owner of "what counts as a mention" regardless of source.
-pub(crate) fn mentions_of(text: &str, from_template: Option<&str>) -> Vec<TargetKey> {
+///
+/// `props` are the block's `key:: value` properties. The workspace build
+/// reads them off the tree and the from-disk build off the parsed `.md`,
+/// so this one function stays the sole owner of "what counts as a
+/// mention" regardless of source. A value is scanned for `[[ref]]` only,
+/// **never** for `#tag` (`color:: #ff0000` is a colour, not a tag), and
+/// only when it holds `[[` at all. `from-template::` is the exception: its
+/// value is a slug, read as the provenance channel and never as a ref.
+pub(crate) fn mentions_of(text: &str, props: &[(String, String)]) -> Vec<TargetKey> {
     let mut keys: Vec<TargetKey> = Vec::new();
+    let mut from_template: Option<&String> = None;
     let (refs, tags) = extract_refs_and_tags(text);
     // Every mention also claims its namespace ancestors, from both
     // channels: `#os/linux` and `[[os/linux]]` are each a mention of
@@ -91,11 +96,20 @@ pub(crate) fn mentions_of(text: &str, from_template: Option<&str>) -> Vec<Target
     for t in &tags {
         push(TargetKey::Tag(outl_md::slug::slugify(t)), t);
     }
+    for (key, value) in props {
+        if key == crate::template::FROM_TEMPLATE_KEY {
+            from_template = Some(value);
+        } else if value.contains("[[") {
+            for r in crate::mentions::extract_refs(value) {
+                push(TargetKey::Ref(r.clone()), &r);
+            }
+        }
+    }
     if let Some(name) = crate::template::call_target_name(text) {
         keys.push(TargetKey::Call(name));
     }
     if let Some(slug) = from_template {
-        keys.push(TargetKey::Provenance(slug.to_string()));
+        keys.push(TargetKey::Provenance(slug.clone()));
     }
     keys
 }
@@ -280,5 +294,57 @@ mod tests {
         let ana_keys = set(name_keys_for_page(&metas[1], &claims));
         assert!(ana_keys.contains(&TargetKey::Ref("@ana".into())));
         assert!(ana_keys.contains(&TargetKey::Ref("Aninha".into())));
+    }
+}
+
+#[cfg(test)]
+mod property_value_tests {
+    use super::*;
+
+    fn props(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
+        pairs
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn property_value_link_is_a_backlink() {
+        let p = props(&[("scheduled", "[[2026-12-20]]")]);
+        assert_eq!(
+            mentions_of("buy milk", &p),
+            vec![TargetKey::Ref("2026-12-20".into())]
+        );
+    }
+
+    #[test]
+    fn property_value_tag_is_not_a_backlink() {
+        let p = props(&[("color", "#ff0000"), ("tags", "#a")]);
+        assert!(mentions_of("paint", &p).is_empty());
+    }
+
+    #[test]
+    fn property_value_with_unbalanced_link_is_ignored() {
+        let p = props(&[
+            ("scheduled", "[[2026-12-20"),
+            ("due", "[[]]"),
+            ("x", "]] [["),
+        ]);
+        assert!(mentions_of("t", &p).is_empty());
+    }
+
+    #[test]
+    fn property_value_namespaced_link_also_claims_its_ancestor() {
+        let p = props(&[("area", "[[os/linux]]")]);
+        let keys = mentions_of("t", &p);
+        assert!(keys.contains(&TargetKey::Ref("os/linux".into())));
+        assert!(keys.contains(&TargetKey::Namespace("os".into())));
+    }
+
+    #[test]
+    fn from_template_stays_a_provenance_key_only() {
+        let p = props(&[("from-template", "[[weekly]]")]);
+        let keys = mentions_of("t", &p);
+        assert_eq!(keys, vec![TargetKey::Provenance("[[weekly]]".into())]);
     }
 }

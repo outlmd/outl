@@ -51,6 +51,14 @@ pub(crate) async fn plugin_toolbar(
     )
 }
 
+/// Tell the plugin thread whether the app is in the foreground. Mobile OSes
+/// give a backgrounded app no ticks, so timers wait for the next `true`, which
+/// runs the due ones once. The webview calls it from `visibilitychange`.
+#[tauri::command]
+pub(crate) fn plugin_set_foreground(active: bool, plugins: State<'_, PluginService>) {
+    plugins.set_foreground(active);
+}
+
 /// List every content transformer granted on the mobile client
 /// (`host.transformers()`). The frontend loads this once when the workspace
 /// opens and keys on `lang`: a code fence whose language matches fires

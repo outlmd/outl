@@ -70,7 +70,9 @@
           "sync-transport",
           "toolbar-button",
           "page-view",
-          "capture:read-later"
+          "capture:read-later",
+          "bootstrap",
+          "timer"
         ]
       }
     },
@@ -220,6 +222,29 @@
                 "type": "string",
                 "description": "The `type::` value this view handles (e.g. `demo-card`). Non-empty and unique within the plugin, compared case-insensitively.",
                 "minLength": 1
+              }
+            }
+          }
+        },
+        "bootstrap": {
+          "type": "array",
+          "description": "Command ids run once on every fresh host load (startup, reload after a config edit, enable, install). Capability `bootstrap`. Each id must be a declared command, unique.",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "timers": {
+          "type": "array",
+          "description": "Commands run on an interval (capability `timer`). Minimum interval 1m; missed ticks collapse into one run. A command may appear once.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["command", "every"],
+            "properties": {
+              "command": { "type": "string", "minLength": 1 },
+              "every": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]*[smh]$",
+                "description": "Interval like `90s`, `5m` or `1h`. The host rejects anything under 1m."
               }
             }
           }

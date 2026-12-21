@@ -297,30 +297,9 @@ pub(crate) struct RemindersState {
     pub(crate) selected: usize,
 }
 
-/// One installed plugin's editable fields, for [`Overlay::PluginSettings`].
-#[derive(Debug)]
-pub(crate) struct PluginSettingsEntry {
-    /// Reverse-DNS plugin id.
-    pub(crate) plugin_id: String,
-    /// Config + secret fields from the plugin's schema.
-    pub(crate) fields: Vec<outl_plugins::SettingsField>,
-}
-
-/// State for the plugin-settings overlay: every configurable plugin, a flat
-/// cursor over their fields, and the inline edit buffer.
-#[derive(Debug)]
-pub(crate) struct PluginSettingsState {
-    /// Installed plugins that expose at least one config field.
-    pub(crate) entries: Vec<PluginSettingsEntry>,
-    /// Selectable rows, flattened as `(entry index, field index)`.
-    pub(crate) rows: Vec<(usize, usize)>,
-    /// Cursor into `rows`.
-    pub(crate) selected: usize,
-    /// The inline edit buffer when editing a field; `None` while navigating.
-    pub(crate) editing: Option<String>,
-    /// Transient status / error line at the bottom of the overlay.
-    pub(crate) message: Option<String>,
-}
+#[path = "state_plugin_settings.rs"]
+mod plugin_settings;
+pub(crate) use plugin_settings::{PluginSettingsEntry, PluginSettingsState};
 
 /// One entry in the slash menu.
 ///
@@ -933,6 +912,16 @@ pub(crate) struct App {
     /// the TUI is single-threaded on the main loop, so the host lives
     /// directly in `App` with no `Arc`/`Mutex`.
     pub(crate) plugin_host: Option<outl_plugins::PluginHost>,
+
+    /// Whether `contributes.bootstrap` commands already ran for the
+    /// current host. Reset whenever the host is rebuilt, so bootstrap
+    /// runs once per fresh load. See `actions/plugin_timers.rs`.
+    pub(crate) bootstrap_done: bool,
+
+    /// `(plugin_id, command_id)` of background (timer / bootstrap) runs
+    /// whose last attempt failed. A failure toasts only on the
+    /// transition into this set, not on every tick.
+    pub(crate) failing_background_commands: std::collections::HashSet<(String, String)>,
 
     /// Pre-computed content-transformer output for the current view,
     /// keyed by block `NodeId`. A block whose text is a single code

@@ -89,12 +89,7 @@ pub(super) fn walk_parsed<'a>(
 ) {
     for (idx, node) in nodes.iter().enumerate() {
         path.push(idx);
-        let from_template = node
-            .properties
-            .iter()
-            .find(|(k, _)| k == crate::template::FROM_TEMPLATE_KEY)
-            .map(|(_, v)| v.as_str());
-        let keys = mentions_of(&node.text, from_template);
+        let keys = mentions_of(&node.text, &node.properties);
         if !keys.is_empty() {
             index.insert(
                 backlink_from_parsed(node, meta, source_path, path, ancestors),

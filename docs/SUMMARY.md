@@ -158,3 +158,4 @@
   * [0653: Peer sync requires a post-quantum key exchange, enforced by a hook](rfcs/0653-pq-key-exchange.md)
   * [0683: The backlinks view (filter, order, section folds) converges between devices as an op](rfcs/0683-synced-backlinks-view.md)
   * [0723: Plugin API 1.1 — properties, page views and the read-later hook, with the host doing the fetch](rfcs/0723-plugin-api-1-1.md)
+  * [0753: Plugin timers and bootstrap](rfcs/0753-plugin-timers-and-bootstrap.md)

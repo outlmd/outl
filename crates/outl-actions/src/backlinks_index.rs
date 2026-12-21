@@ -398,9 +398,8 @@ fn walk_page(
         path.push(idx);
         let text = workspace.block_text(child_id).unwrap_or_default();
         let (todo, body) = split_todo(&text);
-        let from_template =
-            crate::page::read_text_prop(workspace, child_id, crate::template::FROM_TEMPLATE_KEY);
-        let keys = mentions_of(&text, from_template.as_deref());
+        let props = properties.get(&child_id).map_or(&[][..], Vec::as_slice);
+        let keys = mentions_of(&text, props);
         if !keys.is_empty() {
             // Shallow leaf only — never materialize the subtree here.
             // Descending every referencing block's children (tokenize +

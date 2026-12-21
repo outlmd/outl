@@ -162,6 +162,7 @@ export async function navigateDeepLink(
  */
 export function installJournalListeners(deps: JournalListenerDeps): void {
   listenForWorkspaceReady(deps);
+  listenForPluginRan(deps);
   listenForRefProjectionFailed(deps);
   listenForDeepLink(deps);
   listenForFileDrop(deps);
@@ -285,6 +286,30 @@ export function listenForWorkspaceReady(deps: JournalListenerDeps): void {
     })
     .catch((error) => {
       console.warn("failed to register workspace listeners", error);
+    });
+}
+
+/**
+ * A plugin's background run (bootstrap or timer) changed the workspace.
+ *
+ * The run already wrote to the op log, so there is nothing to pull from a
+ * peer, but the guarded reload is still the right way to show it: it holds
+ * off while a block is being edited and re-renders when the field closes,
+ * and its generation guard stops a slow read flipping the page back. With no
+ * view yet the boot load is going to read the new ops anyway.
+ */
+export function listenForPluginRan(deps: JournalListenerDeps): void {
+  const keep = armCleanup();
+  import("@tauri-apps/api/event")
+    .then(({ listen }) =>
+      listen("plugin-ran", async () => {
+        if (!deps.view()) return;
+        await deps.pullAndReload({ background: true });
+      }),
+    )
+    .then(keep)
+    .catch((error) => {
+      console.warn("failed to register plugin-ran listener", error);
     });
 }
 

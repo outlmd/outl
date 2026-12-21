@@ -20,6 +20,9 @@ Additive: everything in 1.0 behaves exactly as before, and a plugin built agains
   `page-view` turns a page whose `type::` a plugin declared into a persistent view: an interactive sandboxed iframe on the **GUI clients** (desktop + mobile), a `text` descriptor in the **TUI**, and `outl plugin view <id> <slug>` on the CLI.
   `capture:read-later` hands the plugin a link the user saved to read later, **after the host fetched and cleaned it**.
 - **Manifest (new):** `contributes.pageViews[]`, `{ pageType }`.
+- **Capabilities (new, additive, same API line):** `bootstrap` and `timer`, with `contributes.bootstrap[]` and `contributes.timers[]`.
+  A plugin can run a declared command when outl loads it and on a fixed interval, with no new host call: see [Bootstrap and timers](#bootstrap-and-timers).
+  `HOST_API_VERSION` stays `1.1.0`.
 - **Host namespaces (new):** `ctx.views.register(pageType, fn)` and `ctx.capture.onReadLater(cb)`.
 - **Host calls (new):** `ctx.page.setProp(slug, key, value | null)`, `ctx.blocks.setProp(id, key, value | null)` and `ctx.page.today()`.
   `ctx.page.today()` was typed in 1.0 and threw; it now answers.
@@ -158,6 +161,8 @@ It's validated against [`plugin-v1.json`](schemas/plugin-v1.json) at install and
 | `contributes.toolbar[]` | — | `{ command, icon, title?, when? }`: a chrome button. `icon` is a short glyph or emoji, `title` the tooltip, `when` is `desktop` or `mobile`. Needs the `toolbar-button` capability. |
 | `contributes.transformers[]` | — | `{ lang, kind? }`: a code-fence language the plugin renders, `kind` is `"text"` (default) or `"rich"`. Clients only call plugins that declare the language here, so `ctx.content.register` alone is not enough. Needs `content-transformer:text` or `:rich` to match. |
 | `contributes.pageViews[]` | — | `{ pageType }`: a `type::` value whose pages the plugin renders as a view (API 1.1). Needs the `page-view` capability, and `pageType` must be non-empty and unique, compared case-insensitively. |
+| `contributes.bootstrap[]` | — | Command ids to run once each time the plugin is loaded: see [Bootstrap and timers](#bootstrap-and-timers). Needs the `bootstrap` capability. |
+| `contributes.timers[]` | — | `{ command, every }`: run a command on an interval. `every` is `<n>s`, `<n>m` or `<n>h`, at least `1m`. Needs the `timer` capability. |
 | `contributes.configSchema` | — | Path to a JSON Schema file (`config.schema.json`) for the user-editable config form. |
 | `author`, `license`, `homepage`, `repository`, `funding`, `locales`, `keywords`, `category` | — | Descriptive, none of it load-bearing. Read from the **top level** of `plugin.json` (`author` is a string like `"Name <mail>"` or `{ name, email?, url? }`). |
 
@@ -171,6 +176,8 @@ Validation at install and on every load, with the error you get:
 | every keybinding and toolbar `command` names a declared command | `invalid manifest: keybinding references unknown command` |
 | capabilities and permissions are known strings, `network:*` is not allowed | `unknown permission`, `network:* is not allowed` |
 | `contributes.pageViews` needs the `page-view` capability, and each `pageType` is non-empty and unique | `invalid manifest: ` + ``contributes.pageViews` requires the `page-view` capability``, `pageViews: empty`, `pageViews: duplicate` |
+| `contributes.bootstrap` and `contributes.timers` need their capability, name a declared command, and list each command once | `invalid manifest: ` + ``contributes.bootstrap` requires the `bootstrap` capability``, ``contributes.timers` requires the `timer` capability``, `bootstrap references unknown command`, `timers references unknown command`, `bootstrap: duplicate command`, `timers: duplicate command` |
+| a timer's `every` matches `^[1-9][0-9]*[smh]$` and is at least 60 seconds | `invalid manifest: timers: `every` ... is not a duration like 30s, 5m or 1h`, `timers: `every` must be at least 1m` (`30s` parses, then fails the minimum) |
 
 > **The shipped schema and the loader disagree about metadata.**
 > [`plugin-v1.json`](schemas/plugin-v1.json) groups `author`, `license` and friends under a `metadata` object, and the loader reads them from the top level.
@@ -188,7 +195,7 @@ Pattern: lowercase reverse-DNS, e.g. `com.avelino.todo-archiver`.
 The loader intersects what you declare with what the running client implements (see [Plugins → Capabilities per client](plugins.md#capabilities-per-client)).
 A capability the client can't honor lands in a warning, and the plugin still loads for the rest.
 
-Live capabilities: `op-hook`, `slash-command`, `keybinding`, `config-schema`, `toolbar-button`, `ui-render`, `content-transformer:text` / `:rich`, and, since API 1.1, `page-view` and `capture:read-later`.
+Live capabilities: `op-hook`, `slash-command`, `keybinding`, `config-schema`, `toolbar-button`, `ui-render`, `content-transformer:text` / `:rich`, and, since API 1.1, `page-view` and `capture:read-later`, plus `bootstrap` and `timer` (see below).
 Declare the capability for each thing you contribute.
 A command in `contributes.commands` without `slash-command` is never listed, a keybinding without `keybinding` never binds, and so on.
 `query-provider` parses but nothing uses it.
@@ -196,6 +203,41 @@ A command in `contributes.commands` without `slash-command` is never listed, a k
 A plugin that wants to be a query engine registers a `content-transformer` for the `query` fence language (` ```query `).
 Plugins and JS code blocks can also call `outl.query({ status: "todo", … })` to get structured `QueryHit[]` results — see [Query code blocks → Plugin SDK API](query.md#plugin-sdk-api-outlquery).
 Blocks on template pages are left out unless the call passes `includeTemplates: true`.
+
+### Bootstrap and timers
+
+A plugin can do work without the user asking.
+It does not schedule anything itself: it **declares** a command, and the host runs it.
+
+```json
+{
+  "capabilities": ["slash-command", "bootstrap", "timer"],
+  "contributes": {
+    "commands": [{ "id": "sync", "title": "Sync now" }],
+    "bootstrap": ["sync"],
+    "timers": [{ "command": "sync", "every": "5m" }]
+  }
+}
+```
+
+- **Bootstrap** runs the command on every fresh load of the plugin: app start, a reload after a config edit, enable and install.
+  Commands run in the order you list them.
+- **A timer** runs the command every `every`.
+  The first run is one interval after the load, never together with bootstrap.
+  After a run the next one is a full interval away, so a gap (a sleeping laptop, a phone in the background) gives one run, not a burst.
+- The grammar is `<n>s`, `<n>m` or `<n>h` with `n` of at least 1, and the minimum is 60 seconds.
+- The command is an ordinary command: the handler gets `undefined` as `args`, runs under the same permissions and writes through the same turn as a palette run.
+- **A background run is quiet.**
+  It never shows a toast, and a failure goes to the log only. The TUI is the exception: it shows `notify` toasts and one failure toast per failing command.
+  The screen refreshes only when the run changed something.
+  One plugin failing does not stop the others.
+- **Latency on desktop and mobile.** Bootstrap runs inline before the request that triggered the load, and timers share the single plugin thread.
+  A slow fetch delays other plugin requests (toolbar, page view, op hooks) by up to the plugin's `timeoutMs`, so keep background commands fast.
+- **Where it runs:** desktop and TUI always; mobile only while the app is in the foreground, with one catch-up run on return; `outl plugin run` ignores both.
+  The TUI never runs them in Insert mode.
+  See [Plugins → Capabilities per client](plugins.md#capabilities-per-client) and [RFC 0753](rfcs/0753-plugin-timers-and-bootstrap.md).
+
+Make the command idempotent: it can run on a start, a timer and a click, and a client that lacks the capability runs it only on the click.
 
 ### `permissions[]`
 

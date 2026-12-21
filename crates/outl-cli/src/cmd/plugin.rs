@@ -157,7 +157,8 @@ pub enum SecretAction {
 
 /// Capabilities the CLI client implements. The CLI can run slash-style
 /// commands, dispatch op hooks and print a page view's text kind; it has
-/// no rich render surface.
+/// no rich render surface. `bootstrap` and `timer` are deliberately absent: a
+/// one-shot `plugin run` has no host lifetime to schedule against.
 pub(super) fn cli_capabilities() -> ClientCapabilities {
     [
         Capability::SlashCommand,
@@ -517,4 +518,16 @@ fn confirm(question: &str) -> Result<bool> {
         .context("reading prompt response")?;
     let a = line.trim().to_lowercase();
     Ok(a == "y" || a == "yes")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cli_does_not_grant_timer_or_bootstrap() {
+        let caps = cli_capabilities();
+        assert!(!caps.contains(&Capability::Timer));
+        assert!(!caps.contains(&Capability::Bootstrap));
+    }
 }

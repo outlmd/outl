@@ -86,6 +86,7 @@ src/
 ├── error.rs       # PluginError
 ├── manifest.rs    # plugin.json parse + validation
 ├── capability.rs  # Capability enum + intersect()
+├── schedule.rs    # TimerSchedule + parse_every: the pure clock behind bootstrap and timers (no thread, no `js` feature)
 ├── permission.rs  # Permission enum + network domain rules + PermissionSet gating
 ├── lockfile.rs    # installed.json (InstalledPlugins / InstalledEntry) + bundle_hash
 ├── model.rs       # JS↔host data: ReadModel, BlockView, HostIntent, MoveTarget, TurnOutput
@@ -115,6 +116,21 @@ The `host/` cut is by **responsibility, not size**, and two of the four exist so
 `intents.rs` is the only module that takes `&mut Workspace`, so non-negotiables 1 and 4 are checked there, in that order, and nowhere else.
 `sync.rs` is the whole `sync-transport` trust boundary (non-negotiable 7) — both directions in one file, because reading either half alone hides which checks are load-bearing.
 `host.rs` keeps the plugin's lifetime and re-exports the four contribution types, so the crate's public surface is unchanged.
+
+## Bootstrap and timers
+
+`contributes.bootstrap` (command ids) and `contributes.timers` (`{ command, every }`) are gated by the `bootstrap` and `timer` capabilities ([RFC 0753](../../docs/rfcs/0753-plugin-timers-and-bootstrap.md)).
+`host/contributions.rs` lists them: `PluginHost::bootstrap_commands`, `timers`, `due_timers(now)`, `next_timer_due`.
+**The host only lists and schedules.**
+The client calls `due_timers(now)` and runs each result through `run_command`, so a timer run has a palette run's permissions and turn.
+
+- `every` is `^[1-9][0-9]*[smh]$` with a floor of `MIN_TIMER_INTERVAL` (60 s). `30s` parses and is refused by the floor with its own error.
+- `TimerSchedule::due` returns a command once per gap and sets `next_due = now + every`, never `+= every`: missed ticks collapse.
+- The first due time after a (re)load is `load + every`. `load_plugin` rebuilds the schedule.
+- A client that lacks the capability gets no entries, and the plugin still loads its other contributions.
+- `cli_capabilities()` leaves both out on purpose, so `outl plugin run` ignores them.
+
+Guarded by the `schedule.rs` tests, the `timers_*` and `bootstrap_*` manifest tests, `contributions.rs` (including `client_without_timer_capability_gets_no_timers`) and `cli_does_not_grant_timer_or_bootstrap` in `outl-cli`.
 
 ## Marketplace API (one owner, both GUI clients wrap)
 

@@ -910,6 +910,13 @@ src/
 How the TUI hosts plugins — chord dispatch, slash commands, op hooks, text transformers:
 [`docs/plugins.md`](../../docs/plugins.md) → "TUI plugin surface".
 
+**Bootstrap and timers** run from the event loop, not a plugin thread: `App` owns `Workspace` by value, so a thread would be a rewrite of that ownership ([RFC 0753](../../docs/rfcs/0753-plugin-timers-and-bootstrap.md)).
+`actions/plugin_timers.rs` has `run_plugin_bootstrap` and `run_due_plugin_timers(now)`, called after each draw.
+Neither runs in Insert mode, and neither consumes its tick there.
+A failing background command toasts once, on the transition into failing.
+A slow command stalls the UI up to the plugin's `timeoutMs`.
+Guarded by `bootstrap_runs_once`, `timer_runs_when_due`, `timer_waits_while_in_insert_mode`, `failing_timer_toasts_once`.
+
 ## Peer sync coordination
 
 The TUI is a peer in a multi-device workspace.

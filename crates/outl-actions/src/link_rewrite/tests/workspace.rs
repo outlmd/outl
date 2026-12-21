@@ -334,3 +334,57 @@ fn a_title_only_rename_leaves_tags_alone() {
     s.run();
     assert_eq!(text_of(&s.w, b), "#alpha and [[Alpha Renamed]]");
 }
+
+/// A block's `key:: [[old]]` value is a backlink now, so a rename has to
+/// reach it: one `Op::SetProp` in the same batch as the text edits.
+#[test]
+fn rename_rewrites_property_value_links() {
+    let mut s = world();
+    let b = block(&mut s.w, &s.hlc, s.notes, "plain text");
+    let set = |s: &mut World, key: &str, v: &str| {
+        set_property(&mut s.w, &s.hlc, b, key, Some(PropValue::Text(v.into()))).unwrap()
+    };
+    set(&mut s, "project", "[[alpha]]");
+    set(&mut s, "color", "#alpha");
+    set(&mut s, "other", "[[gamma]]");
+    let report = s.run();
+    let prop = |s: &World, k: &str| match s.w.tree().property(b, k) {
+        Some(PropValue::Text(t)) => t.clone(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(prop(&s, "project"), "[[Beta Project]]");
+    assert_eq!(
+        prop(&s, "color"),
+        "#alpha",
+        "tags in values are not mentions"
+    );
+    assert_eq!(prop(&s, "other"), "[[gamma]]");
+    assert_eq!(report.rewritten_blocks, vec![b.to_string()]);
+    assert_eq!(report.touched_pages, vec!["notes".to_string()]);
+    let again = s.run();
+    assert!(again.rewritten_blocks.is_empty(), "{again:?}");
+}
+
+#[test]
+fn a_namespace_skip_in_text_and_property_is_reported_once() {
+    let mut s = world();
+    let b = block(&mut s.w, &s.hlc, s.notes, "see [[alpha/child]]");
+    for key in ["one", "two"] {
+        set_property(
+            &mut s.w,
+            &s.hlc,
+            b,
+            key,
+            Some(PropValue::Text("[[alpha/child]]".into())),
+        )
+        .unwrap();
+    }
+    let report = s.run();
+    assert_eq!(
+        report.skipped_namespace_refs,
+        vec![SkippedRef {
+            block_id: b.to_string(),
+            name: "alpha/child".to_string(),
+        }]
+    );
+}

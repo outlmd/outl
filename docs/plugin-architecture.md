@@ -151,10 +151,30 @@ The architectural summary of what each one *means* and its implementation status
 | `ui-render` | `ctx.ui.render(html)` hands author-written HTML to the client, which plays it in a sandboxed iframe overlay. | **Works on the GUIs** (desktop, mobile). The TUI and CLI drop it. |
 | `page-view` | `ctx.views.register(pageType, fn)` renders a whole page of a declared `type::`. The view is **read-only**: it sees only that page's subtree, and acts through the bridge. | **Works** — desktop and mobile (persistent sandboxed iframe), TUI (`text` kind only, `g w`), CLI (`outl plugin view`). |
 | `capture:read-later` | `ctx.capture.onReadLater(cb)` receives a saved link after the **host** fetched and extracted it. Grants no network access. | **Works** — desktop and mobile; the TUI calls it too, but only a build with the `read-later` cargo feature fetches. Not applicable to the CLI, which only writes the record. |
+| `bootstrap` | `contributes.bootstrap` lists commands the client runs once after every fresh host load. | **Works** — desktop, mobile and TUI. The CLI does not grant it. |
+| `timer` | `contributes.timers` lists `{ command, every }`; the client runs the command when `PluginHost::due_timers(now)` returns it. | **Works** — desktop, mobile (foreground only) and TUI. The CLI does not grant it. |
 | `sync-transport` | Provide a sync transport via `ctx.sync.register({ push, pull })`. | **Core ready** — the host serializes/applies ops through the transport and convergence is tested; **no client polls it on a timer yet** (roadmap). |
 
 A query engine is **not** a separate capability: a plugin that wants to answer query blocks registers a `content-transformer` for the `query` fence language.
 Inline `{{query}}` would need a new markdown token the parser defers.
+
+### Bootstrap and timers
+
+The host lists and schedules; the client runs.
+`PluginHost` exposes `bootstrap_commands`, `timers`, `due_timers(now)` and `next_timer_due`, backed by the pure `TimerSchedule` in `crates/outl-plugins/src/schedule.rs`.
+A client calls `due_timers(now)` and sends each result down the same path as a palette command, so a timer run has the same permissions, the same turn and the same `plugin:<id>@<device>` stamp as a click.
+
+- **Collapse.** After a run `next_due = now + every`, never `+= every`, so missed ticks become one run.
+- **First due.** `load_time + every`. A reload rebuilds the schedule, so a config edit does not fire a timer right after bootstrap.
+- **Minimum.** 60 seconds, enforced by the manifest.
+- **Clock.** Monotonic `Instant`; no wall clock, so a changed system time cannot skip or repeat a run.
+- **Desktop and mobile.** The plugin thread in `outl-tauri-shared` waits on its request channel with `recv_timeout(min(next due, 15 s))`, because `PluginHost` is `!Send` and a separate ticker thread could only enqueue.
+  Mobile sets a foreground flag (`plugin_set_foreground`); while it is false the thread runs no timer, and on return it evaluates once.
+- **TUI.** No plugin thread: the event loop calls bootstrap and `due_timers` after each frame, never in Insert mode.
+  A slow command stalls the UI up to the plugin's `timeoutMs`.
+- **Quiet.** A background run logs with `tracing`, never toasts (except in the TUI, which shows `notify` toasts and one failure toast per failing command), and notifies the UI only when it applied ops.
+
+Why this shape and what was rejected: [RFC 0753](rfcs/0753-plugin-timers-and-bootstrap.md).
 
 ### Page views and the bridge
 

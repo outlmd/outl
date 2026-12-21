@@ -14,7 +14,10 @@
 use outl_shortcuts::{ChordSequence, Mode};
 
 use super::PluginHost;
+use std::time::Instant;
+
 use crate::capability::Capability;
+use crate::schedule::{parse_every, TimerSchedule, TimerSpec};
 
 /// A command a plugin contributes, surfaced to the client's palette.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -149,6 +152,61 @@ impl PluginHost {
         out
     }
 
+    /// `(plugin_id, command_id)` of every `contributes.bootstrap` command of a
+    /// plugin granted `bootstrap` on this client. The client runs them once
+    /// after each fresh host load.
+    pub fn bootstrap_commands(&self) -> Vec<(String, String)> {
+        let mut out = Vec::new();
+        for p in &self.plugins {
+            if !p.has(Capability::Bootstrap) {
+                continue;
+            }
+            for id in &p.manifest.contributes.bootstrap {
+                out.push((p.manifest.id.clone(), id.clone()));
+            }
+        }
+        out
+    }
+
+    /// Timers of plugins granted `timer` on this client. A manifest that got
+    /// past validation always parses; an unparseable `every` is skipped.
+    pub fn timers(&self) -> Vec<TimerSpec> {
+        let mut out = Vec::new();
+        for p in &self.plugins {
+            if !p.has(Capability::Timer) {
+                continue;
+            }
+            for t in &p.manifest.contributes.timers {
+                let Ok(every) = parse_every(&t.every) else {
+                    continue;
+                };
+                out.push(TimerSpec {
+                    plugin_id: p.manifest.id.clone(),
+                    command_id: t.command.clone(),
+                    every,
+                });
+            }
+        }
+        out
+    }
+
+    /// Timers due at `now`, as `(plugin_id, command_id)`. The schedule is
+    /// built on the first call (first due = that `now` + `every`) and dropped
+    /// whenever a plugin is loaded, so a reload restarts every interval.
+    pub fn due_timers(&mut self, now: Instant) -> Vec<(String, String)> {
+        if self.schedule.is_none() {
+            self.schedule = Some(TimerSchedule::new(self.timers(), now));
+        }
+        self.schedule.as_mut().map_or_else(Vec::new, |s| s.due(now))
+    }
+
+    /// Earliest instant a timer is due, so a client can sleep exactly that
+    /// long. `None` until [`PluginHost::due_timers`] has built the schedule,
+    /// or when no timer is granted.
+    pub fn next_timer_due(&self) -> Option<Instant> {
+        self.schedule.as_ref().and_then(TimerSchedule::next_due)
+    }
+
     /// Content transformers granted on this client, keyed by code-fence
     /// language. A client renders a fence by looking up its language here; if a
     /// transformer matches, it calls [`PluginHost::transform_block`]. `text`
@@ -257,5 +315,66 @@ mod tests {
         )
         .unwrap();
         assert!(host.keybindings("desktop").is_empty());
+    }
+
+    const BT_MANIFEST: &[u8] =
+        br#"{"id":"run.x.bt","name":"BT","version":"1.0.0","api":"^1.0","main":"i.js",
+        "capabilities":["bootstrap","timer"],
+        "contributes":{"commands":[{"id":"sync","title":"Sync"}],
+                       "bootstrap":["sync"],
+                       "timers":[{"command":"sync","every":"5m"}]}}"#;
+
+    fn host_with_bt(caps: &[Capability]) -> PluginHost {
+        let mut host = PluginHost::new(caps.iter().copied().collect());
+        host.load_plugin(
+            PluginManifest::parse(BT_MANIFEST).unwrap(),
+            "globalThis.__outl_register({activate(){}});",
+            PermissionSet::new(vec![]),
+            Value::Null,
+        )
+        .unwrap();
+        host
+    }
+
+    #[test]
+    fn bootstrap_and_timers_listed_when_granted() {
+        let host = host_with_bt(&[Capability::Bootstrap, Capability::Timer]);
+        assert_eq!(
+            host.bootstrap_commands(),
+            vec![("run.x.bt".to_string(), "sync".to_string())]
+        );
+        assert_eq!(
+            host.timers(),
+            vec![TimerSpec {
+                plugin_id: "run.x.bt".into(),
+                command_id: "sync".into(),
+                every: std::time::Duration::from_secs(300),
+            }]
+        );
+    }
+
+    #[test]
+    fn client_without_timer_capability_gets_no_timers() {
+        let host = host_with_bt(&[Capability::Bootstrap]);
+        assert!(host.timers().is_empty());
+        assert_eq!(host.bootstrap_commands().len(), 1);
+        let host = host_with_bt(&[Capability::Timer]);
+        assert!(host.bootstrap_commands().is_empty());
+    }
+
+    #[test]
+    fn due_timers_first_due_one_interval_after_load() {
+        let mut host = host_with_bt(&[Capability::Timer]);
+        let t0 = std::time::Instant::now();
+        assert!(host.due_timers(t0).is_empty());
+        assert_eq!(
+            host.next_timer_due(),
+            Some(t0 + std::time::Duration::from_secs(300))
+        );
+        assert!(host
+            .due_timers(t0 + std::time::Duration::from_secs(299))
+            .is_empty());
+        let got = host.due_timers(t0 + std::time::Duration::from_secs(300));
+        assert_eq!(got, vec![("run.x.bt".to_string(), "sync".to_string())]);
     }
 }

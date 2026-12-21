@@ -100,6 +100,10 @@ pub(super) fn event_loop(
         app.prune_toasts();
 
         terminal.draw(|f| render_app(f, &mut app)).context("draw")?;
+        // Plugin bootstrap (once per host load, after the first frame so
+        // startup isn't delayed) and due timers. Both skip Insert mode.
+        app.run_plugin_bootstrap();
+        app.run_due_plugin_timers(std::time::Instant::now());
         // Render-first coalesced save: the edit is already on screen.
         // Now drain the persist (`render → write → reconcile_md →
         // fsync`) — but only when it won't stall the user's next
