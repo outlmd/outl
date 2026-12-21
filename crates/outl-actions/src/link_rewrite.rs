@@ -84,7 +84,7 @@
 //! # Property values
 //!
 //! A `[[from]]` in a block's `key:: value` property is a backlink
-//! ([`crate::backlinks_keys::mentions_of`]), so a rename respells it: one
+//! (`crate::backlinks_keys::mentions_of`), so a rename respells it: one
 //! `Op::SetProp` per changed value, in the same batch as the text edits,
 //! through the same ladder as block text. Only `[[ref]]` and `![[ref]]`
 //! count in a value; a `#tag` there is inert (`color:: #alpha` stays) and
