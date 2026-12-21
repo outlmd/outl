@@ -63,7 +63,7 @@ pub use boot_ready::{WorkspaceOpenFailure, WorkspaceReady};
 pub use first_paint::{Expedite, FirstPaintGate};
 pub use host::{AppHost, StorageRootProvider};
 pub use page_preview::PAGE_PREVIEW_EVENT;
-pub use plugin_service::PluginService;
+pub use plugin_service::{PluginClock, PluginRunNotifier, PluginService, PLUGIN_RAN_EVENT};
 pub use projection::ProjectionWriter;
 pub use state::{
     CreateBlockReply, CutBlockReply, PageView, ProjectionWriteFailed, TemplateDto,

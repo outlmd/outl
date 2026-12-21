@@ -73,7 +73,7 @@ use tracing::info;
 // `generate_handler!` below is the list of what mobile registers; the
 // glob only brings each command (and its tauri wrapper macro) into scope.
 use crate::commands::*;
-use crate::plugin_service::spawn_plugin_service;
+use crate::plugin_service::spawn_plugin_service_for_app;
 use crate::state::AppState;
 use outl_tauri_shared::{state::CalendarPrefs, workspace_open::WorkspaceGuards};
 
@@ -327,8 +327,12 @@ pub fn run() {
             // HLC, and loads plugins from `<root>/.outl/plugins/` on its
             // first request once the workspace is open. See
             // `plugin_service.rs`.
-            let plugins =
-                spawn_plugin_service(workspace.clone(), storage_root.clone(), hlc.clone());
+            let plugins = spawn_plugin_service_for_app(
+                workspace.clone(),
+                storage_root.clone(),
+                hlc.clone(),
+                app.handle().clone(),
+            );
             // Read-later links are fetched off the drain, so a worker needs
             // a way to ask the webview to drain again when it is done.
             let read_later =
@@ -549,6 +553,7 @@ pub fn run() {
             plugin_page_view,
             plugin_page_command,
             plugin_toolbar,
+            plugin_set_foreground,
             plugin_transformers,
             plugin_transform,
             // Marketplace

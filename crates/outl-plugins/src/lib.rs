@@ -46,6 +46,7 @@ pub mod permission;
 pub mod read_later;
 pub mod registry;
 pub mod runtime;
+pub mod schedule;
 pub mod secrets;
 pub mod settings;
 
@@ -73,6 +74,7 @@ pub use registry::{
 #[cfg(feature = "registry")]
 pub use registry::{marketplace_install, marketplace_list};
 pub use runtime::{EngineError, PluginEngine};
+pub use schedule::{parse_every, TimerSchedule, TimerSpec, MIN_TIMER_INTERVAL};
 pub use secrets::{plugin_service, KeyringStore, MemorySecretStore, SecretStore};
 pub use settings::{describe as describe_settings, FieldKind, SettingsField};
 

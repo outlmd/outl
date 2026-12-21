@@ -49,7 +49,9 @@ use crate::secrets::{plugin_service, KeyringStore, SecretStore};
 use self::intents::apply_intents;
 use self::project::{build_read_model, project_op};
 
-pub use self::contributions::{CommandEntry, PluginBinding, ToolbarButtonEntry, TransformerEntry};
+pub use self::contributions::{
+    CommandEntry, PluginBinding, TimerSpec, ToolbarButtonEntry, TransformerEntry,
+};
 pub use self::views::{BridgeOutcome, PageViewEntry, ReadLaterVerdict, MAX_BRIDGE_ARGS_BYTES};
 
 /// One loaded, activated plugin.
@@ -115,6 +117,8 @@ pub struct PluginHost {
     /// The workspace root, for `ctx.assets.readText`. Unset in tests that do
     /// not touch assets; then the read throws.
     workspace_root: Option<std::path::PathBuf>,
+    /// Built lazily by `due_timers`; reset when a plugin loads.
+    schedule: Option<crate::schedule::TimerSchedule>,
 }
 
 impl PluginHost {
@@ -129,6 +133,7 @@ impl PluginHost {
             storage_dir: None,
             secret_store: Rc::new(KeyringStore::new()),
             workspace_root: None,
+            schedule: None,
         }
     }
 
@@ -283,6 +288,7 @@ impl PluginHost {
             config,
             engine,
         });
+        self.schedule = None;
         // `activate` may have written to storage; it is the last plugin now.
         self.finish_turn(self.plugins.len() - 1);
         Ok(())

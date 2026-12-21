@@ -128,6 +128,8 @@ impl App {
             exec_registry: RuntimeRegistry::with_builtins(),
             command_registry: CommandRegistry::with_builtins(),
             plugin_host: None,
+            bootstrap_done: false,
+            failing_background_commands: std::collections::HashSet::new(),
             collapsed: std::collections::HashSet::new(),
             id_by_flat: Vec::new(),
             hidden_by_collapse: Vec::new(),

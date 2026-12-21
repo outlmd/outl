@@ -7,6 +7,14 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Added
 
+- **A plugin can run on its own, at start and on a timer.**
+  A manifest lists the commands to run when the plugin loads (`contributes.bootstrap`) and on an interval of a minute or more (`contributes.timers`), and each needs its capability, `bootstrap` or `timer`.
+  A run in the background shows no toast and refreshes the screen only when it changed something.
+  On the phone nothing runs while the app is in the background, and one run happens when you come back, however many intervals you missed.
+  The terminal waits for you to leave Insert mode. `outl plugin run` ignores both ([Plugin API](docs/plugin-api.md#bootstrap-and-timers), [RFC 0000](docs/rfcs/0000-plugin-timers-and-bootstrap.md)).
+- **A `[[page]]` in a block property value is now a backlink.**
+  `scheduled:: [[2026-12-20]]` shows the block under that day, and renaming or merging the page rewrites the value.
+  A `#tag` in a value is still not a mention ([Backlinks](docs/rfcs/0169-backlinks.md)).
 - **On mobile, spreading two fingers over a task opens its subtasks.**
   In the Tasks sheet a task with children reads "4 subtasks", or "4 subtasks · 1 done".
   A vertical two-finger spread, or a tap on that line, lists them under it with "2/4 done" on the task, and a pinch closes them.

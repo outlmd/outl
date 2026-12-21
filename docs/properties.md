@@ -112,6 +112,15 @@ Two things to know when you query properties:
   `outl query --prop type=person` reads **page** properties.
 - `prop:` compares case-insensitively; `outl query --prop` compares case-sensitively.
 
+## Links in a property value
+
+A `[[page]]` in a property value is a link.
+`scheduled:: [[2026-12-20]]` puts the block under **Backlinks** on that day, and `owner:: [[avelino]]` puts it on `avelino`.
+Renaming or merging the page rewrites the value too.
+
+A `#tag` in a value is plain text: `color:: #ff0000` does not create a page.
+A link inside backticks stays inert, and a `[[` without its `]]` is ignored.
+
 ## Troubleshooting
 
 | You see | Why | Fix |

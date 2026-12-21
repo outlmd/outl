@@ -109,6 +109,21 @@ pub struct Contributes {
     /// `ctx.views.register(pageType, fn)`.
     #[serde(default, rename = "pageViews")]
     pub page_views: Vec<PageViewDecl>,
+    /// Commands run once on every fresh host load (capability `bootstrap`).
+    #[serde(default)]
+    pub bootstrap: Vec<String>,
+    /// Commands run on an interval (capability `timer`).
+    #[serde(default)]
+    pub timers: Vec<TimerDecl>,
+}
+
+/// A timer a plugin declares: run `command` every `every`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TimerDecl {
+    /// The command id to run.
+    pub command: String,
+    /// Interval like `90s`, `5m` or `1h` (minimum `1m`).
+    pub every: String,
 }
 
 /// One page type a plugin renders as a view: a page whose `type::` property
@@ -284,7 +299,59 @@ impl PluginManifest {
                 )));
             }
         }
-        self.validate_page_views()
+        self.validate_page_views()?;
+        self.validate_bootstrap_and_timers()
+    }
+
+    /// `bootstrap` and `timers` each need their capability, reference declared
+    /// commands, and stay unique; `every` must parse and be at least 1m.
+    fn validate_bootstrap_and_timers(&self) -> Result<()> {
+        use crate::capability::Capability;
+        let has_command = |id: &str| self.contributes.commands.iter().any(|c| c.id == id);
+        let err = |m: String| Err(PluginError::Manifest(m));
+
+        if !self.contributes.bootstrap.is_empty() {
+            if !self.capabilities.contains(&Capability::Bootstrap) {
+                return err("contributes.bootstrap requires the `bootstrap` capability".into());
+            }
+            let mut seen = std::collections::BTreeSet::new();
+            for id in &self.contributes.bootstrap {
+                if !has_command(id) {
+                    return err(format!("bootstrap references unknown command `{id}`"));
+                }
+                if !seen.insert(id) {
+                    return err(format!("bootstrap: duplicate command `{id}`"));
+                }
+            }
+        }
+
+        if !self.contributes.timers.is_empty() {
+            if !self.capabilities.contains(&Capability::Timer) {
+                return err("contributes.timers requires the `timer` capability".into());
+            }
+            let mut seen = std::collections::BTreeSet::new();
+            for t in &self.contributes.timers {
+                if !has_command(&t.command) {
+                    return err(format!("timers references unknown command `{}`", t.command));
+                }
+                let Ok(every) = crate::schedule::parse_every(&t.every) else {
+                    return err(format!(
+                        "timers: `every` `{}` is not a duration like 30s, 5m or 1h",
+                        t.every
+                    ));
+                };
+                if every < crate::schedule::MIN_TIMER_INTERVAL {
+                    return err(format!(
+                        "timers: `every` must be at least 1m, got `{}`",
+                        t.every
+                    ));
+                }
+                if !seen.insert(&t.command) {
+                    return err(format!("timers: duplicate command `{}`", t.command));
+                }
+            }
+        }
+        Ok(())
     }
 
     /// `pageViews` needs the `page-view` capability, and each `pageType` must
@@ -537,6 +604,121 @@ mod tests {
             "\"command\": \"ghost\"",
         );
         assert!(PluginManifest::parse(json.as_bytes()).is_err());
+    }
+
+    /// VALID plus the given capabilities and `contributes` extras.
+    fn with_bt(caps: &[&str], extra: &str) -> String {
+        let caps_json = caps
+            .iter()
+            .map(|c| format!("\"{c}\""))
+            .collect::<Vec<_>>()
+            .join(", ");
+        VALID
+            .replace(
+                "\"capabilities\": [",
+                &format!(
+                    "\"capabilities\": [{caps_json}{}",
+                    if caps.is_empty() { "" } else { ", " }
+                ),
+            )
+            .replace(
+                "\"contributes\": {",
+                &format!("\"contributes\": {{\n{extra},"),
+            )
+    }
+
+    fn parse_err(json: &str) -> String {
+        PluginManifest::parse(json.as_bytes())
+            .unwrap_err()
+            .to_string()
+    }
+
+    const CMD: &str = "todo-archive-done";
+
+    #[test]
+    fn bootstrap_requires_capability() {
+        let j = with_bt(&[], &format!("\"bootstrap\": [\"{CMD}\"]"));
+        assert!(parse_err(&j).contains("contributes.bootstrap requires the `bootstrap` capability"));
+    }
+
+    #[test]
+    fn bootstrap_unknown_command() {
+        let j = with_bt(&["bootstrap"], "\"bootstrap\": [\"ghost\"]");
+        assert!(parse_err(&j).contains("bootstrap references unknown command `ghost`"));
+    }
+
+    #[test]
+    fn bootstrap_duplicate() {
+        let j = with_bt(
+            &["bootstrap"],
+            &format!("\"bootstrap\": [\"{CMD}\", \"{CMD}\"]"),
+        );
+        assert!(parse_err(&j).contains(&format!("bootstrap: duplicate command `{CMD}`")));
+    }
+
+    #[test]
+    fn timers_require_capability() {
+        let j = with_bt(
+            &[],
+            &format!("\"timers\": [{{\"command\": \"{CMD}\", \"every\": \"5m\"}}]"),
+        );
+        assert!(parse_err(&j).contains("contributes.timers requires the `timer` capability"));
+    }
+
+    #[test]
+    fn timers_unknown_command() {
+        let j = with_bt(
+            &["timer"],
+            "\"timers\": [{\"command\": \"ghost\", \"every\": \"5m\"}]",
+        );
+        assert!(parse_err(&j).contains("timers references unknown command `ghost`"));
+    }
+
+    #[test]
+    fn timers_bad_every() {
+        for bad in ["5", "0m", "5x", "-5m", "1.5h", "", "5 m"] {
+            let j = with_bt(
+                &["timer"],
+                &format!("\"timers\": [{{\"command\": \"{CMD}\", \"every\": \"{bad}\"}}]"),
+            );
+            assert!(
+                parse_err(&j).contains(&format!(
+                    "timers: `every` `{bad}` is not a duration like 30s, 5m or 1h"
+                )),
+                "`{bad}`"
+            );
+        }
+    }
+
+    #[test]
+    fn timers_below_minimum() {
+        let j = with_bt(
+            &["timer"],
+            &format!("\"timers\": [{{\"command\": \"{CMD}\", \"every\": \"30s\"}}]"),
+        );
+        assert!(parse_err(&j).contains("timers: `every` must be at least 1m, got `30s`"));
+    }
+
+    #[test]
+    fn timers_duplicate_command() {
+        let t = format!("{{\"command\": \"{CMD}\", \"every\": \"5m\"}}");
+        let j = with_bt(&["timer"], &format!("\"timers\": [{t}, {t}]"));
+        assert!(parse_err(&j).contains(&format!("timers: duplicate command `{CMD}`")));
+    }
+
+    #[test]
+    fn valid_bootstrap_and_timers_parse() {
+        for every in ["1m", "90s", "5m", "1h"] {
+            let j = with_bt(
+                &["bootstrap", "timer"],
+                &format!(
+                    "\"bootstrap\": [\"{CMD}\"], \"timers\": [{{\"command\": \"{CMD}\", \"every\": \"{every}\"}}]"
+                ),
+            );
+            let m = PluginManifest::parse(j.as_bytes()).unwrap();
+            assert_eq!(m.contributes.bootstrap, vec![CMD.to_string()]);
+            assert_eq!(m.contributes.timers[0].every, every);
+        }
     }
 
     #[test]

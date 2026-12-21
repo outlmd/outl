@@ -50,6 +50,7 @@ import { PageAheadOfLogBanner, ParseWarningsBanner } from "@outl/shared/warnings
 import { createBacklinksKey } from "@outl/shared/namespace";
 import { parkCaret, spliceText } from "../lib/textarea";
 import { withTimeout } from "../lib/async";
+import { installPluginForeground } from "../lib/plugin-foreground";
 import { savedMarks } from "../lib/saved";
 import {
   type BlockSelection, selectionIsLive,
@@ -529,6 +530,9 @@ export function Journal() {
         // Back in the foreground: pull peers' edits and drain the
         // capture inbox.
         installForegroundRefresh({ pull: () => pullAndReload(), notify });
+        // Plugin timers run only while the app is visible. Armed for the
+        // life of the app, like the foreground refresh above.
+        installPluginForeground();
         // Last: arm the recurring tickers. Every one of them calls a
         // Tauri command, so they go behind everything the user is waiting
         // for rather than into the render pass.

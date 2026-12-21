@@ -268,7 +268,7 @@ fn a_title_the_embed_form_cannot_carry_falls_back_to_the_slug() {
 /// A namespace child is a different page in either spelling.
 #[test]
 fn a_namespaced_page_embed_is_skipped_like_a_namespaced_ref() {
-    let scan = scan("![[alpha/child]]", &alpha(), &beta(), &|_| false);
+    let scan = scan("![[alpha/child]]", &alpha(), &beta(), &|_| false, false);
     assert_eq!(scan.rewritten, None);
     assert_eq!(scan.skipped, vec!["alpha/child".to_string()]);
 }

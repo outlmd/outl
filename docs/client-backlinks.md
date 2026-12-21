@@ -380,6 +380,10 @@ A citing page that changed on disk since the index was built can leave a row out
 
 > **One definition of a mention, one index, four clients:** [RFC 0169](rfcs/0169-backlinks.md).
 
+A block counts as a mention of `[[x]]` when `x` is in its text **or in a property value** (`scheduled:: [[2026-12-20]]`).
+A `#tag` in a value does not count.
+Both index builders go through `mentions_of`, so they agree, and no client has code for it.
+
 `outl_actions::backlinks_for_page` walks the whole workspace (`O(blocks)`) on every call.
 Recomputing that on each page open made opening a page — or today's journal — noticeably slower as a workspace grew.
 

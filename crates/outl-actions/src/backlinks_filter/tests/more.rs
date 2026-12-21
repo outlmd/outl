@@ -24,7 +24,7 @@ fn hit_mentions_equal_tokenizing_the_subtree() {
         if let Some((_, sub)) = subs.iter().find(|(k, _)| *k == hit.block_id) {
             texts(sub, &mut all);
         }
-        let expected = refs_tags(all.iter().flat_map(|t| mentions_of(t, None)).collect());
+        let expected = refs_tags(all.iter().flat_map(|t| mentions_of(t, &[])).collect());
         let got = refs_tags(
             mentions.by_hit[&hit.block_id]
                 .iter()

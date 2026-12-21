@@ -165,6 +165,10 @@ impl App {
             Capability::ToolbarButton,
             Capability::PageView,
             Capability::CaptureReadLater,
+            // Driven from the event loop's tick (`plugin_timers.rs`); no
+            // plugin thread in the TUI.
+            Capability::Bootstrap,
+            Capability::Timer,
         ]
         .into_iter()
         .collect()
@@ -258,6 +262,8 @@ impl App {
         }
 
         self.plugin_host = Some(host);
+        self.bootstrap_done = false;
+        self.failing_background_commands.clear();
     }
 
     /// Resolve a command **id** (as the slash menu surfaces it) back to
@@ -284,10 +290,23 @@ impl App {
     /// toasts, then re-projects the current page if the command mutated
     /// the workspace (so the new `.md` shows up immediately).
     pub(crate) fn run_plugin_command(&mut self, plugin_id: &str, command_id: &str) {
+        self.run_plugin_command_inner(plugin_id, command_id, true);
+    }
+
+    /// Shared body of [`App::run_plugin_command`] and the background
+    /// runner. `toast_failures: false` keeps `notify` toasts but
+    /// swallows failure toasts (the caller dedupes them). Returns
+    /// whether the run succeeded (no engine error, no intent errors).
+    pub(crate) fn run_plugin_command_inner(
+        &mut self,
+        plugin_id: &str,
+        command_id: &str,
+        toast_failures: bool,
+    ) -> bool {
         // Take the host out so we can hand `&mut self.workspace` to it
         // without aliasing `self`. Put it back unconditionally.
         let Some(mut host) = self.plugin_host.take() else {
-            return;
+            return false;
         };
         let result = host.run_command(&mut self.workspace, &self.hlc, plugin_id, command_id);
         self.plugin_host = Some(host);
@@ -295,13 +314,20 @@ impl App {
         match result {
             Ok(run) => {
                 let mutated = run.applied > 0;
-                self.surface_plugin_run(&run.notifications, &run.errors);
+                let errors: &[String] = if toast_failures { &run.errors } else { &[] };
+                self.surface_plugin_run(&run.notifications, errors);
                 if mutated {
                     self.reproject_after_plugin();
                 }
+                run.errors.is_empty()
             }
             Err(e) => {
-                self.toast(ToastKind::Error, format!("plugin command failed: {e}"));
+                if toast_failures {
+                    self.toast(ToastKind::Error, format!("plugin command failed: {e}"));
+                } else {
+                    tracing::warn!("background plugin command {plugin_id}/{command_id}: {e}");
+                }
+                false
             }
         }
     }

@@ -224,6 +224,10 @@ What the user can do is [`docs/desktop-graph-view.md`](../../docs/desktop-graph-
 
 The effect layer, the toolbar and the view surfaces: [`docs/plugins.md`](../../docs/plugins.md) → "Desktop plugin surface".
 
+Bootstrap and timers run on the shared plugin thread ([`outl-tauri-shared`](../outl-tauri-shared/CLAUDE.md) → "Background plugin runs").
+`plugin_service.rs` grants `Capability::Bootstrap` and `Timer`, and its notifier emits `workspace-reconciled` only when a background run applied ops.
+A background run never toasts.
+
 ## Logging
 
 `run()` in `src-tauri/src/lib.rs` ignores `SIGPIPE`, probes the Windows webview runtime and the Linux display, calls `outl_telemetry::init`, then installs a `tracing_subscriber` fmt subscriber.

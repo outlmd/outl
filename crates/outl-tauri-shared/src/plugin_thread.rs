@@ -5,8 +5,10 @@
 //! `outl-plugin-host` thread that owns the (`!Send`) Boa `Context`.
 
 use std::path::PathBuf;
-use std::sync::mpsc::Receiver;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use outl_core::hlc::HlcGenerator;
 use outl_core::workspace::Workspace;
@@ -20,30 +22,95 @@ use tracing::warn;
 use crate::host::StorageRootProvider;
 use crate::plugin_dto::{PluginPageViewDto, PluginRunDto};
 use crate::plugin_service::{
-    BridgeCommandOutcome, PluginRequest, ReadLaterCache, SyncHooksOutcome,
+    BridgeCommandOutcome, PluginClock, PluginRequest, PluginRunNotifier, ReadLaterCache,
+    SyncHooksOutcome,
 };
 use crate::read_later::Delivery;
 use crate::state::ERR_LOADING;
+
+/// Longest the loop sleeps without looking at the clock: bounds how late a
+/// timer fires after the machine slept, and how long a freshly opened
+/// workspace waits for its first load when nothing else talks to the thread.
+const MAX_WAIT: Duration = Duration::from_secs(15);
+
+/// Everything the thread owns besides the request channel.
+pub(crate) struct ThreadParams<R> {
+    pub(crate) client: &'static str,
+    pub(crate) capabilities: fn() -> ClientCapabilities,
+    pub(crate) workspace: Arc<Mutex<Option<Workspace>>>,
+    pub(crate) storage_root: R,
+    pub(crate) hlc: HlcGenerator,
+    pub(crate) read_later: ReadLaterCache,
+    pub(crate) notifier: PluginRunNotifier,
+    pub(crate) clock: PluginClock,
+    pub(crate) foreground: Arc<AtomicBool>,
+}
 
 /// The plugin thread's event loop. Owns the `PluginHost` (and thus the
 /// Boa `Context`) for its entire lifetime — nothing here ever moves the
 /// host across a thread boundary.
 pub(crate) fn run_plugin_thread<R: StorageRootProvider>(
     rx: Receiver<PluginRequest>,
-    client: &'static str,
-    capabilities: fn() -> ClientCapabilities,
-    workspace: Arc<Mutex<Option<Workspace>>>,
-    storage_root: R,
-    hlc: HlcGenerator,
-    read_later: ReadLaterCache,
+    params: ThreadParams<R>,
 ) {
+    let ThreadParams {
+        client,
+        capabilities,
+        workspace,
+        storage_root,
+        hlc,
+        read_later,
+        notifier,
+        clock,
+        foreground,
+    } = params;
     let mut host = PluginHost::new(capabilities());
     // The root the host loaded plugins against. `None` until the first
     // successful load; re-loads when the provider reports a different
     // root (a desktop workspace swap — mobile's fixed root never does).
     let mut loaded_root: Option<PathBuf> = None;
 
-    while let Ok(req) = rx.recv() {
+    let background = Background {
+        workspace: &workspace,
+        storage_root: &storage_root,
+        hlc: &hlc,
+        notifier: &notifier,
+    };
+
+    loop {
+        // Only wait for a due time when a timer could actually run then:
+        // while backgrounded (or with no workspace) an overdue schedule
+        // would otherwise make `recv_timeout(0)` spin.
+        let wait = if timers_may_run(&loaded_root, &foreground, &workspace) {
+            host.next_timer_due()
+                .map_or(MAX_WAIT, |due| due.saturating_duration_since(clock()))
+                .min(MAX_WAIT)
+        } else {
+            MAX_WAIT
+        };
+        let req = match rx.recv_timeout(wait) {
+            Ok(req) => req,
+            Err(RecvTimeoutError::Timeout) => {
+                // Also the first load when nothing else talks to the thread
+                // (a workspace that opened after the last request).
+                if ensure_loaded(
+                    &mut host,
+                    capabilities,
+                    &workspace,
+                    &storage_root,
+                    &mut loaded_root,
+                    &read_later,
+                    &clock,
+                ) {
+                    background.bootstrap(&mut host);
+                }
+                if timers_may_run(&loaded_root, &foreground, &workspace) {
+                    background.timers(&mut host, clock());
+                }
+                continue;
+            }
+            Err(RecvTimeoutError::Disconnected) => break,
+        };
         // Marketplace requests skip the lazy load (they touch the
         // lockfile / network, not the host); everything else ensures the
         // host is loaded against the current root first.
@@ -52,14 +119,19 @@ pub(crate) fn run_plugin_thread<R: StorageRootProvider>(
             | PluginRequest::InstallOfficial { .. }
             | PluginRequest::SetEnabled { .. }
             | PluginRequest::Uninstall { .. } => {}
-            _ => ensure_loaded(
-                &mut host,
-                capabilities,
-                &workspace,
-                &storage_root,
-                &mut loaded_root,
-                &read_later,
-            ),
+            _ => {
+                if ensure_loaded(
+                    &mut host,
+                    capabilities,
+                    &workspace,
+                    &storage_root,
+                    &mut loaded_root,
+                    &read_later,
+                    &clock,
+                ) {
+                    background.bootstrap(&mut host);
+                }
+            }
         }
         match req {
             PluginRequest::ListCommands { reply } => {
@@ -188,6 +260,74 @@ pub(crate) fn run_plugin_thread<R: StorageRootProvider>(
                 let result = run_read_later(&mut host, &workspace, &storage_root, &hlc, &event);
                 let _ = reply.send(result);
             }
+            PluginRequest::Wake => {
+                if timers_may_run(&loaded_root, &foreground, &workspace) {
+                    background.timers(&mut host, clock());
+                }
+            }
+        }
+    }
+}
+
+/// Timers run only with plugins loaded, the app in the foreground and a
+/// workspace open.
+fn timers_may_run(
+    loaded_root: &Option<PathBuf>,
+    foreground: &AtomicBool,
+    workspace: &Mutex<Option<Workspace>>,
+) -> bool {
+    loaded_root.is_some() && foreground.load(Ordering::Acquire) && workspace.lock().is_some()
+}
+
+/// What a bootstrap or timer run needs, borrowed from the thread.
+struct Background<'a, R> {
+    workspace: &'a Arc<Mutex<Option<Workspace>>>,
+    storage_root: &'a R,
+    hlc: &'a HlcGenerator,
+    notifier: &'a PluginRunNotifier,
+}
+
+impl<R: StorageRootProvider> Background<'_, R> {
+    /// Run every bootstrap command, in order. A failing one never stops the
+    /// rest.
+    fn bootstrap(&self, host: &mut PluginHost) {
+        for (plugin, command) in host.bootstrap_commands() {
+            self.run(host, &plugin, &command);
+        }
+    }
+
+    /// Run the timers due at `now`.
+    fn timers(&self, host: &mut PluginHost, now: Instant) {
+        for (plugin, command) in host.due_timers(now) {
+            self.run(host, &plugin, &command);
+        }
+    }
+
+    /// Run one command nobody is watching: its toasts are logged, never
+    /// shown, and the client hears about it only when something changed.
+    fn run(&self, host: &mut PluginHost, plugin: &str, command: &str) {
+        let dto = match run_command(
+            host,
+            self.workspace,
+            self.storage_root,
+            self.hlc,
+            plugin,
+            command,
+        ) {
+            Ok(dto) => dto,
+            Err(e) => {
+                warn!("plugin {plugin} background command {command} failed: {e}");
+                return;
+            }
+        };
+        for note in &dto.notifications {
+            tracing::info!("plugin {plugin} command {command}: {note}");
+        }
+        for error in &dto.errors {
+            warn!("plugin {plugin} command {command}: {error}");
+        }
+        if dto.applied > 0 || !dto.errors.is_empty() {
+            (self.notifier)(&dto);
         }
     }
 }
@@ -237,6 +377,9 @@ fn uninstall<R: StorageRootProvider>(storage_root: &R, id: &str) -> Result<bool,
 /// `mark_synced` needs the live op log so pre-existing ops don't fire
 /// `onOp` hooks at boot. A per-plugin load failure is logged but never
 /// blocks the others.
+///
+/// Returns `true` when it built a fresh host this call: the caller then
+/// runs the bootstrap commands, after the workspace lock is gone.
 fn ensure_loaded<R: StorageRootProvider>(
     host: &mut PluginHost,
     capabilities: fn() -> ClientCapabilities,
@@ -244,16 +387,17 @@ fn ensure_loaded<R: StorageRootProvider>(
     storage_root: &R,
     loaded_root: &mut Option<PathBuf>,
     read_later: &ReadLaterCache,
-) {
+    clock: &PluginClock,
+) -> bool {
     let Some(root) = storage_root.current() else {
-        return; // workspace not open yet — retry next request
+        return false; // workspace not open yet — retry next request
     };
     if loaded_root.as_ref() == Some(&root) {
-        return; // already loaded against this root
+        return false; // already loaded against this root
     }
     let guard = workspace.lock();
     let Some(ws) = guard.as_ref() else {
-        return; // opener still running — retry on the next request
+        return false; // opener still running — retry on the next request
     };
 
     // A (re)load means a brand-new host: after a swap the old one carries
@@ -271,9 +415,14 @@ fn ensure_loaded<R: StorageRootProvider>(
     // `onOp` hooks at boot — only ops produced *after* this point should.
     fresh.mark_synced(ws);
 
+    // Start the timer clock at load: the first tick is one interval away,
+    // never back to back with the bootstrap.
+    fresh.due_timers(clock());
+
     read_later.set(fresh.has_read_later_handler());
     *host = fresh;
     *loaded_root = Some(root);
+    true
 }
 
 /// Run a plugin command under the workspace lock, then re-project `.md`

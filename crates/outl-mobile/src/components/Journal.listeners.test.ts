@@ -6,6 +6,7 @@ import { createRoot } from "solid-js";
 import {
   listenForDeepLink,
   listenForFileDrop,
+  listenForPluginRan,
   listenForRefProjectionFailed,
   listenForWorkspaceReady,
   type JournalListenerDeps,
@@ -341,6 +342,31 @@ describe("workspace-ready", () => {
   });
 });
 
+describe("plugin-ran", () => {
+  it("re-reads the open view through the guarded reload", async () => {
+    const { deps, calls } = harness({ view: () => view() });
+    createRoot(() => listenForPluginRan(deps));
+    gate.release();
+    await vi.waitFor(() => expect(bus.handlers.has("plugin-ran")).toBe(true));
+
+    await emit("plugin-ran", null);
+
+    expect(calls.pullAndReload).toHaveBeenCalledWith({ background: true });
+  });
+
+  it("leaves the boot load alone when no view has landed yet", async () => {
+    const { deps, calls } = harness({ view: () => null });
+    createRoot(() => listenForPluginRan(deps));
+    gate.release();
+    await vi.waitFor(() => expect(bus.handlers.has("plugin-ran")).toBe(true));
+
+    await emit("plugin-ran", null);
+
+    expect(calls.pullAndReload).not.toHaveBeenCalled();
+    expect(calls.loadTodayWithRetry).not.toHaveBeenCalled();
+  });
+});
+
 describe("projection-write-failed", () => {
   const notice = { lines: ["a line the log never saw"] };
 
@@ -485,7 +511,7 @@ describe("installJournalListeners", () => {
     const exported = [
       ...listeners.matchAll(/export function (listenFor\w+)\(/g),
     ].map((m) => m[1]!);
-    expect(exported.length, "every listener this module exports").toBe(4);
+    expect(exported.length, "every listener this module exports").toBe(5);
     for (const fn of exported) {
       expect(
         body,

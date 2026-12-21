@@ -100,6 +100,7 @@ Silently changing pinned behaviour is the regression this process exists to catc
 | [0653](0653-pq-key-exchange.md) | Peer sync requires a post-quantum key exchange, enforced by a hook | Accepted | #653 |
 | [0683](0683-synced-backlinks-view.md) | The backlinks view (filter, order, section folds) converges between devices as an op | Accepted | #683, #685 |
 | [0723](0723-plugin-api-1-1.md) | Plugin API 1.1: a plugin can draw a page and file a link, and the host does the fetching | Accepted | PR #723 |
+| [0000](0000-plugin-timers-and-bootstrap.md) | Plugin timers and bootstrap: a plugin can run on a schedule, and the host owns the clock | Draft | none yet |
 
 ## How the retroactive set was chosen
 

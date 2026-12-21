@@ -53,6 +53,13 @@ pub enum Capability {
     /// Grants no network access: the plugin never chooses the URL.
     #[serde(rename = "capture:read-later")]
     CaptureReadLater,
+    /// Run declared commands once on every fresh host load (startup, reload,
+    /// enable, install). Background, never toasts.
+    #[serde(rename = "bootstrap")]
+    Bootstrap,
+    /// Run declared commands on a fixed interval while the client is active.
+    #[serde(rename = "timer")]
+    Timer,
 }
 
 impl Capability {
@@ -130,6 +137,18 @@ mod tests {
     }
 
     #[test]
+    fn bootstrap_and_timer_roundtrip_through_serde() {
+        for (cap, name) in [
+            (Capability::Bootstrap, "bootstrap"),
+            (Capability::Timer, "timer"),
+        ] {
+            let json = serde_json::to_string(&cap).unwrap();
+            assert_eq!(json, format!("\"{name}\""));
+            assert_eq!(serde_json::from_str::<Capability>(&json).unwrap(), cap);
+        }
+    }
+
+    #[test]
     fn unknown_capability_string_fails() {
         let err = serde_json::from_str::<Capability>("\"not-a-cap\"");
         assert!(err.is_err());
@@ -145,6 +164,11 @@ mod tests {
             Capability::from_name("capture:read-later"),
             Some(Capability::CaptureReadLater)
         );
+        assert_eq!(
+            Capability::from_name("bootstrap"),
+            Some(Capability::Bootstrap)
+        );
+        assert_eq!(Capability::from_name("timer"), Some(Capability::Timer));
         assert_eq!(Capability::from_name("future-cap"), None);
         assert_eq!(Capability::from_name(""), None);
     }

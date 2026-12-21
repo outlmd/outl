@@ -205,6 +205,13 @@ Every Android launch died in `panic_cannot_unwind`, on every device, on a clean 
 
 The stack trace, the reasoning and the rule it generalises to: [`docs/android-platform.md` → `ndk_context` belongs to `tao`](../../docs/android-platform.md#ndk_context-belongs-to-tao-and-seeding-it-here-aborted-every-launch).
 
+## Plugin timers run in the foreground only
+
+Bootstrap and timers run on the shared plugin thread ([`outl-tauri-shared`](../outl-tauri-shared/CLAUDE.md) → "Background plugin runs"), and the phone grants both capabilities.
+A backgrounded app gets no tick: `lib/plugin-foreground.ts` tells the thread through the `plugin_set_foreground` command on `visibilitychange`, and on return the thread evaluates once, so a missed interval is one run.
+A run that applied ops emits `plugin-ran`, and `listenForPluginRan` (`Journal.listeners.ts`) calls `pullAndReload({ background: true })`, which honors the editing guard.
+A background run never toasts.
+
 ## Background sync (iOS + Android)
 
 Neither OS lets a backgrounded app keep syncing, and an iroh delta torn down mid-flight makes the peer log `peer did not confirm durable ingest`.

@@ -81,12 +81,16 @@
 //!   `TRASH_ROOT`: the walk starts at `NodeId::root()`, whose subtree is
 //!   the live tree, and deleting is a move out of it.
 //!
-//! # Known limit: properties
+//! # Property values
 //!
-//! `key:: value` properties, on a block or on a page, are `Op::SetProp`
-//! values on the node, not block text. A `[[from]]` in a property value is
-//! therefore not rewritten here, the same way backlinks never read it
-//! (the one exception, `from-template::`, is a slug and is not a mention).
+//! A `[[from]]` in a block's `key:: value` property is a backlink
+//! ([`crate::backlinks_keys::mentions_of`]), so a rename respells it: one
+//! `Op::SetProp` per changed value, in the same batch as the text edits,
+//! through the same ladder as block text. Only `[[ref]]` and `![[ref]]`
+//! count in a value; a `#tag` there is inert (`color:: #alpha` stays) and
+//! `from-template::` holds a slug, so it is skipped. Page-level properties
+//! (`alias::` and friends on a page root) are not backlinks and are not
+//! rewritten.
 //!
 //! # Guarantees
 //!
@@ -102,6 +106,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use outl_core::hlc::HlcGenerator;
 use outl_core::id::NodeId;
+use outl_core::property::PropValue;
 use outl_core::workspace::Workspace;
 use outl_md::inline::{tokenize, InlineTok};
 use outl_md::slug::slugify;
@@ -109,9 +114,9 @@ use serde::Serialize;
 
 use crate::block::edit_text;
 use crate::error::ActionError;
-use crate::page::{find_by_slug, PageMeta, SLUG_KEY};
+use crate::page::{find_by_slug, set_property, PageMeta, SLUG_KEY};
 use crate::person::PERSON_TYPE;
-use crate::tree::{page_slug_of, walk_subtree};
+use crate::tree::{page_slug_of, renderable_prop_value, sort_in_presentation_order, walk_subtree};
 
 mod fence;
 
@@ -182,7 +187,7 @@ pub fn rewrite_text_with(
     to: &PageNames,
     resolves_to_other: &dyn Fn(&str) -> bool,
 ) -> Option<String> {
-    scan(text, from, to, resolves_to_other).rewritten
+    scan(text, from, to, resolves_to_other, false).rewritten
 }
 
 /// Rewrite every block in the workspace so its mentions of `from` name
@@ -201,30 +206,55 @@ pub fn rewrite_mentions(
         return Ok(report);
     }
 
-    let edits = plan_edits(workspace, from, to, &mut report);
+    let plan = plan_edits(workspace, from, to, &mut report);
 
     let mut batch = workspace.begin_batch();
     let mut pages = BTreeSet::new();
-    for (node, new_text) in &edits {
-        edit_text(&mut batch, hlc, *node, new_text)?;
-        report.rewritten_blocks.push(node.to_string());
-        if let Some(slug) = page_slug_of(&batch, *node) {
+    let mut touched = |batch: &Workspace, node: NodeId, report: &mut LinkRewriteReport| {
+        let id = node.to_string();
+        if !report.rewritten_blocks.contains(&id) {
+            report.rewritten_blocks.push(id);
+        }
+        if let Some(slug) = page_slug_of(batch, node) {
             pages.insert(slug);
         }
+    };
+    for (node, new_text) in &plan.texts {
+        edit_text(&mut batch, hlc, *node, new_text)?;
+        touched(&batch, *node, &mut report);
+    }
+    for (node, key, new_value) in &plan.props {
+        set_property(
+            &mut batch,
+            hlc,
+            *node,
+            key,
+            Some(PropValue::Text(new_value.clone())),
+        )?;
+        touched(&batch, *node, &mut report);
     }
     batch.commit()?;
     report.touched_pages = pages.into_iter().collect();
     Ok(report)
 }
 
-/// Every block that needs an edit, in walk order, with its new text.
-/// Namespace skips go straight into `report`.
+/// What a rewrite changes: block texts and property values, each in walk
+/// order.
+struct Plan {
+    texts: Vec<(NodeId, String)>,
+    /// `(block, key, new value)`.
+    props: Vec<(NodeId, String, String)>,
+}
+
+/// Every block that needs an edit, in walk order, with its new text, plus
+/// the property values that hold a `[[from]]`. Namespace skips go straight
+/// into `report`.
 fn plan_edits(
     workspace: &Workspace,
     from: &PageNames,
     to: &PageNames,
     report: &mut LinkRewriteReport,
-) -> Vec<(NodeId, String)> {
+) -> Plan {
     // The page `from` names, when it still exists: a name that slug-resolves
     // to any other page is not a mention of it.
     let from_page = find_by_slug(workspace, &from.slug);
@@ -242,12 +272,14 @@ fn plan_edits(
         answer
     };
 
-    let mut edits = Vec::new();
+    let mut texts = Vec::new();
+    let mut blocks: Vec<NodeId> = Vec::new();
     walk_subtree(workspace, NodeId::root(), |node| {
         // A page root's own text is its title, not prose.
         if workspace.tree().property(node, SLUG_KEY).is_some() {
             return true;
         }
+        blocks.push(node);
         let Some(text) = workspace.block_text(node) else {
             return true;
         };
@@ -256,7 +288,7 @@ fn plan_edits(
         if !text.contains("[[") && !text.contains('#') {
             return true;
         }
-        let found = scan(&text, from, to, &resolves_to_other);
+        let found = scan(&text, from, to, &resolves_to_other, false);
         for name in found.skipped {
             report.skipped_namespace_refs.push(SkippedRef {
                 block_id: node.to_string(),
@@ -264,10 +296,66 @@ fn plan_edits(
             });
         }
         if let Some(new_text) = found.rewritten {
-            edits.push((node, new_text));
+            texts.push((node, new_text));
         }
         true
     });
+    let props = plan_prop_edits(workspace, &blocks, from, to, &resolves_to_other, report);
+    Plan { texts, props }
+}
+
+/// The property values of `blocks` that mention `from`, as
+/// `(block, key, new value)` in walk order, keys alphabetical.
+///
+/// Only `[[ref]]` / `![[ref]]` count in a value, never `#tag`: that is the
+/// backlinks rule ([`crate::backlinks_keys::mentions_of`]), and a rename
+/// must not rewrite what backlinks do not read. `from-template::` holds a
+/// slug and is skipped for the same reason.
+fn plan_prop_edits(
+    workspace: &Workspace,
+    blocks: &[NodeId],
+    from: &PageNames,
+    to: &PageNames,
+    resolves_to_other: &dyn Fn(&str) -> bool,
+    report: &mut LinkRewriteReport,
+) -> Vec<(NodeId, String, String)> {
+    let mut candidates: HashMap<NodeId, Vec<(String, String)>> = HashMap::new();
+    for (node, key, raw) in workspace.tree().iter_properties() {
+        if key == crate::template::FROM_TEMPLATE_KEY {
+            continue;
+        }
+        let Some(value) = renderable_prop_value(raw).filter(|v| v.contains("[[")) else {
+            continue;
+        };
+        candidates
+            .entry(node)
+            .or_default()
+            .push((key.to_string(), value));
+    }
+    let mut edits = Vec::new();
+    for &node in blocks {
+        let Some(mut props) = candidates.remove(&node) else {
+            continue;
+        };
+        sort_in_presentation_order(&mut props);
+        for (key, value) in props {
+            let found = scan(&value, from, to, resolves_to_other, true);
+            for name in found.skipped {
+                let skip = SkippedRef {
+                    block_id: node.to_string(),
+                    name,
+                };
+                // One entry per (block, name), even when the text and a
+                // property (or two properties) both mention it.
+                if !report.skipped_namespace_refs.contains(&skip) {
+                    report.skipped_namespace_refs.push(skip);
+                }
+            }
+            if let Some(new_value) = found.rewritten {
+                edits.push((node, key, new_value));
+            }
+        }
+    }
     edits
 }
 
@@ -303,6 +391,8 @@ struct Ctx<'a> {
     from: &'a PageNames,
     to: &'a PageNames,
     resolves_to_other: &'a dyn Fn(&str) -> bool,
+    /// Property values: `#tag` is not a mention there, so tags are inert.
+    refs_only: bool,
     splices: Vec<Splice>,
     skipped: Vec<String>,
 }
@@ -312,12 +402,14 @@ fn scan(
     from: &PageNames,
     to: &PageNames,
     resolves_to_other: &dyn Fn(&str) -> bool,
+    refs_only: bool,
 ) -> Scan {
     let mut ctx = Ctx {
         text,
         from,
         to,
         resolves_to_other,
+        refs_only,
         splices: Vec::new(),
         skipped: Vec::new(),
     };
@@ -353,7 +445,8 @@ fn collect(toks: &[InlineTok<'_>], ctx: &mut Ctx<'_>) {
         match tok {
             InlineTok::PageRef { name } => visit_ref(name, RefForm::Link, ctx),
             InlineTok::PageEmbed { name } => visit_ref(name, RefForm::Embed, ctx),
-            InlineTok::Tag { name } => visit_tag(name, ctx),
+            InlineTok::Tag { name } if !ctx.refs_only => visit_tag(name, ctx),
+            InlineTok::Tag { .. } => {}
             InlineTok::Bold { inner }
             | InlineTok::Italic { inner, .. }
             | InlineTok::Strike { inner }

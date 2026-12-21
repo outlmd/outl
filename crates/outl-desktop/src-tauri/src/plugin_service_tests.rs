@@ -31,6 +31,16 @@ fn client_declares_content_transformer_caps_so_transformers_are_not_gated_out() 
 }
 
 #[test]
+fn client_declares_timer_and_bootstrap() {
+    // A plugin's `contributes.timers` / `contributes.bootstrap` are listed only
+    // when this client declares the capability; dropping either leaves a
+    // plugin's background sync silently never running.
+    let caps = client_capabilities();
+    assert!(caps.contains(&Capability::Timer));
+    assert!(caps.contains(&Capability::Bootstrap));
+}
+
+#[test]
 fn client_declares_page_view_and_read_later_so_neither_is_gated_out() {
     // `page_views()` lists only plugins granted `page-view`, and a read-later
     // hook only runs for plugins granted `capture:read-later`; both grants

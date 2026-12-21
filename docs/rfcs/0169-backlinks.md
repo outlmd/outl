@@ -61,15 +61,16 @@ It is the definition.
 
 ### A backlink is a block that mentions the page, and "mentions" has exactly one owner
 
-`mentions_of(text, from_template)` in `crates/outl-actions/src/backlinks_index.rs` is the single owner of *what does this block mention*.
+`mentions_of(text, props)` in `crates/outl-actions/src/backlinks_keys.rs` is the single owner of *what does this block mention*.
 `keys_for_page` is the single owner of *what keys does a page look itself up under*.
 Both are `pub(crate)`, so no caller outside the module can fork them, and `backlinks::backlinks_for_page` / `backlinks_for_target` delegate here rather than keeping a second walk.
 
-Four mention channels, and the reason each is a channel rather than a client feature:
+Five mention channels, and the reason each is a channel rather than a client feature:
 
 | Channel | Rule | Why it is not a client concern |
 |---|---|---|
 | `[[target]]` | literal ref text | — |
+| `[[target]]` in a block property value | literal ref text, `[[ ]]` only | `scheduled:: [[2026-12-20]]` links the block to that day. A `#tag` in a value is not a mention (`color:: #ff0000` is a colour), and a rename respells the value |
 | `#tag` | the tag's `slugify` form resolves to the page | Same `slugify` a tag *click* goes through, so navigation and "Linked from" cannot disagree about what a tag points at |
 | `call:<name>` fence | the template's name | A template's backlinks are its invocation sites |
 | `from-template:: <slug>` | provenance property | A structural instantiation is a reference to the template it came from |

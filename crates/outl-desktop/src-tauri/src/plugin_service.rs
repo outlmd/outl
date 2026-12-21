@@ -23,7 +23,12 @@ use std::sync::Arc;
 use outl_core::hlc::HlcGenerator;
 use outl_core::workspace::Workspace;
 use outl_plugins::{Capability, ClientCapabilities};
+use outl_tauri_shared::PluginRunNotifier;
 use parking_lot::Mutex;
+use tauri::{Emitter, Manager};
+use tracing::warn;
+
+use crate::state::AppState;
 
 pub(crate) use outl_tauri_shared::PluginService;
 
@@ -59,6 +64,9 @@ fn client_capabilities() -> ClientCapabilities {
     // CaptureReadLater: the capture drain hands a fetched read-later link to
     // the plugin's `onReadLater` hook; without it the link lands as a plain
     // journal line.
+    // Bootstrap / Timer: the plugin thread runs `contributes.bootstrap` after
+    // each fresh load and `contributes.timers` while the app is open. A run
+    // that changed the workspace refreshes the view (see `run_notifier`).
     [
         Capability::SlashCommand,
         Capability::OpHook,
@@ -69,6 +77,8 @@ fn client_capabilities() -> ClientCapabilities {
         Capability::ContentTransformerRich,
         Capability::PageView,
         Capability::CaptureReadLater,
+        Capability::Bootstrap,
+        Capability::Timer,
     ]
     .into_iter()
     .collect()
@@ -77,6 +87,47 @@ fn client_capabilities() -> ClientCapabilities {
 /// Spawn the shared plugin thread with the desktop's client id,
 /// capability set, and swap-capable storage root. Called once in
 /// `lib.rs::setup`; the returned handle goes into Tauri's managed state.
+pub(crate) fn spawn_plugin_service_for_app(
+    workspace: Arc<Mutex<Option<Workspace>>>,
+    storage_root: Arc<Mutex<Option<PathBuf>>>,
+    hlc: HlcGenerator,
+    app: tauri::AppHandle,
+) -> PluginService {
+    PluginService::spawn_with(
+        CLIENT,
+        client_capabilities,
+        workspace,
+        storage_root,
+        hlc,
+        run_notifier(app),
+        Arc::new(std::time::Instant::now),
+    )
+}
+
+/// A bootstrap or timer run applied ops: drop the backlinks index and reuse
+/// the `workspace-reconciled` event, which already re-reads the active page
+/// without replaying the op log and waits out an edit in progress.
+///
+/// `AppState` is managed after the plugin thread spawns, so it is looked up
+/// per call: a run cannot happen before the workspace opens, but `try_state`
+/// keeps that an invariant of the data rather than of the startup order.
+fn run_notifier(app: tauri::AppHandle) -> PluginRunNotifier {
+    Arc::new(move |run| {
+        if run.applied == 0 {
+            return;
+        }
+        if let Some(state) = app.try_state::<AppState>() {
+            outl_tauri_shared::commit::invalidate_backlink_index(&*state);
+        }
+        if let Err(e) = app.emit("workspace-reconciled", ()) {
+            warn!("emit workspace-reconciled: {e}");
+        }
+    })
+}
+
+/// [`spawn_plugin_service_for_app`] without a Tauri app: no refresh, the
+/// real clock. For tests.
+#[cfg(test)]
 pub(crate) fn spawn_plugin_service(
     workspace: Arc<Mutex<Option<Workspace>>>,
     storage_root: Arc<Mutex<Option<PathBuf>>>,

@@ -28,10 +28,11 @@
 //! Best-effort end to end: a host that can't be built, a plugin that
 //! fails to load, or a re-projection error never blocks the editor.
 
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::Arc;
 use std::thread;
+use std::time::Instant;
 
 use outl_core::hlc::HlcGenerator;
 use outl_core::workspace::Workspace;
@@ -43,8 +44,21 @@ use crate::plugin_dto::{
     PluginCommandDto, PluginKeybindingDto, PluginPageViewDto, PluginRunDto, ToolbarButtonDto,
     TransformResultDto, TransformerDto,
 };
-use crate::plugin_thread::run_plugin_thread;
+use crate::plugin_thread::{run_plugin_thread, ThreadParams};
 use crate::read_later::Delivery;
+
+/// Called from the plugin thread after a background run (bootstrap or timer)
+/// that applied ops or reported errors. The client uses it to drop caches and
+/// tell the webview to re-read. Runs on the plugin thread: keep it short.
+pub type PluginRunNotifier = Arc<dyn Fn(&PluginRunDto) + Send + Sync>;
+
+/// The plugin thread's clock. A client passes `Instant::now`; tests pass a
+/// fake so a one-minute timer does not take a minute.
+pub type PluginClock = Arc<dyn Fn() -> Instant + Send + Sync>;
+
+/// Event a client emits (mobile) when a background plugin run changed the
+/// workspace, so the webview re-reads the current view.
+pub const PLUGIN_RAN_EVENT: &str = "plugin-ran";
 
 /// A request handed to the plugin thread. Each carries a one-shot reply
 /// channel the thread sends the result back on; the caller blocks on the
@@ -136,6 +150,9 @@ pub(crate) enum PluginRequest {
         args_json: String,
         reply: Sender<Result<BridgeCommandOutcome, String>>,
     },
+    /// Evaluate due timers now. No reply: it is queued behind whatever the
+    /// thread is already running.
+    Wake,
     /// Whether a loaded plugin handles read-later captures. Loads the host
     /// first, which is the point: it fills [`ReadLaterCache`].
     HasReadLaterHandler { reply: Sender<bool> },
@@ -207,6 +224,9 @@ pub struct SyncHooksOutcome {
 pub struct PluginService {
     tx: Sender<PluginRequest>,
     read_later: ReadLaterCache,
+    /// `false` while the app is backgrounded (mobile): the thread runs no
+    /// timer then. Desktop never clears it.
+    foreground: Arc<AtomicBool>,
 }
 
 impl PluginService {
@@ -229,24 +249,64 @@ impl PluginService {
         storage_root: R,
         hlc: HlcGenerator,
     ) -> Self {
+        Self::spawn_with(
+            client,
+            capabilities,
+            workspace,
+            storage_root,
+            hlc,
+            Arc::new(|_| {}),
+            Arc::new(Instant::now),
+        )
+    }
+
+    /// [`Self::spawn`] with a `notifier` for background runs and a `clock`.
+    pub fn spawn_with<R: StorageRootProvider>(
+        client: &'static str,
+        capabilities: fn() -> ClientCapabilities,
+        workspace: Arc<Mutex<Option<Workspace>>>,
+        storage_root: R,
+        hlc: HlcGenerator,
+        notifier: PluginRunNotifier,
+        clock: PluginClock,
+    ) -> Self {
         let (tx, rx) = mpsc::channel::<PluginRequest>();
         let read_later = ReadLaterCache::default();
-        let cache = read_later.clone();
+        let foreground = Arc::new(AtomicBool::new(true));
+        let params = ThreadParams {
+            client,
+            capabilities,
+            workspace,
+            storage_root,
+            hlc,
+            read_later: read_later.clone(),
+            notifier,
+            clock,
+            foreground: foreground.clone(),
+        };
         thread::Builder::new()
             .name("outl-plugin-host".into())
-            .spawn(move || {
-                run_plugin_thread(
-                    rx,
-                    client,
-                    capabilities,
-                    workspace,
-                    storage_root,
-                    hlc,
-                    cache,
-                )
-            })
+            .spawn(move || run_plugin_thread(rx, params))
             .expect("spawn plugin host thread");
-        Self { tx, read_later }
+        Self {
+            tx,
+            read_later,
+            foreground,
+        }
+    }
+
+    /// Tell the thread whether the app is in the foreground. While it is not,
+    /// no timer runs; on the way back, due timers get one evaluation.
+    pub fn set_foreground(&self, active: bool) {
+        let was = self.foreground.swap(active, Ordering::AcqRel);
+        if active && !was {
+            self.wake();
+        }
+    }
+
+    /// Ask the thread to evaluate due timers now instead of at its next tick.
+    pub fn wake(&self) {
+        let _ = self.tx.send(PluginRequest::Wake);
     }
 
     /// List plugin-contributed commands. Returns an empty vec if the

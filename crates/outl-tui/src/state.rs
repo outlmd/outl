@@ -934,6 +934,16 @@ pub(crate) struct App {
     /// directly in `App` with no `Arc`/`Mutex`.
     pub(crate) plugin_host: Option<outl_plugins::PluginHost>,
 
+    /// Whether `contributes.bootstrap` commands already ran for the
+    /// current host. Reset whenever the host is rebuilt, so bootstrap
+    /// runs once per fresh load. See `actions/plugin_timers.rs`.
+    pub(crate) bootstrap_done: bool,
+
+    /// `(plugin_id, command_id)` of background (timer / bootstrap) runs
+    /// whose last attempt failed. A failure toasts only on the
+    /// transition into this set, not on every tick.
+    pub(crate) failing_background_commands: std::collections::HashSet<(String, String)>,
+
     /// Pre-computed content-transformer output for the current view,
     /// keyed by block `NodeId`. A block whose text is a single code
     /// fence (`` ```<lang> `` … `` ``` ``) whose `lang` a loaded plugin

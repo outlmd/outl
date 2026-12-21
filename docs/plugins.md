@@ -387,6 +387,8 @@ The loader keeps the intersection: a capability your client cannot honor loads p
 | `ui-render` | not drawn | yes, overlay | yes, overlay | not applicable |
 | `page-view` | the `text` kind only, `g w` | yes, a sandboxed iframe, toggle in the page header | yes, a sandboxed iframe, toggle in the page header | the `text` kind, `plugin view` |
 | `capture:read-later` | yes, if the build has the `read-later` feature (see below) | yes | yes | not applicable (`outl capture --read` only saves the link) |
+| `bootstrap` | yes, in Normal mode | yes | yes | not applicable (`plugin run` runs the one command you name) |
+| `timer` | yes, after each frame, in Normal mode | yes | yes, **only in the foreground**, one catch-up run on return | not applicable |
 | `sync-transport` | core only | core only | core only | core only |
 
 `page-view` and `capture:read-later` arrive with plugin API 1.1.
@@ -395,6 +397,12 @@ A view that returns only the `rich` form shows a one-line note in the TUI and ex
 `capture:read-later` hands the plugin a saved link the host already fetched and cleaned.
 The fetch needs the `read-later` cargo feature, which the desktop, mobile and TUI builds enable: a build without it still calls the hook, with `error` set and no article.
 The [Reader example](plugin-examples/reader.md) puts both together into a read-later queue and a calm reader.
+
+`bootstrap` and `timer` let a plugin work without a click: a command runs when the plugin loads, and on an interval of a minute or more.
+A run in the background never shows a toast (the TUI is the exception: it shows `notify` toasts and one failure toast per failing command), and it refreshes the screen only when it changed something.
+On the phone nothing runs while the app is in the background, and one run happens when you come back, however many intervals you missed.
+The TUI waits for you to leave Insert mode, and a slow command can freeze it until the plugin's `timeoutMs`.
+Details for authors: [Plugin API → Bootstrap and timers](plugin-api.md#bootstrap-and-timers).
 
 `sync-transport` works in the host (`ctx.sync.register` is live and convergence is tested), but no client calls it on a timer yet.
 Treat it as roadmap when you pick a plugin.
