@@ -59,6 +59,11 @@ created:: [[2026-05-24]]
   - dependência de [[fornecedor y]] #risco
 ```
 
+`tags::` on the page tags the page itself.
+The example above is listed by `outl tag pages produto` and matched by `outl query --tag=produto`, with no `#produto` in any block.
+The value takes `#tag`, `[[Multi Word]]` (one tag) and bare words split on commas or whitespace ([CLI](cli.md#tags--properties)).
+A `#tag` in any other property value (`color:: #ff0000`) is not a tag and not a backlink.
+
 That is the **entire file**.
 No IDs, no UUIDs, no HTML comments, and no frontmatter of its own (a `---` fence written by another tool is kept, see [YAML frontmatter](markdown-frontmatter.md)).
 What you see is what's on disk.

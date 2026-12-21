@@ -506,18 +506,29 @@ pub(super) fn write_projection(ctx: &mut WsCtx, id: NodeId) -> Result<(), ApiErr
     Ok(())
 }
 
-/// True when any block in `page`'s subtree mentions `#tag` as a whole
-/// tag token (boundary-correct: `#tag-longer` does not match `tag`).
-/// Shared by `page list --filter tag:` and `outl query --tag`.
+/// True when `page` is tagged `#tag`: its `tags::` property names it
+/// (issue 649), or a block in its subtree mentions it as a whole tag
+/// token (boundary-correct: `#tag-longer` does not match `tag`).
+/// Shared by `page list --filter tag:` and `outl query --tag` /
+/// `--not-tag`, so the negative stays the exact complement.
 pub(crate) fn page_has_tag(
     workspace: &outl_core::workspace::Workspace,
     page: NodeId,
     tag: &str,
 ) -> bool {
+    let needle = outl_md::normalize_tag_needle(tag);
+    // One property read, asked first: it answers without the subtree
+    // walk for every page tagged at the page level.
+    if outl_actions::page_tags(workspace, page)
+        .iter()
+        .any(|t| t == needle)
+    {
+        return true;
+    }
     let mut found = false;
     walk_subtree(workspace, page, |id| {
         if let Some(text) = workspace.block_text(id) {
-            if outl_md::text_contains_tag(&text, tag) {
+            if outl_md::text_contains_tag(&text, needle) {
                 found = true;
                 return false; // early-stop
             }

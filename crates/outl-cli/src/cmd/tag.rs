@@ -1,10 +1,10 @@
 //! `outl tag …` — tag listing and lookup.
 //!
-//! Tags are extracted from block text by tokenizing on the
-//! `#identifier` form (single token, ASCII-safe characters). We avoid
-//! parsing markdown beyond that — `outl_md::inline::tokenize` already
-//! distinguishes `#tag` from `#` headings inside the workspace index,
-//! so we route through it.
+//! A page's tags are every `#tag` token in its subtree's block text
+//! plus whatever its `tags::` property declares
+//! (`outl_actions::page_tags`, issue 649). Block text goes through
+//! `outl_md::inline::tokenize`, which already distinguishes `#tag`
+//! from `#` headings and code spans.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -12,7 +12,7 @@ use std::path::Path;
 use clap::Subcommand;
 use serde_json::{json, Value};
 
-use outl_actions::{list_pages, walk_subtree, PageMeta};
+use outl_actions::{list_pages, page_tags, walk_subtree, PageMeta};
 use outl_core::id::NodeId;
 use outl_md::inline::{tokenize, InlineTok};
 
@@ -28,7 +28,7 @@ pub enum TagCommand {
         #[arg(long)]
         json: bool,
     },
-    /// List pages whose subtree contains `#<tag>`.
+    /// List pages tagged `#<tag>`, in a block or in `tags::`.
     Pages {
         /// Tag name without the leading `#`.
         tag: String,
@@ -92,9 +92,9 @@ pub fn list(ctx: &WsCtx) -> Value {
     json!({ "tags": tags })
 }
 
-/// All pages whose subtree contains `#tag`.
+/// All pages tagged `#tag`, in a block or in their `tags::` property.
 pub fn pages(ctx: &WsCtx, tag: &str) -> Value {
-    let needle = strip_leading_hash(tag);
+    let needle = outl_md::normalize_tag_needle(tag).to_string();
     let mut hits: Vec<PageMeta> = Vec::new();
     for meta in list_pages(&ctx.workspace) {
         let Some(id) = ulid::Ulid::from_string(&meta.id).ok().map(NodeId) else {
@@ -114,9 +114,11 @@ pub fn pages(ctx: &WsCtx, tag: &str) -> Value {
 // Helpers
 // ---------------------------------------------------------------------------
 
-fn collect_tags_under(workspace: &outl_core::workspace::Workspace, parent: NodeId) -> Vec<String> {
-    let mut out = Vec::new();
-    walk_subtree(workspace, parent, |id| {
+/// Every tag `page` carries: its `tags::` property, then the `#tag`
+/// tokens of its subtree.
+fn collect_tags_under(workspace: &outl_core::workspace::Workspace, page: NodeId) -> Vec<String> {
+    let mut out = page_tags(workspace, page);
+    walk_subtree(workspace, page, |id| {
         if let Some(text) = workspace.block_text(id) {
             for tok in tokenize(&text) {
                 if let InlineTok::Tag { name } = tok {
@@ -129,10 +131,6 @@ fn collect_tags_under(workspace: &outl_core::workspace::Workspace, parent: NodeI
     out.sort();
     out.dedup();
     out
-}
-
-fn strip_leading_hash(tag: &str) -> String {
-    tag.trim_start_matches('#').to_string()
 }
 
 // ---------------------------------------------------------------------------

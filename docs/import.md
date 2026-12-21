@@ -146,6 +146,7 @@ A `DOING` block imported before outl had the state was flattened to `TODO ` + `s
 Two Roam pages whose titles land on one outl slug (`Cloudflare` and `cloudflare`, `@Ana` and `Ana`) are one page in outl: they merge, the page with the most blocks keeps the title, and every other spelling becomes an `alias::` name, a title with a comma written as `[[Plan, v2]]` so it stays one name.
 A Roam `{{[[table]]}}` block becomes one [pipe-table](markdown-format.md#tables) block: its first row is the header, and a table with merged cells, multi-line or attribute cells, or a cell another block refers to keeps its subtree as it was.
 Obsidian: frontmatter → `key:: value` properties, wiki-link variants collapse to `[[Note]]`.
+A frontmatter tag outside the tag alphabet (`tags: [Multi Word]`) lands as `tags:: [[Multi Word]]`, one tag, the way the Logseq importer spells it; `#Multi Word` would read back as two.
 Referenced local files are pulled into the workspace's `assets/` dir, content-addressed.
 A local attachment (`![](../assets/pic.png)`) is copied and its link is rewritten to `[name](assets/<hash>.<ext>)`.
 A remote image (`![alt](https://…)`, such as Roam's firebase uploads) keeps the link the source wrote, URL and alt text included, and outl renders it from that URL; it is counted in `remote images kept`.

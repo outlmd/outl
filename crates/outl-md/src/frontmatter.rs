@@ -386,9 +386,17 @@ fn tags_from_yaml(v: &YamlValue) -> Vec<String> {
 
 /// Normalize a tag to `#name` form. Strips any leading `#` the user
 /// might have written (source tools accept both `foo` and `#foo`).
+/// `#name` when the name is in the tag alphabet, `[[name]]` otherwise:
+/// `#Multi Word` would read back as two tags, and `[[…]]` is how the
+/// Logseq importer spells the same thing (`tags_property_names` reads
+/// both).
 fn tag_form(raw: &str) -> String {
     let stripped = raw.trim_start_matches('#');
-    format!("#{stripped}")
+    if stripped.chars().all(crate::reference::is_tag_char) {
+        format!("#{stripped}")
+    } else {
+        format!("[[{stripped}]]")
+    }
 }
 
 /// If `body` opens (after optional blank lines) with a single H1 line

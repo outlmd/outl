@@ -90,6 +90,8 @@ pub use table::{
     from_delimited, parse_table, render_table, render_table_with, table_span, tokenize_table,
     tsv_to_markdown, unescape_cell, ColumnAlign, Table, TableView,
 };
-pub use tag::{text_contains_tag, text_contains_tag_or_child};
+pub use tag::{
+    normalize_tag_needle, tags_property_names, text_contains_tag, text_contains_tag_or_child,
+};
 pub use unlogged::content_lines_missing_from;
 pub use view::{block_to_rows, char_to_line_col, BlockRow, BlockRowKind};

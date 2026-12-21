@@ -28,7 +28,7 @@ Building a skill or slash command?
 | Tool | Arguments | Returns | Notes |
 |---|---|---|---|
 | `outl_page_get` | `slug` | `{ icon, meta, outline }` | `outline` is the block tree with ids. `meta` is `{ id, kind, slug, title }`. |
-| `outl_page_list` | `filter?` | `{ pages: [meta, …] }` | `filter` is `tag:foo` or `kind:journal` / `kind:page`. |
+| `outl_page_list` | `filter?` | `{ pages: [meta, …] }` | `filter` is `tag:foo` (a `tags::` property counts) or `kind:journal` / `kind:page`. |
 | `outl_page_create` | `slug`, `title?`, `icon?`, `content?` | `{ meta, … }` | **Mutates.** Idempotent on `slug`: an existing page is reused, not replaced. `content` is a forest of `{ text, children? }`, so a new page lands with its full outline in one call. On an existing page the forest is **appended again**, so do not retry a create blindly. |
 | `outl_page_update` | `slug`, `title?`, `icon?` | `{ meta }` | **Mutates.** A blank title is `INVALID_ARG` and nothing is applied. |
 | `outl_page_rename` | `old_slug`, `new_slug`, `merge?` | rename report | **Mutates.** Rewrites `[[old]]` and `#old` in every block and lists the edited blocks in `rewritten_refs`. If `new_slug` is another page it fails with `SLUG_CONFLICT`, unless `merge: true`, which folds into that page (see merge). |
@@ -73,8 +73,8 @@ Every call after that only reads.
 | `outl_search` | `query`, `in?` (`blocks` / `pages` / `all`), `limit?` | `{ blocks: [{ id, handle, page, path, text }], pages: […] }` | Words match in any order, ignoring case: in block text, and in page title, slug or alias. A blank query is an error. `in` defaults to `all`, `limit` to 50. |
 | `outl_query` | filters below | `{ count, results: [meta, …] }` | Filters **pages**. See below. |
 | `outl_backlinks` | `slug` | `{ backlinks: […] }` | Each carries the citing block, its ancestors and its page. Grouped by page, in the workspace's backlinks order (newest-referenced first by default). |
-| `outl_tag_list` | none | `{ tags: [{ tag, count, pages }] }` | Every tag with usage counts. |
-| `outl_tag_pages` | `tag` | `{ tag, pages }` | Pages that mention `#tag` anywhere in their subtree. |
+| `outl_tag_list` | none | `{ tags: [{ tag, count, pages }] }` | Every tag with usage counts, from `#tag` in blocks and from each page's `tags::` property. |
+| `outl_tag_pages` | `tag` | `{ tag, pages }` | Pages that mention `#tag` anywhere in their subtree, or name it in their `tags::` property. |
 
 `outl_query` needs at least one filter: a call with none is `INVALID_ARG`, because it would return every page.
 Use `outl_page_list` for a full listing.
@@ -82,7 +82,7 @@ The filters, ANDed:
 
 | Filter | Meaning |
 |---|---|
-| `tag` | The page's subtree mentions `#tag`. Exact and case-sensitive: `ops/deploy` is not `ops`. |
+| `tag` | The page's `tags::` property names it, or its subtree mentions `#tag`. Exact and case-sensitive: `ops/deploy` is not `ops`. |
 | `priority` | The page's `priority::` equals this. |
 | `props` | `key=value`, or bare `key` for "has it at all". String or array. Reads the page's own property. |
 | `since` | Dated pages on or after the cutoff, plus every undated page. The cutoff is `Nd` (`7d`, days back from today) or an ISO date (`2026-11-01`). Anything else is `INVALID_ARG`. |
