@@ -105,6 +105,14 @@ pub(crate) fn run(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
         hlc.clone(),
         app.handle().clone(),
     );
+    // Keeps the list of plugin updates and applies the ones the user allowed
+    // (`[plugins] auto_update`). Checks when a workspace opens (see
+    // `plugin_updates_recheck`), then once a day.
+    let plugin_updates = outl_tauri_shared::PluginUpdateWatcher::spawn(
+        storage_root.clone(),
+        plugins.clone(),
+        outl_tauri_shared::plugin_updates::app_sink(app.handle().clone()),
+    );
     let wake = outl_tauri_shared::read_later::webview_drain_wake(app.handle().clone());
     let read_later =
         outl_tauri_shared::read_later::ReadLaterJobs::for_plugins(plugins.clone()).with_wake(wake);
@@ -135,6 +143,7 @@ pub(crate) fn run(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
         read_later: Some(read_later),
     });
     app.manage(plugins);
+    app.manage(plugin_updates);
     app.manage(PendingDeepLink(parking_lot::Mutex::new(None)));
 
     // Cold start on Linux / Windows: the file the user chose

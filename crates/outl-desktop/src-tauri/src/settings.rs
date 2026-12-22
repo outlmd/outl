@@ -317,6 +317,10 @@ impl From<Settings> for Config {
             // restore: a consent flag read at process start, before a
             // workspace exists, has one writer on purpose.
             telemetry: outl_config::TelemetryCfg::default(),
+            // `[plugins]` is not modelled in the flat Settings: the plugin
+            // marketplace owns the write (`plugin_auto_update_set`), and
+            // `save` restores it from disk like `[telemetry]`.
+            plugins: outl_config::PluginsCfg::default(),
         }
     }
 }
@@ -417,6 +421,9 @@ fn restore_unmodeled_sections(cfg: &mut Config, on_disk: &Config) {
     // to it would silently re-enable reporting for someone who turned it
     // off, and the only way they would find out is in the Sentry inbox.
     cfg.telemetry = on_disk.telemetry.clone();
+    // `[plugins]` is written by `plugin_auto_update_set`; a modal save must
+    // not turn a user's auto-update choice back to the default.
+    cfg.plugins = on_disk.plugins.clone();
 }
 
 /// Keep the on-disk `[calendar]` value for every field the user did not touch.

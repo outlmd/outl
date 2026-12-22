@@ -52,6 +52,9 @@
 //!
 //! [telemetry]
 //! enabled = true        # default; crash reports only, never note content
+//!
+//! [plugins]
+//! auto_update = false  # default; true applies updates that ask for no new permission
 //! ```
 //!
 //! All fields are optional — missing values fall back to
@@ -81,8 +84,8 @@ mod tui;
 pub use paths::{config_dir, config_path, plugin_health_dir, theme_dir};
 pub use schema::{
     AssetsCfg, BacklinksOrder, BackupCfg, CalendarCfg, Config, DiagramsMode, DisplayCfg, EditorCfg,
-    RemindersCfg, SnapshotCfg, StorageCfg, SyncConfig, SyncTransportKind, TelemetryCfg, ThemeCfg,
-    ThemeMode, WeekStart, WorkspaceCfg,
+    PluginsCfg, RemindersCfg, SnapshotCfg, StorageCfg, SyncConfig, SyncTransportKind, TelemetryCfg,
+    ThemeCfg, ThemeMode, WeekStart, WorkspaceCfg,
 };
 pub use tui::{TuiCfg, TuiIconStyle};
 

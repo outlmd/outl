@@ -112,15 +112,29 @@ outl plugin update              # every plugin with a newer version
 outl plugin update <id>         # one plugin
 ```
 
-- **You decide.** A plugin never updates on its own.
+- **You decide.** A plugin updates on its own only if you turn on **Update plugins automatically** (off by default, [below](#update-automatically)).
 - **Your settings stay.** Config, secrets, `storage.json` and whether the plugin is disabled carry over.
 - **New permissions are asked for.** If the new version wants more than you approved, outl lists only what is new and changes nothing until you say yes.
   In a terminal, `--yes` answers for you, and is required when stdin is not a terminal.
 - **A failed update changes nothing.** The version you had keeps running.
 - **A paused plugin starts over.** The new version is not held to the old one's crashes.
 
-The apps ask `plugins.outl.app` when they open and once a day, and only if the workspace has a plugin installed.
-Offline, they show nothing and try again later.
+Open a plugin's **Settings** and the top shows its installed version, and the new one with an **Update** button when there is one.
+Update asks you to confirm first.
+
+The apps ask `plugins.outl.app` when they open and when a workspace opens, then at most once a day, and only if the workspace has a plugin installed.
+Offline, they show nothing and try again an hour later.
+
+### Update automatically
+
+The switch **Update plugins automatically** (marketplace on desktop, plugin sheet on mobile) is off until you turn it on.
+It is per device (`[plugins] auto_update` in [`config.toml`](config.md#plugins)), never synced.
+
+- **It never grants a permission.** An update is applied on its own only when the new version asks for nothing you have not already approved.
+  If it wants more, it stays on the **Update** button and waits for your yes.
+- **It says so.** After an automatic update the app shows `Todoist updated to 0.2.1`.
+- **A failure changes nothing.** The version you had keeps running, and the update is still on the button.
+- **Turning it on updates now.** Updates that were waiting for the switch are applied on the spot, not tomorrow.
 
 Versions are compared by number, so an author who publishes a fix without raising `version` reaches nobody who already has the plugin.
 Only a plugin you installed from the registry is offered an update.

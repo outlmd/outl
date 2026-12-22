@@ -76,8 +76,9 @@ pub use permission::{NetworkDomain, Permission, PermissionSet};
 #[cfg(feature = "registry")]
 pub use registry::{available_updates, marketplace_install, marketplace_list, marketplace_update};
 pub use registry::{
-    check_manifest, set_enabled, MarketplaceItem, PluginUpdate, RegistryEntry, RegistryError,
-    RegistryIndex, SkippedEntry, UpdateOutcome, DEFAULT_REGISTRY_BASE, DEFAULT_REGISTRY_URL,
+    check_manifest, set_enabled, update_cycle, CycleReport, MarketplaceItem, PluginUpdate,
+    RegistryEntry, RegistryError, RegistryIndex, SkippedEntry, UpdateOutcome, UpdateSchedule,
+    DEFAULT_REGISTRY_BASE, DEFAULT_REGISTRY_URL,
 };
 pub use runtime::{EngineError, PluginEngine};
 pub use schedule::{parse_every, TimerSchedule, TimerSpec, MIN_TIMER_INTERVAL};

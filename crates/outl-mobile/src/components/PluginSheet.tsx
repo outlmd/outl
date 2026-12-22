@@ -18,7 +18,17 @@ import {
   registryUpdate,
 } from "@outl/shared/api/commands-plugins";
 import type { PluginCommand, RegistryItem } from "@outl/shared/api/types";
-import { PluginSettings, createUpdateFlow, syncPluginUpdateCount } from "@outl/shared/plugins";
+import { createConfirmQueue } from "@outl/shared/confirm";
+import {
+  AutoUpdateToggle,
+  PluginSettings,
+  PluginUpdateInfo,
+  createUpdateFlow,
+  syncPluginUpdateCount,
+  updateConfirmCopy,
+  type UpdateRequest,
+} from "@outl/shared/plugins";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { haptic } from "../lib/haptics";
 import { applyPluginReply } from "../lib/plugin-reply";
 import { keyboardAwareMaxHeight } from "../lib/sheet-bounds";
@@ -102,6 +112,8 @@ export function PluginSheet(props: {
   // Refresh whatever tab is showing whenever the sheet opens or the tab
   // flips (plugins + the registry load lazily / change as the user acts).
   createEffect(() => {
+    // A question left open by a closing sheet would never be answered.
+    if (!props.open) confirmUpdate.answer(false);
     if (!props.open) return;
     // An ask left open last time may be about a version that is gone.
     updates.decline();
@@ -133,7 +145,9 @@ export function PluginSheet(props: {
     withBusy(i.id, () => pluginUninstall(i.id));
   const resume = (i: RegistryItem) =>
     withBusy(i.id, () => pluginResume(i.id));
-  const updates = createUpdateFlow(withBusy);
+  // The sheet is the dialog's only mount point, so it answers its own question.
+  const confirmUpdate = createConfirmQueue<UpdateRequest>();
+  const updates = createUpdateFlow(withBusy, confirmUpdate.ask);
 
   async function run(cmd: PluginCommand) {
     if (busy()) return;
@@ -153,6 +167,11 @@ export function PluginSheet(props: {
       setBusy(false);
     }
   }
+
+  const confirmCopy = () => {
+    const req = confirmUpdate.pending();
+    return req ? updateConfirmCopy(req) : { title: "", message: "" };
+  };
 
   // Same drag-down-to-close as every other sheet.
   const drag = createSheetDrag(() => props.onClose());
@@ -224,6 +243,9 @@ export function PluginSheet(props: {
                   onInput={(e) => setQuery(e.currentTarget.value)}
                   class="w-full rounded-lg bg-(--color-outl-border)/30 px-3 py-2 text-subheadline text-(--color-outl-fg) outline-none"
                 />
+              </div>
+              <div class="px-5 pb-2 text-footnote text-(--color-outl-fg-dim)">
+                <AutoUpdateToggle onError={props.onMessage} />
               </div>
               <div class="ios-scroll max-h-[58vh] min-h-0 flex-1 overflow-y-auto">
                 <For each={filtered()}>
@@ -327,7 +349,14 @@ export function PluginSheet(props: {
                                     type="button"
                                     disabled={busyId() === i.id}
                                     aria-label={`Update to ${u().version}, ${i.name}`}
-                                    onClick={() => void updates.start(i.id)}
+                                    onClick={() =>
+                                      void updates.start({
+                                        id: i.id,
+                                        name: i.name,
+                                        from: i.installed_version ?? "",
+                                        to: u().version,
+                                      })
+                                    }
                                     class="rounded-full bg-(--color-outl-accent) px-2.5 py-1 text-caption1 font-medium text-(--color-outl-accent-fg) active:opacity-80 disabled:opacity-50"
                                   >
                                     {updates.updating() === i.id ? "updating…" : `Update to ${u().version}`}
@@ -373,6 +402,13 @@ export function PluginSheet(props: {
                       </div>
                       <Show when={i.installed && settingsFor() === i.id}>
                         <div class="mt-3 border-t border-(--color-outl-border)/40 pt-3">
+                          <PluginUpdateInfo
+                            pluginId={i.id}
+                            installed={i.installed_version}
+                            busy={busyId() !== null}
+                            updating={updates.updating() === i.id}
+                            onUpdate={(req) => void updates.start(req)}
+                          />
                           <PluginSettings pluginId={i.id} />
                         </div>
                       </Show>
@@ -419,6 +455,15 @@ export function PluginSheet(props: {
             </Show>
           </div>
         </div>
+        <ConfirmDialog
+          open={confirmUpdate.pending() !== null}
+          title={confirmCopy().title}
+          message={confirmCopy().message}
+          confirmLabel="Update"
+          tone="accent"
+          onConfirm={() => confirmUpdate.answer(true)}
+          onCancel={() => confirmUpdate.answer(false)}
+        />
       </Portal>
     </Show>
   );

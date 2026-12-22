@@ -20,7 +20,6 @@ import type {
   PluginToolbarButton,
   PluginTransformer,
   PluginTransformResult,
-  PluginUpdate,
   PluginUpdateOutcome,
   RegistryItem,
 } from "./types";
@@ -158,11 +157,25 @@ export function pluginInstallOfficial(id: string): Promise<string> {
 }
 
 /**
- * Installed plugins with a newer version this outl can run. Rejects when
- * offline or no workspace is open.
+ * Ask the backend to check for plugin updates in the background (the
+ * workspace opened or changed). The answer arrives on the `plugin-updates`
+ * event. Rejects when no workspace is open.
  */
-export function pluginUpdates(): Promise<PluginUpdate[]> {
-  return invoke<PluginUpdate[]>("plugin_updates");
+export function pluginUpdatesRecheck(): Promise<void> {
+  return invoke<void>("plugin_updates_recheck");
+}
+
+/** Whether this device applies plugin updates on its own (off by default). */
+export function pluginAutoUpdateGet(): Promise<boolean> {
+  return invoke<boolean>("plugin_auto_update_get");
+}
+
+/**
+ * Turn automatic plugin updates on or off for this device. Turning them on
+ * applies pending updates that ask for no new permissions.
+ */
+export function pluginAutoUpdateSet(enabled: boolean): Promise<void> {
+  return invoke<void>("plugin_auto_update_set", { enabled });
 }
 
 /**

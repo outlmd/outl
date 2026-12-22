@@ -9,7 +9,14 @@ import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const ready = vi.hoisted(() => ({ handler: null as null | (() => void) }));
-const updates = vi.hoisted(() => ({ fn: vi.fn(async () => [] as unknown[]) }));
+const updates = vi.hoisted(() => ({ fn: vi.fn(async () => undefined) }));
+const bus = vi.hoisted(() => ({ emit: null as null | ((payload: unknown) => void) }));
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: async (_name: string, h: (e: { payload: unknown }) => void) => {
+    bus.emit = (payload) => h({ payload });
+    return () => {};
+  },
+}));
 
 vi.mock("@outl/shared/api/commands", () => ({
   pluginToolbar: () => Promise.resolve([]),
@@ -27,7 +34,7 @@ vi.mock("../lib/events", () => ({
 }));
 vi.mock("@outl/shared/api/commands-plugins", async (orig) => ({
   ...(await orig<typeof import("@outl/shared/api/commands-plugins")>()),
-  pluginUpdates: updates.fn,
+  pluginUpdatesRecheck: updates.fn,
 }));
 vi.mock("../lib/plugin-views", () => ({ playPluginViews: () => {} }));
 
@@ -49,7 +56,7 @@ const labels = (el: Element) =>
 
 afterEach(() => {
   updates.fn.mockClear();
-  updates.fn.mockImplementation(async () => []);
+  updates.fn.mockImplementation(async () => undefined);
   dispose?.();
   dispose = undefined;
   setAppState({
@@ -139,7 +146,7 @@ describe("ago", () => {
 });
 
 describe("ChromeToggleBar plugin updates", () => {
-  it("checks for plugin updates once the bar mounts and again on a workspace swap", async () => {
+  it("asks the backend to check once the bar mounts and again on a workspace swap", async () => {
     mount();
     await vi.waitFor(() => expect(updates.fn).toHaveBeenCalledTimes(1));
     ready.handler!();
@@ -147,8 +154,9 @@ describe("ChromeToggleBar plugin updates", () => {
   });
 
   it("puts a dot and the count on the Plugins button when an update is waiting", async () => {
-    updates.fn.mockImplementation(async () => [{ id: "a", name: "A", installed: "1", latest: "2" }]);
     const host = mount();
+    await vi.waitFor(() => expect(bus.emit).not.toBeNull());
+    bus.emit!([{ id: "a", name: "A", installed: "1", latest: "2", new_permissions: [] }]);
     await vi.waitFor(() =>
       expect(host.querySelector('button[aria-label="Plugins, 1 update available"]')).not.toBeNull(),
     );

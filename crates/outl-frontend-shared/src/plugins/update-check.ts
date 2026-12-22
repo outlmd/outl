@@ -1,86 +1,79 @@
 /**
- * "Plugin updates available" count, shared by both clients.
+ * "Plugin updates available" list, shared by both clients.
  *
- * The backend asks the registry (network), so the check is rationed: once
- * now, then at most once in 24 h. A laptop sleeps through a 24 h timer, so
- * what runs is an hourly look, plus one on every return to visible, that asks
- * only when 24 h have passed since the last good answer. A failed check is
- * silent and retried on a later look, never sooner than an hour.
+ * The backend owns the check (when, how often, and whether to apply an
+ * update on its own). This module only holds the list it last emitted on the
+ * `plugin-updates` event, so every surface reads one signal.
  */
+import { listen } from "@tauri-apps/api/event";
 import { createSignal } from "solid-js";
 
-import { hasActionableUpdate, pluginUpdates } from "../api/commands-plugins";
-import type { RegistryItem } from "../api/plugins";
+import { hasActionableUpdate, pluginUpdatesRecheck } from "../api/commands-plugins";
+import type { PluginUpdate, RegistryItem } from "../api/plugins";
 
-const HOUR = 3_600_000;
-const DAY = 24 * HOUR;
+const EVENT = "plugin-updates";
 
-const [count, setCount] = createSignal(0);
+const [updates, setUpdates] = createSignal<PluginUpdate[]>([]);
+
 /** How many installed plugins have an update this outl can run. */
-export const pluginUpdateCount = count;
+export const pluginUpdateCount = () => updates().length;
 
-// Each recheck or marketplace listing starts a new generation; an answer from
-// an older one (another workspace, or a list the user already sees) is dropped.
-let generation = 0;
-let inFlight: number | null = null;
-let lastOk: number | null = null;
-let lastTry: number | null = null;
-
-async function check(): Promise<void> {
-  const mine = generation;
-  inFlight = mine;
-  lastTry = Date.now();
-  try {
-    const updates = await pluginUpdates();
-    if (mine !== generation) return;
-    lastOk = Date.now();
-    setCount(updates.length);
-  } catch (error) {
-    console.warn("plugin_updates failed", error);
-  } finally {
-    if (inFlight === mine) inFlight = null;
-  }
+/** The update waiting for an installed plugin, if any. */
+export function pluginUpdateFor(id: string): PluginUpdate | undefined {
+  return updates().find((u) => u.id === id);
 }
 
-function look(): void {
-  if (inFlight === generation) return;
-  const now = Date.now();
-  if (lastOk !== null && now - lastOk < DAY) return;
-  if (lastTry !== null && now - lastTry < HOUR) return;
-  void check();
+function askBackend(): void {
+  pluginUpdatesRecheck().catch((error) => console.warn("plugin_updates_recheck failed", error));
 }
 
-/** Forget what was learned and ask again now: the workspace changed. */
+/** Forget what was learned and ask again: the workspace changed. */
 export function recheckPluginUpdates(): void {
-  generation += 1;
-  lastOk = null;
-  lastTry = null;
-  setCount(0);
-  void check();
+  setUpdates([]);
+  askBackend();
 }
 
-/** The marketplace just listed the registry: make the count match the rows on screen. */
+/** The marketplace just listed the registry: make the list match the rows on screen. */
 export function syncPluginUpdateCount(items: readonly RegistryItem[]): void {
-  generation += 1;
-  lastOk = Date.now();
-  setCount(items.filter(hasActionableUpdate).length);
+  const known = updates();
+  setUpdates(
+    items.filter(hasActionableUpdate).flatMap((i) => {
+      if (!i.update) return [];
+      // The registry row has no permission diff: keep the one the backend sent.
+      const seen = known.find((u) => u.id === i.id && u.latest === i.update);
+      return [
+        {
+          id: i.id,
+          name: i.name,
+          installed: i.installed_version ?? "",
+          latest: i.update,
+          new_permissions: seen?.new_permissions ?? [],
+        },
+      ];
+    }),
+  );
 }
 
-/** Start checking (call once the workspace is open). Returns the uninstall. */
+/** Follow the backend's list (call once the workspace is open). Returns the uninstall. */
 export function installPluginUpdateCheck(): () => void {
-  const onVisible = () => {
-    if (document.visibilityState === "visible") look();
-  };
-  look();
-  const timer = setInterval(look, HOUR);
-  document.addEventListener("visibilitychange", onVisible);
+  let stopped = false;
+  let unlisten: (() => void) | null = null;
+  listen<PluginUpdate[]>(EVENT, (e) => {
+    if (Array.isArray(e.payload)) setUpdates(e.payload);
+  })
+    .then((off) => {
+      if (stopped) {
+        off();
+        return;
+      }
+      unlisten = off;
+      askBackend();
+    })
+    .catch((error) => console.warn("plugin-updates listen failed", error));
   return () => {
-    clearInterval(timer);
-    document.removeEventListener("visibilitychange", onVisible);
-    generation += 1;
-    inFlight = null;
-    lastOk = null;
-    lastTry = null;
-    setCount(0);
+    stopped = true;
+    unlisten?.();
+    unlisten = null;
+    setUpdates([]);
   };
 }

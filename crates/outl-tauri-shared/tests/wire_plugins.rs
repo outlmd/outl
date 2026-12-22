@@ -134,6 +134,7 @@ fn plugin_update_matches_its_interface() {
         name: "Demo".into(),
         installed: "0.0.9".into(),
         latest: "0.1.0".into(),
+        new_permissions: vec!["network:api.demo.test".into()],
     };
     assert_wire_shape(&dto, "PluginUpdate", &[]);
 }

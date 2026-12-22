@@ -18,7 +18,7 @@ use outl_tauri_shared::commands::plugin::{
 use outl_tauri_shared::plugin_dto::{
     PluginCommandDto, PluginPageViewDto, ToolbarButtonDto, TransformResultDto, TransformerDto,
 };
-use outl_tauri_shared::PluginService;
+use outl_tauri_shared::{PluginService, PluginUpdateWatcher};
 
 /// List every command contributed by a loaded plugin whose
 /// `slash-command` capability the mobile client honors. Empty until the
@@ -188,13 +188,37 @@ pub(crate) async fn plugin_install_official(
         .map_err(|e| format!("plugin task join: {e}"))?
 }
 
-/// Installed plugins with a newer version this outl can run. Drives the dot on
-/// the Plugins button.
+/// Installed plugins with a newer version this outl can run, checked now. The
+/// answer is also kept by the watcher and emitted as `plugin-updates`.
 #[tauri::command]
 pub(crate) async fn plugin_updates(
     state: State<'_, AppState>,
+    watcher: State<'_, PluginUpdateWatcher>,
 ) -> Result<Vec<PluginUpdate>, String> {
-    shared::updates(state.inner()).await
+    shared::updates(state.inner(), watcher.inner()).await
+}
+
+/// The workspace opened or changed: check for updates again now, in the
+/// background. The answer arrives as `plugin-updates`.
+#[tauri::command]
+pub(crate) fn plugin_updates_recheck(watcher: State<'_, PluginUpdateWatcher>) {
+    watcher.recheck();
+}
+
+/// Whether this device updates plugins on its own (`[plugins] auto_update`).
+#[tauri::command]
+pub(crate) fn plugin_auto_update_get() -> bool {
+    shared::auto_update_get()
+}
+
+/// Turn automatic plugin updates on or off for this device. Only updates that
+/// ask for no new permission are ever applied.
+#[tauri::command]
+pub(crate) fn plugin_auto_update_set(
+    enabled: bool,
+    watcher: State<'_, PluginUpdateWatcher>,
+) -> Result<(), String> {
+    shared::auto_update_set(watcher.inner(), enabled)
 }
 
 /// Update an installed official plugin, keeping its config and data. Answers
@@ -205,11 +229,15 @@ pub(crate) async fn plugin_update(
     id: String,
     approved: Vec<Permission>,
     plugins: State<'_, PluginService>,
+    watcher: State<'_, PluginUpdateWatcher>,
 ) -> Result<UpdateOutcome, String> {
     let plugins = plugins.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || plugins.update(id, approved))
-        .await
-        .map_err(|e| format!("plugin task join: {e}"))?
+    let watcher = watcher.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        shared::update_plugin(&plugins, &watcher, id, approved)
+    })
+    .await
+    .map_err(|e| format!("plugin task join: {e}"))?
 }
 
 /// Enable / disable an installed plugin, then reload.

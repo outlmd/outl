@@ -136,6 +136,17 @@ describe("PluginSheet update", () => {
   const btn = (label: string) =>
     [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === label);
 
+  const dialogBtn = (label: string) =>
+    [...document.querySelectorAll('[role="alertdialog"] button')].find((b) => b.textContent?.trim() === label) as
+      | HTMLButtonElement
+      | undefined;
+  /** Click the row's update button and accept the confirmation. */
+  async function updateYes() {
+    btn("Update to 0.2.0")!.click();
+    await vi.waitFor(() => expect(dialogBtn("Update")).toBeDefined());
+    dialogBtn("Update")!.click();
+  }
+
   async function open(rows: unknown[], onMessage = () => {}, reply?: (cmd: string) => unknown) {
     const calls: Array<[string, unknown]> = [];
     vi.mocked(invoke).mockImplementation(async (cmd: string, args?: unknown) => {
@@ -162,9 +173,34 @@ describe("PluginSheet update", () => {
     expect(document.body.textContent).toContain("installed 0.1.0");
     const labels = [...document.querySelectorAll("button")].map((b) => b.textContent?.trim());
     expect(labels.indexOf("Update to 0.2.0")).toBeLessThan(labels.indexOf("Settings"));
-    btn("Update to 0.2.0")!.click();
+    await updateYes();
     await vi.waitFor(() => expect(calls.filter(([c]) => c === "plugin_registry_list")).toHaveLength(2));
     expect(calls).toContainEqual(["plugin_update", { id: "app.outl.demo", approved: [] }]);
+  });
+
+  it("asks first, with the versions, and Cancel calls nothing", async () => {
+    const calls = await open([row]);
+    btn("Update to 0.2.0")!.click();
+    await vi.waitFor(() => expect(dialogBtn("Cancel")).toBeDefined());
+    expect(document.querySelector('[role="alertdialog"]')!.textContent).toContain("Update Demo to 0.2.0?");
+    expect(document.querySelector('[role="alertdialog"]')!.textContent).toContain(
+      "0.1.0 → 0.2.0. Settings, secrets and stored data are kept.",
+    );
+    dialogBtn("Cancel")!.click();
+    await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')).toBeNull());
+    expect(calls.map(([c]) => c)).not.toContain("plugin_update");
+  });
+
+  it("shows the version and an Update in Settings, and has the auto-update switch", async () => {
+    const calls = await open([row], undefined, (cmd) => (cmd === "plugin_auto_update_get" ? false : undefined));
+    expect(document.body.textContent).toContain("Update plugins automatically");
+    expect(document.body.textContent).toContain("Only updates that ask for no new permissions.");
+    await vi.waitFor(() => expect(calls.map(([c]) => c)).toContain("plugin_auto_update_get"));
+    btn("Settings")!.click();
+    await vi.waitFor(() => expect(document.body.textContent).toContain("Version 0.1.0"));
+    expect(document.body.textContent).toContain("0.2.0 available");
+    btn("Update")!.click();
+    await vi.waitFor(() => expect(dialogBtn("Update")).toBeDefined());
   });
 
   it("marks a disabled plugin with its version", async () => {
@@ -181,14 +217,14 @@ describe("PluginSheet update", () => {
           : { status: "updated", name: "Demo", version: "0.2.0" }
         : undefined,
     );
-    btn("Update to 0.2.0")!.click();
+    await updateYes();
     await vi.waitFor(() => expect(document.body.textContent).toContain("Version 0.2.0 asks for new permissions:"));
     expect(document.body.textContent).toContain("network:x.com");
     btn("Not now")!.click();
     await vi.waitFor(() => expect(document.body.textContent).not.toContain("asks for new permissions"));
     expect(calls.filter(([c]) => c === "plugin_update")).toHaveLength(1);
 
-    btn("Update to 0.2.0")!.click();
+    await updateYes();
     await vi.waitFor(() => expect(btn("Allow and update")).toBeDefined());
     n = 2;
     await vi.waitFor(() => expect(btn("Allow and update")!.disabled).toBe(false));
@@ -207,7 +243,7 @@ describe("PluginSheet update", () => {
   it("reports a failure and keeps the old row", async () => {
     const onMessage = vi.fn();
     await open([row], onMessage, (cmd) => (cmd === "plugin_update" ? new Error("download failed") : undefined));
-    btn("Update to 0.2.0")!.click();
+    await updateYes();
     await vi.waitFor(() => expect(onMessage).toHaveBeenCalledWith("download failed"));
     expect(document.body.textContent).toContain("installed 0.1.0");
     expect(btn("Update to 0.2.0")).toBeDefined();

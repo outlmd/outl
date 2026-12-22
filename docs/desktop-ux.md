@@ -135,6 +135,9 @@ Recent lives in `localStorage` because "recent on this device" is the right scop
 
 The plugin browser (`components/PluginMarketplace.tsx`) searches, installs official plugins, and updates, enables, disables or removes installed ones.
 A dot on the Plugins button means an installed plugin has a newer version ([Update](plugins.md#update)).
+The backend owns the check and emits the list on the `plugin-updates` event; the client only renders it.
+Updating asks first (`Update <name> to <version>?`, with the versions and a note that settings, secrets and stored data are kept), and a plugin's Settings panel starts with `Version <installed>` plus, when one is waiting, `<latest> available` and an `Update` button that runs the same flow.
+The header has an `Update plugins automatically` switch, off by default and per device (`[plugins] auto_update` in `config.toml`); it applies only updates that ask for no new permissions.
 
 ## Sync status dot
 

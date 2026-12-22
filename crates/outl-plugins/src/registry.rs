@@ -16,11 +16,13 @@ use outl_md::search::{fold, SearchQuery};
 use serde::Deserialize;
 
 mod compat;
+mod cycle;
 #[cfg(feature = "registry")]
 mod download;
 mod update;
 
 pub use compat::check_manifest;
+pub use cycle::{update_cycle, CycleReport, UpdateSchedule, CHECK_EVERY_MS, RETRY_AFTER_MS};
 #[cfg(feature = "registry")]
 pub use update::{available_updates, marketplace_update};
 pub use update::{newer, PluginUpdate, UpdateOutcome};

@@ -1,167 +1,160 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const api = vi.hoisted(() => ({ pluginUpdates: vi.fn() }));
+const api = vi.hoisted(() => ({ pluginUpdatesRecheck: vi.fn() }));
 vi.mock("../api/commands-plugins", async (orig) => ({
   ...(await orig<typeof import("../api/commands-plugins")>()),
-  pluginUpdates: api.pluginUpdates,
+  pluginUpdatesRecheck: api.pluginUpdatesRecheck,
 }));
 
-import type { RegistryItem } from "../api/plugins";
+const events = vi.hoisted(() => ({
+  handlers: [] as Array<(e: { payload: unknown }) => void>,
+  unlisten: vi.fn(),
+  listen: vi.fn(),
+}));
+vi.mock("@tauri-apps/api/event", () => ({ listen: events.listen }));
+
+import type { PluginUpdate, RegistryItem } from "../api/plugins";
 import {
   installPluginUpdateCheck,
   pluginUpdateCount,
+  pluginUpdateFor,
   recheckPluginUpdates,
   syncPluginUpdateCount,
 } from "./update-check";
 
-const HOUR = 3_600_000;
-const DAY = 24 * HOUR;
-const upd = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: "P", installed: "1", latest: "2" }));
-
-function setVisibility(state: "visible" | "hidden") {
-  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
-}
-const flush = () => vi.advanceTimersByTimeAsync(0);
+const upd = (n: number): PluginUpdate[] =>
+  Array.from({ length: n }, (_, i) => ({
+    id: `p${i}`,
+    name: "P",
+    installed: "1",
+    latest: "2",
+    new_permissions: [],
+  }));
+const emit = (payload: unknown) => events.handlers.forEach((h) => h({ payload }));
+const flush = () => new Promise((r) => setTimeout(r, 0));
 
 let uninstall: (() => void) | undefined;
 
 beforeEach(() => {
-  vi.useFakeTimers();
-  vi.setSystemTime(new Date("2026-12-21T10:00:00Z"));
-  api.pluginUpdates.mockReset();
+  events.handlers.length = 0;
+  events.unlisten.mockReset();
+  events.listen.mockReset();
+  events.listen.mockImplementation(async (name: string, h: (e: { payload: unknown }) => void) => {
+    expect(name).toBe("plugin-updates");
+    events.handlers.push(h);
+    return events.unlisten;
+  });
+  api.pluginUpdatesRecheck.mockReset();
+  api.pluginUpdatesRecheck.mockResolvedValue(undefined);
   vi.spyOn(console, "warn").mockImplementation(() => {});
-  setVisibility("visible");
 });
 afterEach(() => {
   uninstall?.();
   uninstall = undefined;
-  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
 describe("installPluginUpdateCheck", () => {
-  it("checks at once and publishes the count", async () => {
-    api.pluginUpdates.mockResolvedValue(upd(2));
+  it("subscribes first, then asks the backend to recheck", async () => {
     uninstall = installPluginUpdateCheck();
     await flush();
-    expect(api.pluginUpdates).toHaveBeenCalledTimes(1);
+    expect(events.listen).toHaveBeenCalledTimes(1);
+    expect(api.pluginUpdatesRecheck).toHaveBeenCalledTimes(1);
+  });
+
+  it("publishes the list the backend emits", async () => {
+    uninstall = installPluginUpdateCheck();
+    await flush();
+    emit(upd(2));
     expect(pluginUpdateCount()).toBe(2);
+    expect(pluginUpdateFor("p1")?.latest).toBe("2");
+    expect(pluginUpdateFor("nope")).toBeUndefined();
+    emit([]);
+    expect(pluginUpdateCount()).toBe(0);
   });
 
-  it("asks the backend again only after 24 h, however often it looks", async () => {
-    api.pluginUpdates.mockResolvedValue(upd(1));
+  it("ignores a payload that is not a list", async () => {
     uninstall = installPluginUpdateCheck();
     await flush();
-    await vi.advanceTimersByTimeAsync(DAY - HOUR);
-    document.dispatchEvent(new Event("visibilitychange"));
-    expect(api.pluginUpdates).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(HOUR);
-    expect(api.pluginUpdates).toHaveBeenCalledTimes(2);
+    emit(upd(1));
+    emit(null);
+    expect(pluginUpdateCount()).toBe(1);
   });
 
-  it("catches up on a return to visible after the laptop slept", async () => {
-    api.pluginUpdates.mockResolvedValue(upd(0));
+  it("uninstall unlistens and forgets the list", async () => {
     uninstall = installPluginUpdateCheck();
     await flush();
-    vi.setSystemTime(Date.now() + 30 * HOUR);
-    document.dispatchEvent(new Event("visibilitychange"));
-    await flush();
-    expect(api.pluginUpdates).toHaveBeenCalledTimes(2);
+    emit(upd(1));
+    uninstall();
+    uninstall = undefined;
+    expect(events.unlisten).toHaveBeenCalledTimes(1);
+    expect(pluginUpdateCount()).toBe(0);
   });
 
-  it("does not check on a change to hidden", async () => {
-    api.pluginUpdates.mockResolvedValue(upd(0));
+  it("uninstall before the subscription lands still unlistens", async () => {
     uninstall = installPluginUpdateCheck();
+    uninstall();
+    uninstall = undefined;
     await flush();
-    vi.setSystemTime(Date.now() + 30 * HOUR);
-    setVisibility("hidden");
-    document.dispatchEvent(new Event("visibilitychange"));
-    expect(api.pluginUpdates).toHaveBeenCalledTimes(1);
+    expect(events.unlisten).toHaveBeenCalledTimes(1);
+    expect(api.pluginUpdatesRecheck).not.toHaveBeenCalled();
   });
 
-  it("retries a failed check on the next hourly tick, silently", async () => {
-    api.pluginUpdates.mockRejectedValueOnce(new Error("offline")).mockResolvedValue(upd(1));
+  it("survives a missing event bridge and a failed recheck, silently", async () => {
+    events.listen.mockRejectedValue(new Error("no bridge"));
     uninstall = installPluginUpdateCheck();
     await flush();
     expect(pluginUpdateCount()).toBe(0);
-    document.dispatchEvent(new Event("visibilitychange"));
-    await vi.advanceTimersByTimeAsync(HOUR - 1000);
-    expect(api.pluginUpdates).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(api.pluginUpdates).toHaveBeenCalledTimes(2);
-    expect(pluginUpdateCount()).toBe(1);
-  });
-
-  it("keeps the last count when a later check fails", async () => {
-    api.pluginUpdates.mockResolvedValueOnce(upd(3)).mockRejectedValue(new Error("offline"));
-    uninstall = installPluginUpdateCheck();
+    events.listen.mockResolvedValue(events.unlisten);
+    api.pluginUpdatesRecheck.mockRejectedValue(new Error("no workspace"));
+    recheckPluginUpdates();
     await flush();
-    await vi.advanceTimersByTimeAsync(DAY);
-    expect(api.pluginUpdates).toHaveBeenCalledTimes(2);
-    expect(pluginUpdateCount()).toBe(3);
-  });
-
-  it("never runs two checks at once", async () => {
-    let resolve!: (v: unknown) => void;
-    api.pluginUpdates.mockReturnValue(new Promise((r) => (resolve = r)));
-    uninstall = installPluginUpdateCheck();
-    await vi.advanceTimersByTimeAsync(HOUR * 3);
-    document.dispatchEvent(new Event("visibilitychange"));
-    expect(api.pluginUpdates).toHaveBeenCalledTimes(1);
-    resolve(upd(1));
-    await flush();
-    expect(pluginUpdateCount()).toBe(1);
-  });
-
-  it("uninstall stops the timer and the listener", async () => {
-    api.pluginUpdates.mockResolvedValue(upd(0));
-    installPluginUpdateCheck()();
-    await vi.advanceTimersByTimeAsync(DAY * 2);
-    document.dispatchEvent(new Event("visibilitychange"));
-    expect(api.pluginUpdates).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalled();
   });
 });
 
 describe("recheckPluginUpdates", () => {
-  it("asks again now and drops the old workspace's count", async () => {
-    api.pluginUpdates.mockResolvedValueOnce(upd(2)).mockResolvedValue(upd(0));
+  it("drops the old workspace's list and asks the backend again", async () => {
     uninstall = installPluginUpdateCheck();
     await flush();
+    emit(upd(2));
     recheckPluginUpdates();
     expect(pluginUpdateCount()).toBe(0);
     await flush();
-    expect(api.pluginUpdates).toHaveBeenCalledTimes(2);
-  });
-
-  it("ignores a slow answer from the workspace it replaced", async () => {
-    const slow: Array<(v: unknown) => void> = [];
-    api.pluginUpdates.mockImplementation(() => new Promise((r) => slow.push(r)));
-    uninstall = installPluginUpdateCheck();
-    await flush();
-    recheckPluginUpdates();
-    await flush();
-    expect(slow).toHaveLength(2);
-    slow[1]!(upd(1));
-    await flush();
-    slow[0]!(upd(5));
-    await flush();
-    expect(pluginUpdateCount()).toBe(1);
+    expect(api.pluginUpdatesRecheck).toHaveBeenCalledTimes(2);
   });
 });
 
 describe("syncPluginUpdateCount", () => {
   const row = (over: Partial<RegistryItem>) =>
-    ({ installed: true, update: "2", compatible: true, incompatible_reason: null, ...over }) as RegistryItem;
+    ({
+      id: "a",
+      name: "A",
+      installed: true,
+      installed_version: "1",
+      update: "2",
+      compatible: true,
+      incompatible_reason: null,
+      ...over,
+    }) as RegistryItem;
 
-  it("counts rows with an update this outl can run, and beats an older check in flight", async () => {
-    let resolve!: (v: unknown) => void;
-    api.pluginUpdates.mockReturnValue(new Promise((r) => (resolve = r)));
-    uninstall = installPluginUpdateCheck();
-    await flush();
-    syncPluginUpdateCount([row({}), row({ compatible: false }), row({ update: null }), row({ installed: false })]);
+  afterEach(() => syncPluginUpdateCount([]));
+
+  it("lists rows with an update this outl can run", () => {
+    syncPluginUpdateCount([row({}), row({ id: "b", compatible: false }), row({ id: "c", update: null }), row({ id: "d", installed: false })]);
     expect(pluginUpdateCount()).toBe(1);
-    resolve(upd(9));
-    await flush();
-    expect(pluginUpdateCount()).toBe(1);
+    expect(pluginUpdateFor("a")).toMatchObject({ name: "A", installed: "1", latest: "2" });
+  });
+
+  it("keeps the permissions the backend reported for the same version", () => {
+    const seen = { id: "a", name: "A", installed: "1", latest: "2", new_permissions: ["secrets"] };
+    installPluginUpdateCheck();
+    return flush().then(() => {
+      emit([seen]);
+      syncPluginUpdateCount([row({})]);
+      expect(pluginUpdateFor("a")?.new_permissions).toEqual(["secrets"]);
+      syncPluginUpdateCount([row({ update: "3" })]);
+      expect(pluginUpdateFor("a")?.new_permissions).toEqual([]);
+    });
   });
 });

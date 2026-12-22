@@ -1,8 +1,10 @@
 //! Is there a newer version of an installed plugin, and moving to it.
 //!
 //! Versions decide, not bundle hashes: a new version is the author saying
-//! "this is a release", and it is the number the user reads. An update always
-//! comes from a user's click or command, never on its own.
+//! "this is a release", and it is the number the user reads. An update comes
+//! from a user's click or command. The one thing that may start it on its own
+//! is the device's opt-in `[plugins] auto_update`, and only for a version that
+//! asks for no permission the user has not approved (see `cycle.rs`).
 
 use semver::Version;
 use serde::Serialize;
@@ -22,6 +24,10 @@ pub struct PluginUpdate {
     pub installed: String,
     /// The version the registry publishes.
     pub latest: String,
+    /// Permissions the latest version declares that the user never approved
+    /// for this plugin, in wire form. Empty: nothing new is asked, so an
+    /// automatic update may apply it.
+    pub new_permissions: Vec<String>,
 }
 
 /// What an update did.
@@ -105,14 +111,30 @@ mod net {
             .into_iter()
             .filter(|row| row.compatible)
             .filter_map(|row| {
+                let new_permissions = new_permissions(lock.get(&row.id)?, &row.permissions);
                 Some(PluginUpdate {
                     id: row.id,
                     name: row.name,
                     installed: row.installed_version?,
                     latest: row.update?,
+                    new_permissions,
                 })
             })
             .collect())
+    }
+
+    /// What the registry says `declared` that `entry` never had approved. A
+    /// string this outl cannot parse is kept as new: it is never taken as
+    /// something the user already said yes to.
+    fn new_permissions(entry: &InstalledEntry, declared: &[String]) -> Vec<String> {
+        declared
+            .iter()
+            .filter(|raw| match Permission::parse(raw) {
+                Ok(p) => !entry.permissions_approved.contains(&p),
+                Err(_) => true,
+            })
+            .cloned()
+            .collect()
     }
 
     /// Move an installed official plugin to the version the registry serves,

@@ -5,7 +5,7 @@
 //! renders, `storage` is the workspace's bytes on this device, `sync` is
 //! what moves the op log between those devices, `schedule` is wall-clock
 //! time and the windows read against it, `telemetry` is consent to crash
-//! reporting. `[tui]` predates the split and still lives in `crate::tui`.
+//! reporting, `plugins` is how this device treats plugin updates. `[tui]` predates the split and still lives in `crate::tui`.
 //!
 //! Adding a field anywhere is a one-line change in both the struct
 //! and (if surfaced to the desktop wire format) the Tauri command
@@ -13,12 +13,14 @@
 //! back to the type's [`Default`], so an old config file keeps
 //! working after the schema grows.
 
+mod plugins;
 mod schedule;
 mod storage;
 mod sync;
 mod telemetry;
 mod ui;
 
+pub use plugins::PluginsCfg;
 pub use schedule::{CalendarCfg, RemindersCfg, WeekStart};
 pub use storage::{AssetsCfg, BackupCfg, SnapshotCfg, StorageCfg, WorkspaceCfg};
 pub use sync::{SyncConfig, SyncTransportKind};
@@ -68,6 +70,7 @@ pub struct Config {
     pub reminders: RemindersCfg,
     pub backup: BackupCfg,
     pub telemetry: TelemetryCfg,
+    pub plugins: PluginsCfg,
 }
 
 #[cfg(test)]
@@ -91,6 +94,7 @@ mod tests {
         assert_eq!(c.snapshot.op_threshold, 10_000);
         assert_eq!(c.display.backlinks_order, BacklinksOrder::Newest);
         assert!(c.display.backlinks_order.newest_first());
+        assert!(!c.plugins.auto_update, "plugin auto-update is opt-in");
         assert!(c.backup.enabled, "backups default ON — see BackupCfg docs");
         assert_eq!(c.backup.interval_minutes, 30);
         assert!(

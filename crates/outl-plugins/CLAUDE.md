@@ -116,7 +116,7 @@ src/
 ├── loader.rs      # disk loader + install_from_dir (.outl/plugins/<id>/ + installed.json + _dev)
 │                  #   loader/update.rs: update_from_dir keeps config + enabled, rolls back on error
 └── registry.rs    # registry index (fetch/search) + marketplace API (feature `registry`)
-                   #   registry/update.rs: newer version?, marketplace_update; registry/download.rs: shared with install
+                   #   registry/update.rs: newer version?, marketplace_update; registry/cycle.rs: UpdateSchedule + update_cycle (pure, no feature); registry/download.rs: shared with install
 ```
 
 The `host/` cut is by **responsibility, not size**, and two of the four exist so a rule has one address instead of being spread across an 855-line file.
@@ -138,6 +138,17 @@ The client calls `due_timers(now)` and runs each result through `run_command`, s
 - `cli_capabilities()` leaves both out on purpose, so `outl plugin run` ignores them.
 
 Guarded by the `schedule.rs` tests, the `timers_*` and `bootstrap_*` manifest tests, `contributions.rs` (including `client_without_timer_capability_gets_no_timers`) and `cli_does_not_grant_timer_or_bootstrap` in `outl-cli`.
+
+## Plugin updates: the policy is here, the thread is not
+
+`registry/update.rs` says *what* is newer (`available_updates`, `PluginUpdate`) and `registry/cycle.rs` says *when* and *what to apply*: `UpdateSchedule` (check at start and on a workspace open, then at most every 24 h after a good answer, not sooner than 1 h after a failure; times are wall-clock ms passed in, a clock that went back is due) and `update_cycle` (pure: which updates to hand to `apply`).
+The thread, the hourly wake and the events live in `outl-tauri-shared/src/plugin_updates.rs`, because they need the plugin thread and Tauri; a client without them (the CLI) still gets the same answers from this crate.
+
+- **Auto-update never grants a permission.** `PluginUpdate.new_permissions` is what the registry row declares that the lockfile entry never approved (`InstalledEntry` `permissions_approved`; a string this outl cannot parse counts as new).
+  `update_cycle` hands `apply` only an update with that list empty, and `update_at` with `approved = []` re-checks the downloaded manifest, so an index that under-declares still ends in `NeedsApproval`, left for a click.
+  Do not widen `apply` to pass `approved`.
+- **The switch is per device** (`[plugins] auto_update`, `outl-config`), never in the synced lockfile.
+- **An applied update goes through `PluginService::update`** (the plugin thread), never `marketplace_update` from the watcher: the plugin thread reloads the host and forgets the plugin's health.
 
 ## Marketplace API (one owner, both GUI clients wrap)
 

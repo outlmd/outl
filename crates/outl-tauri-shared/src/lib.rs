@@ -49,6 +49,7 @@ pub mod page_preview;
 pub mod plugin_dto;
 pub mod plugin_service;
 mod plugin_thread;
+pub mod plugin_updates;
 pub mod projection;
 pub mod read_later;
 pub mod reconcile;
@@ -67,6 +68,7 @@ pub use plugin_service::{
     app_run_notifier, PluginClock, PluginLimits, PluginNotice, PluginRunNotifier, PluginService,
     WaitPolicy, PLUGIN_NOTICE_EVENT, PLUGIN_RAN_EVENT,
 };
+pub use plugin_updates::{PluginUpdateWatcher, PLUGIN_UPDATES_EVENT};
 pub use projection::ProjectionWriter;
 pub use state::{
     CreateBlockReply, CutBlockReply, PageView, ProjectionWriteFailed, TemplateDto,

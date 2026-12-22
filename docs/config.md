@@ -128,6 +128,13 @@ quiet_hours = "22:00-07:00"
 # send nothing. Device-local, like every preference here, but for a
 # different reason: consent belongs to you, not to the hardware.
 enabled = true
+
+[plugins]
+# Apply a plugin update without a click. Off by default. Only an update
+# that asks for no permission you have not already approved is applied;
+# anything else waits for your click. Device-local: the lockfile syncs
+# between devices, this does not.
+auto_update = false
 ```
 
 > **Why `[calendar] timezone` exists at all:** [RFC 0107](rfcs/0107-page-identity.md) — the journal's date decides its slug, so "what day is it" is an identity question, not a display preference.
@@ -300,6 +307,14 @@ The `sentry` cargo feature is off by default and a compile-time `OUTL_SENTRY_DSN
 It is **device-local**, like every preference here, but for a different reason than the rest.
 The others are rendering or delivery choices about *this* screen or *this* phone.
 This one is your consent, which belongs to you rather than to the hardware — so the fact that `~/.config` rides along with chezmoi, Migration Assistant and Time Machine works in your favour: turn reporting off on one machine and it is off on the next.
+
+#### `[plugins]`
+
+| Field | Type | Default | Read by | Effect |
+|---|---|---|---|---|
+| `auto_update` | boolean | `false` | the desktop and mobile apps' update watcher | Whether this device applies a plugin [update](plugins.md#update) on its own. Off, the apps only show the update and wait for your click. On, an update that asks for no permission you have not approved is applied after the check (when the app starts or a workspace opens, then once a day), and the app says so (`Todoist updated to 0.2.1`). An update that asks for something new is never applied by this switch: it stays on the Update button. The terminal command `outl plugin update` does not read it. |
+
+It is **device-local** because the plugin lockfile syncs between your devices and this choice is about one machine: turning it on here must not turn it on for a phone on a metered connection.
 
 #### `[backup]`
 

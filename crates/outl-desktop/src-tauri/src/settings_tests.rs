@@ -243,3 +243,14 @@ fn a_save_never_clears_an_on_disk_managed_directive() {
         "a settings save must keep the owner's `managed` directive set"
     );
 }
+
+/// `[plugins] auto_update` has its own command; a modal save must not
+/// put the default (off) back over what the user chose.
+#[test]
+fn a_save_keeps_the_plugin_auto_update_choice() {
+    let mut on_disk = Config::default();
+    on_disk.plugins.auto_update = true;
+    let mut cfg: Config = Settings::fresh().into();
+    restore_unmodeled_sections(&mut cfg, &on_disk);
+    assert!(cfg.plugins.auto_update);
+}

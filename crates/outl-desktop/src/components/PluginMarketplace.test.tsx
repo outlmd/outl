@@ -10,7 +10,10 @@ import { invoke } from "@tauri-apps/api/core";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => []), isTauri: () => false }));
 
+vi.mock("../lib/confirm", () => ({ askConfirm: vi.fn(async () => true) }));
+
 import { pluginUpdateCount } from "@outl/shared/plugins";
+import { askConfirm } from "../lib/confirm";
 import { PluginMarketplace } from "./PluginMarketplace";
 import { setAppState } from "../lib/store";
 
@@ -89,6 +92,41 @@ describe("PluginMarketplace update", () => {
     const list = buttons();
     expect(list[list.indexOf("Update to 0.2.0") + 1]).toBe("Settings");
     expect(list.indexOf("Update to 0.2.0")).toBeLessThan(list.indexOf("Disable"));
+  });
+
+  it("asks before updating and calls nothing on cancel", async () => {
+    vi.mocked(askConfirm).mockResolvedValueOnce(false);
+    const calls = await open([{ ...row, ...upd }]);
+    btn("Update to 0.2.0")!.click();
+    await vi.waitFor(() => expect(askConfirm).toHaveBeenCalled());
+    expect(vi.mocked(askConfirm).mock.calls.at(-1)![0]).toMatchObject({
+      title: "Update Demo to 0.2.0?",
+      message: "0.1.0 → 0.2.0. Settings, secrets and stored data are kept.",
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(calls.map(([c]) => c)).not.toContain("plugin_update");
+  });
+
+  it("shows the version and an Update button in the Settings panel", async () => {
+    const calls = await open([{ ...row, ...upd }], (cmd) =>
+      cmd === "plugin_update" ? { status: "updated", name: "Demo", version: "0.2.0" } : undefined,
+    );
+    btn("Settings")!.click();
+    await vi.waitFor(() => expect(document.body.textContent).toContain("Version 0.1.0"));
+    expect(document.body.textContent).toContain("0.2.0 available");
+    btn("Update")!.click();
+    await vi.waitFor(() => expect(calls).toContainEqual(["plugin_update", { id: "app.outl.demo", approved: [] }]));
+  });
+
+  it("has the auto-update switch, off, wired to the backend", async () => {
+    const calls = await open([{ ...row, ...upd }], (cmd) => (cmd === "plugin_auto_update_get" ? false : undefined));
+    const box = document.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    expect(document.body.textContent).toContain("Update plugins automatically");
+    await vi.waitFor(() => expect(calls.map(([c]) => c)).toContain("plugin_auto_update_get"));
+    expect(box.checked).toBe(false);
+    box.checked = true;
+    box.dispatchEvent(new Event("change", { bubbles: true }));
+    await vi.waitFor(() => expect(calls).toContainEqual(["plugin_auto_update_set", { enabled: true }]));
   });
 
   it("marks a disabled plugin with its version", async () => {

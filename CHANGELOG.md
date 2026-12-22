@@ -12,8 +12,13 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
   `outl plugin update [id]` does the same from a terminal.
   Before, nothing compared versions and the only way to a newer one was to install again, which emptied the plugin's config.
   An update keeps the config, the stored data and whether the plugin is disabled, asks before granting a permission the old version did not have, and leaves the old version in place if anything fails.
-  Nothing updates on its own.
+  Nothing updates on its own unless you turn on automatic updates.
   The apps check when they open and once a day, only when a plugin is installed ([Update](docs/plugins.md#update)).
+- **A plugin's Settings shows its version and the update, and outl can update plugins for you if you ask.**
+  The top of a plugin's Settings says `Version 0.2.0`, and when there is a newer one, `0.2.1 available` and an **Update** button that asks you to confirm.
+  A new switch, **Update plugins automatically**, is off by default and per device (`[plugins] auto_update` in `config.toml`).
+  It is opt-in and never grants a permission: it applies only an update that asks for nothing you have not already approved, says `Todoist updated to 0.2.1`, and leaves any other on its Update button.
+  The check moved from the webview's timers into the plugin core (when the app starts or a workspace opens, then once a day, an hour after a failure), so desktop and mobile follow one schedule ([Update](docs/plugins.md#update-automatically)).
 - **A plugin that runs too long is stopped, and the others keep running.**
   A turn has a time budget: 15 s for `activate`, 120 s for a command, timer run or bootstrap, 30 s for a hook or a view.
   Every host call checks the clock, and so does the promise queue between jobs, which also stops at 100,000 jobs.

@@ -23,7 +23,7 @@ use parking_lot::Mutex;
 use serde::Serialize;
 
 use outl_plugins::settings::{self, SettingsField};
-use outl_plugins::{KeyringStore, PluginUpdate};
+use outl_plugins::{KeyringStore, Permission, PluginUpdate, UpdateOutcome};
 
 use crate::helpers::{build_page_view, parse_node_id};
 use crate::history_external::record_plugin_step;
@@ -31,6 +31,7 @@ use crate::host::{AppHost, HistoryMap};
 use crate::offload;
 use crate::plugin_dto::{PluginPageViewDto, PluginRunDto};
 use crate::plugin_service::{PluginService, SyncHooksOutcome};
+use crate::plugin_updates::PluginUpdateWatcher;
 use crate::state::PageView;
 
 /// Reply for `plugin_run`: the plugin's notifications / errors / applied
@@ -272,15 +273,61 @@ pub async fn settings_describe<S: AppHost>(
     .await
 }
 
-/// The installed plugins with a newer version this outl can run. Reads the
-/// lockfile and the registry directly, so a slow network never holds up the
-/// plugin thread. With no plugin installed it asks nothing of the network.
-pub async fn updates<S: AppHost>(state: &S) -> Result<Vec<PluginUpdate>, String> {
+/// The installed plugins with a newer version this outl can run, checked now.
+/// Reads the lockfile and the registry directly, so a slow network never holds
+/// up the plugin thread. With no plugin installed it asks nothing of the
+/// network. The list is also kept by the watcher and emitted as
+/// `plugin-updates`, so every open view hears the same answer.
+pub async fn updates<S: AppHost>(
+    state: &S,
+    watcher: &PluginUpdateWatcher,
+) -> Result<Vec<PluginUpdate>, String> {
     let root = state.storage_root()?;
+    let watcher = watcher.clone();
     offload::run("plugin_updates", move || {
-        outl_plugins::available_updates(&root).map_err(|e| e.to_string())
+        let list = outl_plugins::available_updates(&root).map_err(|e| e.to_string())?;
+        watcher.record(list.clone());
+        Ok(list)
     })
     .await
+}
+
+/// Update one plugin after the user's click. On `Updated` the watcher drops it
+/// from the list it keeps and tells the app. Blocking (it waits on the plugin
+/// thread): call it from the blocking pool.
+pub fn update_plugin(
+    plugins: &PluginService,
+    watcher: &PluginUpdateWatcher,
+    id: String,
+    approved: Vec<Permission>,
+) -> Result<UpdateOutcome, String> {
+    let outcome = plugins.update(id.clone(), approved)?;
+    if matches!(outcome, UpdateOutcome::Updated { .. }) {
+        watcher.forget(&id);
+    }
+    Ok(outcome)
+}
+
+/// Whether this device applies plugin updates on its own (`[plugins]
+/// auto_update`, off unless the user turned it on).
+pub fn auto_update_get() -> bool {
+    outl_config::load().plugins.auto_update
+}
+
+/// Save `[plugins] auto_update`. Turning it on checks again now, so an update
+/// that was waiting for the switch is applied without waiting for tomorrow.
+/// Reads the file first and writes back this one field.
+pub fn auto_update_set(watcher: &PluginUpdateWatcher, enabled: bool) -> Result<(), String> {
+    if outl_config::managed() {
+        return Err("config.toml is managed externally; set [plugins] auto_update there".into());
+    }
+    let mut cfg = outl_config::load();
+    cfg.plugins.auto_update = enabled;
+    outl_config::save(&cfg).map_err(|e| e.to_string())?;
+    if enabled {
+        watcher.recheck();
+    }
+    Ok(())
 }
 
 /// Set a plaintext config field (coerced to its schema type), then reload the

@@ -333,6 +333,14 @@ pub fn run() {
                 hlc.clone(),
                 app.handle().clone(),
             );
+            // Keeps the list of plugin updates and applies the ones the user
+            // allowed (`[plugins] auto_update`). Checks when a workspace
+            // opens (see `plugin_updates_recheck`), then once a day.
+            let plugin_updates = outl_tauri_shared::PluginUpdateWatcher::spawn(
+                storage_root.clone(),
+                plugins.clone(),
+                outl_tauri_shared::plugin_updates::app_sink(app.handle().clone()),
+            );
             // Read-later links are fetched off the drain, so a worker needs
             // a way to ask the webview to drain again when it is done.
             let read_later =
@@ -376,6 +384,7 @@ pub fn run() {
                 read_later: Some(read_later),
             });
             app.manage(plugins);
+            app.manage(plugin_updates);
             app.manage(PendingDeepLink(Mutex::new(None)));
 
             // `outl://` deep links (issue #98). iOS routes the URL to the
@@ -560,6 +569,9 @@ pub fn run() {
             plugin_registry_list,
             plugin_install_official,
             plugin_updates,
+            plugin_updates_recheck,
+            plugin_auto_update_get,
+            plugin_auto_update_set,
             plugin_update,
             plugin_set_enabled,
             plugin_uninstall,

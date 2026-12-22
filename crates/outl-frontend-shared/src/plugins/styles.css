@@ -127,3 +127,10 @@
   background: rgb(239 68 68 / 0.1);
   border-color: rgb(239 68 68 / 0.5);
 }
+
+.outl-plugin-settings__version {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}

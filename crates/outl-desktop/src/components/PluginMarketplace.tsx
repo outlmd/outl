@@ -13,7 +13,15 @@ import {
   registryUpdate,
 } from "@outl/shared/api/commands-plugins";
 import type { RegistryItem } from "@outl/shared/api/types";
-import { PluginSettings, createUpdateFlow, syncPluginUpdateCount } from "@outl/shared/plugins";
+import {
+  AutoUpdateToggle,
+  PluginSettings,
+  PluginUpdateInfo,
+  createUpdateFlow,
+  syncPluginUpdateCount,
+  updateConfirmCopy,
+} from "@outl/shared/plugins";
+import { askConfirm } from "../lib/confirm";
 import { appState, setAppState } from "../lib/store";
 import { rovingKeydown } from "../lib/keyboard-reach";
 
@@ -106,7 +114,9 @@ export function PluginMarketplace() {
     withBusy(i.id, () => pluginUninstall(i.id));
   const resume = (i: RegistryItem) =>
     withBusy(i.id, () => pluginResume(i.id));
-  const updates = createUpdateFlow(withBusy);
+  const updates = createUpdateFlow(withBusy, (req) =>
+    askConfirm({ ...updateConfirmCopy(req), confirmLabel: "Update", label: `Update ${req.name}` }),
+  );
 
   return (
     <Show when={appState.marketplaceOpen}>
@@ -130,6 +140,10 @@ export function PluginMarketplace() {
               class="ml-auto w-44 rounded border border-(--color-outl-fg)/15 bg-(--color-outl-bg) px-2 py-1 text-chrome outline-none"
             />
           </header>
+
+          <div class="border-b border-(--color-outl-fg)/10 px-5 py-2 text-chrome-secondary">
+            <AutoUpdateToggle onError={setError} />
+          </div>
 
           <Show when={error()}>
             <div class="border-b border-(--color-outl-fg)/10 bg-(--color-outl-destructive)/10 px-5 py-2 text-chrome-secondary text-(--color-outl-destructive)">
@@ -244,7 +258,14 @@ export function PluginMarketplace() {
                             type="button"
                             disabled={busyId() === i.id}
                             aria-label={`Update to ${u().version}, ${i.name}`}
-                            onClick={() => void updates.start(i.id)}
+                            onClick={() =>
+                              void updates.start({
+                                id: i.id,
+                                name: i.name,
+                                from: i.installed_version ?? "",
+                                to: u().version,
+                              })
+                            }
                             class="rounded bg-(--color-outl-accent) px-2 py-1 text-chrome-secondary font-medium text-(--color-outl-accent-fg) hover:opacity-90 disabled:opacity-50"
                           >
                             {updates.updating() === i.id ? "updating…" : `Update to ${u().version}`}
@@ -289,6 +310,13 @@ export function PluginMarketplace() {
                 </div>
                 <Show when={i.installed && settingsFor() === i.id}>
                   <div class="border-t border-(--color-outl-fg)/10 bg-(--color-outl-bg)/40 px-5 py-4">
+                    <PluginUpdateInfo
+                      pluginId={i.id}
+                      installed={i.installed_version}
+                      busy={busyId() !== null}
+                      updating={updates.updating() === i.id}
+                      onUpdate={(req) => void updates.start(req)}
+                    />
                     <PluginSettings pluginId={i.id} />
                   </div>
                 </Show>

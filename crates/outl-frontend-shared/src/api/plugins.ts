@@ -196,6 +196,11 @@ export interface PluginUpdate {
   name: string;
   installed: string;
   latest: string;
+  /**
+   * Permissions the latest version declares that the installed entry never
+   * approved. Empty means an automatic update may apply it.
+   */
+  new_permissions: string[];
 }
 
 /**

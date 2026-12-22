@@ -32,7 +32,7 @@ The full row-by-row table is [Client parity](client-parity.md), which is generat
 | Calendar to jump to a day | Month grid shows days; jump with `g [`/`g ]` or `Ctrl+P` | Yes | Yes |
 | Mermaid diagrams | Shown as source | Rendered | Rendered |
 | See how pages link together (graph view) | Not yet; use `[[backlinks]]` or the desktop | Yes, global or around one page ([Graph view](desktop-graph-view.md)) | Not yet; a page's backlinks show what links to it |
-| Browse, install and update plugins | `outl plugin install <id>`, `outl plugin update` | Marketplace | Marketplace |
+| Browse, install and update plugins | `outl plugin install <id>`, `outl plugin update` | Marketplace: confirm each update, optional auto-update | Marketplace: confirm each update, optional auto-update |
 | Inline formatting (bold, italic, link) | Type the markers yourself | Chords | Toolbar buttons (bold, italic, code) |
 | Automatic backups | Yes | Yes | No; a computer that syncs the workspace snapshots it |
 | Reminder banner with Snooze and Done buttons | List with `g n` | List with `Cmd/Ctrl+Shift+R` | Buttons on the notification |

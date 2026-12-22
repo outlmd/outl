@@ -186,10 +186,33 @@ mod net {
                 name: "Sync".into(),
                 installed: "0.1.0".into(),
                 latest: "0.2.0".into(),
+                new_permissions: vec![],
             }]
         );
         assert!(list("0.1.0", "").is_empty());
         assert!(list("0.2.0", r#", "api": "^99.0""#).is_empty());
+    }
+
+    #[test]
+    fn an_update_lists_the_permissions_the_user_never_approved() {
+        let ws = workspace();
+        let new_for = |extra: &str| {
+            let base = serve(&[("/registry.json", index("0.2.0", extra))]);
+            let list = available_updates_at(ws.path(), &format!("{base}/registry.json")).unwrap();
+            list[0].new_permissions.clone()
+        };
+        // Approved at install: `read-page`. Nothing declared, or only that: nothing new.
+        assert!(new_for("").is_empty());
+        assert!(new_for(r#", "permissions": ["read-page"]"#).is_empty());
+        assert_eq!(
+            new_for(r#", "permissions": ["read-page", "write-page", "network:api.x.com"]"#),
+            vec!["write-page", "network:api.x.com"]
+        );
+        // A permission this outl cannot read is never taken as approved.
+        assert_eq!(
+            new_for(r#", "permissions": ["teleport"]"#),
+            vec!["teleport"]
+        );
     }
 
     #[test]
