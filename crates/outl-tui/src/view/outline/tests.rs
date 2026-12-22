@@ -381,3 +381,37 @@ fn an_insert_selection_is_painted_with_the_selection_token() {
         .collect();
     assert_eq!(selected, "docs");
 }
+
+/// #759: the render path (not just the helper) must paint a `==…==`
+/// that crosses a manual line break, on both rows and without markers.
+#[test]
+fn pretty_multiline_highlight_paints_both_rows() {
+    let (app, _dir) = test_app();
+    let mode = RenderMode::Pretty {
+        text: "==one\ntwo==".into(),
+    };
+    let out = render_block_lines(&app, mode, 0);
+    let all: String = out.iter().map(line_text).collect::<Vec<_>>().join("|");
+    assert!(!all.contains("=="), "markers leaked: {all}");
+    for word in ["one", "two"] {
+        let styled = out
+            .iter()
+            .flat_map(|l| l.spans.iter())
+            .any(|s| s.content.contains(word) && s.style == app.theme.highlight);
+        assert!(styled, "`{word}` lost the highlight style: {all}");
+    }
+}
+
+/// #759: a cursor-bearing row shows the source verbatim, `==` included.
+#[test]
+fn editing_multiline_highlight_keeps_source_verbatim() {
+    let (app, _dir) = test_app();
+    let mode = RenderMode::Editing {
+        text: "==one\ntwo==".into(),
+        cursor_char: 0,
+        selection: None,
+    };
+    let out = render_block_lines(&app, mode, 0);
+    let all: String = out.iter().map(line_text).collect::<Vec<_>>().join("|");
+    assert!(all.contains("==one") && all.contains("two=="), "{all}");
+}

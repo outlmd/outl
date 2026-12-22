@@ -72,18 +72,18 @@ pub(crate) fn try_strike(s: &str) -> Option<(InlineTok<'_>, usize)> {
 }
 
 /// `==highlight==` — the on-disk form of Roam's `^^highlight^^` after
-/// import. Unlike [`try_strike`], the inner span may not begin or end
-/// with a space: `^^…^^` always wraps text tightly, and the extra rule
-/// keeps a stray comparison operator (`count == total == 0`) from being
-/// swallowed as a highlight.
+/// import. Unlike [`try_strike`], the inner span may cross manual line
+/// breaks (`\n`) but may not begin or end with whitespace: `^^…^^`
+/// always wraps text tightly, and the extra rule keeps a stray
+/// comparison operator (`count == total == 0`) from being swallowed as
+/// a highlight.
 pub(crate) fn try_highlight(s: &str) -> Option<(InlineTok<'_>, usize)> {
     let rest = s.strip_prefix("==")?;
     let close = rest.find("==")?;
     let inner_str = &rest[..close];
     if inner_str.is_empty()
-        || inner_str.contains('\n')
-        || inner_str.starts_with(' ')
-        || inner_str.ends_with(' ')
+        || inner_str.starts_with(char::is_whitespace)
+        || inner_str.ends_with(char::is_whitespace)
     {
         return None;
     }
