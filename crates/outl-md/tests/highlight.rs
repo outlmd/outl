@@ -58,11 +58,59 @@ fn empty_highlight_stays_plain() {
 }
 
 #[test]
-fn newline_inside_is_not_a_highlight() {
+fn multiline_highlight_tokenizes() {
     let toks = tokenize("==line one\nline two==");
-    assert!(!toks
+    assert_eq!(
+        toks,
+        vec![InlineTok::Highlight {
+            inner: vec![InlineTok::Plain("line one\nline two")]
+        }]
+    );
+}
+
+#[test]
+fn multiline_highlight_round_trips_to_source() {
+    let src = "a ==one\ntwo== b";
+    assert_eq!(inline_to_source(&tokenize(src)), src);
+}
+
+#[test]
+fn multiline_highlight_nests_ref_and_bold() {
+    let toks = tokenize("==see [[page]]\nand **bold**==");
+    let inner = toks
         .iter()
-        .any(|t| matches!(t, InlineTok::Highlight { .. })));
+        .find_map(|t| match t {
+            InlineTok::Highlight { inner } => Some(inner),
+            _ => None,
+        })
+        .expect("one highlight");
+    assert!(inner.iter().any(|t| matches!(t, InlineTok::PageRef { .. })));
+    assert!(inner.iter().any(|t| matches!(t, InlineTok::Bold { .. })));
+}
+
+#[test]
+fn leading_or_trailing_whitespace_is_not_a_highlight() {
+    for src in ["==\nx==", "==x\n==", "==\tx==", "count ==\ntotal == 0"] {
+        let toks = tokenize(src);
+        assert!(
+            !toks
+                .iter()
+                .any(|t| matches!(t, InlineTok::Highlight { .. })),
+            "{src:?} must stay plain, got {toks:?}"
+        );
+    }
+}
+
+#[test]
+fn multiline_highlight_plain_text() {
+    assert_eq!(outl_md::plain_text("==a\nb=="), "a b");
+}
+
+#[test]
+fn multiline_highlight_tokenize_owned() {
+    let toks = outl_md::tokenize_owned("==a\nb==");
+    assert_eq!(toks.len(), 1);
+    assert!(format!("{toks:?}").contains("a\\nb"), "{toks:?}");
 }
 
 #[test]

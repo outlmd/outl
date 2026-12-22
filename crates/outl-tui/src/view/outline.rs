@@ -8,6 +8,7 @@ use crate::view::edit_line::{emit_raw_row, row_selection, CursorStyle};
 use crate::view::embed::emit_block_embed;
 use crate::view::find_highlight::{block_counts, highlight_row};
 use crate::view::inline::{render_markdown_inline, render_pretty_block_text};
+use crate::view::multiline_inline::render_whole_block;
 use crate::view::wrap::push_wrapped;
 use outl_md::parse::{OutlineNode, ParsedPage};
 use outl_md::view::{block_to_rows, BlockRowKind};
@@ -363,7 +364,8 @@ pub(crate) fn emit_block_lines(
     // TODO/DONE checkbox decoration only fits on single-line bullets
     // (multi-line ones would have the icon floating above body text).
     let single_line_pretty = pretty && rows.len() == 1;
-
+    let (th, ix, ic) = (&app.theme, &app.index, &app.icons);
+    let whole_block_rows = render_whole_block(pretty, text, &rows, th, ix, ic);
     let mut row_start = 0usize;
     let last_row = rows.len().saturating_sub(1);
     for (i, row) in rows.iter().enumerate() {
@@ -460,9 +462,14 @@ pub(crate) fn emit_block_lines(
                         row.text, &app.theme, &app.index, &app.icons,
                     ));
                 }
-                _ => content.extend(render_markdown_inline(
-                    row.text, &app.theme, &app.index, &app.icons,
-                )),
+                _ => content.extend(
+                    whole_block_rows
+                        .as_ref()
+                        .and_then(|r| r.get(i).cloned())
+                        .unwrap_or_else(|| {
+                            render_markdown_inline(row.text, &app.theme, &app.index, &app.icons)
+                        }),
+                ),
             }
         }
 

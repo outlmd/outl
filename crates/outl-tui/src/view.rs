@@ -36,6 +36,7 @@ mod find_highlight;
 mod follow_cursor_tests;
 mod inline;
 mod journal_label;
+mod multiline_inline;
 mod namespace;
 pub(crate) mod outline;
 pub(crate) mod overlays;

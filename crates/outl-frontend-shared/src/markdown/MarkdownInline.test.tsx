@@ -328,3 +328,17 @@ describe("thematic break", () => {
     expect(host.querySelector("hr")).toBeNull();
   });
 });
+
+describe("MarkdownInline — highlight (issue #759)", () => {
+  it("renders a highlight that crosses a manual line break in one <mark>", async () => {
+    const { host } = mount([
+      { kind: "plain", value: "a " },
+      { kind: "highlight", inner: [{ kind: "plain", value: "one\ntwo" }] },
+    ]);
+    await tick();
+    const marks = host.querySelectorAll("mark");
+    expect(marks.length).toBe(1);
+    expect(marks[0].textContent).toBe("one\ntwo");
+    expect(host.textContent).not.toContain("==");
+  });
+});
