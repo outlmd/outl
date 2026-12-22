@@ -448,7 +448,25 @@ Full syntax, defaults, quiet hours, and which clients deliver: [Reminders](remin
 | `:shortcode:` | GitHub gemoji shortcode — renders as the unicode glyph (`:tada:` → 🎉) |
 | `{{query: ...}}` | Inline query token (legacy — parsed as opaque; use ` ```query ` code blocks instead, see [Query code blocks](#query-code-blocks) below) |
 | `**bold**` / `__bold__`, `*italic*` / `_italic_`, `~~strike~~`, `` `code` `` | Standard CommonMark (underscore emphasis rules apply — see below) |
-| `==highlight==` | Highlight — renders the inner text marked (the on-disk form of Roam's `^^highlight^^` after import). The inner span may not begin or end with a space, so a spaced comparison (`a == b`) stays plain text |
+| `==highlight==` | Highlight — renders the inner text marked (the on-disk form of Roam's `^^highlight^^` after import). See [Highlight across lines](#highlight-across-lines) |
+
+#### Highlight across lines
+
+Type `==Review`, insert a [manual line break](#multi-line-block-text-continuation-lines) without starting a new bullet, then type `before Friday==`.
+The Markdown looks like this:
+
+```md
+- ==Review
+  before Friday==
+```
+
+| Client | What you see |
+|--------|--------------|
+| Desktop and mobile | Both lines render as one highlight. |
+| TUI | Both lines are highlighted in pretty mode. The row you edit shows the `==` markers without highlight colour. |
+
+If the text stays plain, check that both markers are in the same block and that no whitespace touches the inside of either marker.
+That rule keeps comparisons like `a == b` plain.
 
 #### Typed URLs
 

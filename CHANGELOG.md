@@ -145,6 +145,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Fixed
 
+- `==highlight==` now covers both sides of a manual line break in the same block, so you no longer need to mark each line separately ([example](docs/markdown-format.md#highlight-across-lines)).
 - A plugin whose `toString` called the host while a host call was reading its argument could panic the plugin thread.
 - A timer `every` of more than 7 days is refused when the manifest loads. `9223372036854775807s` overflowed `Instant + Duration` and panicked at every launch.
 - The plugin thread now has a 16 MiB stack, so a deep `JSON.stringify` in a plugin no longer overflows it and aborts the app.
