@@ -131,6 +131,48 @@ outl -w ~/notes page merge old-name new-name --confirm
 Read both pages with `page get` first: there is no `--dry-run`.
 Details and limits: [cli.md → Merging pages](cli.md#merging-pages).
 
+## Link the places that name a page without linking it
+
+```bash
+outl -w ~/notes backlinks page data --unlinked
+```
+
+```text
+unlinked → data
+  [notes] raw DATA here
+```
+
+Each row is a block on another page that writes the page's title, or one of its aliases, as plain text.
+To turn one into a link you need its block id, which only the JSON reply carries:
+
+```bash
+outl -w ~/notes backlinks page data --unlinked --json |
+  jq -r '.data.unlinked[] | "\(.block_id)  \(.block_text)"'
+outl -w ~/notes backlinks page data --link <block-id>
+```
+
+`--link` rewrites the first mention in that block to `[[data]]` and prints the new text.
+Once a block links the page it leaves the list, even if it names the page again further on.
+
+What counts as a mention:
+
+- Case is ignored, and only whole words match: `database` does not mention `data`.
+- Titles and aliases shorter than three characters never match.
+- Code, URLs, existing links and tags, and path segments such as `data/raw` are skipped.
+
+To stop listing them for a page whose name is an everyday word:
+
+```bash
+outl -w ~/notes page prop set data unlinked-references=false
+```
+
+When `--link` refuses:
+
+- `INVALID_ARG`, `no unlinked mention of ...`: the block does not name the page, already links it, or sits on the page itself.
+- `PAGE_MARKDOWN_AHEAD_OF_LOG`: the block's page has edits outl has not recorded, and nothing was written. Run the command the message names, then try again.
+
+Which clients have this: [Unlinked references](client-backlinks.md#unlinked-references-issue-304).
+
 ## Attach a file
 
 ```bash

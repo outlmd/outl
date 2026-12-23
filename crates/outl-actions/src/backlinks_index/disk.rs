@@ -19,6 +19,7 @@ use crate::journal::page_md_path;
 use crate::outline::{read_page_outline, OutlineNode};
 use crate::outline_subtree::{clone_capped, SUBTREE_MAX_DEPTH};
 use crate::page::PageMeta;
+use crate::unlinked::BlockRecord;
 
 /// Build the inverted index by reading each page's `.md` from disk,
 /// **without touching the `Workspace`**.
@@ -36,11 +37,18 @@ use crate::page::PageMeta;
 /// only page roots, not block text); pass it in so this function needs
 /// no `Workspace` at all and stays `Send` for a worker thread.
 pub fn build_backlink_index_from_disk(metas: &[PageMeta], root: &Path) -> BacklinkIndex {
+    build_into(metas, root, BacklinkIndex::default())
+}
+
+/// [`build_backlink_index_from_disk`] into `index`, which says what to
+/// collect.
+pub(super) fn build_into(
+    metas: &[PageMeta],
+    root: &Path,
+    mut index: BacklinkIndex,
+) -> BacklinkIndex {
     let started = std::time::Instant::now();
-    let mut index = BacklinkIndex {
-        claims: Arc::new(PageClaims::from_metas(metas)),
-        ..BacklinkIndex::default()
-    };
+    index.claims = Arc::new(PageClaims::from_metas(metas));
     for meta in metas {
         let outline = match read_page_outline(root, meta) {
             Ok(o) => o,
@@ -57,6 +65,7 @@ pub fn build_backlink_index_from_disk(metas: &[PageMeta], root: &Path) -> Backli
         let source_path = page_md_path(root, meta);
         let mut path: Vec<usize> = Vec::new();
         let mut ancestors: Vec<CrumbFrame<'_>> = Vec::new();
+        let mut blocks = index.unlinked.is_some().then(Vec::new);
         walk_parsed(
             &outline.nodes,
             meta,
@@ -64,7 +73,11 @@ pub fn build_backlink_index_from_disk(metas: &[PageMeta], root: &Path) -> Backli
             &mut path,
             &mut ancestors,
             &mut index,
+            &mut blocks,
         );
+        if let (Some(unlinked), Some(blocks)) = (index.unlinked.as_mut(), blocks) {
+            unlinked.insert_page(meta, source_path, blocks);
+        }
     }
     tracing::debug!(
         pages = metas.len(),
@@ -86,10 +99,21 @@ pub(super) fn walk_parsed<'a>(
     path: &mut Vec<usize>,
     ancestors: &mut Vec<CrumbFrame<'a>>,
     index: &mut BacklinkIndex,
+    blocks: &mut Option<Vec<BlockRecord>>,
 ) {
     for (idx, node) in nodes.iter().enumerate() {
         path.push(idx);
         let keys = mentions_of(&node.text, &node.properties);
+        if let Some(blocks) = blocks.as_mut() {
+            blocks.push(BlockRecord {
+                id: node.id.clone(),
+                body: node.text.clone(),
+                todo: node.todo,
+                collapsed: node.collapsed,
+                properties: node.properties.clone(),
+                path: path.clone(),
+            });
+        }
         if !keys.is_empty() {
             index.insert(
                 backlink_from_parsed(node, meta, source_path, path, ancestors),
@@ -98,7 +122,15 @@ pub(super) fn walk_parsed<'a>(
             );
         }
         ancestors.push(CrumbFrame::Parsed(node));
-        walk_parsed(&node.children, meta, source_path, path, ancestors, index);
+        walk_parsed(
+            &node.children,
+            meta,
+            source_path,
+            path,
+            ancestors,
+            index,
+            blocks,
+        );
         ancestors.pop();
         path.pop();
     }

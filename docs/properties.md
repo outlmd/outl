@@ -30,6 +30,7 @@ The syntax rules (what ends the page header, empty values, the alphabetical orde
 | `icon` | page | one emoji or a short string | The glyph shown beside the page in lists and the sidebar. Also set with `outl page update --icon` |
 | `pinned` | page | `true`, `yes`, `1` or `on` | Pins the page to the sidebar (TUI: `/pin` or `g P`). Journals cannot be pinned. Any other value, or no key, means not pinned |
 | `tags` | page | text | Plain page metadata. `outl export hugo` carries it into the front matter, and a page merge unions it |
+| `unlinked-references` | page | `false` | Empties the page's [unlinked references](client-backlinks.md#unlinked-references-issue-304) list. Any other value, or no key, keeps it |
 | `template` | page | the template's name | Makes the page a [template](templates.md). The value is what you type after `/template` |
 | `params` | page | comma-separated names | The parameters a callable template accepts. See [Callable templates](templates.md#type-2-callable-templates) |
 | `from-template` | block | template slug | Written by outl on the root of a stamped template, so the template page can list where it was used. Do not edit it by hand |

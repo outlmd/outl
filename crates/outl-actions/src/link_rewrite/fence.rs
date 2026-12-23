@@ -28,7 +28,7 @@ fn closes(line: &str, fence_char: char) -> bool {
 /// The slices of `text` that sit outside every fenced block, in order.
 /// The fence lines themselves are excluded. Each slice borrows from
 /// `text`, so byte offsets into it stay computable by pointer.
-pub(super) fn prose_segments(text: &str) -> Vec<&str> {
+pub(crate) fn prose_segments(text: &str) -> Vec<&str> {
     let mut out = Vec::new();
     let mut fence: Option<char> = None;
     let mut run_start: Option<usize> = Some(0);

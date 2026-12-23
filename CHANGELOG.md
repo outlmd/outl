@@ -7,6 +7,10 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Added
 
+- **Find the places that name a page without linking it, and link them, from the command line.**
+  `outl backlinks page <slug> --unlinked` lists the blocks on other pages that write the page's title or an alias as plain text, and `--link <block-id>` turns one into a `[[link]]`.
+  Set `unlinked-references:: false` on a page to empty its list.
+  The TUI, desktop, mobile and MCP do not show the list yet ([how to](docs/cli-recipes.md#link-the-places-that-name-a-page-without-linking-it), [#304](https://github.com/outlmd/outl/issues/304)).
 - **Import your Evernote notes.**
   `outl import evernote <file-or-folder> <dst>` reads `.enex` exports, and `auto` detects them.
   Notebooks, stacks, tags, checklists, tables and attachments come across, and links between notes become `[[Page]]` when the title is unique ([details](docs/import.md#evernote-exports-evernote)).

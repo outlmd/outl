@@ -461,8 +461,15 @@ Per-client reach is recorded as `Capability::Trash` in [docs/client-parity.md](c
 | CLI                                | MCP tool              |
 |------------------------------------|-----------------------|
 | `outl backlinks page <slug> [--json]`             | `outl_backlinks`   |
+| `outl backlinks page <slug> --unlinked [--json]`  | none               |
+| `outl backlinks page <slug> --link <block-id> [--json]` | none         |
 | `outl backlinks block <id> [--json]`              | `outl_block_refs`  |
 | `outl backlinks embed <id\|blk-handle> [--json]`  | `outl_block_embed` |
+
+`--unlinked` lists the blocks that name the page in plain text, under `data.unlinked`; each row has the shape of a backlink plus `matched`, the mention as written.
+`--link` turns the first such mention in one block into a `[[link]]` and returns `id`, `page`, `source_page` and the new `text`.
+The two flags cannot be combined.
+What counts as a mention, and a worked example: [CLI recipes](cli-recipes.md#link-the-places-that-name-a-page-without-linking-it).
 
 `block embed` resolves `!((blk-XXX))` recursively, returning the source block plus children — the same expansion the TUI does inline.
 

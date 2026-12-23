@@ -37,10 +37,14 @@ use tracing::warn;
 
 mod disk;
 mod graph;
+mod unlinked;
 
 pub use disk::build_backlink_index_from_disk;
 use disk::walk_parsed;
 pub(crate) use disk::{backlink_from_parsed, capped_subtree};
+pub use unlinked::{
+    build_backlink_index_from_disk_with_unlinked, build_backlink_index_with_unlinked,
+};
 
 use crate::alias_conflicts::PageClaims;
 use crate::backlinks::Backlink;
@@ -52,6 +56,7 @@ use crate::outline::{project_outline_node_shallow, read_page_outline, ChildrenIn
 use crate::page::{page_meta, PageMeta};
 use crate::todo::split_todo;
 use crate::tree::PropertiesByNode;
+use crate::unlinked::{BlockRecord, UnlinkedIndex};
 
 /// [`BacklinkIndex::for_page_split`]'s two sets.
 ///
@@ -109,6 +114,8 @@ pub struct BacklinkIndex {
     by_key: HashMap<TargetKey, HashSet<String>>,
     by_page: HashMap<String, HashSet<String>>,
     claims: Arc<PageClaims>,
+    /// `Some` only for the `_with_unlinked` builders.
+    pub(crate) unlinked: Option<UnlinkedIndex>,
 }
 
 impl BacklinkIndex {
@@ -239,16 +246,18 @@ impl BacklinkIndex {
         // elsewhere is shadowed or freed by that.
         Arc::make_mut(&mut self.claims).add_page(meta);
         self.remove_page(&meta.slug);
+        let source_path = page_md_path(root, meta);
         let outline = match read_page_outline(root, meta) {
             Ok(o) => o,
             Err(e) => {
                 warn!("backlink reindex: skipping page `{}`: {e}", meta.slug);
+                self.rescan_unlinked(meta, &source_path, Vec::new());
                 return;
             }
         };
-        let source_path = page_md_path(root, meta);
         let mut path: Vec<usize> = Vec::new();
         let mut ancestors: Vec<CrumbFrame<'_>> = Vec::new();
+        let mut blocks = self.unlinked.is_some().then(Vec::new);
         walk_parsed(
             &outline.nodes,
             meta,
@@ -256,7 +265,9 @@ impl BacklinkIndex {
             &mut path,
             &mut ancestors,
             self,
+            &mut blocks,
         );
+        self.rescan_unlinked(meta, &source_path, blocks.unwrap_or_default());
     }
 
     /// Gather the backlinks hit by any of `keys`, deduped by block and
@@ -340,8 +351,16 @@ impl BacklinkIndex {
 /// walk. This is the `O(blocks)` pass — run it on a background thread
 /// and hand the finished index to the UI (see the module doc).
 pub fn build_backlink_index(workspace: &Workspace, root: &Path) -> BacklinkIndex {
+    build_from_workspace(workspace, root, BacklinkIndex::default())
+}
+
+/// [`build_backlink_index`] into `index`, which says what to collect.
+fn build_from_workspace(
+    workspace: &Workspace,
+    root: &Path,
+    mut index: BacklinkIndex,
+) -> BacklinkIndex {
     let children = build_children_index(workspace);
-    let mut index = BacklinkIndex::default();
     let Some(pages) = children.get(&NodeId::root()) else {
         return index;
     };
@@ -361,6 +380,7 @@ pub fn build_backlink_index(workspace: &Workspace, root: &Path) -> BacklinkIndex
         let source_path = page_md_path(root, meta);
         let mut path: Vec<usize> = Vec::new();
         let mut ancestors: Vec<CrumbFrame<'_>> = Vec::new();
+        let mut blocks = index.unlinked.is_some().then(Vec::new);
         walk_page(
             workspace,
             page_id,
@@ -371,7 +391,11 @@ pub fn build_backlink_index(workspace: &Workspace, root: &Path) -> BacklinkIndex
             &children,
             &properties,
             &mut index,
+            &mut blocks,
         );
+        if let (Some(unlinked), Some(blocks)) = (index.unlinked.as_mut(), blocks) {
+            unlinked.insert_page(meta, source_path, blocks);
+        }
     }
     index
 }
@@ -390,6 +414,7 @@ fn walk_page(
     children: &ChildrenIndex,
     properties: &PropertiesByNode,
     index: &mut BacklinkIndex,
+    blocks: &mut Option<Vec<BlockRecord>>,
 ) {
     let Some(kids) = children.get(&parent) else {
         return;
@@ -400,6 +425,16 @@ fn walk_page(
         let (todo, body) = split_todo(&text);
         let props = properties.get(&child_id).map_or(&[][..], Vec::as_slice);
         let keys = mentions_of(&text, props);
+        if let Some(blocks) = blocks.as_mut() {
+            blocks.push(BlockRecord {
+                id: child_id.to_string(),
+                body: body.to_string(),
+                todo,
+                collapsed: workspace.tree().is_collapsed(child_id),
+                properties: props.to_vec(),
+                path: path.clone(),
+            });
+        }
         if !keys.is_empty() {
             // Shallow leaf only — never materialize the subtree here.
             // Descending every referencing block's children (tokenize +
@@ -436,6 +471,7 @@ fn walk_page(
             children,
             properties,
             index,
+            blocks,
         );
         ancestors.pop();
         path.pop();

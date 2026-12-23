@@ -74,7 +74,7 @@ impl PageClaims {
     }
 
     /// Forget every name registered by the page with `slug`.
-    fn remove_page(&mut self, slug: &str) {
+    pub(crate) fn remove_page(&mut self, slug: &str) {
         let Some(names) = self.by_page.remove(slug) else {
             return;
         };

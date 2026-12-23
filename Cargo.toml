@@ -57,6 +57,9 @@ outl-tui = { path = "crates/outl-tui", version = "0.14.0" }
 # Readability extraction for the plugin read-later capture (host side, pure Rust).
 dom_smoothie = "0.20"
 
+# Unlinked references: one automaton over every page title and alias.
+aho-corasick = "1.1"
+
 # IDs and time
 ulid = { version = "3", features = ["serde"] }
 

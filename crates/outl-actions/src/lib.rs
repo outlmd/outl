@@ -121,6 +121,7 @@ pub mod timeline;
 pub mod todo;
 pub mod trash;
 pub mod tree;
+pub mod unlinked;
 pub mod view_prefs;
 
 pub use activity::{device_activity, ActorActivity, DeviceActivity};
@@ -134,7 +135,9 @@ pub use backlinks_filter::{
     BacklinkFilterClause, BacklinkFilterError, BacklinkFilterFacet, FilterScope, HitMentions,
 };
 pub use backlinks_index::{
-    build_backlink_index, build_backlink_index_from_disk, BacklinkIndex, SplitBacklinks,
+    build_backlink_index, build_backlink_index_from_disk,
+    build_backlink_index_from_disk_with_unlinked, build_backlink_index_with_unlinked,
+    BacklinkIndex, SplitBacklinks,
 };
 pub use backlinks_sort::sort_backlinks;
 pub use backlinks_write::CrossPageWrite;
@@ -228,5 +231,8 @@ pub use todo::{
 pub use tree::{
     ancestors_below_page, children_of, enclosing_page_id, is_live, is_trashed, page_slug_of,
     position_after, position_for_new_last_child, walk_subtree,
+};
+pub use unlinked::{
+    link_unlinked_mention, rewrite_unlinked_mention, UnlinkedRef, UNLINKED_REFERENCES_KEY,
 };
 pub use view_prefs::{FilterWrite, FoldSection, SectionFolds};

@@ -278,6 +278,21 @@ Every sentence and verdict is in the generated [`client-parity.md`](client-parit
 The sentences are the catalog's (`capability_support/why.rs`), never a client's.
 The popover, the chips and the keyboard reach are in [desktop-ux.md](desktop-ux.md#backlinks-fold-and-filter).
 
+## Unlinked references (issue #304)
+
+An unlinked reference is a block that names a page, by title or alias, without `[[ ]]` or `#`.
+It is not a backlink, so it never shows under "Linked from".
+
+| Client | Verdict |
+|---|---|
+| CLI | Works: `outl backlinks page <slug> --unlinked` lists them, `--link <block-id>` links one ([recipe](cli-recipes.md#link-the-places-that-name-a-page-without-linking-it)) |
+| TUI | Not available yet: the panel lists linked references only. Use the CLI ([#304](https://github.com/outlmd/outl/issues/304)) |
+| Desktop | Not available yet: the panel lists linked references only. Use the CLI ([#304](https://github.com/outlmd/outl/issues/304)) |
+| Mobile | Not available yet, and a phone has no `outl` binary. Use the CLI on a computer that syncs the workspace ([#304](https://github.com/outlmd/outl/issues/304)) |
+| MCP | Not available yet: `outl_backlinks` returns linked references only ([#304](https://github.com/outlmd/outl/issues/304)) |
+
+A link made with the CLI is an ordinary block edit, so it syncs and shows as a backlink on every client.
+
 ## Backlink breadcrumbs
 
 When a citing block sits nested inside an outline (not at the page's root level), the "Linked from" panel shows the chain of parent blocks as a dimmed breadcrumb directly above the citing block, root-first — e.g. `Planejamento Q3 › Objetivos`.

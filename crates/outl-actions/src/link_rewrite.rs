@@ -118,7 +118,7 @@ use crate::page::{find_by_slug, set_property, PageMeta, SLUG_KEY};
 use crate::person::PERSON_TYPE;
 use crate::tree::{page_slug_of, walk_subtree};
 
-mod fence;
+pub(crate) mod fence;
 mod props;
 
 #[cfg(test)]
@@ -307,7 +307,7 @@ fn plan_edits(
 
 /// The page the navigation ladder's slug rungs land on for `name`:
 /// literal slug first, then the slugified form.
-fn slug_ladder_hit(workspace: &Workspace, name: &str) -> Option<NodeId> {
+pub(crate) fn slug_ladder_hit(workspace: &Workspace, name: &str) -> Option<NodeId> {
     find_by_slug(workspace, name).or_else(|| {
         let normalised = slugify(name);
         (normalised != name)
@@ -411,7 +411,7 @@ fn collect(toks: &[InlineTok<'_>], ctx: &mut Ctx<'_>) {
 
 /// Byte offset of `slice` inside `ctx.text`. Every token borrows from the
 /// text it was cut out of, so the pointers are comparable.
-fn offset_in(text: &str, slice: &str) -> usize {
+pub(crate) fn offset_in(text: &str, slice: &str) -> usize {
     slice.as_ptr() as usize - text.as_ptr() as usize
 }
 
@@ -424,7 +424,7 @@ fn offset_in(text: &str, slice: &str) -> usize {
 /// derived by *subtracting* the opener — three bytes for an embed, not two
 /// — and an off-by-one there eats the character in front of the mention.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum RefForm {
+pub(crate) enum RefForm {
     /// `[[Name]]` — a page reference.
     Link,
     /// `![[Name]]` — a page embed (issue #190). Still a page reference, so
@@ -529,7 +529,7 @@ fn note_namespace_child(bare: &str, written: &str, ctx: &mut Ctx<'_>) {
 /// spelling has another owner), so a title the plain ref could carry
 /// verbatim falls through to the slug — where `.` folds to `-` and
 /// `![[photo-png]]` reads back as the embed it is.
-fn spell_ref(to: &PageNames, at: bool, form: RefForm) -> Option<String> {
+pub(crate) fn spell_ref(to: &PageNames, at: bool, form: RefForm) -> Option<String> {
     let person = at && to.person;
     [&to.title, &to.slug].into_iter().find_map(|name| {
         let inner = if person {
