@@ -338,6 +338,8 @@ pub fn run() {
             create_block,
             edit_block,
             edit_backlink_block,
+            page_unlinked_references,
+            link_unlinked_reference,
             // Cross-page: the same gestures aimed at a backlink row's own page,
             // a stale id refused instead of re-targeted (`commands/backlink_edit.rs`).
             backlink_row_op,

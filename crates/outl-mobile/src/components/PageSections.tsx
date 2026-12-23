@@ -6,6 +6,7 @@ import { lateSectionVisible } from "@outl/shared/outline";
 import { FirstRunTips } from "@outl/shared/polish";
 
 import { BacklinksSection } from "./BacklinksSection";
+import { UnlinkedReferencesSection } from "./UnlinkedReferencesSection";
 import type { BacklinkCommit } from "./BacklinksSection.row-ops";
 
 export interface PageSectionsProps {
@@ -19,8 +20,8 @@ export interface PageSectionsProps {
    * leaving the **previous** page's rows under the new page.
    */
   backlinks: PageBacklinks | undefined;
-  /** Kind of the open page — decides whether an empty backlinks box shows. */
-  pageKind: PageMeta["kind"] | undefined;
+  /** The open page. Its kind decides whether an empty backlinks box shows. */
+  page: PageMeta | undefined;
   /** Flip newest ⇄ oldest; the host persists it and swaps the reply in. */
   onToggleOrder: () => void;
   /** Remove one filter clause (the ×); the host writes and swaps the reply in. */
@@ -58,10 +59,12 @@ export interface PageSectionsProps {
  * Everything that renders **below** the outline, in order — the mobile
  * twin of the desktop's `PageSections`.
  *
- * Two sections that look alike and answer different questions, which
+ * Sections that look alike and answer different questions, which
  * is why they sit together here rather than one inside the other:
  *
  * - **Backlinks** — blocks that point *at* this page.
+ * - **Unlinked references** — blocks naming this page in plain text.
+ *   Collapsed on every page; nothing is scanned until expanded.
  * - **Nested pages** — pages that live *under* this one's namespace
  *   (`os` → `os/linux`, issue #275).
  *
@@ -103,7 +106,7 @@ export function PageSections(props: PageSectionsProps): JSX.Element {
           count: props.backlinks?.backlinks_total ?? props.backlinks?.backlinks.length ?? 0,
           // A regular page keeps the discoverability box once the scan
           // says zero; a journal does not.
-          keepWhenEmpty: props.pageKind === "page",
+          keepWhenEmpty: props.page?.kind === "page",
         })}
       >
         <BacklinksSection
@@ -125,6 +128,16 @@ export function PageSections(props: PageSectionsProps): JSX.Element {
           }}
         />
       </Show>
+
+      <UnlinkedReferencesSection
+        page={props.page}
+        onEditCommitted={props.onEditCommitted}
+        onOpenPage={props.onOpenPage}
+        onRefClick={props.onRefClick}
+        onTagClick={props.onTagClick}
+        onLinkClick={props.onLinkClick}
+        onJumpToCrumb={props.onJumpToCrumb}
+      />
 
       <NestedPages
         class="px-5 pt-4"

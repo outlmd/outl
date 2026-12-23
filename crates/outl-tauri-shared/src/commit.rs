@@ -293,7 +293,7 @@ pub(crate) fn discard_slot<T: Send + 'static>(slot: &Mutex<Option<T>>) {
 ///
 /// Lock order is [`invalidate_backlink_index`]'s: the index lock is
 /// taken *inside* whatever holds the workspace, never the other way
-/// round (`commands/page_backlinks.rs` carries the ABBA deadlock this
+/// round (`commands/backlink_index_slot.rs` carries the ABBA deadlock this
 /// avoids).
 pub fn reindex_backlink_page<S: AppHost>(state: &S, workspace: &Workspace, page: NodeId) {
     let Some(index) = state.backlink_index() else {

@@ -25,7 +25,11 @@ impl App {
     }
 
     fn move_selection_with(&mut self, delta: i32, cross: bool) {
-        let hit_edge = if self.flat_len == 0 && matches!(self.focus, Focus::Outline) {
+        // An empty page still reaches an open Unlinked references list.
+        let empty_outline = self.flat_len == 0
+            && matches!(self.focus, Focus::Outline)
+            && !(delta > 0 && self.unlinked_rows_navigable() > 0);
+        let hit_edge = if empty_outline {
             self.selected = 0;
             self.cursor_col = 0;
             true
@@ -85,9 +89,12 @@ impl App {
                     self.cursor_col = 0;
                     return true;
                 }
-                false
+                self.enter_unlinked()
             }
-            Focus::Backlink { idx, node } => self.backlink_step_forward(idx, node),
+            Focus::Backlink { idx, node } => {
+                self.backlink_step_forward(idx, node) || self.enter_unlinked()
+            }
+            Focus::Unlinked { idx } => self.unlinked_step_forward(idx),
         }
     }
 
@@ -117,13 +124,14 @@ impl App {
                 true
             }
             Focus::Backlink { idx, node } => self.backlink_step_backward(idx, node),
+            Focus::Unlinked { idx } => self.unlinked_step_backward(idx),
         }
     }
 
     /// `true` when the inline backlinks section is rendered *and* has
     /// at least one block the cursor can land on. Drives the cross-zone
     /// transition in `step_forward`/`step_backward`.
-    fn backlinks_navigable(&self) -> bool {
+    pub(super) fn backlinks_navigable(&self) -> bool {
         self.show_backlinks && self.backlinks_count_for_current() > 0
     }
 

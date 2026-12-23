@@ -48,6 +48,7 @@
     "./api/trash": "./src/api/trash.ts",
     "./api/trust": "./src/api/trust.ts",
     "./api/types": "./src/api/types.ts",
+    "./api/unlinked-references": "./src/api/unlinked-references.ts",
     "./autocomplete": "./src/autocomplete/index.ts",
     "./backlink-edit": "./src/backlink-edit/index.ts",
     "./backlink-filter": "./src/backlink-filter/index.ts",
@@ -97,6 +98,7 @@
     "./toolbar": "./src/toolbar/index.ts",
     "./trust": "./src/trust/index.ts",
     "./trust/styles": "./src/trust/styles.css",
+    "./unlinked-references": "./src/unlinked-references/index.ts",
     "./warnings": "./src/warnings/index.ts",
     "./warnings/styles": "./src/warnings/styles.css"
   }

@@ -322,8 +322,12 @@ fn a_subtree_is_copied_once_and_only_after_the_locks_drop() {
         1 /* the definition */ + 1, /* the closure handed to the helper */
         "the backlinks lookup is passed once, never called beside the helper"
     );
+    let slot =
+        workspace_root().join("crates/outl-tauri-shared/src/commands/backlink_index_slot.rs");
+    let slot = std::fs::read_to_string(&slot).expect("backlink_index_slot.rs");
+    let slot = slot.split("#[cfg(test)]").next().expect("a first segment");
     assert_eq!(
-        count(src, "look("),
+        count(slot, "look("),
         // the one-shot build (no slot, or the fallback after three
         // retries), the build served uncached because an op landed while
         // it ran, and the cached lookup

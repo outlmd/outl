@@ -464,6 +464,13 @@ pub fn capability_support(cap: Capability) -> ClientSupport {
             mobile: Partial(why::MOBILE_PARTIAL_BACKLINK_FILTER),
         },
 
+        // Closed by default on every client; opening it lists and links.
+        Capability::UnlinkedReferences => ClientSupport {
+            tui: Full,
+            desktop: Full,
+            mobile: Full,
+        },
+
         // The `/quote` row of the inline slash menu on both GUI clients,
         // which `@outl/shared/slash`'s `createNativeSlashOps` routes to
         // the `toggle_quote` command every Tauri client registers. The

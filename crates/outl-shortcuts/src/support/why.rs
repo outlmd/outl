@@ -138,6 +138,10 @@ pub const MOBILE_NO_BACKLINKS_FOLD: &str =
 pub const MOBILE_SINGLE_PANE: &str =
     "Mobile is single-pane — the page switcher replaces the sidebar.";
 
+/// Mobile has no chord surface; the section header is the control.
+pub const MOBILE_TAP_UNLINKED_HEADER: &str =
+    "The phone has no key for this: tap the Unlinked references header below the page.";
+
 #[cfg(test)]
 mod tests {
     use crate::{support, Action, Client, Support};

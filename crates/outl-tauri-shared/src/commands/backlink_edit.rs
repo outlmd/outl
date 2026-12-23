@@ -430,7 +430,7 @@ pub(crate) fn row_is_live_on(workspace: &Workspace, page: NodeId, node: NodeId) 
 /// `wording` is a parameter rather than a constant because the two
 /// commands owe different costs: a chord typed nothing, a text edit has
 /// a draft behind it. Both sentences are the catalog's either way.
-fn refuse_a_dead_row<S: AppHost>(
+pub(super) fn refuse_a_dead_row<S: AppHost>(
     state: &S,
     page: NodeId,
     node: NodeId,

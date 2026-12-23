@@ -22,7 +22,7 @@
 //! - [`graph`] — `graph_snapshot`, the page graph and the local graph
 //!   around a page. The edges are `outl_actions::BacklinkIndex::page_graph`
 //!   over the **same** cached index the backlinks panel reads (shared
-//!   through `page_backlinks::with_backlink_index`), so one build serves
+//!   through `backlink_index_slot::with_backlink_index`), so one build serves
 //!   both surfaces. Read-only.
 //! - [`page`] — navigate pages and journals, search, refs,
 //!   `toggle_pin` (RFC 0254 phase 4: flips the `pinned::` page
@@ -66,6 +66,9 @@
 //!   workspace's synced order wins, see [`view_prefs`]).
 //! - [`theme`] — resolve a palette preset. Pure; no workspace access.
 //! - [`timeline`] — a page's history, read out of the op log.
+//! - [`unlinked_references`]: list the blocks that name a page in plain
+//!   text, and turn one mention into a `[[link]]`. The only reader that
+//!   asks the shared index for its unlinked half.
 //! - [`view_prefs`]: the synced backlinks view (RFC 0683). The section-fold
 //!   command and the backlinks filter write loop; the reads and the
 //!   storage are `outl_actions::view_prefs`.
@@ -79,6 +82,7 @@
 pub mod asset;
 pub mod backlink_edit;
 pub mod backlink_filter;
+mod backlink_index_slot;
 pub mod block;
 pub mod block_refs;
 pub mod boot;
@@ -108,4 +112,5 @@ pub mod theme;
 pub mod timeline;
 pub mod trash;
 pub mod trust;
+pub mod unlinked_references;
 pub mod view_prefs;

@@ -55,11 +55,20 @@ impl App {
         self.invalidate_namespace_children();
         let metas = outl_actions::list_pages(&self.workspace);
         let root = self.workspace_root.clone();
+        // Matching unlinked mentions costs a scan, so only an open
+        // section pays for it.
+        let unlinked = self.unlinked_is_open();
+        self.unlinked.building = unlinked;
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::Builder::new()
             .name("outl-backlinks".into())
             .spawn(move || {
-                let idx = outl_actions::build_backlink_index_from_disk(&metas, &root);
+                let build = if unlinked {
+                    outl_actions::build_backlink_index_from_disk_with_unlinked
+                } else {
+                    outl_actions::build_backlink_index_from_disk
+                };
+                let idx = build(&metas, &root);
                 // Err just means a newer spawn dropped the receiver.
                 let _ = tx.send(idx);
             })
@@ -85,6 +94,9 @@ impl App {
             Ok(idx) => {
                 *self.backlink_index.borrow_mut() = Some(idx);
                 self.backlink_index_rx = None;
+                self.unlinked.invalidate();
+                // A plain build can land after the section was opened.
+                self.request_unlinked_index();
                 // A descendant the rebuilt index dropped must not stay
                 // in the cursor: the clamp moves it to the citing block.
                 self.focus = self.clamp_backlink_focus(self.focus.clone());
@@ -112,6 +124,7 @@ impl App {
     /// a commit can rewrite this page's `title::`.
     pub(crate) fn reindex_backlinks_for_slug(&self, slug: &str) {
         self.invalidate_namespace_children();
+        self.unlinked.invalidate();
         let mut guard = self.backlink_index.borrow_mut();
         let Some(index) = guard.as_mut() else {
             return;

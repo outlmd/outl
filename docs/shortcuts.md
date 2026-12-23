@@ -69,6 +69,7 @@ Only [`client-parity.md`](client-parity.md) is generated.
 | Sync panel (pending per device, merged edits, undo) | `:sync` | Settings, Sync | Devices sheet |
 | Fold or unfold backlinks (the TUI hides the whole panel; it shows again the next time you open outl; the phone can't fold backlinks yet) | `Ctrl+B` (hides) | `Cmd/Ctrl+Shift+B`, or click the header | _not yet_ |
 | Toggle backlinks order (newest/oldest) | `Ctrl+O` | direction button in the backlinks header | direction button in the backlinks header |
+| Show or hide unlinked references (closed on every page; in the TUI `Enter` on a row links it) | `g u` | `g u`, or click the header | tap the header |
 | Filter backlinks by page, tag or words | _not in the terminal_ | filter button in the backlinks header (no chord; `F6` reaches the header) | _not on the phone_ |
 | Open settings | _via `:settings`_ | `Cmd/Ctrl+,` | gear icon |
 | Toggle help overlay | `?` | `?` (nothing focused) | help button |
@@ -427,6 +428,7 @@ All are Normal mode unless noted.
 | `Ctrl+B` | Toggle the inline backlinks panel |
 | `Ctrl+E` | Toggle the sidebar |
 | `Ctrl+O` | Flip the backlinks order (newest / oldest) |
+| `g u` | Show or hide unlinked references; `Enter` on a row links the mention |
 | `Ctrl+S` | Force a save |
 | `Ctrl+L` | Reload the workspace from disk (in Insert, `Esc` first) |
 

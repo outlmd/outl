@@ -57,6 +57,7 @@ mod trash;
 pub use backlink_edit::{
     stale_backlink_block_refusal, stale_backlink_block_text,
     stale_backlink_block_unchanged_refusal, stale_backlink_block_unchanged_text,
+    unlinked_mention_gone_text,
 };
 pub use trash::trash_refusal_text;
 pub use trash::{remedy_action, remedy_for, Remedy, RemedyAction};

@@ -52,6 +52,11 @@ const SIZE_EXCEPTIONS: { file: string; snippet: string; why: string }[] = [
     why: "the backlink's bullet, sized with the block text beside it",
   },
   {
+    file: "UnlinkedReferenceRow.tsx",
+    snippet: "text-sm leading-snug",
+    why: "a mention's body is block text, read at block size",
+  },
+  {
     file: "ChromeToggleBar.tsx",
     snippet: "text-[14px] leading-none",
     why: "an icon glyph, and icons render at 14px (DESIGN.md → Typography)",

@@ -90,6 +90,7 @@ impl App {
             backlink_index: std::cell::RefCell::new(None),
             namespace_children: std::cell::RefCell::new(None),
             panel_memo: Default::default(),
+            unlinked: Default::default(),
             backlink_index_rx: None,
             shared_workspace,
             jsonl_rx: None,

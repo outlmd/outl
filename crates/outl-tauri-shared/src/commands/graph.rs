@@ -5,7 +5,7 @@
 //! the backlinks panel reads, and the local graph is
 //! `outl_actions::PageGraph::neighborhood`. This module is the lock and
 //! offload adapter, and its one real decision is *which* index: the
-//! host's cached slot, through `page_backlinks::with_backlink_index`,
+//! host's cached slot, through `backlink_index_slot::with_backlink_index`,
 //! so opening the graph warms the backlinks panel and the other way
 //! round, and a warm
 //! slot answers with hash lookups and no disk read (root `CLAUDE.md`
@@ -15,7 +15,7 @@
 
 use outl_actions::{list_pages, PageGraph};
 
-use super::page_backlinks::with_backlink_index;
+use super::backlink_index_slot::{with_backlink_index, IndexNeed};
 use crate::host::AppHost;
 use crate::offload;
 
@@ -57,6 +57,7 @@ pub async fn graph_snapshot<S: AppHost>(
             barrier.as_ref(),
             &root,
             &metas,
+            IndexNeed::Linked,
             |idx, _| idx.page_graph(&metas),
         )?;
         let graph = if journals.unwrap_or(true) {

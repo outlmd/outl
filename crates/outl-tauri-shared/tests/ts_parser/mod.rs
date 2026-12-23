@@ -78,6 +78,7 @@ pub const MIRROR_FILES: &[&str] = &[
     "../outl-frontend-shared/src/api/backlinks.ts",
     "../outl-frontend-shared/src/api/commands-reminders.ts",
     "../outl-frontend-shared/src/api/commands-shortcuts.ts",
+    "../outl-frontend-shared/src/api/unlinked-references.ts",
     "../outl-frontend-shared/src/boot/failure.ts",
     "../outl-desktop/src/lib/api.ts",
     "../outl-desktop/src/lib/events.ts",
@@ -116,6 +117,16 @@ mod parser_tests {
         let src = "export interface Foo {\n  a: string;\n  b?: number;\n}\n";
         let fields = interface_fields(src, "Foo");
         assert_eq!(fields.into_iter().collect::<Vec<_>>(), ["a", "b"]);
+    }
+
+    #[test]
+    fn an_extending_interface_carries_its_base_fields() {
+        let src = "export interface Base {\n  a: string;\n}\n\
+                   export interface Foo extends Base {\n  b: number;\n}\n";
+        assert_eq!(
+            interface_fields(src, "Foo").into_iter().collect::<Vec<_>>(),
+            ["a", "b"]
+        );
     }
 
     #[test]

@@ -37,6 +37,7 @@ fn screen(app: &mut App, terminal: &mut Terminal<TestBackend>) -> String {
 fn cursor_label(app: &App) -> String {
     match &app.focus {
         Focus::Outline => format!("outline block {:02}", app.selected + 1),
+        Focus::Unlinked { idx } => format!("unlinked {idx}"),
         Focus::Backlink { idx, .. } => {
             let text = &app.backlinks_for_current()[*idx].source_block.text;
             // `[[target]]` renders without its brackets; the label is

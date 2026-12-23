@@ -66,6 +66,9 @@ function reply(count: number): PageBacklinks {
   };
 }
 
+/** Every section but the unlinked one, which is offered on any page. */
+const BACKLINKS_CARD = "section:not([data-unlinked-references])";
+
 function mount(
   backlinks: PageBacklinks | undefined,
   pageKind: "page" | "journal",
@@ -77,7 +80,7 @@ function mount(
     () => (
       <PageSections
         backlinks={backlinks}
-        pageKind={pageKind}
+        page={{ id: "pg", slug: "p", title: "P", kind: pageKind }}
         zoomed={zoomed}
         onToggleOrder={vi.fn()}
         onEditCommitted={vi.fn()}
@@ -96,13 +99,13 @@ describe("the backlinks card never answers before the scan does", () => {
 
     // "No backlinks yet" / "Linked from 0" is a wrong answer, not a
     // pending one — and it is one this page then takes back.
-    expect(host.querySelector("section")).toBeNull();
+    expect(host.querySelector(BACKLINKS_CARD)).toBeNull();
     expect(host.textContent).not.toContain("No backlinks yet");
   });
 
   it("draws nothing on a journal while the reply is in flight", () => {
     const host = mount(undefined, "journal");
-    expect(host.querySelector("section")).toBeNull();
+    expect(host.querySelector(BACKLINKS_CARD)).toBeNull();
   });
 
   it("shows the empty state on a page once the scan says zero", () => {
@@ -123,7 +126,7 @@ describe("the backlinks card never answers before the scan does", () => {
       { ...reply(0), backlinks_total: 12, backlinks_filter: filter, saved_backlinks_filter: filter },
       "journal",
     );
-    expect(host.querySelector("section")).not.toBeNull();
+    expect(host.querySelector(BACKLINKS_CARD)).not.toBeNull();
     expect(host.textContent).toContain("Linked from 0 of 12");
     expect(host.querySelectorAll("[data-backlink-chip]").length).toBe(1);
     expect(host.textContent).toContain(NO_BACKLINKS_MATCH);
@@ -132,7 +135,7 @@ describe("the backlinks card never answers before the scan does", () => {
 
   it("stays absent on a journal that the scan says has none", () => {
     const host = mount(reply(0), "journal");
-    expect(host.querySelector("section")).toBeNull();
+    expect(host.querySelector(BACKLINKS_CARD)).toBeNull();
   });
 
   it("the_mobile_fold_headers_meet_the_touch_floor", () => {
@@ -238,7 +241,7 @@ describe("none of the page's sections survive a zoom", () => {
     const host = mount(reply(2), "journal", true);
 
     expect(host.textContent).not.toContain("Linked from 2");
-    expect(host.querySelector("section")).toBeNull();
+    expect(host.querySelector(BACKLINKS_CARD)).toBeNull();
   });
 
   it("hides the empty-state card a regular page would otherwise keep", () => {
@@ -294,7 +297,7 @@ describe("PageSections forwards what the card needs", () => {
 
   /** Props the card is right not to receive: this component consumes them. */
   const NOT_FORWARDED: Record<string, string> = {
-    pageKind: "decides whether the empty card shows (`keepWhenEmpty`)",
+    page: "kind decides whether the empty card shows (`keepWhenEmpty`); unlinked references take it",
     blank: "drives the first-run tips, which sit above the card",
     zoomed: "hides every section, the card included",
   };

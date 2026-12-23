@@ -342,6 +342,7 @@ const AGREED: &[(&str, Mode, Action)] = &[
     // (`input/normal.rs`, `Focus::Backlink` only).
     ("g o", Mode::Normal, Action::OpenBacklinkContext),
     ("g b", Mode::Normal, Action::OpenBlockRefs),
+    ("g u", Mode::Normal, Action::ToggleUnlinkedReferences),
     // The TUI's `g w` arm lands with the catalog row (`input/normal.rs`).
     ("g w", Mode::Normal, Action::TogglePluginPageView),
     ("g r", Mode::Normal, Action::InsertRemind),

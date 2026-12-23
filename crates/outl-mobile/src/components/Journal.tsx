@@ -1409,7 +1409,7 @@ export function Journal() {
 
         <PageSections
           backlinks={backlinks.loading ? undefined : backlinks()}
-          pageKind={view()?.page.kind}
+          page={view()?.page}
           blank={isBlankOutline(outlineRoots())}
           zoomed={focusView() !== null}
           onToggleOrder={backlinkCard.toggleOrder}

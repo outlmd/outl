@@ -143,6 +143,8 @@ pub(crate) enum Focus {
         idx: usize,
         node: Option<outl_core::id::NodeId>,
     },
+    /// A row of the open Unlinked references section.
+    Unlinked { idx: usize },
 }
 
 /// An armed Normal-mode op waiting for a follow-up character. Armed
@@ -643,6 +645,8 @@ pub(crate) struct App {
         std::cell::RefCell<Option<(String, Vec<outl_actions::NamespaceChild>)>>,
     /// The backlinks panel's memoised lines; see `view::backlinks::memo`.
     pub(crate) panel_memo: crate::view::backlinks::PanelMemo,
+    /// Open state and memos of the Unlinked references section.
+    pub(crate) unlinked: crate::actions::nav::unlinked::UnlinkedSection,
     /// Receiver for an in-flight background backlink-index build (see
     /// [`App::spawn_backlink_index_rebuild`]). `Some` while a worker is
     /// running; drained by [`App::poll_backlink_index_updates`].

@@ -29,6 +29,7 @@ impl App {
                     .map(|bl| self.backlink_text_of(bl, *node))
                     .unwrap_or_default()
             }
+            Focus::Unlinked { .. } => String::new(),
         }
     }
 

@@ -163,6 +163,7 @@ impl App {
                 }
                 self.save();
             }
+            Focus::Unlinked { .. } => {}
             Focus::Backlink { .. } => {
                 if let Some(target) = self.focused_backlink_target_or_report() {
                     self.commit_backlink_mutation(
@@ -286,6 +287,7 @@ impl App {
                 }
                 self.save();
             }
+            Focus::Unlinked { .. } => {}
             Focus::Backlink { .. } => {
                 if let Some(target) = self.focused_backlink_target_or_report() {
                     self.commit_backlink_mutation(

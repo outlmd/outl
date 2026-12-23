@@ -6,6 +6,7 @@ import { FirstRunTips } from "@outl/shared/polish";
 import { appState } from "../lib/store";
 
 import { InlineBacklinks } from "./InlineBacklinks";
+import { UnlinkedReferences } from "./UnlinkedReferences";
 
 export interface PageSectionsProps {
   /** Open a page by slug — the host owns navigation (`handleRefClick`). */
@@ -22,12 +23,14 @@ export interface PageSectionsProps {
 /**
  * Everything that renders **below** the outline, in order.
  *
- * Two sections that look alike and answer different questions, which
+ * Sections that look alike and answer different questions, which
  * is the reason they sit together here rather than being nested in
  * each other:
  *
  * - **Backlinks** — blocks that point *at* this page. Folded by
  *   `Cmd/Ctrl+Shift+B` or its header, derived from referencing blocks.
+ * - **Unlinked references** — blocks naming this page in plain text.
+ *   Collapsed on every page; nothing is scanned until expanded.
  * - **Nested pages** — pages that live *under* this one's namespace
  *   (`os` → `os/linux`, `os/linux/debian`, issue #275). Folds on its own
  *   header (`@outl/shared/section-fold`, one preference per section):
@@ -57,6 +60,7 @@ export function PageSections(props: PageSectionsProps) {
         </div>
       </Show>
       <InlineBacklinks />
+      <UnlinkedReferences />
       <NestedPages
         class="mt-6"
         children={appState.namespaceChildren}

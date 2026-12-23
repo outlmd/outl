@@ -67,6 +67,13 @@ pub(super) fn bindings() -> Vec<Binding> {
             Action::OpenBlockRefs,
             "List the blocks that reference this block (chord)",
         ),
+        // `g u` ("go unlinked"): open or close Unlinked references.
+        Binding::new(
+            pair('g', 'u'),
+            Mode::Normal,
+            Action::ToggleUnlinkedReferences,
+            "Show or hide unlinked references (chord)",
+        ),
     ]
 }
 

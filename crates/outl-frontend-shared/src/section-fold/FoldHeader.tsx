@@ -1,4 +1,4 @@
-import type { JSX } from "solid-js";
+import { Show, type JSX } from "solid-js";
 
 import { sectionFolded, toggleSectionFolded, type FoldableSection } from "./pref";
 
@@ -22,29 +22,55 @@ export interface FoldHeaderProps {
   children?: JSX.Element;
 }
 
-/**
- * The ▸/▾ header every foldable section below the outline shares.
- * The fold state is the workspace's, synced between devices (`./pref`, RFC
- * 0683); this component only draws it and flips it.
- */
-export function FoldHeader(props: FoldHeaderProps): JSX.Element {
-  const folded = () => sectionFolded(props.section);
+export type FoldHeaderViewProps = Omit<FoldHeaderProps, "section" | "count" | "onToggle"> & {
+  folded: boolean;
+  onToggle: () => void;
+  /** Omit while the count is unknown. */
+  count?: JSX.Element;
+  /** Draw no count at all, rather than an empty one. */
+  hideCount?: boolean;
+};
+
+/** The ▸/▾ header itself, with the fold state owned by the caller. */
+export function FoldHeaderView(props: FoldHeaderViewProps): JSX.Element {
   return (
     <header class={`flex items-baseline justify-between gap-2 ${props.class ?? ""}`}>
       <button
         type="button"
-        data-section-fold={props.section}
-        aria-expanded={!folded()}
-        onClick={() => (props.onToggle ? props.onToggle() : toggleSectionFolded(props.section))}
+        aria-expanded={!props.folded}
+        onClick={() => props.onToggle()}
         class={`flex items-baseline gap-2 rounded px-1 py-0.5 text-left font-semibold uppercase tracking-wide opacity-60 hover:opacity-100 ${props.sizeClass ?? "text-xs"} ${props.buttonClass ?? ""}`}
         {...props.buttonAttrs}
       >
-        <span aria-hidden="true">{folded() ? "▸" : "▾"}</span>
+        <span aria-hidden="true">{props.folded ? "▸" : "▾"}</span>
         <span>
-          {props.title} · {props.count}
+          {props.title}
+          <Show when={!props.hideCount}> · {props.count}</Show>
         </span>
       </button>
       {props.children}
     </header>
+  );
+}
+
+/**
+ * The header of the synced foldable sections below the outline.
+ * The fold state is the workspace's, synced between devices (`./pref`, RFC
+ * 0683); this component only binds it to {@link FoldHeaderView}.
+ */
+export function FoldHeader(props: FoldHeaderProps): JSX.Element {
+  return (
+    <FoldHeaderView
+      title={props.title}
+      count={props.count}
+      sizeClass={props.sizeClass}
+      class={props.class}
+      buttonClass={props.buttonClass}
+      folded={sectionFolded(props.section)}
+      onToggle={() => (props.onToggle ? props.onToggle() : toggleSectionFolded(props.section))}
+      buttonAttrs={{ "data-section-fold": props.section, ...props.buttonAttrs }}
+    >
+      {props.children}
+    </FoldHeaderView>
   );
 }
