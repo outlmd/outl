@@ -210,7 +210,7 @@ impl OutlineNode {
     /// renders as a grid on the page and as a wall of pipes in a
     /// backlink. Call this instead of `outl_md::tokenize_owned`
     /// directly.
-    fn rendered(text: &str) -> (Vec<outl_md::InlineToken>, Option<outl_md::TableView>) {
+    pub(crate) fn rendered(text: &str) -> (Vec<outl_md::InlineToken>, Option<outl_md::TableView>) {
         (outl_md::tokenize_owned(text), outl_md::tokenize_table(text))
     }
 }

@@ -6480,6 +6480,7 @@ dependencies = [
 name = "outl-actions"
 version = "0.14.0"
 dependencies = [
+ "aho-corasick",
  "chrono",
  "chrono-tz",
  "fs2",

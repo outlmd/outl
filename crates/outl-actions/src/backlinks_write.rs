@@ -44,7 +44,9 @@ pub enum CrossPageWrite {
     /// says. The frozen `.md` is the pre-existing condition rather than
     /// something the gesture caused (root `CLAUDE.md` invariant 11).
     Structural,
-    /// A marker flip that is a text read-modify-write:
+    /// A marker flip that is a text read-modify-write (linking an
+    /// unlinked mention, [`crate::link_unlinked_mention`], rewrites the
+    /// logged text the same way):
     /// [`crate::toggle_todo`] and [`crate::mark_done`] read the block's
     /// logged text, move a `TODO` / `DOING` / `DONE` prefix on it and
     /// write the result back.
@@ -147,6 +149,16 @@ mod tests {
         (wrote_text, ws.block_text(target))
     }
 
+    /// Link whichever of the two priors the block mentions.
+    fn link_both(ws: &mut Workspace, hlc: &HlcGenerator, node: NodeId) -> Result<(), ActionError> {
+        for name in ["alpha", "beta"] {
+            let page = open_or_create_page(ws, hlc, name, name, PageKind::Page)?;
+            let meta = crate::page_meta(ws, page).expect("page meta");
+            crate::link_unlinked_mention(ws, hlc, node, &meta)?;
+        }
+        Ok(())
+    }
+
     /// **The net that makes one shared answer correct for every client,
     /// measured against the actions behind it rather than asserted.**
     ///
@@ -166,6 +178,7 @@ mod tests {
         let cases: &[(CrossPageWrite, &str, Action)] = &[
             (MarkerFromLoggedText, "toggle_todo", toggle_todo),
             (MarkerFromLoggedText, "mark_done", mark_done),
+            (MarkerFromLoggedText, "link_unlinked_mention", link_both),
             (Structural, "delete", delete),
             (Structural, "indent", indent),
             (Structural, "outdent", outdent),
