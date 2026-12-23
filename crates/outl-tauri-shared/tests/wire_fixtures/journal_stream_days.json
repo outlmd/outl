@@ -23,9 +23,17 @@
           "properties": [
             [
               "owner",
-              "avelino"
+              "[[avelino]]"
             ]
           ],
+          "property_tokens": {
+            "[[avelino]]": [
+              {
+                "kind": "ref",
+                "value": "avelino"
+              }
+            ]
+          },
           "tokens": [],
           "table": {
             "aligns": [
@@ -72,9 +80,17 @@
               "properties": [
                 [
                   "owner",
-                  "avelino"
+                  "[[avelino]]"
                 ]
               ],
+              "property_tokens": {
+                "[[avelino]]": [
+                  {
+                    "kind": "ref",
+                    "value": "avelino"
+                  }
+                ]
+              },
               "tokens": [],
               "children": []
             }
@@ -106,9 +122,17 @@
             "properties": [
               [
                 "owner",
-                "avelino"
+                "[[avelino]]"
               ]
             ],
+            "property_tokens": {
+              "[[avelino]]": [
+                {
+                  "kind": "ref",
+                  "value": "avelino"
+                }
+              ]
+            },
             "tokens": [],
             "table": {
               "aligns": [
@@ -155,9 +179,17 @@
                 "properties": [
                   [
                     "owner",
-                    "avelino"
+                    "[[avelino]]"
                   ]
                 ],
+                "property_tokens": {
+                  "[[avelino]]": [
+                    {
+                      "kind": "ref",
+                      "value": "avelino"
+                    }
+                  ]
+                },
                 "tokens": [],
                 "children": []
               }
@@ -209,6 +241,14 @@
           "🛠"
         ]
       ],
+      "page_property_tokens": {
+        "[[Ana]]": [
+          {
+            "kind": "ref",
+            "value": "Ana"
+          }
+        ]
+      },
       "warnings": [
         {
           "line": 3,

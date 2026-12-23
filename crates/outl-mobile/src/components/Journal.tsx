@@ -1291,7 +1291,7 @@ export function Journal() {
             Hidden while zoomed: the header is a *block* there. */}
         <Show when={!focusView()}>
           <BlockProperties
-            properties={view()?.page_properties}
+            properties={view()?.page_properties} tokens={view()?.page_property_tokens} onRefClick={handleRefClick}
             label="Page properties"
             rowClass="px-4 pt-2"
             onOpen={() => {
@@ -1637,7 +1637,7 @@ export function Journal() {
         blockId={propertiesTarget()?.blockId ?? null}
         scope={propertiesTarget()?.scope ?? null}
         pageId={pageId()}
-        view={view() ?? null}
+        view={view() ?? null} onRefClick={handleRefClick}
         onClose={() => setPropertiesTarget(null)}
         onMessage={(text) => setError(text)}
         onView={(v) => applyView(v)}

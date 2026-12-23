@@ -104,6 +104,10 @@ const ROW_GONE =
 const ORPHAN =
   "This reference has no page of its own, so there is nothing to write the change to";
 
+/** The row is a page-level property: its "block" is the page itself. */
+const PAGE_PROPERTY =
+  "This reference is a page property, so there is no block here to change";
+
 /** The cross-page half of the structural chords. Each method answers
  *  `false` when the cursor is in the outline, which is the caller's cue
  *  to fall through; `true` covers a refusal too, because falling through
@@ -260,7 +264,7 @@ export function backlinkRowOps(ctx: HandlerCtx): BacklinkRowOps {
     // `source_page`, `!target` still gates.
     const page = link.source_page;
     if (!target || !page) {
-      deps.setError(ORPHAN);
+      deps.setError(page && node.id === page.id ? PAGE_PROPERTY : ORPHAN);
       return { kind: "refused" };
     }
     return { kind: "row", key, link, node, depth, page, target };

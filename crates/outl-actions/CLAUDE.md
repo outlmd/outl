@@ -470,6 +470,9 @@ Contract and per-client reach: [`docs/client-backlinks.md`](../../docs/client-ba
 
 Single owners, [RFC 0557](../../docs/rfcs/0557-page-merge-and-rename.md):
 
+- Page-level property refs are backlinks too (`backlinks_index/page_props.rs`): one row per page, `block_id` = the page root.
+  That row is read-only in every client, because a write aimed at it would retitle or trash the page (`refusal::page_property_row_text`).
+  `property_value` owns which page keys count and how a value is tokenized.
 - `link_rewrite::rewrite_mentions` owns "what is a mention of page X, and how is it respelled".
 - `alias_conflicts::PageClaims::shadowed_by` owns "is this alias taken by another live page", for the backlink index and for `alias_conflicts`.
 - `merge_pages` and `rename_page` (`rename_or_merge` for the collision) own the actions, and neither projects.

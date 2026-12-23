@@ -1,6 +1,11 @@
 import { For, Show, createEffect, createMemo, createSignal, on, type JSX } from "solid-js";
 
-import { propertyChips } from "@outl/shared/markdown";
+import type { InlineToken } from "@outl/shared/api/types";
+import {
+  PropertyValue,
+  propertyChips,
+  propertyRefTokens,
+} from "@outl/shared/markdown";
 
 import {
   pagePropertyBand,
@@ -30,6 +35,9 @@ export function PagePropertyBand(props: {
   onError?: (message: string) => void;
   chipClass?: string;
   inputClass?: string;
+  /** `page_property_tokens`, keyed by value. */
+  tokens?: Record<string, InlineToken[]>;
+  onRefClick?: (target: string) => void;
   /** Injected for tests; the window's own preference by default. */
   preference?: BandPreference;
 }): JSX.Element {
@@ -68,6 +76,8 @@ export function PagePropertyBand(props: {
       onError={props.onError}
       chipClass={props.chipClass}
       inputClass={props.inputClass}
+      tokens={props.tokens}
+      onRefClick={props.onRefClick}
       addOpen={addOpen()}
       onAddOpenChange={setAddOpen}
       layout={stacked ? "stacked" : "row"}
@@ -80,6 +90,8 @@ export function PagePropertyBand(props: {
                 onToggle={() => toggleRow(chip.key)}
                 edit={ctl.edit}
                 remove={ctl.remove}
+                tokens={propertyRefTokens(props.tokens, chip.value)}
+                onRefClick={props.onRefClick}
               />
             )
           : undefined
@@ -99,7 +111,7 @@ export function PagePropertyBand(props: {
    *  path moves it. Closing also closes an add row left open, which is
    *  what Esc on it does. */
   const setExpanded = (open: boolean, e: { currentTarget: HTMLElement }) => {
-    const hadFocus = document.activeElement === e.currentTarget;
+    const hadFocus = e.currentTarget.contains(document.activeElement);
     if (!open) setAddOpen(false);
     pref().set(open);
     if (hadFocus) queueMicrotask(() => (open ? hideToggle : summaryToggle)?.focus());
@@ -136,6 +148,15 @@ export function PagePropertyBand(props: {
     e.stopPropagation();
   };
 
+  /** The ref tokens of a summary item, when the line prints its value as
+   *  written (a `tags` item prints a count instead). */
+  const itemTokens = (item: { key: string; label: string }) => {
+    const value = visible().find((c) => c.key === item.key)?.value;
+    if (!props.onRefClick || value !== item.label) return undefined;
+    return propertyRefTokens(props.tokens, value);
+  };
+  const linkedSummary = () => summary().items.some((i) => itemTokens(i));
+
   const describe = () => {
     const s = summary();
     if (s.items.length === 0) {
@@ -145,6 +166,45 @@ export function PagePropertyBand(props: {
     return s.items.map((i) => `${i.key}: ${i.label}`).join(", ") +
       (s.overflow > 0 ? `, ${s.overflow} more` : "");
   };
+
+  const SummaryLine = () => (
+    <Show
+      when={summary().items.length > 0}
+      fallback={<span class="text-(--color-outl-fg-dim)">{describe()}</span>}
+    >
+      <For each={summary().items}>
+        {(item, i) => (
+          <>
+            <Show when={i() > 0}>
+              <span class="text-(--color-outl-border)" aria-hidden="true">
+                ·
+              </span>
+            </Show>
+            <span
+              class={`min-w-0 truncate text-(--color-outl-fg-dim) ${
+                item.key.toLowerCase() === "url" ? "font-mono" : ""
+              }`}
+              title={item.key}
+            >
+              <PropertyValue
+                value={item.label}
+                tokens={itemTokens(item)}
+                onRefClick={props.onRefClick}
+              />
+            </span>
+          </>
+        )}
+      </For>
+      <Show when={summary().overflow > 0}>
+        <span class="text-(--color-outl-border)" aria-hidden="true">
+          ·
+        </span>
+        <span class="shrink-0 text-(--color-outl-fg-dimmer)">
+          +{summary().overflow} more
+        </span>
+      </Show>
+    </Show>
+  );
 
   return (
     <div
@@ -160,52 +220,46 @@ export function PagePropertyBand(props: {
               when={pref().expanded()}
               fallback={
                 <div class="mt-1 flex items-center gap-2 text-chrome leading-[1.35]">
-                  <button
-                    ref={summaryToggle}
-                    type="button"
-                    data-outl-header-stop
-                    data-page-property-summary
-                    aria-expanded="false"
-                    aria-label={`Page properties: ${describe()}. Show all`}
-                    title="Show all page properties"
-                    class="flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap text-left"
-                    onClick={(e) => setExpanded(true, e)}
+                  <Show
+                    when={linkedSummary()}
+                    fallback={
+                      <button
+                        ref={summaryToggle}
+                        type="button"
+                        data-outl-header-stop
+                        data-page-property-summary
+                        aria-expanded="false"
+                        aria-label={`Page properties: ${describe()}. Show all`}
+                        title="Show all page properties"
+                        class="flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap text-left"
+                        onClick={(e) => setExpanded(true, e)}
+                      >
+                        <SummaryLine />
+                      </button>
+                    }
                   >
-                    <Show
-                      when={summary().items.length > 0}
-                      fallback={
-                        <span class="text-(--color-outl-fg-dim)">{describe()}</span>
-                      }
+                    {/* Refs are buttons, so the line is not one: the
+                        chevron is the toggle and its click lands here. */}
+                    <span
+                      class="flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap"
+                      data-property-edit
+                      onClick={(e) => setExpanded(true, e)}
                     >
-                      <For each={summary().items}>
-                        {(item, i) => (
-                          <>
-                            <Show when={i() > 0}>
-                              <span class="text-(--color-outl-border)" aria-hidden="true">
-                                ·
-                              </span>
-                            </Show>
-                            <span
-                              class={`min-w-0 truncate text-(--color-outl-fg-dim) ${
-                                item.key.toLowerCase() === "url" ? "font-mono" : ""
-                              }`}
-                              title={item.key}
-                            >
-                              {item.label}
-                            </span>
-                          </>
-                        )}
-                      </For>
-                      <Show when={summary().overflow > 0}>
-                        <span class="text-(--color-outl-border)" aria-hidden="true">
-                          ·
-                        </span>
-                        <span class="shrink-0 text-(--color-outl-fg-dimmer)">
-                          +{summary().overflow} more
-                        </span>
-                      </Show>
-                    </Show>
-                  </button>
+                      <button
+                        ref={summaryToggle}
+                        type="button"
+                        data-outl-header-stop
+                        data-page-property-summary
+                        aria-expanded="false"
+                        aria-label={`Page properties: ${describe()}. Show all`}
+                        title="Show all page properties"
+                        class="shrink-0 text-(--color-outl-fg-dimmer)"
+                      >
+                        ▸
+                      </button>
+                      <SummaryLine />
+                    </span>
+                  </Show>
                   <button
                     type="button"
                     class="shrink-0 rounded px-1.5 py-0.5 text-chrome-secondary leading-none opacity-40 active:bg-(--color-outl-fg)/10 hover:opacity-100 focus:opacity-100"

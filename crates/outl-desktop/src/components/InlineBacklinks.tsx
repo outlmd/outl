@@ -7,7 +7,10 @@ import {
   runCodeBlock,
 } from "@outl/shared/api/commands";
 import { NO_BACKLINKS_MATCH } from "@outl/shared/backlink-filter";
-import { backlinkCommitPlan } from "@outl/shared/backlink-edit";
+import {
+  backlinkCommitPlan,
+  backlinkEditTargetFor,
+} from "@outl/shared/backlink-edit";
 import { lateSectionVisible, sameCrumbTrail } from "@outl/shared/outline";
 import type { Backlink, BlockNode, PageKind } from "@outl/shared/api/types";
 import { PageGlyph } from "@outl/shared/icons";
@@ -156,7 +159,8 @@ export function InlineBacklinks() {
   ) {
     const sourcePage = link.source_page;
     const currentSlug = appState.page?.slug;
-    if (!sourcePage || !currentSlug) return;
+    // `null` also for a page-property row, which has no block to change.
+    if (!sourcePage || !currentSlug || !backlinkEditTargetFor(link, node)) return;
     const plan = backlinkCommitPlan({
       sourcePageId: sourcePage.id,
       openPageId: appState.page?.id,

@@ -1,6 +1,7 @@
 import { Show, type JSX } from "solid-js";
 
-import type { PropertyChip } from "@outl/shared/markdown";
+import type { InlineToken } from "@outl/shared/api/types";
+import { PropertyValue, type PropertyChip } from "@outl/shared/markdown";
 
 import { propertyHint, splitTags } from "../lib/page-property-band";
 
@@ -30,7 +31,11 @@ export function PagePropertyRow(props: {
   onToggle: () => void;
   edit: () => void;
   remove: () => void;
+  /** Set only when the value holds a ref. */
+  tokens?: InlineToken[];
+  onRefClick?: (target: string) => void;
 }): JSX.Element {
+  const linked = () => (props.onRefClick ? props.tokens : undefined);
   const open = () => props.open;
   const hint = () => propertyHint(props.chip.key, props.chip.value);
   const tags = () => (hint() === "tags" ? splitTags(props.chip.value) : []);
@@ -55,35 +60,77 @@ export function PagePropertyRow(props: {
         : "text-(--color-outl-fg-dim)",
     ].join(" ");
 
+  const MoreToggle = () => (
+    <Show when={isLong()}>
+      <button
+        type="button"
+        class="shrink-0 rounded px-1 text-(--color-outl-fg-dimmer) hover:text-(--color-outl-fg)"
+        aria-expanded={open()}
+        aria-label={`${open() ? "Show less" : "Show more"} of ${props.chip.key}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          props.onToggle();
+        }}
+      >
+        {open() ? "less" : "more"}
+      </button>
+    </Show>
+  );
+
   return (
     <div
       class="grid grid-cols-[7rem_minmax(0,1fr)_auto] items-baseline gap-x-2 text-chrome leading-[1.35]"
       data-property-row={props.chip.key}
     >
-      <span class="truncate text-(--color-outl-fg-dimmer)" title={props.chip.key}>
-        {props.chip.key}
-      </span>
-      <span class="flex min-w-0 items-baseline gap-1.5">
-        <button
-          type="button"
-          class={valueClass()}
-          title={`${props.chip.key}:: ${props.chip.value}`}
-          onClick={props.edit}
-        >
-          {valueText()}
-        </button>
-        <Show when={isLong()}>
-          <button
-            type="button"
-            class="shrink-0 rounded px-1 text-(--color-outl-fg-dimmer) hover:text-(--color-outl-fg)"
-            aria-expanded={open()}
-            aria-label={`${open() ? "Show less" : "Show more"} of ${props.chip.key}`}
-            onClick={props.onToggle}
-          >
-            {open() ? "less" : "more"}
-          </button>
-        </Show>
-      </span>
+      <Show
+        when={linked()}
+        fallback={
+          <>
+            <span class="truncate text-(--color-outl-fg-dimmer)" title={props.chip.key}>
+              {props.chip.key}
+            </span>
+            <span class="flex min-w-0 items-baseline gap-1.5">
+              <button
+                type="button"
+                class={valueClass()}
+                title={`${props.chip.key}:: ${props.chip.value}`}
+                onClick={props.edit}
+              >
+                {valueText()}
+              </button>
+              <MoreToggle />
+            </span>
+          </>
+        }
+      >
+        {(tokens) => (
+          // A ref is a button of its own, so the value is not one: the key
+          // is the edit button, and its click reaches this wrapper.
+          <span class="contents" data-property-edit onClick={props.edit}>
+            <button
+              type="button"
+              class="truncate text-left text-(--color-outl-fg-dimmer)"
+              title={props.chip.key}
+              aria-label={`Edit page property ${props.chip.key}`}
+            >
+              {props.chip.key}
+            </button>
+            <span class="flex min-w-0 items-baseline gap-1.5">
+              <span
+                class={valueClass()}
+                title={`${props.chip.key}:: ${props.chip.value}`}
+              >
+                <PropertyValue
+                  value={props.chip.value}
+                  tokens={tokens()}
+                  onRefClick={props.onRefClick}
+                />
+              </span>
+              <MoreToggle />
+            </span>
+          </span>
+        )}
+      </Show>
       <button
         type="button"
         class="rounded px-1 text-chrome-secondary leading-none opacity-50 active:bg-(--color-outl-fg)/10 hover:opacity-100 focus:opacity-100"

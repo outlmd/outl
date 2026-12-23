@@ -77,7 +77,7 @@
 //!   listed in [`LinkRewriteReport::skipped_namespace_refs`] (one entry per
 //!   block and name) when the slug changes, and never listed otherwise,
 //!   since nothing about them changes.
-//! - Page root nodes (nodes carrying `page-slug`) and everything under
+//! - The text of page root nodes (their title), and everything under
 //!   `TRASH_ROOT`: the walk starts at `NodeId::root()`, whose subtree is
 //!   the live tree, and deleting is a move out of it.
 //!
@@ -89,8 +89,8 @@
 //! through the same ladder as block text. Only `[[ref]]` and `![[ref]]`
 //! count in a value; a `#tag` there is inert (`color:: #alpha` stays) and
 //! `from-template::` holds a slug, so it is skipped. Page-level properties
-//! (`alias::` and friends on a page root) are not backlinks and are not
-//! rewritten.
+//! follow the same rule, except `title::`, `alias::` and the page-model keys,
+//! which are never rewritten (`crate::property_value::is_page_link_key`).
 //!
 //! # Guarantees
 //!
@@ -202,12 +202,24 @@ pub fn rewrite_mentions(
     from: &PageNames,
     to: &PageNames,
 ) -> Result<LinkRewriteReport, ActionError> {
+    rewrite_mentions_skipping(workspace, hlc, from, to, None)
+}
+
+/// [`rewrite_mentions`] leaving `skip` alone: a merge's source page root is
+/// about to be trashed, so respelling its properties would be a dead op.
+pub(crate) fn rewrite_mentions_skipping(
+    workspace: &mut Workspace,
+    hlc: &HlcGenerator,
+    from: &PageNames,
+    to: &PageNames,
+    skip: Option<NodeId>,
+) -> Result<LinkRewriteReport, ActionError> {
     let mut report = LinkRewriteReport::default();
     if from.slug == to.slug && from.title == to.title {
         return Ok(report);
     }
 
-    let plan = plan_edits(workspace, from, to, &mut report);
+    let plan = plan_edits(workspace, from, to, skip, &mut report);
 
     let mut batch = workspace.begin_batch();
     let mut pages = BTreeSet::new();
@@ -254,6 +266,7 @@ fn plan_edits(
     workspace: &Workspace,
     from: &PageNames,
     to: &PageNames,
+    skip: Option<NodeId>,
     report: &mut LinkRewriteReport,
 ) -> Plan {
     // The page `from` names, when it still exists: a name that slug-resolves
@@ -276,11 +289,15 @@ fn plan_edits(
     let mut texts = Vec::new();
     let mut blocks: Vec<NodeId> = Vec::new();
     walk_subtree(workspace, NodeId::root(), |node| {
-        // A page root's own text is its title, not prose.
-        if workspace.tree().property(node, SLUG_KEY).is_some() {
+        if Some(node) == skip {
             return true;
         }
         blocks.push(node);
+        // A page root's own text is its title, not prose. Its property
+        // values are rewritten like any block's.
+        if workspace.tree().property(node, SLUG_KEY).is_some() {
+            return true;
+        }
         let Some(text) = workspace.block_text(node) else {
             return true;
         };

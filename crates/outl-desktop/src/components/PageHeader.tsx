@@ -255,6 +255,8 @@ export function PageHeader(props: {
             <PagePropertyBand
               properties={appState.pageProperties}
               pageTitle={appState.page?.title ?? ""}
+              tokens={appState.pagePropertyTokens}
+              onRefClick={props.onRefClick}
               onCommit={props.onSetPageProperty}
               onError={(msg) => setAppState("lastError", msg)}
               chipClass="rounded bg-(--color-outl-fg)/8 px-1.5 py-0.5 text-chrome-secondary opacity-70 hover:opacity-100"

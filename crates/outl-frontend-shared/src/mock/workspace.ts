@@ -52,6 +52,13 @@ const REF_DEMO_HANDLE = `blk-${REF_DEMO_ID}`;
 let nextId = 1;
 const newId = () => `mock-${(nextId++).toString(36).padStart(6, "0")}`;
 
+/** Fixture stand-in for the backend's `property_tokens`. */
+function refValueTokens(props: Array<[string, string]> = []) {
+  return Object.fromEntries(
+    props.filter(([, v]) => v.includes("[[")).map(([, v]) => [v, tokenize(v)]),
+  );
+}
+
 function block(seed: Seed): BlockNode {
   const m = /^(TODO|DOING|DONE) /.exec(seed.text);
   const todo = (m?.[1] as TodoState | undefined) ?? null;
@@ -63,6 +70,9 @@ function block(seed: Seed): BlockNode {
     tokens: tokenize(text),
     collapsed: false,
     properties: seed.props ?? [],
+    ...(seed.props?.some(([, v]) => v.includes("[["))
+      ? { property_tokens: refValueTokens(seed.props) }
+      : {}),
     children: (seed.children ?? []).map(block),
   };
   if (seed.handle) handleOf.set(seed.handle, node);
@@ -106,7 +116,7 @@ export class MockWorkspace {
       {
         text: "Call with [[Ana]] about **sync** on iOS",
         props: [
-          ["owner", "Mario"],
+          ["owner", "[[Ana]]"],
           ["roam-uid", "callana-20261112-0611"],
         ],
       },
@@ -205,7 +215,10 @@ export class MockWorkspace {
   }
 
   view(page: Page): PageView {
-    return { page: page.meta, outline: page.blocks, backlinks: [], backlinks_order: "newest", page_properties: page.props };
+    return { page: page.meta, outline: page.blocks, backlinks: [], backlinks_order: "newest", page_properties: page.props,
+      ...(page.props.some(([, v]) => v.includes("[["))
+        ? { page_property_tokens: refValueTokens(page.props) }
+        : {}) };
   }
 
   /** Every block, depth first, with the page that owns it. */

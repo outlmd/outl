@@ -1,7 +1,9 @@
 import { For, Show, createMemo, type JSX } from "solid-js";
 
+import type { InlineToken } from "../api/types";
 import { BellIcon } from "../icons";
 import { attributeFields } from "./properties";
+import { PropertyValue, propertyRefTokens } from "./PropertyValue";
 
 export interface BlockPropertiesProps {
   /** The block's `(key, value)` pairs, alpha-sorted by the backend. */
@@ -15,6 +17,10 @@ export interface BlockPropertiesProps {
    * had, and a phone gives no hover to discover the difference.
    */
   onOpen?: () => void;
+  /** `property_tokens` of the same block or page, keyed by value. */
+  tokens?: Record<string, InlineToken[]>;
+  /** Follow a `[[ref]]` inside a value. Omit and it stays plain text. */
+  onRefClick?: (target: string) => void;
   /** Accessible name for the tap target. */
   label?: string;
   /** Host classes for the line — padding, margins. Not the type scale. */
@@ -65,6 +71,42 @@ const INNER_LAYOUT = "flex min-w-0 items-center gap-1.5 overflow-hidden";
 export function BlockProperties(props: BlockPropertiesProps): JSX.Element {
   const line = createMemo(() => attributeFields(props.properties));
 
+  // A ref is a button of its own, so the line can't be one too.
+  const linked = createMemo(
+    () =>
+      props.onRefClick !== undefined &&
+      line().fields.some((f) => propertyRefTokens(props.tokens, f.value)),
+  );
+
+  const open = (e: MouseEvent) => {
+    // The row underneath selects / edits the block. A tap on the
+    // attribute line means "show me these fields", never both.
+    e.stopPropagation();
+    props.onOpen?.();
+  };
+
+  /** The line's keyboard and screen-reader door once it holds links. It
+   *  has no handler: its click reaches the wrapper's. */
+  const KeyTarget = (p: { first: boolean; children: JSX.Element }) => (
+    <Show when={p.first && linked() && props.onOpen} fallback={p.children}>
+      <button
+        type="button"
+        class="shrink-0"
+        aria-label={props.label ?? "Properties"}
+      >
+        {p.children}
+      </button>
+    </Show>
+  );
+
+  const Value = (p: { value: string }) => (
+    <PropertyValue
+      value={p.value}
+      tokens={propertyRefTokens(props.tokens, p.value)}
+      onRefClick={props.onRefClick}
+    />
+  );
+
   const Fields = () => (
     <>
       <For each={line().fields}>
@@ -98,8 +140,12 @@ export function BlockProperties(props: BlockPropertiesProps): JSX.Element {
               when={field.live}
               fallback={
                 <span class="min-w-0 truncate">
-                  <span class="text-(--color-outl-fg-dimmer)">{field.key}</span>{" "}
-                  <span class="text-(--color-outl-fg-dim)">{field.value}</span>
+                  <KeyTarget first={i() === 0}>
+                    <span class="text-(--color-outl-fg-dimmer)">{field.key}</span>
+                  </KeyTarget>{" "}
+                  <span class="text-(--color-outl-fg-dim)">
+                    <Value value={field.value} />
+                  </span>
                 </span>
               }
             >
@@ -110,8 +156,12 @@ export function BlockProperties(props: BlockPropertiesProps): JSX.Element {
                   emoji out of GUI chrome; the emoji map in
                   `properties.ts` stays for the terminal to mirror. */}
               <span class="flex min-w-0 items-center gap-1 font-medium text-(--color-outl-accent)">
-                <BellIcon size={12} />
-                <span class="truncate">{field.value}</span>
+                <KeyTarget first={i() === 0}>
+                  <BellIcon size={12} />
+                </KeyTarget>
+                <span class="truncate">
+                  <Value value={field.value} />
+                </span>
               </span>
             </Show>
           </>
@@ -139,20 +189,27 @@ export function BlockProperties(props: BlockPropertiesProps): JSX.Element {
             </span>
           }
         >
-          <button
-            type="button"
-            class={`${INNER_LAYOUT} text-left`}
-            aria-label={props.label ?? "Properties"}
-            onClick={(e) => {
-              // The row underneath selects / edits the block. A tap on
-              // the attribute line means "show me these fields", never
-              // both.
-              e.stopPropagation();
-              props.onOpen?.();
-            }}
+          <Show
+            when={linked()}
+            fallback={
+              <button
+                type="button"
+                class={`${INNER_LAYOUT} text-left`}
+                aria-label={props.label ?? "Properties"}
+                onClick={open}
+              >
+                <Fields />
+              </button>
+            }
           >
-            <Fields />
-          </button>
+            <span
+              class={INNER_LAYOUT}
+              data-property-edit
+              onClick={open}
+            >
+              <Fields />
+            </span>
+          </Show>
         </Show>
       </div>
     </Show>

@@ -107,6 +107,7 @@ pub fn build_page_view(
     let page_outline = read_page_outline_with_workspace(storage_root, &meta, workspace)
         .unwrap_or_else(|_| PageOutline {
             nodes: Vec::new(),
+            properties: Vec::new(),
             warnings: Vec::new(),
             // Nothing was read, so there is no sidecar to have an
             // opinion about — which is what `Absent` means here.
@@ -160,6 +161,7 @@ pub fn page_view_from_tree_parts(
         backlinks_order,
         section_folds: None,
         saved_backlinks_filter: None,
+        page_property_tokens: outl_actions::property_value::property_tokens(&page_properties),
         page_properties,
         warnings: Vec::new(),
         // Set by the open commands, which are the ones that attempt the

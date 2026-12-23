@@ -103,6 +103,8 @@ async function openPageAtBlock(
     applyView(view);
 
     if (!landing) {
+      // A page-property reference names the page itself: opening it is all.
+      if (blockId === view.page.id) return;
       report(
         `That block is no longer on ${view.page.title}; opened the page instead.`,
       );

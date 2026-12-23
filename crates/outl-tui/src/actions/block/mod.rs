@@ -116,3 +116,5 @@ pub(crate) fn cycle_todo_inline(buffer: &mut EditBuffer) {
     };
     buffer.cursor = buffer.cursor.min(buffer.chars.len());
 }
+#[cfg(test)]
+mod page_property_row_tests;

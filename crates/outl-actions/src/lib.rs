@@ -106,6 +106,7 @@ pub mod page_tags;
 pub mod paste;
 pub mod person;
 pub mod property;
+pub mod property_value;
 pub mod quote;
 pub mod recover;
 pub mod refusal;
@@ -188,12 +189,15 @@ pub use namespace::{descendants as namespace_descendants, NamespaceChild};
 pub use nav_history::{BracketWalk, NavHistory, DEFAULT_NAV_CAP};
 pub use outl_md::parse::{ParseWarning, ParseWarningKind};
 pub use outline::{
-    flat_index_for_block, flatten_subtree_paths, project_outline, project_outline_node,
-    project_outlines_with_page_props, project_parsed_subtree, read_page_outline,
-    read_page_outline_readonly, read_page_outline_with_workspace, read_page_view,
-    read_page_view_with_workspace, OutlineNode, PageOutline, ProjectedPage, SidecarIdentity,
+    project_outline, project_outline_node, project_outlines_with_page_props,
+    project_parsed_subtree, read_page_outline, read_page_outline_readonly,
+    read_page_outline_with_workspace, read_page_view, read_page_view_with_workspace, OutlineNode,
+    PageOutline, ProjectedPage, SidecarIdentity,
 };
-pub use outline_subtree::{clone_capped, truncate_children_depth, SUBTREE_MAX_DEPTH};
+pub use outline_subtree::{
+    clone_capped, flat_index_for_block, flatten_subtree_paths, truncate_children_depth,
+    SUBTREE_MAX_DEPTH,
+};
 pub use page::{
     delete as delete_page, find_by_slug, is_valid_slug, list_all as list_pages,
     merge_duplicate_slug_roots, migrate_legacy_into_today, open_journal,

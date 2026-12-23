@@ -120,6 +120,10 @@ pub struct PageView {
     /// TUI as the only way to touch page metadata.
     #[serde(default)]
     pub page_properties: Vec<(String, String)>,
+    /// `outl_actions::property_value::property_tokens` of
+    /// [`Self::page_properties`].
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub page_property_tokens: std::collections::BTreeMap<String, Vec<outl_md::InlineToken>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<outl_md::ParseWarning>,
     /// Set when this page's `.md` could not be refreshed from the op log

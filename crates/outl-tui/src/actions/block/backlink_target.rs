@@ -26,6 +26,14 @@ pub(crate) struct BacklinkTarget {
     pub(crate) block: NodeId,
 }
 
+impl BacklinkTarget {
+    /// The row of a page-level property names the page root as its block,
+    /// so a write on it would retitle, move or trash the page.
+    pub(crate) fn is_page_property_row(&self) -> bool {
+        self.block == self.page
+    }
+}
+
 impl App {
     /// The page and block the cursor names, or `None` when it names
     /// nothing a mutation can be keyed on:
@@ -124,6 +132,7 @@ mod tests {
                 todo: None,
                 collapsed: false,
                 properties: Vec::new(),
+                property_tokens: Default::default(),
                 tokens: Vec::new(),
                 table: None,
                 children: Vec::new(),

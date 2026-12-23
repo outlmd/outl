@@ -13,6 +13,7 @@ That's the spec; don't change it.
 - Inline backlinks rendered below the outline (`Ctrl+B` toggles, `j/k` crosses the separator, `Ctrl+O` flips the sort direction).
   **One row per citing block plus its children (capped at `outl_actions::SUBTREE_MAX_DEPTH`, always expanded), and every row is editable where it is cited** — `i` / `Enter` edits the text, and task state, `g D`, delete, indent, outdent, both moves and `o` / `O` all act on that block on its own page.
   Recorded as `Capability::BacklinkInlineEdit` → `Full` on every client.
+  The exception is the row of a page-level property (its block is the page root): every write on it is refused (`BacklinkTarget::is_page_property_row`), and `g o` opens the page.
   `g o` on a row opens the page its block lives on, at the block above it (`actions/nav/backlink_context.rs`, `Capability::BacklinkOpenContext`).
   It flushes the pending save, writes `outl_actions::unfold_ancestors` from the citing block (its parent if that is gone), opens the source page **without creating it**, and only then selects the parent by id, because `index_for_path` ignores folds and a path taken before the unfold lands on a hidden row.
   A top-level citing block opens the page alone; a vanished one says the catalog's `refusal::stale_backlink_block_unchanged_refusal` sentence and still opens the page.

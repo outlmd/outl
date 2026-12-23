@@ -121,6 +121,8 @@ export function createBacklinkLanding(deps: LandingDeps) {
       return;
     }
     if (!landing) {
+      // A page-property reference names the page itself: opening it is all.
+      if (blockId === opened.page.id) return;
       deps.notify(`That block is no longer on ${opened.page.title}; opened the page instead.`);
       return;
     }

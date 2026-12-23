@@ -79,6 +79,13 @@ pub fn unlinked_mention_gone_text() -> &'static str {
     "That mention is no longer there, so nothing changed."
 }
 
+/// The sentence for a write aimed at the backlink row of a page-level
+/// property. Its block id is the page root, so editing or deleting "the
+/// block" would retitle or trash the page.
+pub fn page_property_row_text() -> &'static str {
+    "That row is a page property. Open the page to change it."
+}
+
 /// The cause half, asked once so the two refusals cannot disagree
 /// about what happened to the same block.
 fn was_deleted(workspace: &Workspace, node: NodeId) -> bool {

@@ -415,3 +415,29 @@ fn editing_multiline_highlight_keeps_source_verbatim() {
     let all: String = out.iter().map(line_text).collect::<Vec<_>>().join("|");
     assert!(all.contains("==one") && all.contains("two=="), "{all}");
 }
+
+/// Block and page properties draw a `[[ref]]` as a link and leave `#tag`
+/// as the literal value text it is.
+#[test]
+fn a_ref_in_a_property_value_is_drawn_as_a_link() {
+    let (app, _dir) = test_app();
+    let page = outl_md::parse("by:: [[Ana]] #red\n\n- block\n  by:: [[Ana]] #red\n");
+    let (lines, _, _) = render_outline(&page, &app, 0);
+
+    let rows: Vec<_> = lines
+        .iter()
+        .filter(|l| line_text(l).contains("by:: "))
+        .collect();
+    assert_eq!(rows.len(), 2, "one page row and one block row: {lines:?}");
+    for row in rows {
+        let style_of = |needle: &str| {
+            row.spans
+                .iter()
+                .find(|s| s.content.contains(needle))
+                .map(|s| s.style)
+        };
+        assert_eq!(style_of("Ana"), Some(app.theme.ref_link), "{row:?}");
+        assert_eq!(style_of("#red"), Some(app.theme.property_value), "{row:?}");
+        assert!(!line_text(row).contains("[["), "{row:?}");
+    }
+}

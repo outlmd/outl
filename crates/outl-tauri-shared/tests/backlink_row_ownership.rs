@@ -193,3 +193,26 @@ fn a_child_and_a_deep_child_of_the_right_page_still_commit() {
         assert!(op_count(&host) > before, "the sibling must land an op");
     }
 }
+
+/// The row of a page-level property carries the page root as its block id.
+/// Acting on it would retitle or trash the page, so every gesture refuses.
+#[test]
+fn a_page_property_row_is_refused_by_every_row_gesture() {
+    let (tmp, host, notes, ..) = host_with_children_on_two_pages();
+    let notes_md = md_of(&tmp, "notes");
+    let ops = op_count(&host);
+
+    for op in EVERY_OP {
+        let err = backlink_row_op(&host, notes.to_string(), notes.to_string(), *op)
+            .expect_err("a page is not a block");
+        assert!(err.contains("page property"), "{op:?}: {err}");
+    }
+    for side in EVERY_SIDE {
+        let err = create_backlink_sibling(&host, notes.to_string(), notes.to_string(), *side, 1)
+            .expect_err("a page has no sibling row");
+        assert!(err.contains("page property"), "{side:?}: {err}");
+    }
+
+    assert_eq!(op_count(&host), ops);
+    assert_eq!(md_of(&tmp, "notes"), notes_md);
+}

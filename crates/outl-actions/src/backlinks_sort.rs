@@ -92,6 +92,7 @@ mod tests {
                 aliases: Vec::new(),
             }),
             source_block: OutlineNode {
+                property_tokens: Default::default(),
                 id: block_id.to_string(),
                 text: block_id.to_string(),
                 todo: None,

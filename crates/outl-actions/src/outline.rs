@@ -30,73 +30,6 @@ pub(crate) fn prop_value_to_string(v: &PropValue) -> String {
     }
 }
 
-/// Enumerate every DFS path *inside* an [`OutlineNode`] (treated as
-/// a self-contained subtree). The first entry is always `vec![]`
-/// (the root itself); subsequent entries descend into children in
-/// order.
-///
-/// Used by the TUI's inline backlinks panel so `j`/`k` can step
-/// through a referencing block and its descendants without rebuilding
-/// the index. Lives here (rather than in `outl-md`) so any future
-/// client that consumes [`Backlink::source_block`][crate::Backlink::source_block]
-/// can navigate its subtree with the same helper.
-pub fn flatten_subtree_paths(root: &OutlineNode) -> Vec<Vec<usize>> {
-    let mut out = Vec::new();
-    let mut stack: Vec<usize> = Vec::new();
-    out.push(stack.clone());
-    walk_subtree(root, &mut stack, &mut out);
-    out
-}
-
-fn walk_subtree(node: &OutlineNode, stack: &mut Vec<usize>, out: &mut Vec<Vec<usize>>) {
-    for (i, child) in node.children.iter().enumerate() {
-        stack.push(i);
-        out.push(stack.clone());
-        walk_subtree(child, stack, out);
-        stack.pop();
-    }
-}
-
-/// Resolve a block's [`NodeId`] to its flat DFS index inside an
-/// outline forest.
-///
-/// The ordering matches what `outl_exec::run_block_at_index` expects:
-/// it parses the page's `.md`, walks `ParsedPage.blocks` in DFS, and
-/// addresses the target block by its position in that walk. The
-/// outline projected from the workspace tree (via [`project_outline`])
-/// preserves the same order, so the two agree **only while the `.md`
-/// and the op log are reconciled** — which is not automatic. A GUI
-/// commit queues the projection rather than writing it, peer ops reach
-/// the tree with the file untouched, and invariant 8 can refuse the
-/// write. A caller resolving this index against a file must reconcile
-/// first; [`crate::exec`] does.
-///
-/// Returns `None` when the id isn't in the outline (foreign page,
-/// stale call, deleted block). Callers should surface that as a soft
-/// error rather than panic — it's the canonical "outline drifted, try
-/// again" signal.
-///
-/// Used by `outl_actions::exec::run_code_block` and by the Tauri
-/// adapter shims in mobile + desktop that translate a block-id click
-/// into a runtime invocation.
-pub fn flat_index_for_block(outline: &[OutlineNode], target: NodeId) -> Option<usize> {
-    let target_str = target.to_string();
-    fn walk(nodes: &[OutlineNode], target: &str, counter: &mut usize) -> Option<usize> {
-        for n in nodes {
-            if n.id == target {
-                return Some(*counter);
-            }
-            *counter += 1;
-            if let Some(hit) = walk(&n.children, target, counter) {
-                return Some(hit);
-            }
-        }
-        None
-    }
-    let mut counter = 0usize;
-    walk(outline, &target_str, &mut counter)
-}
-
 /// Build a single [`OutlineNode`] for `node` straight from the
 /// workspace, including its subtree and properties.
 ///
@@ -115,10 +48,12 @@ pub fn project_outline_node(workspace: &Workspace, node: NodeId) -> OutlineNode 
 use outl_md::parse::OutlineNode as ParsedOutlineNode;
 use outl_md::sidecar::SidecarBlock;
 use serde::Serialize;
+use std::collections::BTreeMap;
 
 use crate::error::ActionError;
 use crate::journal::page_md_path;
 use crate::page::PageMeta;
+use crate::property_value::property_tokens;
 use crate::todo::{split_todo, TodoState};
 
 /// A node in the outline as seen by the UI.
@@ -174,6 +109,9 @@ pub struct OutlineNode {
     /// one page on a real workspace and was paid by every GUI mutation
     /// (root `CLAUDE.md` invariant 15).
     pub properties: Vec<(String, String)>,
+    /// [`crate::property_value::property_tokens`] of [`Self::properties`].
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub property_tokens: BTreeMap<String, Vec<outl_md::InlineToken>>,
     /// Pre-tokenized inline markdown for `text` (no TODO/DONE prefix).
     ///
     /// The backend runs `outl_md::tokenize_owned` here so every client
@@ -232,6 +170,7 @@ where
 /// because a full-workspace walk is not a private concern:
 /// [`crate::index::derive`] and
 /// [`crate::backlinks_index::build_backlink_index`] both need one.
+pub use crate::outline_subtree::{flat_index_for_block, flatten_subtree_paths};
 pub use crate::tree::ChildrenIndex;
 
 use crate::tree::PropertiesByNode;
@@ -314,12 +253,14 @@ pub(crate) fn project_outline_node_shallow(
     let raw = workspace.block_text(node).unwrap_or_default();
     let (todo, body) = split_todo(&raw);
     let (tokens, table) = OutlineNode::rendered(body);
+    let properties = properties.get(&node).cloned().unwrap_or_default();
     OutlineNode {
         id: node.to_string(),
         text: body.to_string(),
         todo,
         collapsed: workspace.tree().is_collapsed(node),
-        properties: properties.get(&node).cloned().unwrap_or_default(),
+        property_tokens: property_tokens(&properties),
+        properties,
         tokens,
         table,
         children: Vec::new(),
@@ -351,14 +292,16 @@ fn project_node(
     let raw = workspace.block_text(node).unwrap_or_default();
     let (todo, body) = split_todo(&raw);
     let (tokens, table) = OutlineNode::rendered(body);
+    // A lookup, never a scan: `properties` was grouped once for the whole
+    // projection — see `subtree_properties`.
+    let own = properties.get(&node).cloned().unwrap_or_default();
     OutlineNode {
         id: node.to_string(),
         text: body.to_string(),
         todo,
         collapsed: workspace.tree().is_collapsed(node),
-        // A lookup, never a scan: `properties` was grouped once for the
-        // whole projection — see `subtree_properties`.
-        properties: properties.get(&node).cloned().unwrap_or_default(),
+        property_tokens: property_tokens(&own),
+        properties: own,
         tokens,
         table,
         children: project_children(workspace, node, index, properties),
@@ -438,6 +381,7 @@ fn read_page_outline_inner(
     }
     Ok(PageOutline {
         nodes,
+        properties: parsed.properties,
         warnings: parsed.warnings,
         sidecar_identity: self::sidecar::identify(&md_path, sidecar.as_ref(), &meta.id),
     })
@@ -482,6 +426,9 @@ pub fn read_page_outline_with_workspace(
 pub struct PageOutline {
     /// Outline nodes (same shape as the legacy `Vec<OutlineNode>`).
     pub nodes: Vec<OutlineNode>,
+    /// The page-level `key:: value` lines, for the backlink builder.
+    #[serde(skip)]
+    pub properties: Vec<(String, String)>,
     /// Non-fatal parser recoveries — empty when the `.md` is clean.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<outl_md::parse::ParseWarning>,
@@ -579,6 +526,7 @@ fn outline_from_parsed(
         text: body.to_string(),
         todo,
         collapsed: false,
+        property_tokens: property_tokens(&properties),
         properties,
         tokens,
         table,

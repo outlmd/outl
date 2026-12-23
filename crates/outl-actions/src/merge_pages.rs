@@ -24,7 +24,7 @@
 //! 2. **Page properties**, merged onto the target (see below).
 //! 3. **Redirect aliases.** The source's slug and title join the
 //!    target's `alias::` list.
-//! 4. **Backlinks.** [`rewrite_mentions`] respells every mention of the
+//! 4. **Backlinks.** `rewrite_mentions` respells every mention of the
 //!    source so it names the target. Mentions written with one of the
 //!    source's *aliases* are not rewritten: the alias moved to the
 //!    target in step 2, so it already resolves there. Namespace children
@@ -76,7 +76,7 @@ use serde::Serialize;
 
 use crate::block::{delete, move_under};
 use crate::error::ActionError;
-use crate::link_rewrite::{rewrite_mentions, PageNames, SkippedRef};
+use crate::link_rewrite::{rewrite_mentions_skipping, PageNames, SkippedRef};
 use crate::page::{
     find_by_slug, page_id_from_slug, page_meta, set_property, PageKind, PageMeta, SLUG_KEY,
 };
@@ -208,11 +208,12 @@ pub fn merge_pages(
     // the report promises the target as it stands afterwards.
     let target_meta = page_meta(&batch, target_id)
         .ok_or_else(|| ActionError::PageNotFound(target.to_string()))?;
-    let rewrite = rewrite_mentions(
+    let rewrite = rewrite_mentions_skipping(
         &mut batch,
         hlc,
         &PageNames::of(&source_meta),
         &PageNames::of(&target_meta),
+        Some(source_id),
     )?;
 
     let source_deleted = !already_merged;

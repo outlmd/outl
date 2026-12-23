@@ -77,15 +77,18 @@ impl App {
         // so committing a boundary no-op would clear redo and bury the
         // displayed page's history under a foreign entry
         // (`a_boundary_no_op_leaves_both_history_stacks_unchanged`).
+        // A page row goes on to the commit even at a boundary, to be
+        // refused out loud there.
+        let page_row = target.is_page_property_row();
         match dir {
-            Direction::Up if has_previous_sibling(&self.workspace, target.block) => {
+            Direction::Up if page_row || has_previous_sibling(&self.workspace, target.block) => {
                 self.commit_backlink_mutation(
                     target,
                     BacklinkGesture::Structural,
                     outl_actions::move_up,
                 );
             }
-            Direction::Down if has_next_sibling(&self.workspace, target.block) => {
+            Direction::Down if page_row || has_next_sibling(&self.workspace, target.block) => {
                 self.commit_backlink_mutation(
                     target,
                     BacklinkGesture::Structural,
