@@ -7,6 +7,9 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Added
 
+- **Import your Evernote notes.**
+  `outl import evernote <file-or-folder> <dst>` reads `.enex` exports, and `auto` detects them.
+  Notebooks, stacks, tags, checklists, tables and attachments come across, and links between notes become `[[Page]]` when the title is unique ([details](docs/import.md#evernote-exports-evernote)).
 - **outl tells you when a plugin has a newer version, and updates it without losing your settings.**
   The Plugins button gets a dot and the plugin's row an **Update to X** button, on desktop and mobile.
   `outl plugin update [id]` does the same from a terminal.

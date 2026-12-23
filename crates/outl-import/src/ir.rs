@@ -47,6 +47,13 @@ pub enum AssetSource {
     Local(std::path::PathBuf),
     /// A remote URL to download (Roam's firebase-hosted images).
     Remote(String),
+    /// Bytes the source file carries itself (an Evernote `<resource>`).
+    Inline {
+        /// The decoded file.
+        bytes: Vec<u8>,
+        /// Media type, used when the name has no extension.
+        mime: Option<String>,
+    },
 }
 
 /// The inert placeholder an adapter emits in place of an asset link at
@@ -150,8 +157,8 @@ pub struct ImportBlock {
     pub children: Vec<ImportBlock>,
     /// Task state, when the source marked one.
     pub task: Option<TaskState>,
-    /// Heading level 1–3 (Roam's `heading` attribute) — emitted as a
-    /// `#`/`##`/`###` markdown prefix.
+    /// Heading level 1–6 (Roam's `heading` attribute, ENML `<h1>`–`<h6>`),
+    /// emitted as a markdown `#` prefix.
     pub heading: Option<u8>,
     /// Folded in the source → lands as `Op::SetCollapsed`.
     pub collapsed: bool,

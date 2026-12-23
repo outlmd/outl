@@ -1,5 +1,5 @@
 //! `outl import`: bring an existing graph in from Roam, Logseq,
-//! Obsidian, or a folder of plain Markdown files.
+//! Obsidian, Evernote, or a folder of plain Markdown files.
 //!
 //! Every source routes through the adapter-based [`outl_import`]
 //! crate: source → typed IR → outl markdown with placeholder refs →
@@ -9,7 +9,7 @@
 //!
 //! `outl import auto <src> <dst>` picks the adapter from the source's
 //! shape (Roam = JSON file, Logseq DB = EDN graph export, Logseq =
-//! graph dir, Obsidian = vault with `.obsidian/`). A plain Markdown
+//! graph dir, Obsidian = vault with `.obsidian/`, Evernote = `.enex` files). A plain Markdown
 //! folder is never auto-detected, because any folder can hold `.md`
 //! files: it is `outl import markdown <dir> <dst>` or nothing.
 //!

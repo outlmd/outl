@@ -54,7 +54,7 @@ use serde::{Deserialize, Serialize};
 mod import;
 mod render;
 
-pub use import::{from_delimited, tsv_to_markdown};
+pub use import::{escape_cell, from_delimited, tsv_to_markdown};
 pub use render::{render_table, render_table_with};
 
 /// Most cells a table may materialise before it stops being read as a

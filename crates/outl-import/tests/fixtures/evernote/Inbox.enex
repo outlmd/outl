@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE en-export SYSTEM "http://xml.evernote.com/pub/evernote-export3.dtd">
+<en-export export-date="20240301T000000Z" application="Evernote">
+  <note>
+    <title>Shopping</title>
+    <content><![CDATA[<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE en-note SYSTEM "http://xml.evernote.com/pub/enml2.dtd">
+<en-note>
+  <h1>List</h1>
+  <ul><li><div>Fruit</div></li><ul><li><div>Apple</div></li></ul><li><div>Bread</div></li></ul>
+  <div><en-todo checked="true"/>pay rent</div>
+  <div><en-todo checked="false"/>call <b>home </b>today</div>
+  <table><tbody><tr><td colspan="2">Head</td></tr><tr><td>a|b</td><td>c</td></tr></tbody></table>
+  <div>See <a href="evernote:///view/1/s1/a/a/">Roadmap</a>, <a href="evernote:///view/1/s1/b/b/">Meeting</a> and <a href="evernote:///view/1/s1/c/c/">Gone</a>.</div>
+  <div><en-media hash="5d41402abc4b2a76b9719d911017c592" type="text/plain"/></div>
+</en-note>]]></content>
+    <created>20240102T030405Z</created>
+    <updated>20240203T040506Z</updated>
+    <tag>errand</tag>
+    <tag>home/kitchen</tag>
+    <tag>to read</tag>
+    <note-attributes><source-url>https://example.com</source-url></note-attributes>
+    <resource>
+      <data encoding="base64">
+aGVs
+bG8=
+      </data>
+      <mime>text/plain</mime>
+      <resource-attributes><file-name>hello.txt</file-name></resource-attributes>
+    </resource>
+  </note>
+  <note>
+    <title>Meeting</title>
+    <content><![CDATA[<en-note><div>first</div></en-note>]]></content>
+  </note>
+</en-export>

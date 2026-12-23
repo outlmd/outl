@@ -56,7 +56,7 @@ pub fn from_delimited(text: &str, delim: char) -> Option<Table> {
 /// escape that escape. A newline cannot survive a single-line
 /// row at all (a spreadsheet cell can hold one) and becomes a space —
 /// the only lossy step in the import, and visible rather than silent.
-fn escape_cell(cell: &str) -> String {
+pub fn escape_cell(cell: &str) -> String {
     let mut out = String::with_capacity(cell.len());
     for ch in cell.chars() {
         match ch {

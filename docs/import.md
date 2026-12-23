@@ -29,7 +29,8 @@ Pick the format and give the source as the second argument:
 | A Logseq DB graph (2.x) | `outl import logseq-db <file> <dst>` | the `.edn` from **Export graph, Export EDN file** ([steps](#logseq-db-graphs-logseq-db)) |
 | An Obsidian vault | `outl import obsidian <dir> <dst>` | the vault folder |
 | A folder of plain `.md` files (READMEs, a docs tree) | `outl import markdown <dir> <dst>` | the folder ([details](#plain-markdown-folders-markdown)) |
-| Not sure | `outl import auto <src> <dst>` | any of the first four; outl detects it from the shape. A plain Markdown folder is never detected, so name it |
+| An Evernote export | `outl import evernote <file-or-dir> <dst>` | an `.enex` file, or a folder of them ([details](#evernote-exports-evernote)) |
+| Not sure | `outl import auto <src> <dst>` | a Roam, Logseq, Logseq DB, Obsidian or Evernote source; outl detects it from the shape. A plain Markdown folder is never detected, so name it |
 
 `<dst>` is the new workspace.
 It is created if it does not exist, so `outl init` first is optional.
@@ -93,7 +94,7 @@ If an import stops partway, import again into the same folder to resume.
 | `Error: <dst> already holds N page(s), starting with ...` | The destination has content, and importing again overwrites with no undo. | Import into a fresh folder. Or, if replacing is what you want, back up and add `--force`. |
 | `the import stopped partway and <dst> is left half-populated` | A crash or a bad file mid-run. | Re-run the same command: it resumes without `--force`. To start over, delete `<dst>`. |
 | `roam backup JSON: invalid type: map, expected a sequence` | The file is not a Roam "Export all, JSON" backup. | Export again from Roam and pick JSON. |
-| `unknown import source: foo (expected: roam, logseq, logseq-db, obsidian, markdown, auto)` | Typo in the format. | Use one of the six names. |
+| `unknown import source: foo (expected: roam, logseq, logseq-db, evernote, obsidian, markdown, auto)` | Typo in the format. | Use one of the seven names. |
 | `UNACCOUNTED CONTENT` | Blocks or pages are missing from the output, and nothing explains it. | Keep the source, re-run with `--json`, and open an issue with the report. |
 | `CONTENT NEVER REACHED THE OP LOG` | Files were written but some blocks are not in the log. | Same: do not delete the source. |
 | A `(graph)` warning about files it could not read | Missing or unreadable attachments. They keep their original links. | Add `-v` to log every path: `outl -v import ...`. |
@@ -291,6 +292,42 @@ A Roam task marker right after a list or quote prefix at the head of a block (`-
 One counted loss worth knowing about on Roam graphs: a `{{[[TODO]]}}` / `{{[[DONE]]}}` marker in the *middle* of a block keeps its literal `TODO`/`DONE` word but not its task state.
 outl models one task per block, driven by the marker at the block's head, so such a block is not a task.
 It's reported as `mid-block tasks` plus a single aggregate warning — one per import, not one per marker.
+
+## Evernote exports (`evernote`)
+
+In Evernote, export each notebook to an `.enex` file.
+Give the importer one file, or a folder holding them.
+The desktop app reaches a folder through auto-detect; picking a single `.enex` file is CLI only for now.
+
+| Evernote | outl |
+|---|---|
+| Notebook (the file name) | `notebook::` page property |
+| Stack (the subfolder holding the file) | `stack::` page property |
+| Every note | `source:: evernote` |
+| Tags | `tags::`, names kept as exported (`parent/child` stays verbatim) |
+| Created and updated times | `created::` / `edited::`, only with `--preserve-timestamps` |
+| Lists, checkboxes, headings | nested blocks, `TODO` / `DONE`, `#` to `######` |
+| Tables | one pipe-table block; a merged cell keeps its text in its first slot |
+| Attachments | files in `assets/`, matched by MD5; `--no-assets` leaves a text note instead |
+
+**Links between notes.**
+An `.enex` file does not say which note an `evernote:///` link points at, so the importer matches the link's text against note titles.
+It becomes `[[Page]]` only when exactly one note in the import has that title.
+Otherwise the link is kept as written, counted as unresolved and warned with the note it sits in.
+A title that looks like a date (`2024-01-15`) is not linked either, because that link would open the journal.
+
+**Duplicate titles.**
+The first warning of the report lists them, so run `--dry-run` and rename them in Evernote if you want their links.
+They are never merged: the first keeps the title and the others become `Title (Notebook)`.
+
+**Limits.**
+
+- Encrypted notes are skipped and listed.
+  Encrypted passages inside a note stay as their ciphertext and are counted.
+- Metadata such as the source URL, author or location is not imported, and one warning says how many notes had each field.
+- Unsupported formatting keeps its text and is counted under `enml:<tag>`.
+- Prose that looks like outl syntax (`#123`, `*x*`, a leading `TODO`) is read as such.
+- Attachments are held in memory during the import, so split a very large export by notebook.
 
 ## Plain Markdown folders (`markdown`)
 
