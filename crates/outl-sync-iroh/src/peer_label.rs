@@ -488,8 +488,9 @@ mod tests {
         // (path relative to `src/`, occurrences, why it is not a peer label)
         let exempt: &[(&str, usize, &str)] = &[
             ("authz.rs", 3, "a refused dialer: unlisted by definition, and two arms cannot read the file"),
-            ("engine.rs", 2, "this device's own node id: the transport's `Debug` and the bound-endpoint line"),
+            ("engine.rs", 1, "this device's own node id: the transport's `Debug`"),
             ("engine_assets.rs", 3, "2 in `connect_asset` (no path in scope), 1 is the `SyncProgress` wire field"),
+            ("engine_run.rs", 1, "this device's own node id: the bound-endpoint line"),
             ("engine_snapshot.rs", 3, "2 in `connect_snapshot` (no path in scope), 1 is the `SyncProgress` wire field"),
             ("engine_sync.rs", 3, "2 in `connect_with_fallback` (no path in scope), 1 is the `SyncProgress` wire field"),
             ("identity.rs", 1, "this device's own node id"),

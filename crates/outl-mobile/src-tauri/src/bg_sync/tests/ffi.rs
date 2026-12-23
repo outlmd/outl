@@ -3,6 +3,7 @@
 //! Each `outl_ios_*` / `Java_..._NativeSync_*` export is one call into a
 //! function tested here.
 
+use super::super::resume::sync_resumed;
 use super::*;
 
 #[test]
@@ -118,4 +119,66 @@ fn android_reports_true_only_for_an_up_to_date_outcome() {
     assert!(android_background_sync(&bg));
     assert_eq!(window_log::read(dir.path())[0].kind, WindowKind::Android);
     assert_eq!(android_peer_count(&bg), 1);
+}
+
+/// The foreground return reaches the transport once, and is not a window: it
+/// asks for no start and records nothing.
+#[test]
+fn sync_resumed_signals_a_registered_transport_once() {
+    let fake = Fake::default();
+    let root = workspace_with_peers(1);
+    let dir = tempfile::tempdir().expect("tempdir");
+    let asked = Arc::new(AtomicUsize::new(0));
+    let counter = Arc::clone(&asked);
+    let bg = registered(
+        &fake,
+        root.path(),
+        Arc::new(move || {
+            counter.fetch_add(1, Ordering::SeqCst);
+            true
+        }),
+    );
+    bg.log().set_dir(dir.path().to_path_buf());
+
+    sync_resumed(&bg);
+
+    assert_eq!(fake.0.resumes.load(Ordering::SeqCst), 1);
+    assert_eq!(asked.load(Ordering::SeqCst), 0, "no start request");
+    assert!(window_log::read(dir.path()).is_empty(), "no window record");
+}
+
+#[test]
+fn sync_resumed_does_nothing_while_pending_or_disabled() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let bg = BgSync::new();
+    bg.log().set_dir(dir.path().to_path_buf());
+    sync_resumed(&bg);
+    assert!(bg.is_pending());
+
+    // A slot that was filled and then disabled: the old handle is not used.
+    let fake = Fake::default();
+    let root = workspace_with_peers(1);
+    let bg = registered(&fake, root.path(), Arc::new(|| true));
+    bg.log().set_dir(dir.path().to_path_buf());
+    bg.mark_disabled(DisableReason::Config);
+    sync_resumed(&bg);
+
+    assert_eq!(fake.0.resumes.load(Ordering::SeqCst), 0);
+    assert!(window_log::read(dir.path()).is_empty());
+}
+
+#[test]
+fn sync_resumed_survives_a_panicking_transport() {
+    let fake = Fake::default();
+    fake.0.panics.store(true, Ordering::SeqCst);
+    let root = workspace_with_peers(1);
+    let bg = registered(&fake, root.path(), Arc::new(|| true));
+
+    sync_resumed(&bg);
+
+    assert_eq!(
+        fake.0.resumes.load(Ordering::SeqCst),
+        1,
+        "the call was made"
+    );
 }

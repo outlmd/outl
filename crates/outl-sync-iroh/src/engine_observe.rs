@@ -17,21 +17,68 @@
 //! across the C ABI / JNI boundary aborts the app, so none may panic: a
 //! poisoned lock reads as "down" or "nothing", never as a panic.
 
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
 use std::time::Instant;
 
+use tokio::sync::mpsc::UnboundedSender;
 use tracing::warn;
 
 use crate::engine::IrohSyncTransport;
 use crate::traffic::TrafficSnapshot;
+
+/// Enqueue one forced pass and return its sequence number, `0` when the
+/// runtime is down. Shared by [`IrohSyncTransport::sync_now_seq`] and the
+/// resume recovery, which holds the channel but no transport.
+pub(crate) fn enqueue_forced_pass(
+    sync_now_tx: &Mutex<Option<UnboundedSender<()>>>,
+    sync_requests: &AtomicU64,
+) -> u64 {
+    // The lock is held across BOTH the numbering and the send, and that is
+    // the point, not just to reach `tx`.
+    //
+    // The drain assigns pass N to the Nth message it receives, so a
+    // sequence number only means anything if numbering order and enqueue
+    // order are the same. Number outside the lock and two concurrent
+    // callers can take seq 1 and 2 and then send in the other order; the
+    // holder of seq 2 sent first, so its request completes as pass 1,
+    // while it waits for pass 2, which belongs to somebody else's
+    // request. That caller stops waiting before its own pass runs, which
+    // is precisely the defect this whole mechanism exists to close, just
+    // through a narrower window. And the window is not as narrow as it
+    // looks: the caller that most needs this is a phone being suspended,
+    // and the OS can freeze it between the two statements.
+    //
+    // A poisoned mutex is treated as "runtime down" (return 0), never a
+    // panic: this method is transitively reachable from the mobile
+    // background FFI (`bg_sync::drive_sync`), where an unwind across the
+    // C ABI / JNI boundary aborts the app. Poison means a thread already
+    // panicked mid-send, so the honest answer is the same one a torn-down
+    // runtime gives.
+    let Ok(guard) = sync_now_tx.lock() else {
+        warn!("sync_now mutex poisoned; reporting runtime down (seq 0)");
+        return 0;
+    };
+    let Some(tx) = guard.as_ref() else {
+        return 0;
+    };
+    let seq = sync_requests.fetch_add(1, Ordering::AcqRel) + 1;
+    if tx.send(()).is_err() {
+        // Receiver gone: the runtime is tearing down and this request will
+        // never be drained, so there is no pass to wait for.
+        return 0;
+    }
+    seq
+}
 
 impl IrohSyncTransport {
     /// Is the iroh runtime up and serving?
     ///
     /// `true` once the endpoint is bound and the router is accepting, which is
     /// after [`outl_actions::SyncTransport::start`] returns and takes the
-    /// thread a moment; `false` before `start()`, after a failed bind, and as
-    /// soon as shutdown begins. A poisoned lock reads `false`.
+    /// thread a moment; `false` before `start()`, after a failed bind, while a
+    /// resume rebuilds the endpoint, and as soon as shutdown begins. A
+    /// poisoned lock reads `false`.
     ///
     /// It is the question a cold launch has to ask directly rather than infer
     /// from sequence numbers: [`Self::sync_now_seq`] returns `0` for "runtime
@@ -81,41 +128,7 @@ impl IrohSyncTransport {
     /// the device is settled: a pass waits for a dial already running to a
     /// peer, but says nothing about a peer that is mid-push into us.
     pub fn sync_now_seq(&self) -> u64 {
-        // The lock is held across BOTH the numbering and the send, and that is
-        // the point, not just to reach `tx`.
-        //
-        // The drain assigns pass N to the Nth message it receives, so a
-        // sequence number only means anything if numbering order and enqueue
-        // order are the same. Number outside the lock and two concurrent
-        // callers can take seq 1 and 2 and then send in the other order; the
-        // holder of seq 2 sent first, so its request completes as pass 1,
-        // while it waits for pass 2, which belongs to somebody else's
-        // request. That caller stops waiting before its own pass runs, which
-        // is precisely the defect this whole mechanism exists to close, just
-        // through a narrower window. And the window is not as narrow as it
-        // looks: the caller that most needs this is a phone being suspended,
-        // and the OS can freeze it between the two statements.
-        //
-        // A poisoned mutex is treated as "runtime down" (return 0), never a
-        // panic: this method is transitively reachable from the mobile
-        // background FFI (`bg_sync::drive_sync`), where an unwind across the
-        // C ABI / JNI boundary aborts the app. Poison means a thread already
-        // panicked mid-send, so the honest answer is the same one a torn-down
-        // runtime gives.
-        let Ok(guard) = self.sync_now_tx.lock() else {
-            warn!("sync_now mutex poisoned; reporting runtime down (seq 0)");
-            return 0;
-        };
-        let Some(tx) = guard.as_ref() else {
-            return 0;
-        };
-        let seq = self.sync_requests.fetch_add(1, Ordering::AcqRel) + 1;
-        if tx.send(()).is_err() {
-            // Receiver gone: the runtime is tearing down and this request will
-            // never be drained, so there is no pass to wait for.
-            return 0;
-        }
-        seq
+        enqueue_forced_pass(&self.sync_now_tx, &self.sync_requests)
     }
 
     /// Inbound exchanges being served right now.

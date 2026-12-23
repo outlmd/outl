@@ -21,7 +21,7 @@
 //! ## Message kind (tagged, back-compat with op-announce)
 //!
 //! The op-announce message is the untagged `"workspace_id\nactor\nhlc"` format
-//! parsed in [`crate::engine::run_iroh`]. Membership messages carry a distinct
+//! parsed in [`crate::engine_run::run_iroh`]. Membership messages carry a distinct
 //! first line — [`MEMBERSHIP_TAG`] — so the receive side routes them before
 //! falling through to the announce parser. An announce's first token is a
 //! workspace slug (a directory name), which never equals the literal
@@ -37,7 +37,7 @@
 //!
 //! The argument this module was built on: **every device subscribed to the
 //! workspace gossip topic is already inside the trust domain.** The topic id is
-//! `blake3(workspace_id)` (see [`crate::engine::workspace_topic_id`]) — only
+//! `blake3(workspace_id)` (see [`crate::engine_run::workspace_topic_id`]) — only
 //! devices that were paired into this mesh by *someone* ever subscribe to it.
 //! Membership gossip therefore only ever ADDS reachability for peers that are
 //! *already mesh members*; it never invites a stranger.

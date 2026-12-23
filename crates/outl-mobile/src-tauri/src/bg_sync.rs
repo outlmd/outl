@@ -20,6 +20,7 @@
 //! | run the window, close the record | `outl_ios_bg_window_run` | `NativeSync.backgroundSync` |
 //! | the OS pulled the window | `outl_ios_bg_window_expired` | — |
 //! | paired-peer count | `outl_ios_peer_count_or_unknown` | `NativeSync.peerCount` |
+//! | the app is back in the foreground | `outl_ios_sync_resumed` | `NativeSync.syncResumed` |
 //!
 //! **A cold background launch is the case this is built for.** iOS usually
 //! launches the app *for* the task, and calls in before `setup` has wired
@@ -96,6 +97,7 @@ use tracing::warn;
 
 mod console;
 mod drive;
+mod resume;
 #[cfg(test)]
 mod tests;
 pub(crate) mod window_log;
@@ -163,6 +165,8 @@ pub(crate) trait BgTransport: Send + Sync {
     /// It may only hold back a verdict of "no peer was reached"; it never
     /// says the device is settled.
     fn outbound_dials_begun_by(&self, mark: u64) -> usize;
+    /// Signal that the network may have changed; `false` when not running.
+    fn resume_network(&self) -> bool;
 }
 
 impl BgTransport for IrohSyncTransport {
@@ -189,6 +193,9 @@ impl BgTransport for IrohSyncTransport {
     }
     fn outbound_dials_begun_by(&self, mark: u64) -> usize {
         IrohSyncTransport::outbound_dials_begun_by(self, mark)
+    }
+    fn resume_network(&self) -> bool {
+        IrohSyncTransport::resume_network(self)
     }
 }
 

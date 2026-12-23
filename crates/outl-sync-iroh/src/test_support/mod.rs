@@ -46,6 +46,9 @@ pub use catch_up::run_catch_up_loop_reporting;
 mod in_flight;
 pub use in_flight::{run_force_sync_with, HeldDial, InFlightSet};
 
+mod resume;
+pub use resume::{close_live_endpoint, live_pool, with_endpoint_lease};
+
 /// Authorize `peer` as an approved device for the responder rooted at
 /// `workspace_root`, by writing a minimal [`PeerEntry`] into its
 /// `<root>/.outl/peers.json` — the same file real pairing writes.
@@ -480,7 +483,7 @@ pub async fn run_force_sync(
 /// Returns the topic as bytes so the test crate doesn't need the `iroh-gossip`
 /// `TopicId` type in scope.
 pub fn topic_id_bytes(workspace_id: &WorkspaceId) -> [u8; 32] {
-    *crate::engine::workspace_topic_id(workspace_id).as_bytes()
+    *crate::engine_run::workspace_topic_id(workspace_id).as_bytes()
 }
 
 /// Build the **real** membership broadcast payload from a `peers.json` file,

@@ -51,7 +51,7 @@ Fourteen files, none of which holds business logic — the same rule as every ot
 | Share target | `gen/android/…/OutlShareActivity.kt` | `ACTION_SEND` → one capture, a toast, finish |
 | Widget | `gen/android/…/OutlCaptureWidget.kt` | One tap opens `outl://capture` |
 | Quick settings tile | `gen/android/…/OutlCaptureTile.kt` | Same, from the pull-down |
-| Background sync (Rust) | `crates/outl-mobile/src-tauri/src/bg_sync.rs` | Two JNI entry points over a shared, platform-agnostic core |
+| Background sync (Rust) | `crates/outl-mobile/src-tauri/src/bg_sync.rs` | Three JNI entry points over a shared, platform-agnostic core |
 | Activity | `gen/android/app/src/main/java/app/outl/mobile_app/MainActivity.kt` | Checks the native library loaded, then calls `NativeSetup.install` + `OutlBackgroundSync.install` before Tauri boots |
 | Library probe | `gen/android/…/OutlNativeLibrary.kt` | The one "did `liboutl_mobile_lib.so` load?" answer, logged with ABI and page size |
 | Load error screen | `gen/android/…/NativeLoadErrorActivity.kt` | Plain activity shown instead of a crash when the library will not load |
@@ -296,7 +296,11 @@ Closing it needs a headless transport bootstrap — open the workspace and start
 |---|---|---|
 | `NativeSync.backgroundSync()` | `Java_app_outl_mobile_1app_NativeSync_backgroundSync` | `true` only when the pass ended `Synced` or `NothingPending`; `false` for every other outcome, including `Unreachable` and no transport in this process. The signature is unchanged: the outcome is not exposed to Kotlin |
 | `NativeSync.peerCount()` | `Java_app_outl_mobile_1app_NativeSync_peerCount` | paired devices, read fresh from `peers.json` |
+| `NativeSync.syncResumed()` | `Java_app_outl_mobile_1app_NativeSync_syncResumed` | nothing. Signals a registered transport that the app is back in the foreground, and does nothing without one |
 | `OutlCapture.write(dir, text, url, source, ms)` | `Java_app_outl_mobile_1app_OutlCapture_write` | `false` = nothing saved (blank input or a failed write) |
+
+`OutlBackgroundSync` calls `syncResumed()` from `ON_START`, only after an earlier `ON_STOP`, so the first launch never signals.
+The call never blocks, asks for no transport start and records no window.
 
 Every pass `backgroundSync()` drives is recorded with kind `android` in the same window log iOS writes, and Settings → Background sync lists it: [ios-platform.md → The window log](ios-platform.md#the-window-log).
 
@@ -499,7 +503,7 @@ A `RUSTFLAGS` exported into the environment **replaces** the `rustflags` in `.ca
 ## What can only be checked on a device
 
 The whole background path.
-Host and CI can prove the pieces fit — the `.so` exports exactly the two `Java_app_outl_mobile_1app_NativeSync_*` symbols `NativeSync.kt` declares, the Kotlin compiles, the manifest merges — but none of that exercises a single scheduled job.
+Host and CI can prove the pieces fit — the `.so` exports exactly the three `Java_app_outl_mobile_1app_NativeSync_*` symbols `NativeSync.kt` declares, the Kotlin compiles, the manifest merges — but none of that exercises a single scheduled job.
 
 To validate for real, on a device or emulator:
 

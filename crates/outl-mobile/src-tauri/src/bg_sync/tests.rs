@@ -21,95 +21,15 @@ use outl_tauri_shared::{Expedite, FirstPaintGate};
 use super::drive::{drive_sync_polling, wait_until, BgOutcome, RegistrationWait, WindowResult};
 use super::window_log::{self, WindowKind};
 use super::*;
+use fake::Fake;
 
+mod fake;
 mod ffi;
 mod log;
 mod outcome;
 mod pins;
 
 const POLL: Duration = Duration::from_millis(5);
-
-/// What the fake transport is doing. Public to the test modules only.
-#[derive(Default)]
-struct FakeState {
-    running: AtomicBool,
-    requests: AtomicU64,
-    completed: AtomicU64,
-    inbound: AtomicUsize,
-    received: AtomicU64,
-    sent: AtomicU64,
-    peers: AtomicUsize,
-    /// A forced pass is accepted and never drains.
-    stalled: AtomicBool,
-    /// `sync_now_seq` answers `0` even while running.
-    unqueueable: AtomicBool,
-    /// Every probe panics.
-    panics: AtomicBool,
-    /// A pass completes without reaching any peer (every dial failed).
-    reaches_nobody: AtomicBool,
-    /// Outbound dials on the wire.
-    dials: outcome::Dials,
-}
-
-#[derive(Clone, Default)]
-struct Fake(Arc<FakeState>);
-
-impl BgTransport for Fake {
-    fn is_running(&self) -> bool {
-        if self.0.panics.load(Ordering::SeqCst) {
-            panic!("the fake transport blew up");
-        }
-        self.0.running.load(Ordering::SeqCst)
-    }
-
-    /// A pass drains ~20 ms after it is accepted, moving 12 ops from one peer.
-    fn sync_now_seq(&self) -> u64 {
-        let state = &self.0;
-        if !state.running.load(Ordering::SeqCst) || state.unqueueable.load(Ordering::SeqCst) {
-            return 0;
-        }
-        let seq = state.requests.fetch_add(1, Ordering::SeqCst) + 1;
-        if !state.stalled.load(Ordering::SeqCst) {
-            let state = Arc::clone(state);
-            std::thread::spawn(move || {
-                std::thread::sleep(Duration::from_millis(20));
-                if !state.reaches_nobody.load(Ordering::SeqCst) {
-                    state.received.fetch_add(12, Ordering::SeqCst);
-                    state.peers.store(1, Ordering::SeqCst);
-                }
-                state.completed.fetch_max(seq, Ordering::SeqCst);
-            });
-        }
-        seq
-    }
-
-    fn completed_sync_passes(&self) -> u64 {
-        self.0.completed.load(Ordering::SeqCst)
-    }
-
-    fn inbound_serves(&self) -> usize {
-        self.0.inbound.load(Ordering::SeqCst)
-    }
-
-    fn traffic(&self) -> TrafficSnapshot {
-        TrafficSnapshot {
-            ops_received: self.0.received.load(Ordering::SeqCst),
-            ops_sent: self.0.sent.load(Ordering::SeqCst),
-        }
-    }
-
-    fn peers_reached_since(&self, _since: Instant) -> usize {
-        self.0.peers.load(Ordering::SeqCst)
-    }
-
-    fn outbound_dial_mark(&self) -> u64 {
-        self.0.dials.mark()
-    }
-
-    fn outbound_dials_begun_by(&self, mark: u64) -> usize {
-        self.0.dials.begun_by(mark)
-    }
-}
 
 fn peer(i: u8) -> outl_sync_iroh::PeerEntry {
     outl_sync_iroh::PeerEntry {

@@ -197,7 +197,7 @@ The rules that matter, each of which a first version got wrong:
    A `didEnterBackgroundNotification` observer re-submits on every backgrounding, which also arms the schedule right after the first pairing.
    The Foundation-only pieces are in `OutlKit/BackgroundSync/`.
 3. **`bg_sync.rs`** owns the FFIs (C ABI, `@_silgen_name` on the Swift side), with the pass in `bg_sync/drive.rs` and the window log in `bg_sync/window_log.rs`.
-   The four exports are listed under [The C exports](#the-c-exports).
+   Its exports are listed under [The C exports](#the-c-exports).
    `wire_iroh_transport` registers a `Clone` of the live `IrohSyncTransport` **plus the workspace root** into a re-settable global.
    The pass is the sequenced `sync_now_seq()` (a forced delta-sync against every peer, mobile side initiating, which is NAT-friendly).
    It dials every peer **at once**, not one after another: an unreachable peer costs up to 15s, so a laptop asleep at the head of `peers.json` used to burn the whole refresh window before the always-on peer behind it was dialed.
@@ -216,6 +216,13 @@ The names changed on purpose, so a Swift binding left over from the old ones fai
 | `outl_ios_bg_window_run(window: u64, seconds: u32) -> i32` | The outcome code, see [What a window reports](#what-a-window-reports). `seconds` is clamped to 1..=60, so an expired budget can't hang the thread |
 | `outl_ios_bg_window_expired(window: u64)` | Nothing. Marks the window `expired` in the [log](#the-window-log) |
 | `outl_ios_peer_count_or_unknown() -> i32` | `-1` Rust has not registered yet, `<root>/.outl/peers.json` is unreadable, or the transport is disabled for a transient reason (endpoint busy, build error); `0` confirmed none, or the config selects the file transport; `> 0` the count. Read fresh from disk, so post-boot pairings count |
+| `outl_ios_sync_resumed()` | Nothing, and does not block. Tells the sync transport that the app is back |
+
+Swift calls `outl_ios_sync_resumed` on every return to the foreground.
+While the app is in front, it also calls it when the network comes back or moves to another interface type, such as Wi-Fi to cellular.
+`SyncResumeTrigger` in `OutlKit/BackgroundSync/` owns that decision, fed by an `NWPathMonitor` in `OutlBackgroundRefresh.swift`.
+The first path update is only the baseline, and changes seen in the background are recorded without a call.
+Swift does not debounce, because Rust does.
 
 ### A window that cold-launches the app
 

@@ -384,7 +384,7 @@ pub(crate) mod tests {
     ///
     /// The loss is silent in the worst way: the flat scan still finds plenty of
     /// files, so `scanned > 1` still holds and
-    /// [`only_the_sync_endpoint_advertises`] still asserts that `engine.rs` is
+    /// [`only_the_sync_endpoint_advertises`] still asserts that `engine_run.rs` is
     /// the only advertiser — while unable to see the files that would prove
     /// otherwise. A guard that passes over code it never read is worse than no
     /// guard, because it is cited as evidence.
@@ -517,8 +517,8 @@ pub(crate) mod tests {
         }
         assert_eq!(
             advertising,
-            vec!["engine.rs".to_string()],
-            "only the long-lived sync endpoint (engine.rs) may advertise on the LAN; \
+            vec!["engine_run.rs".to_string()],
+            "only the long-lived sync endpoint (engine_run.rs) may advertise on the LAN; \
              a transient endpoint publishes an address that dies with it",
         );
     }

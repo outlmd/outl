@@ -71,7 +71,7 @@ outl-mobile (this crate)
    │   ├── deep_link.rs            (`outl://` cold-start buffer + warm dispatch)
    │   ├── iroh_sync.rs            (wire_iroh_transport — boot the P2P transport, register the bg-sync handle)
    │   ├── bg_sync.rs              (one forced-sync core + per-platform exports: iOS C ABI, Android JNI)
-   │   ├── bg_sync/                (drive.rs: drive_sync → BgOutcome; window_log.rs: the last-20 window log; tests.rs)
+   │   ├── bg_sync/                (drive.rs: drive_sync → BgOutcome; window_log.rs: the last-20 window log; resume.rs: the foreground-return signal; tests.rs)
    │   ├── android_jni.rs          (Android-only: primes rustls-platform-verifier before iroh's first QUIC connect; NOT ndk_context — that one is tao's, see below)
    │   ├── ios_bonjour.rs          (iOS-only: LAN peer discovery bridge to OutlBonjour.swift, over the outl_sync_iroh::lan seam)
    │   ├── ios_share.rs            (iOS-only: share sheet bridge to OutlShareSheet.swift; the zip itself is `outl_actions::zip_export`)
@@ -236,6 +236,9 @@ The contract a scheduler can rely on, and must not weaken:
   It is also what a transient transport failure (endpoint busy, build error) returns, so one bad boot cannot cancel the schedule; `0` is only the config that selects the file transport.
 - **Swift reschedules first and never depends on the Rust slot.**
   The `PairedPeersHint` decides scheduling when the count is unknown, and only a confirmed zero cancels the requests.
+- **A foreground return is a signal, not a window.**
+  `outl_ios_sync_resumed` and `NativeSync.syncResumed` call `resume_network` only on a registered transport.
+  They never block, never ask for a transport start and never record a window.
 - **Android has no registration wait.**
   A cold WorkManager process never boots Tauri, so waiting would spend the cap on a registration that never arrives.
 - **Every window is recorded, and the log is never inside the workspace.**
