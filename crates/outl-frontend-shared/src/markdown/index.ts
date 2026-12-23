@@ -10,6 +10,11 @@ export {
   splitQuote,
   stripQuoteFromTokens,
 } from "./quote";
+export {
+  splitHeading,
+  stripHeadingFromTokens,
+  type HeadingLevel,
+} from "./heading";
 export { QuoteWrap, isBlockQuoted, type QuoteWrapProps } from "./QuoteWrap";
 export { BlockProperties, type BlockPropertiesProps } from "./BlockProperties";
 export {

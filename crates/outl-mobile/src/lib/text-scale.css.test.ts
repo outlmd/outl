@@ -34,6 +34,7 @@ const TOKENS: Record<string, number> = {
   subheadline: 15,
   callout: 16,
   body: 17,
+  title3: 20,
   title2: 22,
   title1: 28,
   "large-title": 34,

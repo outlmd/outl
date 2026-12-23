@@ -182,7 +182,8 @@ pub struct Theme {
     pub property_key: Style,
     /// `key:: value` property lines (the value part).
     pub property_value: Style,
-    /// Page heading shown in the main header.
+    /// Page heading shown in the main header, and the base of the two
+    /// top block-heading levels ([`Theme::heading_level`]).
     pub heading: Style,
     /// Dim, used for delimiters in raw render (`**`, `~~`, etc).
     pub dim: Style,
@@ -246,6 +247,21 @@ impl Theme {
     /// a dependency of this workspace today.
     pub fn cursor_caret_on_char(&self) -> Style {
         self.cursor_caret.add_modifier(Modifier::UNDERLINED)
+    }
+
+    /// Body style of a Markdown heading block, `level` being 1 to 6.
+    ///
+    /// Built from existing slots. The modifiers keep the levels apart
+    /// on the ANSI presets, where `heading` carries no colour.
+    pub fn heading_level(&self, level: u8) -> Style {
+        match level {
+            1 => self.heading.add_modifier(Modifier::UNDERLINED),
+            2 => self.heading,
+            3 => self.bold,
+            4 => self.bold.add_modifier(Modifier::ITALIC),
+            5 => self.dim.add_modifier(Modifier::BOLD),
+            _ => self.dim.add_modifier(Modifier::BOLD | Modifier::ITALIC),
+        }
     }
 
     /// A find-in-page match on an outline row.

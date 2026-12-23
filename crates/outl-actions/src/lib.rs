@@ -77,6 +77,7 @@ pub mod exec;
 pub mod export_md;
 pub mod export_zip;
 pub mod graph;
+pub mod heading;
 pub mod history;
 pub mod index;
 pub mod insert;

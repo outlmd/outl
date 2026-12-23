@@ -7,8 +7,11 @@ import {
   EmbeddedSubtree,
   MarkdownInline,
   MarkdownTable,
+  splitHeading,
   splitQuote,
+  stripHeadingFromTokens,
   stripQuoteFromTokens,
+  type HeadingLevel,
 } from "@outl/shared/markdown";
 import { embedOnlyHandle, pageEmbedOnlyName } from "@outl/shared/outline";
 
@@ -16,6 +19,15 @@ import { appState, setAppState } from "../lib/store";
 import type { BodyCallbacks } from "./block-callbacks";
 import { CodeFenceView } from "./CodeFenceView";
 import { PropertyEditor } from "./PropertyEditor";
+
+const HEADING_CLASS: Record<HeadingLevel, string> = {
+  1: "text-[1.6em] font-semibold leading-tight",
+  2: "text-[1.4em] font-semibold leading-tight",
+  3: "text-[1.2em] font-semibold leading-tight",
+  4: "text-[1.1em] font-semibold leading-tight",
+  5: "text-[1em] font-semibold leading-tight",
+  6: "text-[0.9em] font-semibold leading-tight",
+};
 
 /**
  * The block's `key:: value` line, under whatever its text renders as.
@@ -146,15 +158,31 @@ export function BlockBody(props: {
       </>
     );
   }
-  // The chrome lives on the wrapper a level up — here we just strip
-  // the `> ` from the tokens so the marker doesn't double-paint.
-  const split = splitQuote(props.block.text);
-  const renderedTokens = split.quoted
-    ? stripQuoteFromTokens(props.block.tokens)
-    : props.block.tokens;
-  const hasContent = split.quoted
-    ? split.body.length > 0
-    : Boolean(props.block.text);
+  // The quote chrome lives on the wrapper a level up, and a heading is
+  // drawn by the text element below: strip both markers, quote first,
+  // so neither one double-paints. Accessors, so an edit to a mounted
+  // block is picked up.
+  const quote = () => splitQuote(props.block.text);
+  const heading = () => splitHeading(quote().body);
+  const renderedTokens = () => {
+    const unquoted = quote().quoted
+      ? stripQuoteFromTokens(props.block.tokens)
+      : props.block.tokens;
+    return unquoted && heading().level
+      ? stripHeadingFromTokens(unquoted)
+      : unquoted;
+  };
+  const hasContent = () => heading().body.length > 0;
+  const headingClass = () => {
+    const level = heading().level;
+    if (!level) return "";
+    // A DONE heading keeps the dimmer colour it inherits from the row.
+    const dim =
+      level === 6 && props.block.todo !== "DONE"
+        ? " text-(--color-outl-fg-dim)"
+        : "";
+    return ` ${HEADING_CLASS[level]}${dim}`;
+  };
   // When the block is *only* an embed (`!((blk-…))` with no surrounding
   // prose), expand the resolved source subtree below the `↳ text` line —
   // read-only, mirroring the TUI's child expansion.
@@ -179,15 +207,17 @@ export function BlockBody(props: {
   return (
     <>
       <div
-        class="outl-selectable cursor-text whitespace-pre-wrap break-words"
+        class={`outl-selectable cursor-text whitespace-pre-wrap break-words${headingClass()}`}
+        role={heading().level ? "heading" : undefined}
+        aria-level={heading().level ?? undefined}
         onClick={props.onStartEdit}
         data-find-body={props.block.id}
       >
         <Show
-          when={renderedTokens && renderedTokens.length > 0}
+          when={renderedTokens()?.length}
           fallback={
             <Show
-              when={hasContent}
+              when={hasContent()}
               fallback={
                 // An empty block is an empty line, not a form field: no
                 // grey "Click to add text…". A zero-width space keeps
@@ -198,12 +228,12 @@ export function BlockBody(props: {
                 </span>
               }
             >
-              <span>{split.quoted ? split.body : props.block.text}</span>
+              <span>{heading().body}</span>
             </Show>
           }
         >
           <MarkdownInline
-            tokens={renderedTokens}
+            tokens={renderedTokens()}
             variant="inline"
             blockAssets
             onRefClick={props.cb.onRefClick}

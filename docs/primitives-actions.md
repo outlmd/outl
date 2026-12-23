@@ -48,6 +48,7 @@ Every entry here routes through `Workspace::apply` — never build a `LogOp` fro
 | Toggle TODO/DONE on a block in one call | `outl_actions::block::toggle_todo` | `crates/outl-actions/src/block/edit.rs` |
 | Read / toggle blockquote state (encoded as `"> "` text prefix, CommonMark-compatible) | `outl_actions::quote::is_quote` / `split_quote` / `toggle_quote` / `QUOTE_PREFIX` | `crates/outl-actions/src/quote.rs` |
 | Toggle blockquote on a block in one call | `outl_actions::block::toggle_quote` | `crates/outl-actions/src/block/edit.rs` |
+| Read a block's heading level (`# ` to `###### ` text prefix) | `outl_actions::heading::split_heading` | `crates/outl-actions/src/heading.rs` |
 
 ---
 
