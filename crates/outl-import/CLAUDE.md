@@ -1,7 +1,7 @@
 # CLAUDE.md — outl-import
 
 Adapter-based graph importers.
-Today: **Roam** (JSON backup), **Logseq** (graph dir), **Logseq DB** (EDN graph export), **Obsidian** (vault), **Markdown** (a folder of plain `.md` files) — every source the CLI accepts routes through this crate; the legacy string pipeline in `outl-cli/src/cmd/import/` is gone.
+Today: **Roam** (JSON backup), **Logseq** (graph dir), **Logseq DB** (EDN graph export), **Obsidian** (vault), **Markdown** (a folder of plain `.md` files), **Evernote** (`.enex` exports) — every source the CLI accepts routes through this crate; the legacy string pipeline in `outl-cli/src/cmd/import/` is gone.
 `outl import auto <src> <dst>` picks the adapter via each adapter's `detect()`.
 
 ## Architecture: three stages, one owner each
@@ -100,6 +100,7 @@ Referenced files (local attachments, remote images) follow the same
   `import_assets: false`
   (`outl import --no-assets`) keeps every original link and copies
   nothing.
+  Evernote attachments live inside the export, so that adapter records `AssetSource::Inline { bytes, mime }` directly and no temp file is written.
   Because asset substitution happens before write/reconcile, no
   asset placeholder ever reaches the ref/embed resolve pass or the
   sidecar; `dry_run` does no IO and counts every asset as
@@ -166,6 +167,7 @@ src/
     │                  #   + templates.rs (block `template::` → template page)
     ├── logseq_db/     # DB-version EDN export: edn/ (reader) + graph.rs (datoms → entities) + convert.rs / block.rs / props.rs / text.rs
     ├── obsidian/      # mod.rs (frontmatter/wikilink policy) + stems.rs (collisions)
+    ├── evernote/      # .enex: enex.rs (files + notes) + dom.rs (ENML tree) + blocks.rs / inline.rs + names.rs (titles, links)
     └── markdown/      # plain .md folder: discover.rs (walk + decode) + names.rs (titles, collisions)
                        #   + structure.rs (comrak → blocks) + literal.rs (`#word` stays text)
 
@@ -180,6 +182,7 @@ tests/
 ├── logseq_db_e2e.rs
 ├── obsidian_e2e.rs    # ports every scenario the legacy pipeline covered
 ├── common/markdown.rs # plain Markdown fixture helpers
+├── evernote_e2e.rs    # .enex fixtures: notebooks, stacks, links, attachments
 └── markdown_e2e.rs    # plain .md folder: structure, literal tags, titles, assets
 ```
 
@@ -246,6 +249,13 @@ For a docs tree, not an outliner export.
 - **`discover.rs`** decodes (BOM, lossy UTF-8 with a per-file warning, LF) and never follows a symlink.
 - **Dated file names stay named pages**, not journals: two `2024-01-15.md` in different folders would fuse into one day.
 - Reconciliation counts pages in `discover` (`count_source_pages`) and blocks in `convert` (`count_source(0, n)`), so a page is never counted twice.
+
+## The Evernote adapter (`evernote/`)
+
+- **Notes are never merged.** A repeated title is suffixed in `names.rs` and `stem_override` is set, so the emitter's same-slug merge cannot fuse two unrelated notes.
+- **`evernote:///` links** resolve by link text, only on a single exact title.
+- **Titles are all collected before any body is converted.**
+- Reconciliation counts one page per note, encrypted (skipped) ones included.
 
 ## Adding a new adapter (Bear, Notion, …)
 

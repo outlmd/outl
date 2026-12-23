@@ -328,10 +328,11 @@ pub(crate) enum Command {
         /// directory), `logseq-db` (the EDN file from Logseq's "Export
         /// graph > Export EDN file"), `obsidian` (vault directory),
         /// `markdown` (a folder of plain .md files, never auto-detected),
+        /// `evernote` (an .enex file or a folder of them),
         /// or `auto` (detect from the source's shape).
         format: String,
         /// Path to the Logseq graph directory, the Logseq DB EDN export,
-        /// the Roam backup file, the Obsidian vault, or the Markdown folder.
+        /// the Roam backup file, the Obsidian vault, the Markdown folder, or the `.enex` file or folder.
         src: PathBuf,
         /// Destination workspace. Created if it doesn't exist yet.
         dst: PathBuf,

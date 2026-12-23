@@ -6654,13 +6654,16 @@ dependencies = [
 name = "outl-import"
 version = "0.14.0"
 dependencies = [
+ "base64 0.23.1",
  "chrono",
  "comrak",
+ "md-5",
  "outl-actions",
  "outl-core",
  "outl-md",
  "outl-ws",
  "percent-encoding",
+ "quick-xml 0.42.0",
  "reqwest",
  "serde",
  "serde_json",

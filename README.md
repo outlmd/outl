@@ -122,15 +122,15 @@ Just one more peer that happens to be awake all the time, holding a full replica
 Turn it off and your other devices carry on talking to each other.
 [Self-hosting guide](https://outl.app/docs/self-hosting.html).
 
-## Coming from Roam, Logseq or Obsidian?
+## Coming from Roam, Logseq, Obsidian or Evernote?
 
 ```bash
 outl import auto ~/path/to/your/graph ~/notes --dry-run   # measure first, writes nothing
 outl import auto ~/path/to/your/graph ~/notes             # then import
 ```
 
-`auto` detects the source: a Roam JSON backup, a Logseq graph folder, a Logseq DB export, or an Obsidian vault.
-Name the format (`roam`, `logseq`, `logseq-db`, `obsidian`, `markdown`) if you prefer.
+`auto` detects the source: a Roam JSON backup, a Logseq graph folder, a Logseq DB export, an Obsidian vault, or an Evernote `.enex` export.
+Name the format (`roam`, `logseq`, `logseq-db`, `obsidian`, `markdown`, `evernote`) if you prefer.
 A plain folder of `.md` files needs `markdown`: `auto` never picks it.
 Logseq's new DB version stores a graph in SQLite; export it with **Export graph → Export EDN file** and import that `.edn` file ([details](docs/import.md#logseq-db-graphs-logseq-db)).
 

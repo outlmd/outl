@@ -6,17 +6,18 @@
 
 use crate::adapters::logseq_db::{db_graph_dir_message, is_db_graph_dir};
 use crate::adapters::{
-    LogseqAdapter, LogseqDbAdapter, MarkdownAdapter, ObsidianAdapter, RoamAdapter,
+    EvernoteAdapter, LogseqAdapter, LogseqDbAdapter, MarkdownAdapter, ObsidianAdapter, RoamAdapter,
 };
 use crate::SourceAdapter;
 use std::path::Path;
 
 /// Every source key [`adapter_for`] accepts, `auto` included.
-pub const SOURCE_KEYS: [&str; 6] = [
+pub const SOURCE_KEYS: [&str; 7] = [
     "auto",
     "roam",
     "logseq",
     "logseq-db",
+    "evernote",
     "obsidian",
     "markdown",
 ];
@@ -27,7 +28,7 @@ pub enum DetectError {
     /// The source key is not one of [`SOURCE_KEYS`].
     #[error(
         "unknown import source: {0} \
-         (expected: roam, logseq, logseq-db, obsidian, markdown, auto)"
+         (expected: roam, logseq, logseq-db, evernote, obsidian, markdown, auto)"
     )]
     UnknownSource(String),
     /// A Logseq DB graph directory: it has to be exported to EDN first.
@@ -46,6 +47,7 @@ pub fn adapter_for(key: &str, src: &Path) -> Result<&'static dyn SourceAdapter, 
         "logseq-db" => Ok(&LogseqDbAdapter),
         "obsidian" => Ok(&ObsidianAdapter),
         "markdown" => Ok(&MarkdownAdapter),
+        "evernote" => Ok(&EvernoteAdapter),
         "auto" => auto_detect(src),
         other => Err(DetectError::UnknownSource(other.to_string())),
     }
@@ -76,6 +78,11 @@ pub fn auto_detect(src: &Path) -> Result<&'static dyn SourceAdapter, DetectError
     if LogseqAdapter::detect(src) {
         return Ok(&LogseqAdapter);
     }
+    // Last: a vault or graph that merely keeps an export around stays
+    // what it is.
+    if EvernoteAdapter::detect(src) {
+        return Ok(&EvernoteAdapter);
+    }
     Err(DetectError::Undetected(undetected_message(src)))
 }
 
@@ -86,7 +93,7 @@ pub fn undetected_message(src: &Path) -> String {
     format!(
         "could not auto-detect the source format of {}, pass it explicitly \
          (roam = JSON backup file, logseq = graph directory, logseq-db = EDN graph export, \
-         obsidian = vault directory, markdown = a directory of plain .md files)",
+         evernote = .enex file or folder, obsidian = vault directory, markdown = a directory of plain .md files)",
         src.display()
     )
 }
@@ -99,6 +106,7 @@ pub fn label(id: &str) -> &'static str {
         "logseq-db" => "Logseq DB",
         "obsidian" => "Obsidian",
         "markdown" => "Markdown folder",
+        "evernote" => "Evernote",
         _ => "Unknown",
     }
 }
@@ -131,6 +139,19 @@ mod tests {
             std::fs::create_dir_all(logseq.join(sub)).expect("mkdir");
         }
         assert_eq!(auto_detect(&logseq).expect("detects").id(), "logseq");
+    }
+
+    #[test]
+    fn auto_detects_enex_only_when_nothing_else_matches() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::create_dir_all(dir.path().join("Work")).expect("mkdir");
+        let file = dir.path().join("Work/Notes.ENEX");
+        std::fs::write(&file, "<en-export/>").expect("write");
+        assert_eq!(auto_detect(&file).expect("detects").id(), "evernote");
+        assert_eq!(auto_detect(dir.path()).expect("detects").id(), "evernote");
+
+        std::fs::create_dir_all(dir.path().join(".obsidian")).expect("mkdir");
+        assert_eq!(auto_detect(dir.path()).expect("detects").id(), "obsidian");
     }
 
     #[test]

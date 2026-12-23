@@ -390,7 +390,7 @@ fn tags_from_yaml(v: &YamlValue) -> Vec<String> {
 /// `#Multi Word` would read back as two tags, and `[[…]]` is how the
 /// Logseq importer spells the same thing (`tags_property_names` reads
 /// both).
-fn tag_form(raw: &str) -> String {
+pub fn tag_form(raw: &str) -> String {
     let stripped = raw.trim_start_matches('#');
     if stripped.chars().all(crate::reference::is_tag_char) {
         format!("#{stripped}")

@@ -73,6 +73,14 @@ fn resolve_all(
         let pulled = match &asset.source {
             AssetSource::Local(path) => pull_local(path, root, opts, report),
             AssetSource::Remote(url) => pull_remote(url, &asset.display_name, root, opts, report),
+            AssetSource::Inline { bytes, mime } => pull_inline(
+                bytes,
+                mime.as_deref(),
+                &asset.display_name,
+                root,
+                opts,
+                report,
+            ),
         };
         match pulled {
             Some(link) => {
@@ -127,7 +135,7 @@ fn warn_missing_local(missing: &[&Path], report: &mut ImportReport) {
 /// ciphertext, so the download would store noise under an image link.
 pub(super) fn pulls(asset: &AssetRef, opts: &ImportOptions) -> bool {
     match &asset.source {
-        AssetSource::Local(_) => true,
+        AssetSource::Local(_) | AssetSource::Inline { .. } => true,
         AssetSource::Remote(url) => opts.download_remote_assets && !is_encrypted_upload(url),
     }
 }
@@ -155,6 +163,34 @@ fn pull_local(
         }
         Err(e) => {
             tracing::debug!(path = %path.display(), error = %e, "import: local asset skipped");
+            None
+        }
+    }
+}
+
+/// Import bytes the source carried inline. `None` (→ missing) on the
+/// size cap or a write failure, with the attachment named in a warning.
+fn pull_inline(
+    bytes: &[u8],
+    mime: Option<&str>,
+    name: &str,
+    root: &Path,
+    opts: &ImportOptions,
+    report: &mut ImportReport,
+) -> Option<String> {
+    let ext = Path::new(name)
+        .extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .or_else(|| ext_from_content_type(mime))
+        .unwrap_or_default();
+    match outl_actions::import_asset_bytes(root, bytes, &ext, name, opts.max_bytes) {
+        Ok(asset) => {
+            report.assets_copied += 1;
+            report.assets_bytes += bytes.len() as u64;
+            Some(asset.markdown)
+        }
+        Err(e) => {
+            report.warn("(graph)", format!("attachment `{name}` not imported: {e}"));
             None
         }
     }
@@ -261,6 +297,10 @@ fn ext_from_content_type(content_type: Option<&str>) -> Option<String> {
         "image/webp" => "webp",
         "image/svg+xml" => "svg",
         "application/pdf" => "pdf",
+        "audio/mpeg" => "mp3",
+        "audio/mp4" => "m4a",
+        "audio/wav" => "wav",
+        "audio/amr" => "amr",
         _ => return None,
     };
     Some(ext.to_string())
