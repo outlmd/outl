@@ -358,6 +358,10 @@ pub enum Capability {
     /// clause (`Partial`); the terminal does not apply it.
     BacklinkFilter,
 
+    /// Listing the blocks that name a page without linking it, and
+    /// turning a mention into a link.
+    UnlinkedReferences,
+
     /// Turning the selected block into a blockquote, or back, in one
     /// gesture — without typing the `"> "` marker.
     ///
@@ -491,6 +495,7 @@ impl Capability {
         Capability::BacklinkInlineEdit,
         Capability::BacklinkOpenContext,
         Capability::BacklinkFilter,
+        Capability::UnlinkedReferences,
         Capability::BlockquoteToggle,
         Capability::PasteUrlOverSelection,
         Capability::DragToSelectBlocks,
@@ -512,7 +517,7 @@ mod tests {
     /// what makes forgetting impossible: it will not compile once a
     /// new variant exists until this function's `match` grows an arm
     /// for it too.
-    const EXPECTED_39: usize = 39;
+    const EXPECTED_40: usize = 40;
 
     fn name(cap: Capability) -> &'static str {
         match cap {
@@ -545,6 +550,7 @@ mod tests {
             Capability::BacklinkInlineEdit => "BacklinkInlineEdit",
             Capability::BacklinkOpenContext => "BacklinkOpenContext",
             Capability::BacklinkFilter => "BacklinkFilter",
+            Capability::UnlinkedReferences => "UnlinkedReferences",
             Capability::BlockquoteToggle => "BlockquoteToggle",
             Capability::PasteUrlOverSelection => "PasteUrlOverSelection",
             Capability::DragToSelectBlocks => "DragToSelectBlocks",
@@ -571,9 +577,9 @@ mod tests {
         );
         assert_eq!(
             names.len(),
-            EXPECTED_39,
-            "Capability::ALL has {} entries but the enum has {EXPECTED_39} variants \
-             : add the new variant to Capability::ALL (and bump EXPECTED_39)",
+            EXPECTED_40,
+            "Capability::ALL has {} entries but the enum has {EXPECTED_40} variants \
+             : add the new variant to Capability::ALL (and bump EXPECTED_40)",
             names.len(),
         );
     }

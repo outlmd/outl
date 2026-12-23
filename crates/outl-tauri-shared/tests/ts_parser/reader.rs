@@ -19,7 +19,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Field names declared directly on `export interface <name>`.
+/// Field names declared on `export interface <name>`, including those
+/// of the one interface it `extends`.
 ///
 /// A field whose type is an inline object literal contributes its own
 /// name and none of its members, which is what a key-set comparison
@@ -28,13 +29,21 @@ use std::collections::{BTreeMap, BTreeSet};
 /// Panics when the interface is absent — a renamed interface is a
 /// contract change, not a reason to skip the check.
 pub fn interface_fields(src: &str, name: &str) -> BTreeSet<String> {
-    let header = format!("export interface {name} {{");
-    let start = src
-        .find(&header)
-        .unwrap_or_else(|| panic!("types.ts declares no `export interface {name}`"))
-        + header.len();
-
-    let mut fields = BTreeSet::new();
+    let plain = format!("export interface {name} {{");
+    let (start, mut fields) = match src.find(&plain) {
+        Some(at) => (at + plain.len(), BTreeSet::new()),
+        None => {
+            let header = format!("export interface {name} extends ");
+            let at = src
+                .find(&header)
+                .unwrap_or_else(|| panic!("types.ts declares no `export interface {name}`"))
+                + header.len();
+            let (base, _) = src[at..]
+                .split_once('{')
+                .unwrap_or_else(|| panic!("`export interface {name}` has no body"));
+            (at + base.len() + 1, interface_fields(src, base.trim()))
+        }
+    };
     let mut depth = 1usize;
     let mut in_block_comment = false;
 

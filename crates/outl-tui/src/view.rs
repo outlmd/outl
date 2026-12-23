@@ -48,6 +48,7 @@ mod sync_panel;
 mod table;
 mod toasts;
 mod trash;
+mod unlinked;
 mod warnings_banner;
 mod window;
 mod wrap;
@@ -220,6 +221,9 @@ fn render_main(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut App) {
     // here shifts `sel_bl`'s offset.
     let nested_lines = namespace::render_nested_pages(app, inner_width);
 
+    let unlinked_panel = unlinked::panel(app, inner_width);
+    let unlinked_offset = bl_offset + bl_panel.lines.len();
+
     let title = match &app.view {
         View::Journal(_) | View::Page(_) => plugin_page_view::outline_title(app),
     };
@@ -228,6 +232,7 @@ fn render_main(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut App) {
     let selected_line = match &app.focus {
         Focus::Outline => sel_outline,
         Focus::Backlink { .. } => sel_bl.map(|n| n + bl_offset),
+        Focus::Unlinked { .. } => unlinked_panel.selected.map(|n| n + unlinked_offset),
     };
     let _ = outline_len; // kept for future scroll heuristics
 
@@ -249,7 +254,7 @@ fn render_main(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut App) {
         }
     }
     // Clamp: never scroll past `last_line - viewport_h + 1`.
-    let total = (outline_len + bl_panel.lines.len() + nested_lines.len()) as u16;
+    let total = (unlinked_offset + unlinked_panel.lines.len() + nested_lines.len()) as u16;
     if total > viewport_h {
         let max_scroll = total - viewport_h;
         if app.scroll_y > max_scroll {
@@ -262,7 +267,13 @@ fn render_main(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut App) {
     // Only the rows on screen are copied out of the memoised panel: the
     // whole body is `O(page + panel)` lines and a frame needs `viewport_h`.
     let visible = window::visible_window(
-        &[&top_lines, &outline_lines, &bl_panel.lines, &nested_lines],
+        &[
+            &top_lines,
+            &outline_lines,
+            &bl_panel.lines,
+            &unlinked_panel.lines,
+            &nested_lines,
+        ],
         app.scroll_y as usize,
         viewport_h as usize,
     );

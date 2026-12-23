@@ -19,7 +19,8 @@ import { openFind } from "./find-session";
 import { type HandlerCtx, lookupBlock } from "./handler-context";
 import { toggleBacklinksFold } from "./backlinks-fold";
 import { type ActionHandlers } from "./shortcuts";
-import { appState, setAppState, toggleGraph, togglePanel } from "./store";
+import { appState, setAppState, toggleGraph, togglePanel, zoomView } from "./store";
+import { unlinkedReferences } from "./unlinked-references";
 import { exitVisual } from "./visual-handlers";
 
 /** Pre-fill the picker with the selected block's text, then open
@@ -69,6 +70,15 @@ export function chromeHandlers(ctx: HandlerCtx): ActionHandlers {
     OpenSettings: () => togglePanel("settingsOpen"),
     ToggleSidebar: () => togglePanel("sidebarOpen"),
     ToggleBacklinks: toggleBacklinksFold,
+    // The section is not drawn under a zoom, so say why instead of
+    // running a scan nobody can see.
+    ToggleUnlinkedReferences: () => {
+      if (zoomView() !== null) {
+        deps.setError("zoom out to see unlinked references");
+        return;
+      }
+      unlinkedReferences.toggle();
+    },
     ToggleHelp: () => togglePanel("helpOpen"),
     // ── read-only panels ──────────────────────────────────────────
     //

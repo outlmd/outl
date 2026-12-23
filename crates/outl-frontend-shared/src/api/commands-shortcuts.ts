@@ -55,6 +55,7 @@ export type Action =
   | { kind: "ToggleSidebar" }
   | { kind: "CycleRegionFocus" }
   | { kind: "ToggleBacklinks" }
+  | { kind: "ToggleUnlinkedReferences" }
   | { kind: "QuickCapture" }
   | { kind: "TogglePluginPageView" }
   | { kind: "ExportMarkdown" }

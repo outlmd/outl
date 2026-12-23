@@ -73,6 +73,12 @@ pub fn stale_backlink_block_unchanged_refusal(workspace: &Workspace, node: NodeI
     stale_backlink_block_unchanged_text(was_deleted(workspace, node))
 }
 
+/// The sentence for a `Link` on an unlinked mention that the block no
+/// longer holds: it was edited or already linked since the row was drawn.
+pub fn unlinked_mention_gone_text() -> &'static str {
+    "That mention is no longer there, so nothing changed."
+}
+
 /// The cause half, asked once so the two refusals cannot disagree
 /// about what happened to the same block.
 fn was_deleted(workspace: &Workspace, node: NodeId) -> bool {
@@ -103,6 +109,13 @@ mod tests {
                 assert!(!s.contains(noun), "{s}");
             }
         }
+    }
+
+    #[test]
+    fn a_gone_mention_claims_no_loss() {
+        let s = unlinked_mention_gone_text();
+        assert!(s.ends_with("nothing changed."), "{s}");
+        assert!(!s.contains("text"), "{s}");
     }
 
     #[test]

@@ -467,6 +467,9 @@ impl App {
     /// this without cloning a `Backlink` per row, and every cross-page
     /// commit runs through here.
     pub(crate) fn clamp_backlink_focus(&self, focus: Focus) -> Focus {
+        if let Focus::Unlinked { idx } = focus {
+            return self.clamp_unlinked_focus(idx);
+        }
         let Focus::Backlink { idx, node } = focus else {
             return focus;
         };

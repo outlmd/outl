@@ -32,7 +32,7 @@ use ratatui::text::{Line, Span};
 /// Drives breadcrumb collapse: consecutive references in the same
 /// branch show the trail once. All-or-nothing on equality — mirrors
 /// `sameCrumbTrail` in `@outl/shared/outline`.
-fn same_trail(a: &[BacklinkCrumb], b: &[BacklinkCrumb]) -> bool {
+pub(super) fn same_trail(a: &[BacklinkCrumb], b: &[BacklinkCrumb]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.id == y.id)
 }
 
@@ -52,7 +52,7 @@ fn same_trail(a: &[BacklinkCrumb], b: &[BacklinkCrumb]) -> bool {
 /// stay quieter than the block below them without erasing what the
 /// tokens are. Nothing here is navigable — `j`/`k` and `Enter` reach
 /// the citing block, never its ancestors.
-fn push_crumb_trail(
+pub(super) fn push_crumb_trail(
     ancestors: &[BacklinkCrumb],
     app: &App,
     width: u16,
@@ -305,7 +305,7 @@ fn render_backlink_children(
 /// the block the cursor names, and drawn as an in-place edit buffer
 /// when it is the block being edited (cross-page Insert through
 /// `EditTarget::SourcePage`).
-fn render_backlink_node(
+pub(super) fn render_backlink_node(
     node: &OutlineNode,
     indent: u32,
     focus_id: Option<NodeId>,

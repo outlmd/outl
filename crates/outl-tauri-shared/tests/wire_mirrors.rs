@@ -31,11 +31,12 @@ use outl_tauri_shared::commands::page_merge::{
 };
 use outl_tauri_shared::commands::shortcuts::SupportDto;
 use outl_tauri_shared::commands::tasks::{OpenTasks, TaskChild, TaskHit};
+use outl_tauri_shared::commands::unlinked_references::PageUnlinkedReferences;
 use outl_tauri_shared::plugin_dto::PluginKeybindingDto;
 use outl_tauri_shared::state::{BlockHit, RefProjectionFailed};
 use outl_tauri_shared::WorkspaceOpenFailure;
 
-use wire_fixtures::page_view;
+use wire_fixtures::{backlink, page_view};
 use wire_pin::assert_wire_shape;
 
 // --- @outl/shared/api/commands.ts -----------------------------------------
@@ -347,6 +348,30 @@ fn ref_projection_failed_matches_its_interface() {
         error: "disk full".into(),
     };
     assert_wire_shape(&dto, "RefProjectionFailedPayload", &[]);
+}
+
+// --- @outl/shared/api/unlinked-references.ts -------------------------------
+
+fn unlinked_ref() -> outl_actions::UnlinkedRef {
+    outl_actions::UnlinkedRef {
+        backlink: backlink(),
+        matched: "infra".into(),
+    }
+}
+
+/// `block_text` is omitted for the reason `Backlink`'s pin gives.
+#[test]
+fn unlinked_ref_matches_its_interface() {
+    assert_wire_shape(&unlinked_ref(), "UnlinkedRef", &["block_text"]);
+}
+
+#[test]
+fn page_unlinked_references_matches_its_interface() {
+    let dto = PageUnlinkedReferences {
+        references: vec![unlinked_ref()],
+        total: 1,
+    };
+    assert_wire_shape(&dto, "PageUnlinkedReferences", &[]);
 }
 
 // --- what stays out of reach ----------------------------------------------

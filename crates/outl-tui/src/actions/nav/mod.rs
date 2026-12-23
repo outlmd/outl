@@ -21,6 +21,7 @@
 //! | `history`       | `[` / `]`: back / forward over visited (view, zoom) locations, or a day on a journal with no zoom |
 //! | `backlinks`     | The backlink index: accessors, background build, sort order     |
 //! | `backlink_context` | `g o`: open a backlink's page at the block above it    |
+//! | `unlinked`      | The Unlinked references section: open state, rows, `Enter`     |
 //! | `search`        | `*` / `#`, and `n` / `N` over the last search (page or workspace) |
 
 use crate::state::{App, Mode, View};
@@ -35,6 +36,7 @@ mod journal_scroll;
 mod open;
 pub(crate) mod search;
 mod selection;
+pub(crate) mod unlinked;
 
 impl App {
     pub(crate) fn current_path(&self) -> PathBuf {

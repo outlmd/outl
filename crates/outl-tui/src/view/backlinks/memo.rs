@@ -127,6 +127,11 @@ impl App {
         self.bump_render_epoch();
     }
 
+    /// The current epoch, for another memo keyed on the same inputs.
+    pub(crate) fn render_epoch(&self) -> u64 {
+        self.panel_memo.epoch.get()
+    }
+
     /// Mark `app.index` or `app.theme` as changed, so the panel's
     /// memoised lines are not served over a stale ref chip or palette.
     /// Every writer of those two calls this; a new one has to as well.

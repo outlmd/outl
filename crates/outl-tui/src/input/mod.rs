@@ -48,12 +48,24 @@ mod overlay;
 mod plugin_chord;
 #[cfg(test)]
 mod reminder_chord_tests;
+mod unlinked;
 mod visual;
 
 pub(crate) use insert::handle_insert_key;
-pub(crate) use normal::handle_normal_key;
 pub(crate) use overlay::{handle_overlay_key, query_buffer_mut, refresh_query};
 pub(crate) use visual::handle_visual_key;
+
+/// Normal-mode keys. A focused unlinked-reference row is gated first:
+/// most handlers below would act on the outline's selected block.
+pub(crate) fn handle_normal_key(
+    app: &mut App,
+    key: crossterm::event::KeyEvent,
+) -> anyhow::Result<bool> {
+    if unlinked::intercept(app, key) {
+        return Ok(false);
+    }
+    normal::handle_normal_key(app, key)
+}
 
 /// Modifiers that turn an arrow into "move the block": `Alt`, or
 /// `Ctrl+Shift`. Plain `Shift` and plain `Ctrl` are not moves.

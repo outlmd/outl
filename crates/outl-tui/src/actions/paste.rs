@@ -82,6 +82,12 @@ impl App {
             crate::input::refresh_query(self);
             return;
         }
+        // An unlinked-reference row takes no paste: it would land on the
+        // outline's selected block.
+        if matches!(self.focus, crate::state::Focus::Unlinked { .. }) {
+            self.status = "paste is not available on an unlinked reference".into();
+            return;
+        }
         // Drag-and-drop upload. Terminals report a file dragged into the
         // window as its path pasted as text (bracketed paste). While
         // editing a block, if the payload is exactly the path(s) of

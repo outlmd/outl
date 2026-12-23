@@ -30,6 +30,8 @@ pub enum Action {
     CycleRegionFocus,
     /// Fold or unfold the Backlinks section below the outline.
     ToggleBacklinks,
+    /// Open or close the Unlinked references section below the backlinks.
+    ToggleUnlinkedReferences,
     /// Open the settings modal.
     OpenSettings,
     /// Open the quick capture box: one line into today's journal
@@ -394,6 +396,7 @@ impl Action {
         Action::ToggleSidebar,
         Action::CycleRegionFocus,
         Action::ToggleBacklinks,
+        Action::ToggleUnlinkedReferences,
         Action::OpenSettings,
         Action::QuickCapture,
         Action::ExportMarkdown,

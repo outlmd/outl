@@ -43,6 +43,11 @@ fn finish(mut index: BacklinkIndex) -> BacklinkIndex {
 }
 
 impl BacklinkIndex {
+    /// Whether this index was built with unlinked matching.
+    pub fn has_unlinked(&self) -> bool {
+        self.unlinked.is_some()
+    }
+
     /// Blocks naming `meta`'s page in plain text: none from the page
     /// itself, none that already link it, and none at all when the page
     /// sets `unlinked-references:: false` or the index was not built with

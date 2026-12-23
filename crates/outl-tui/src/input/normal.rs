@@ -293,6 +293,10 @@ pub(crate) fn handle_normal_key(app: &mut App, key: KeyEvent) -> Result<bool> {
                 app.open_backlink_context();
                 return Ok(false);
             }
+            ('g', KeyCode::Char('u')) => {
+                app.toggle_unlinked_references();
+                return Ok(false);
+            }
             ('g', KeyCode::Char('w')) => {
                 app.toggle_plugin_page_view(); // `g w`: show / hide the plugin's page view
                 return Ok(false);
@@ -525,15 +529,8 @@ pub(crate) fn handle_normal_key(app: &mut App, key: KeyEvent) -> Result<bool> {
         KeyCode::Right | KeyCode::Char('l') => app.move_cursor_col(1),
         KeyCode::Char('0') | KeyCode::Home => app.cursor_to_home(),
         KeyCode::Char('$') | KeyCode::End => app.cursor_to_end(),
-        // Toggle backlinks panel. `Ctrl+B` (Ctrl+Shift+B too — most
-        // terminals collapse them). Mirrors the desktop's
-        // `Cmd+Shift+B`, which folds the section; here it hides it.
-        // See `Action::ToggleBacklinks` in `support.rs`.
-        //
-        // Must come **before** the unconditional `Char('b')` (vim
-        // word-left) below — Rust matches arms top-to-bottom and a
-        // pattern guard can't recover the modifier branch once an
-        // earlier unguarded arm captures the bare char.
+        // `Ctrl+B` hides the backlinks panel (`Action::ToggleBacklinks`).
+        // Must come before the unguarded `Char('b')` below.
         KeyCode::Char('b' | 'B') if key.modifiers.contains(KeyModifiers::CONTROL) => {
             app.show_backlinks = !app.show_backlinks
         }

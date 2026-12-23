@@ -181,6 +181,9 @@ pub fn support(action: Action) -> ClientSupport {
             Full,
             Missing(why::MOBILE_NO_BACKLINKS_FOLD)
         ),
+        Action::ToggleUnlinkedReferences => {
+            row!(Full, Full, Missing(why::MOBILE_TAP_UNLINKED_HEADER))
+        }
         Action::OpenSettings => row!(Full, Full, Full),
         Action::QuickCapture => row!(Missing(why::TUI_NO_CAPTURE), Full, Full),
         Action::ExportMarkdown => row!(Missing(why::TUI_NO_EXPORT), Full, Full),

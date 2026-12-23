@@ -55,6 +55,7 @@ pub fn command_name(action: Action) -> &'static str {
         Action::ToggleSidebar => "toggle-sidebar",
         Action::CycleRegionFocus => "cycle-region-focus",
         Action::ToggleBacklinks => "toggle-backlinks",
+        Action::ToggleUnlinkedReferences => "toggle-unlinked-references",
         Action::OpenSettings => "open-settings",
         Action::QuickCapture => "quick-capture",
         Action::ExportMarkdown => "export-markdown",

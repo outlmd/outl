@@ -161,6 +161,9 @@ impl App {
         // stale `Focus::Backlink { idx, … }` across pages would point
         // at the wrong backlink list (the new page has its own).
         self.focus = Focus::Outline;
+        // Unlinked references are opened per page visit.
+        let slug = self.current_slug();
+        self.unlinked.on_load(&slug);
         // A zoom root is a path into the *previous* page's AST — it
         // means nothing on the freshly-loaded one, so every view switch
         // resets the zoom back to the whole page.

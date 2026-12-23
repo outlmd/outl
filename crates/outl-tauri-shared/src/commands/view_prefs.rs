@@ -41,7 +41,7 @@ use crate::helpers::{parse_node_id, with_ws_mut};
 use crate::host::AppHost;
 use crate::offload;
 
-use super::page_backlinks::{generation_of, LogGeneration};
+use super::backlink_index_slot::{generation_of, LogGeneration};
 
 /// How many times a filter write re-reconciles after the stored value moved
 /// under it before it says so.
