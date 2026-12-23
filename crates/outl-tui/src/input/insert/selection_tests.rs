@@ -91,6 +91,25 @@ fn typing_over_a_selection_replaces_it() {
 }
 
 #[test]
+fn a_delimiter_wraps_the_selection_instead_of_replacing_it() {
+    for (ch, expected) in [
+        ('*', "**ship it**"),
+        ('_', "__ship it__"),
+        ('~', "~~ship it~~"),
+        ('`', "``ship it``"),
+        ('[', "[[ship it]]"),
+    ] {
+        let (mut app, _d) = app_editing_a_block();
+        shift(&mut app, KeyCode::Home);
+        press(&mut app, KeyCode::Char(ch));
+        press(&mut app, KeyCode::Char(ch));
+        assert_eq!(buffer(&app).as_string(), expected);
+        assert_eq!(buffer(&app).selected_text().as_deref(), Some("ship it"));
+        assert!(app.autocomplete.is_none(), "{ch:?} opened a popup");
+    }
+}
+
+#[test]
 fn backspace_and_delete_remove_the_selection_only() {
     let (mut app, _d) = app_editing_a_block();
     shift(&mut app, KeyCode::Left);

@@ -608,6 +608,11 @@ Search fields are `type="search"` with `enterkeyhint="search"`, and autocorrect,
 The page switcher hides WebKit's clear button, because it draws its own.
 The page name field says `done`, and the property key field is never corrected and says `next`.
 
+## Typing a delimiter over selected text
+
+Typing `*`, `_`, `~`, `` ` `` or `[` over selected text wraps it instead of replacing it.
+The text stays selected, so a second keystroke gives `**text**` or `[[text]]`.
+
 ## Keyboard accessory bar (Android web bar / iOS native bar)
 
 The keyboard toolbar + suggester strip have two renderings.

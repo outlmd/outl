@@ -226,6 +226,9 @@ export function createBlockSuggest(deps: BlockSuggestDeps): BlockSuggest {
     const ta = deps.textarea();
     if (!ta) return closeSuggest();
     const cursor = ta.selectionStart ?? 0;
+    // A selection is not a query: a popup over `[[|text|]]` would let
+    // Enter swap the text for an unrelated page.
+    if (cursor !== ta.selectionEnd) return closeSuggest();
     // A word-initial `/` opens the slash menu (TUI parity — start of
     // the block or straight after whitespace). Checked first: its
     // opener and its name alphabet share no character with `:`, `[[`,

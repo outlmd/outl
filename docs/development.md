@@ -80,7 +80,7 @@ crates/outl-desktop/
 │   ├── index.tsx  App.tsx (Onboarding/AppShell gate)  styles.css  setup.test.ts
 │   ├── components/            # AppShell, Sidebar, OutlineView (impl BlockCallbacks),
 │   │                         #   BlockRow (chrome) → BlockBody (read) / BlockEditor
-│   │                         #     (textarea) / block-suggest / block-callbacks /
+│   │                         #     (textarea) / block-before-input / block-suggest / block-callbacks /
 │   │                         #     outline-paste (createPasteOps) /
 │   │                         #     outline-structure (createStructureOps) /
 │   │                         #     CodeFenceView / SuggestPopups, BacklinksPanel, Picker,

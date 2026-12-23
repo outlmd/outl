@@ -39,7 +39,8 @@ That's the spec; don't change it.
 | `Insert { block_path, buffer, original_text }` | text edits go to the buffer; commit writes back to AST + disk |
 
 `Esc` from Insert commits.
-`EditBuffer` also carries an in-block text selection (`anchor`, in `edit_buffer/selection.rs`): `Shift+←/→/Home/End` extend it inside the block (`input/insert.rs`, never across blocks), a plain arrow collapses it, a typed char replaces it, `Backspace` / `Delete` remove it.
+`EditBuffer` also carries an in-block text selection (`anchor`, in `edit_buffer/selection.rs`): `Shift+←/→/Home/End` extend it inside the block (`input/insert.rs`, never across blocks), a plain arrow collapses it, `Backspace` / `Delete` remove it.
+A typed char replaces it, except `*` `_` `~` `` ` `` and `[`, which wrap it and keep the inner text selected.
 `view/edit_line.rs` paints it with the selected-bullet palette token, so the theme means one thing for "selected" (invariant 13).
 The buffer carries the working text; on commit we replace the AST node's `.text` and call `save()`, which writes the `.md` and runs `outl_md::reconcile_md` to update the op log + sidecar.
 
@@ -886,7 +887,7 @@ src/
 ├── edit_buffer/         # cursor + chars; isolated, well-tested
 │   ├── mod.rs           # EditBuffer: chars, cursor, anchor; movement and edit ops
 │   ├── readline.rs      # word motions and line-local kills (Ctrl+W / Ctrl+U / Ctrl+K)
-│   └── selection.rs     # in-block selection: extend_*, collapse, replace_selection, delete_selection, split_selection
+│   └── selection.rs     # in-block selection: extend_*, collapse, wrap_selection, replace_selection, delete_selection, split_selection
 ├── editor.rs            # placeholder for block-level editor widgets (not yet built)
 └── ui/                  # legacy placeholders; logic lives in view/
 ```

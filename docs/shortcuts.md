@@ -108,9 +108,11 @@ Mirrors the convention every markdown editor on the planet ships.
 | Inline code (`` `…` ``) | type `` ` `` | `Cmd/Ctrl+E` | toolbar `<>` |
 | Strikethrough (`~~…~~`) | type `~~` | `Cmd/Ctrl+Shift+X` | type `~~` |
 | Link (`[label](url)`) | type `[` | `Cmd/Ctrl+K` | type `[` |
+| Wrap by typing (`*` `_` `~` `` ` `` `[`; twice for `**`, `~~`, `[[`) | type over a `Shift+arrows` selection | type over a selection | type over a selection |
 | Link from a pasted URL (select text, paste a URL, get `[text](url)`) | paste over a `Shift+arrows` selection | `Cmd/Ctrl+V` over a selection | paste over a selection |
 
-> The TUI has no chord for any of the wrapping rows above, it renders the markup but never writes it (the pasted-URL row is the exception: it writes the link), so the "type it" cell is the whole story there, not a fallback.
+> The TUI has no chord for any of the wrapping rows above.
+> Typing a delimiter over a selection and pasting a URL over one are how it wraps; without a selection, "type it" is the whole story there.
 > Mobile's keyboard toolbar carries bold, italic and code and stops: `ToolbarAction` in `@outl/shared` is the entire button set, and it has no strikethrough and no link.
 > This table claimed "toolbar S" and "toolbar 🔗" for both until the catalog was re-checked against that union.
 

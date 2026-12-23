@@ -50,21 +50,25 @@ export function spliceText(
 }
 
 /**
- * Place the caret at `pos`, then re-place it inside a microtask so
- * we win against any Solid `value={draft()}` re-binding that runs
- * after the caller's `setDraft` call. Also re-asserts focus on
- * iOS, where `setSelectionRange` on a blurred element silently
- * does nothing.
+ * Place the caret at `pos` (or select `[pos, end)`), then re-place it
+ * inside a microtask so we win against any Solid `value={draft()}`
+ * re-binding that runs after the caller's `setDraft` call. Also
+ * re-asserts focus on iOS, where `setSelectionRange` on a blurred
+ * element silently does nothing.
  */
-export function parkCaret(el: HTMLTextAreaElement, pos: number): void {
+export function parkCaret(
+  el: HTMLTextAreaElement,
+  pos: number,
+  end: number = pos,
+): void {
   try {
-    el.setSelectionRange(pos, pos);
+    el.setSelectionRange(pos, end);
   } catch {
     // ignore — happens if the textarea is momentarily blurred
   }
   queueMicrotask(() => {
     try {
-      el.setSelectionRange(pos, pos);
+      el.setSelectionRange(pos, end);
     } catch {
       // ignore — element may be blurred or unmounted by now
     }

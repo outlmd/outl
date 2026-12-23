@@ -7,6 +7,9 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Added
 
+- **Type a Markdown delimiter over selected text to wrap it.**
+  `*`, `_`, `~`, `` ` `` and `[` keep the text selected, so typing one twice gives `**bold**`, `~~strike~~` or `[[link]]`.
+  Works in the TUI, desktop and mobile ([#755](https://github.com/outlmd/outl/issues/755)).
 - **Find the places that name a page without linking it, and link them, from the command line.**
   `outl backlinks page <slug> --unlinked` lists the blocks on other pages that write the page's title or an alias as plain text, and `--link <block-id>` turns one into a `[[link]]`.
   Set `unlinked-references:: false` on a page to empty its list.

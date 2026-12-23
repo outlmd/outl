@@ -59,6 +59,14 @@ describe("parkCaret", () => {
     expect(el.selectionStart).toBe(7);
   });
 
+  it("keeps a range selected across a re-binding", async () => {
+    const el = newTextarea("hello world", 0);
+    parkCaret(el, 6, 11);
+    el.setSelectionRange(0, 0);
+    await Promise.resolve();
+    expect([el.selectionStart, el.selectionEnd]).toEqual([6, 11]);
+  });
+
   it("does not throw when the element is detached", async () => {
     const el = newTextarea("hi", 0);
     el.remove();

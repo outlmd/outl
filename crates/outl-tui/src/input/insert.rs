@@ -280,6 +280,12 @@ pub(crate) fn handle_insert_key(app: &mut App, key: KeyEvent) -> Result<()> {
         }
         KeyCode::Char(ch) if is_typed_text(key.modifiers) => {
             if let Mode::Insert { buffer, .. } = &mut app.mode {
+                if buffer.wrap_selection(ch) {
+                    // No popup refresh: `[[text]]` with `text` selected
+                    // is not a query, and Enter would overwrite it.
+                    app.autocomplete = None;
+                    return Ok(());
+                }
                 match ch {
                     '(' => buffer.insert_pair('(', ')'),
                     '[' => buffer.insert_pair('[', ']'),
