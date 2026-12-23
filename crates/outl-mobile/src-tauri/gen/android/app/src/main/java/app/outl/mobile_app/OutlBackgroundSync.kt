@@ -118,7 +118,19 @@ object OutlBackgroundSync {
     // onStop-based hook would fire a sync pass every time the user rotates
     // the phone.
     ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
+      // Only a return from the background resumes: the launch's own onStart
+      // has no earlier onStop.
+      private var wasBackgrounded = false
+
+      override fun onStart(owner: LifecycleOwner) {
+        if (!wasBackgrounded) return
+        wasBackgrounded = false
+        runCatching { NativeSync.syncResumed() }
+          .onFailure { e -> Log.w(TAG, "bg-sync: resume signal failed", e) }
+      }
+
       override fun onStop(owner: LifecycleOwner) {
+        wasBackgrounded = true
         onEnteredBackground(appContext)
       }
     })

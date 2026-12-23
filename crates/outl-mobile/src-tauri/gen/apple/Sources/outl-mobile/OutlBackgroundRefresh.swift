@@ -1,10 +1,11 @@
 import BackgroundTasks
 import Foundation
+import Network
 import OutlKit
 import UIKit
 
-/// Rust FFI, defined in `src/bg_sync.rs` and linked into the app's static
-/// library. The four symbols below are the whole surface; their outcome and
+/// Rust FFI, linked into the app's static library. The background window and
+/// peer count symbols are defined in `src/bg_sync.rs`; their outcome and
 /// kind codes are `BackgroundSyncOutcome` and `BackgroundWindowKind` in
 /// OutlKit.
 ///
@@ -45,6 +46,12 @@ private func outlIosBgWindowExpired(_ window: UInt64)
 /// `PairedPeersHint` so that `-1` never looks like it.
 @_silgen_name("outl_ios_peer_count_or_unknown")
 private func outlIosPeerCountOrUnknown() -> Int32
+
+/// Tells the sync transport the app is back: the foreground again, or a
+/// network that returned or changed. Does not block, so it is safe on the main
+/// thread. `SyncResumeTrigger` decides when to call it.
+@_silgen_name("outl_ios_sync_resumed")
+private func outlIosSyncResumed()
 
 /// Background work for P2P sync.
 ///
@@ -165,6 +172,11 @@ public final class OutlBackgroundRefresh: NSObject {
         // extra `DispatchQueue.main.async` here only pushed registration a
         // runloop turn too late. Keep only the observer registration inline too.
         registerTasks()
+        // A launch for a BGTask starts in the background and never posts
+        // `didEnterBackground`, so the trigger is seeded from the state.
+        resumeTrigger = SyncResumeTrigger(
+            inBackground: UIApplication.shared.applicationState == .background
+        )
         // Re-arm on every backgrounding: at launch `registerTasks` runs BEFORE
         // the Rust side registers the transport (the live count is unknown, so
         // only the persisted hint decides), and pairing the first peer happens
@@ -186,6 +198,9 @@ public final class OutlBackgroundRefresh: NSObject {
             // Assertion FIRST: everything else here can afford a delay, and
             // this is the only part that stops mattering once we are suspended.
             flushOnBackground()
+            resumeLock.lock()
+            resumeTrigger.enteredBackground()
+            resumeLock.unlock()
             scheduleRefresh()
             scheduleSync()
         }
@@ -200,7 +215,48 @@ public final class OutlBackgroundRefresh: NSObject {
             queue: nil
         ) { _ in
             endFlush()
+            if updateResumeTrigger({ $0.enteredForeground() }) {
+                outlIosSyncResumed()
+            }
         }
+        startPathMonitor()
+    }
+
+    // ── Tell the transport the app is back ───────────────────────────────
+
+    /// Guarded by `resumeLock`: path updates arrive on `pathQueue`, the
+    /// lifecycle notifications on the main thread.
+    private static var resumeTrigger = SyncResumeTrigger()
+    private static let resumeLock = NSLock()
+    private static let pathMonitor = NWPathMonitor()
+    private static let pathQueue = DispatchQueue(label: "app.outl.sync.path", qos: .utility)
+
+    private static func updateResumeTrigger(
+        _ event: (inout SyncResumeTrigger) -> Bool
+    ) -> Bool {
+        resumeLock.lock()
+        defer { resumeLock.unlock() }
+        return event(&resumeTrigger)
+    }
+
+    private static func startPathMonitor() {
+        pathMonitor.pathUpdateHandler = { path in
+            let state = pathState(path)
+            if updateResumeTrigger({ $0.pathChanged(to: state) }) {
+                outlIosSyncResumed()
+            }
+        }
+        pathMonitor.start(queue: pathQueue)
+    }
+
+    /// Asks which interface types the path uses, not which interface comes
+    /// first, so that a VPN in front does not hide a Wi-Fi to cellular move.
+    private static func pathState(_ path: NWPath) -> SyncResumeTrigger.PathState {
+        guard path.status == .satisfied else { return .unsatisfied }
+        if path.usesInterfaceType(.wiredEthernet) { return .satisfied(.wired) }
+        if path.usesInterfaceType(.wifi) { return .satisfied(.wifi) }
+        if path.usesInterfaceType(.cellular) { return .satisfied(.cellular) }
+        return .satisfied(.other)
     }
 
     // ── Finish the in-flight pass before suspension ──────────────────────

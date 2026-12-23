@@ -21,7 +21,7 @@
 //!   endpoint.
 //!
 //! After either side persists the new [`PeerEntry`], it pushes the peer's addr
-//! onto the pair-completed channel so [`crate::engine::run_iroh`] fires an
+//! onto the pair-completed channel so [`crate::engine_run::run_iroh`] fires an
 //! immediate [`delta_sync`](crate::engine) — the freshly paired device syncs
 //! without waiting for the 8s catch-up tick (and without an app restart).
 
@@ -49,7 +49,7 @@ const HOST_ACCEPT_TIMEOUT: Duration = Duration::from_secs(120);
 /// Shared coordination surface between the GUI `pair_*` methods and the
 /// [`PairingProtocolHandler`] mounted on the live sync endpoint's router.
 ///
-/// Populated by [`crate::engine::run_iroh`] once the endpoint is bound; `None`
+/// Populated by [`crate::engine_run::run_iroh`] once the endpoint is bound; `None`
 /// before the transport starts. Cloned into the router handler so an inbound
 /// `PAIRING_ALPN` connection can reach the armed host state + the peer store.
 pub(crate) struct PairingHub {
@@ -426,7 +426,7 @@ impl PairingProtocolHandler {
 /// an immediate `delta_sync`. Reuses the transport's append lock + in-flight
 /// guard + health map so an immediate sync behaves exactly like a catch-up dial.
 ///
-/// Spawned by [`crate::engine::run_iroh`]; returns when the sender drops
+/// Spawned by [`crate::engine_run::run_iroh`]; returns when the sender drops
 /// (transport shutdown).
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn drain_pair_completions(

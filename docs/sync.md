@@ -825,6 +825,7 @@ Both call into `outl_md::reconcile::reconcile_md`, which uses 3-level matching t
 ### Background sync on iOS
 
 While the app is in the foreground, the iroh transport syncs continuously (catch-up loop + real-time gossip).
+Coming back to the foreground, or switching networks while the app is open, drops the old peer connections and reconnects, so a link that died during suspension does not need an app restart.
 The moment the app backgrounds, iOS suspends its network sockets, so **there is no continuous background P2P** — that's an OS limit, not an outl choice.
 
 What outl does instead is use iOS's two sanctioned background mechanisms: a short `BGAppRefreshTask` (a handful of ~30s windows a day, scheduled around your usage pattern) and a longer `BGProcessingTask` (minutes, typically on Wi-Fi while idle).

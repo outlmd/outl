@@ -217,7 +217,7 @@ Wiring mirrors the `announce_tx` / pairing-hub pattern exactly:
 
 - `IrohSyncTransport` holds `sync_now_tx: Arc<Mutex<Option<UnboundedSender<()>>>>`, populated in `start()` (`None` before start / after shutdown = the "runtime down" guard).
 - `sync_now()` sends a unit; a send error means the runtime is down, ignored (no-op), same contract as `announce_local_ops`.
-- `run_iroh` moves the receiver into a `drain_sync_now` task (`engine_catchup`); each signal runs `force_sync_all`, dialing **every** peer in `peers.json` (reusing the append lock + in-flight guard + health recording).
+- Each session in `engine_run` lends the receiver to a `drain_sync_now` task (`engine_catchup`); each signal runs `force_sync_all`, dialing **every** peer in `peers.json` (reusing the append lock + in-flight guard + health recording).
 
 **`force_sync_all` deliberately does NOT respect the catch-up loop's per-session `synced` `HashSet`** — the whole point of a manual sync is to re-dial even healthy peers the catch-up loop leaves to gossip.
 `delta_sync` is a cheap no-op on matching vector clocks, so a forced re-dial of an already-synced peer just confirms convergence.
@@ -262,6 +262,12 @@ While it reads true `sync_now_seq()` never returns `0` (`start()` installs the c
 They count ops landed on ingest, ops sent only after the peer's durable-ingest ack (a finished ack on the serve side), and distinct peers that completed an exchange in either role.
 `delta_sync` and `SyncProtocolHandler` are the only writers, so a new exchange path records there or is not counted; `tests/traffic.rs` pins the counts per direction and that an unconfirmed push counts nothing.
 
+## Resume after suspension (`resume_network`)
+
+The one entry point a client calls when the host comes back or the network changes (`engine_resume.rs`).
+It never reuses a pooled connection, rebuilds the endpoint only when it is closed, and never binds before the old endpoint finished closing.
+Mechanism: [`docs/iroh-internals.md`](../../docs/iroh-internals.md#resume-after-suspension).
+
 ## Module layout (delta-sync wire vs. orchestration)
 
 Which file owns what, and why each split happened: [`docs/iroh-internals.md` → Module layout](../../docs/iroh-internals.md#module-layout).
@@ -304,7 +310,7 @@ It runs even with zero peers at boot, so a device that pairs later still gets a 
 Without it, a full mesh needs **every pair** of devices hand-paired; ops only reach a non-adjacent device through **transitive propagation** (A↔B↔C reconciles).
 Membership gossip closes that: when A pairs with B and B already knows C, A **auto-discovers** C's reachability and then syncs C **directly**.
 
-It lives in `engine_membership.rs` (build / parse / merge) plus the send + receive glue in `engine::run_iroh`'s gossip block.
+It lives in `engine_membership.rs` (build / parse / merge) plus the send + receive glue in `engine_gossip.rs`.
 
 **Message kind (tagged, back-compat with op-announce).**
 The op-announce is the untagged `"workspace_id\nactor\nhlc"` format.
@@ -434,7 +440,7 @@ In all three, **deny cases outnumber allow cases on purpose**, and the allows ar
 
 ## Catch-up loop (initial full sync on pairing)
 
-`run_iroh` spawns a periodic **catch-up loop** (`catch_up_loop` → `run_catch_up`)
+Each session in `engine_run` spawns a periodic **catch-up loop** (`catch_up_loop` → `run_catch_up`)
 in addition to the boot-time connect, the gossip subscribe, and the announce
 drain.
 It exists for one bug: a device paired AFTER `start()` writes its `PeerEntry` to `peers.json`, but the boot connect read that list once and never re-reads it, so the new peer's history is never pulled.

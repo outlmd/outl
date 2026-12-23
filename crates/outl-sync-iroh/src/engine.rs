@@ -5,13 +5,11 @@ use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, Result};
-use iroh::protocol::Router;
-use iroh_gossip::{Gossip, TopicId};
 use outl_actions::{PeerHealthSnapshot, SyncTransport};
 use outl_core::hlc::Hlc;
 use outl_core::id::ActorId;
 use outl_core::WorkspaceId;
-use tracing::{debug, info, warn};
+use tracing::warn;
 
 use crate::health::PeerHealthMap;
 use crate::traffic::SyncTraffic;
@@ -22,17 +20,12 @@ use crate::traffic::SyncTraffic;
 /// to match the receive-side parser in [`crate::engine_gossip`].
 pub(crate) type Announce = (String, Hlc);
 
-use crate::engine_catchup::{catch_up_loop, drain_sync_now};
-use crate::engine_pairing::{
-    drain_pair_completions, pair_host_on_hub, pair_join_on_hub, PairingHub, PairingProtocolHandler,
-};
-// Wire protocol: `engine_sync` (initiator) + `engine_serve` (responder), re-exported
-// so `crate::engine::{delta_sync, SyncProtocolHandler}` keeps resolving everywhere.
-use crate::engine_assets::AssetProtocolHandler;
-use crate::engine_snapshot::SnapshotProtocolHandler;
+use crate::engine_pairing::{pair_host_on_hub, pair_join_on_hub, PairingHub};
+use crate::engine_run::{run_iroh, RunContext};
 use crate::identity::IrohIdentity;
 use crate::peers::{PeerEntry, PeersStore};
-use crate::protocol::{ASSET_ALPN, PAIRING_ALPN, SNAPSHOT_ALPN, SYNC_ALPN};
+// Wire protocol: `engine_sync` (initiator) + `engine_serve` (responder), re-exported
+// so `crate::engine::{delta_sync, SyncProtocolHandler}` keeps resolving everywhere.
 pub(crate) use crate::{engine_serve::SyncProtocolHandler, engine_sync::delta_sync};
 
 /// iroh-based P2P transport.
@@ -60,10 +53,15 @@ pub struct IrohSyncTransport {
     /// Sender that triggers an immediate forced sync pass against all peers.
     ///
     /// Populated by `start()`; `sync_now()` sends a unit through it, drained by
-    /// the `drain_sync_now` task in `run_iroh`. `None` before the transport
+    /// the `drain_sync_now` task (`crate::engine_run`). `None` before the transport
     /// starts (or after the runtime tears down), so `sync_now()` is a no-op when
     /// nothing is running — same guard shape as `announce_tx`.
     pub(crate) sync_now_tx: Arc<Mutex<Option<tokio::sync::mpsc::UnboundedSender<()>>>>,
+    /// Feeds [`Self::resume_network`] calls to the runtime. `None` before
+    /// `start()` and after `shutdown()`.
+    pub(crate) resume_tx: Arc<Mutex<Option<tokio::sync::mpsc::UnboundedSender<()>>>>,
+    /// The connection pool of the running session, `None` between sessions.
+    pub(crate) live_conns: Arc<Mutex<Option<crate::peer_conn::PeerConnections>>>,
     /// Per-peer reachability, written by the transport's own dials (boot
     /// connect, catch-up loop, gossip-triggered sync, inbound serve) and read
     /// by `peer_health()` for the GUI status indicator.
@@ -167,7 +165,7 @@ pub struct IrohSyncTransport {
     endpoint_lease: Arc<Mutex<Option<crate::lease::EndpointLease>>>,
 }
 
-// The concurrency handles these tasks coordinate through live in
+// The concurrency handles the sync tasks coordinate through live in
 // `coordination`; re-exported so `crate::engine::AppendLock` and friends keep
 // resolving for `engine_sync` / `engine_catchup` / `engine_gossip` /
 // `engine_pairing` / `test_support`.
@@ -198,6 +196,8 @@ impl IrohSyncTransport {
             shutdown_tx: Arc::new(Mutex::new(None)),
             announce_tx: Arc::new(Mutex::new(None)),
             sync_now_tx: Arc::new(Mutex::new(None)),
+            resume_tx: Arc::new(Mutex::new(None)),
+            live_conns: Arc::new(Mutex::new(None)),
             health: PeerHealthMap::default(),
             pairing_hub: Arc::new(Mutex::new(None)),
             sync_passes: Arc::new(AtomicU64::new(0)),
@@ -232,7 +232,7 @@ impl IrohSyncTransport {
     /// GUI can render the QR while the user walks it to the second device; the
     /// future then resolves on a successful pair (or a timeout). The handshake
     /// runs on the transport's own tokio runtime via the live endpoint's
-    /// [`PAIRING_ALPN`] router handler — **no second endpoint is bound**, so the
+    /// [`PAIRING_ALPN`](crate::PAIRING_ALPN) router handler — **no second endpoint is bound**, so the
     /// relay route the sync endpoint owns is never hijacked.
     ///
     /// Returns an error if the transport hasn't started yet (no live endpoint to
@@ -290,15 +290,6 @@ impl SyncTransport for IrohSyncTransport {
         actor: ActorId,
         peer_ready_tx: std::sync::mpsc::Sender<()>,
     ) {
-        let identity = self.identity.clone();
-        let peers = self.peers.clone();
-        let health = self.health.clone();
-        let pairing_hub = self.pairing_hub.clone();
-        let relay_url = self.relay_url.clone();
-        let sync_passes = self.sync_passes.clone();
-        let inbound_serves = self.inbound_serves.clone();
-        let traffic = self.traffic.clone();
-
         // The one field that is MOVED, not cloned: the device endpoint lease
         // belongs to the endpoint, and the endpoint lives on the thread below.
         // Leaving it on the transport strands it when `run_iroh` dies on a
@@ -348,6 +339,22 @@ impl SyncTransport for IrohSyncTransport {
         let (sync_now_tx, sync_now_rx) = tokio::sync::mpsc::unbounded_channel::<()>();
         *self.sync_now_tx.lock().expect("sync_now mutex poisoned") = Some(sync_now_tx);
 
+        // Bridge the sync side (`resume_network`) to the session loop.
+        let (resume_tx, resume_rx) = tokio::sync::mpsc::unbounded_channel::<()>();
+        *self.resume_tx.lock().expect("resume mutex poisoned") = Some(resume_tx);
+
+        let identity = self.identity.clone();
+        let peers = self.peers.clone();
+        let health = self.health.clone();
+        let pairing_hub = self.pairing_hub.clone();
+        let live_conns = self.live_conns.clone();
+        let relay_url = self.relay_url.clone();
+        let sync_passes = self.sync_passes.clone();
+        let sync_requests = self.sync_requests.clone();
+        let sync_now_tx = self.sync_now_tx.clone();
+        let inbound_serves = self.inbound_serves.clone();
+        let traffic = self.traffic.clone();
+
         std::thread::Builder::new()
             .name("outl-iroh-sync".into())
             .spawn(move || {
@@ -362,29 +369,29 @@ impl SyncTransport for IrohSyncTransport {
                     .build()
                     .expect("tokio runtime for iroh sync");
 
-                let runtime_handle = rt.handle().clone();
+                let ctx = RunContext {
+                    identity,
+                    peers,
+                    health,
+                    pairing_hub,
+                    live_conns,
+                    relay_url,
+                    sync_passes,
+                    sync_requests,
+                    sync_now_tx,
+                    inbound_serves,
+                    traffic,
+                    runtime: rt.handle().clone(),
+                    workspace_root,
+                    workspace_id: Arc::new(std::sync::RwLock::new(workspace_id)),
+                    actor,
+                    peer_ready_tx,
+                    progress,
+                    announce_rx: Arc::new(tokio::sync::Mutex::new(announce_rx)),
+                    sync_now_rx: Arc::new(tokio::sync::Mutex::new(sync_now_rx)),
+                };
                 rt.block_on(async move {
-                    if let Err(e) = run_iroh(
-                        identity,
-                        peers,
-                        health,
-                        pairing_hub,
-                        relay_url,
-                        sync_passes,
-                        inbound_serves,
-                        traffic,
-                        runtime_handle,
-                        workspace_root,
-                        workspace_id,
-                        actor,
-                        peer_ready_tx,
-                        progress,
-                        announce_rx,
-                        sync_now_rx,
-                        &mut shutdown_rx,
-                    )
-                    .await
-                    {
+                    if let Err(e) = run_iroh(ctx, resume_rx, &mut shutdown_rx).await {
                         warn!("iroh sync exited with error: {e:#}");
                     }
                 });
@@ -439,6 +446,9 @@ impl SyncTransport for IrohSyncTransport {
         // transport the moment this returns (desktop workspace switch); that
         // must NOT hand the device's endpoint to another process while this one
         // is still on the relay. See the `endpoint_lease` field.
+        if let Ok(mut resume) = self.resume_tx.lock() {
+            *resume = None;
+        }
         if let Some(tx) = self
             .shutdown_tx
             .lock()
@@ -460,331 +470,4 @@ impl SyncTransport for IrohSyncTransport {
         // sequenced form directly.
         let _ = self.sync_now_seq();
     }
-}
-
-// ── Core iroh async loop ─────────────────────────────────────────────────────
-
-// Internal orchestration fn: it threads the identity, peer store, health map,
-// workspace root, actor, and the three channels into one async loop. Splitting
-// the arg list into a struct would add a one-use type for no clarity.
-#[allow(clippy::too_many_arguments)]
-async fn run_iroh(
-    identity: Arc<IrohIdentity>,
-    peers: Arc<Mutex<PeersStore>>,
-    health: PeerHealthMap,
-    pairing_hub_slot: Arc<Mutex<Option<Arc<PairingHub>>>>,
-    relay_url: Option<String>,
-    sync_passes: Arc<AtomicU64>,
-    inbound_serves: InboundServes,
-    traffic: Arc<SyncTraffic>,
-    runtime: tokio::runtime::Handle,
-    workspace_root: PathBuf,
-    workspace_id: WorkspaceId,
-    actor: ActorId,
-    peer_ready_tx: std::sync::mpsc::Sender<()>,
-    progress: crate::progress::ProgressSink,
-    announce_rx: tokio::sync::mpsc::UnboundedReceiver<Announce>,
-    sync_now_rx: tokio::sync::mpsc::UnboundedReceiver<()>,
-    shutdown_rx: &mut tokio::sync::oneshot::Receiver<()>,
-) -> Result<()> {
-    // Shared, live workspace identity. `delta_sync`/serve read it at call time,
-    // and pairing adoption (via the hub) writes it, so a joiner that adopts the
-    // host's id starts syncing as that workspace immediately.
-    let workspace_id: SharedWorkspaceId = Arc::new(std::sync::RwLock::new(workspace_id));
-    // Build the iroh endpoint with our identity and the n0 discovery preset.
-    //
-    // Advertise ALL the ALPNs on the ONE endpoint (one endpoint per identity —
-    // a separate endpoint would hijack the relay route and kill sync):
-    // `SYNC_ALPN` for op-sync, `PAIRING_ALPN` so GUI pairing rides this same
-    // endpoint, `SNAPSHOT_ALPN` so a freshly-paired peer can pull this device's
-    // materialized snapshot (Phase 2 snapshot sync), and `ASSET_ALPN` so peers
-    // can transfer content-addressed binary assets (uploaded files) that never
-    // enter the op log (see `crate::engine_assets`).
-    //
-    // STOPGAP: IPv4-only bind. iroh 1.0.0 multipath stalls on unreachable IPv6
-    // direct paths; binding IPv4-only stops this endpoint from advertising a
-    // dead global IPv6 addr to peers. Relay + LAN-IPv4 direct stay. Revert to
-    // the plain dual-stack builder when iroh > 1.0.0 ships the multipath
-    // fallback fix. See `crate::bind`.
-    //
-    // `relay_url` (from `[sync] relay_url`) selects the relay this long-lived
-    // endpoint registers with: `None` uses outl's `relay.outl.app` default,
-    // `Some(url)` swaps in a different relay. CLI pairing / status read the
-    // same value (`device::configured_relay_url`, issue #418).
-    let endpoint = crate::bind::bind_ipv4_only(
-        relay_url.as_deref(),
-        identity.secret_key(),
-        vec![
-            SYNC_ALPN.to_vec(),
-            PAIRING_ALPN.to_vec(),
-            SNAPSHOT_ALPN.to_vec(),
-            ASSET_ALPN.to_vec(),
-        ],
-        crate::bind::Advertise::Yes,
-    )
-    .await
-    .context("bind iroh endpoint")?;
-
-    info!(node_id = %endpoint.id().fmt_short(), "iroh endpoint bound");
-
-    // Process-wide append guard shared by every writer (boot, catch-up, gossip,
-    // and the inbound serve side) so two batches never interleave on the same
-    // ops-<actor>.jsonl. This is the load-bearing fix for the `}}}{` glued-op
-    // corruption. See `AppendLock`.
-    let append_lock: AppendLock = Arc::new(tokio::sync::Mutex::new(()));
-    // Defense in depth: skip launching a second delta_sync for a peer that
-    // already has one running. See `InFlightPeers`.
-    let in_flight = InFlightPeers::default();
-
-    // One pool for every sync path. A connection opened by the boot connect is
-    // the same one the catch-up loop, gossip-triggered sync and forced passes
-    // reuse — which is the whole point: the connect is paid once per peer, not
-    // once per sync.
-    let conns = crate::peer_conn::PeerConnections::with_recorders(
-        endpoint.clone(),
-        health.clone(),
-        traffic.clone(),
-    );
-
-    let gossip = Gossip::builder().spawn(endpoint.clone());
-
-    // The on-disk path peers.json lives at, so the catch-up loop below can
-    // reload peers added by pairing AFTER this transport booted.
-    let peers_path = peers
-        .lock()
-        .expect("peers mutex poisoned")
-        .path()
-        .to_path_buf();
-
-    // Publish the pairing hub so the GUI's `pair_host` / `pair_join` can reach
-    // the live endpoint. The router's PAIRING_ALPN handler shares the same hub,
-    // so an inbound pairing dial completes the host-side handshake here instead
-    // of on a second endpoint. `pair_done_rx` drives an immediate sync against
-    // each freshly paired peer (see `drain_pair_completions`).
-    let (pairing_hub, pair_done_rx, wid_changed_rx) = PairingHub::new(
-        endpoint.clone(),
-        identity.clone(),
-        peers_path.clone(),
-        runtime.clone(),
-        workspace_root.clone(),
-        workspace_id.clone(),
-    );
-
-    // Build router — registers gossip + our sync protocol + pairing.
-    let router = Router::builder(endpoint.clone())
-        .accept(iroh_gossip::ALPN, gossip.clone())
-        .accept(
-            SYNC_ALPN,
-            SyncProtocolHandler {
-                workspace_root: workspace_root.clone(),
-                workspace_id: workspace_id.clone(),
-                actor,
-                peer_ready_tx: peer_ready_tx.clone(),
-                append_lock: append_lock.clone(),
-                inbound_serves,
-                health: health.clone(),
-                traffic,
-                endpoint: endpoint.clone(),
-            },
-        )
-        .accept(
-            PAIRING_ALPN,
-            PairingProtocolHandler {
-                hub: pairing_hub.clone(),
-            },
-        )
-        .accept(
-            SNAPSHOT_ALPN,
-            SnapshotProtocolHandler {
-                workspace_root: workspace_root.clone(),
-                actor,
-            },
-        )
-        .accept(
-            ASSET_ALPN,
-            AssetProtocolHandler {
-                workspace_root: workspace_root.clone(),
-            },
-        )
-        .spawn();
-
-    // Published only now, with the router accepting: this slot is what
-    // `IrohSyncTransport::is_running` reads. The sync-now channel was installed
-    // by `start()` long before, so a caller that waits for readiness never sees
-    // `sync_now_seq() == 0` while this is `Some`.
-    *pairing_hub_slot.lock().expect("pairing hub mutex poisoned") = Some(pairing_hub.clone());
-
-    // Drain pair-completions: dial each freshly paired peer once for an
-    // immediate delta_sync (reuses the append lock + in-flight guard + health
-    // map) so a new device syncs without waiting for the 8s catch-up tick.
-    let pair_sync = tokio::spawn(drain_pair_completions(
-        pair_done_rx,
-        conns.clone(),
-        workspace_root.clone(),
-        workspace_id.clone(),
-        actor,
-        peer_ready_tx.clone(),
-        append_lock.clone(),
-        in_flight.clone(),
-        progress.clone(),
-    ));
-
-    // Connect to known peers (never this device, issue #711) for an initial
-    // delta sync, by full EndpointAddr (id + relay): more reliable than the id.
-    let known_peers = (peers.lock().expect("peers mutex poisoned")).dial_targets(endpoint.id());
-    for peer in &known_peers {
-        let Ok(addr) = peer.iroh_endpoint_addr() else {
-            continue;
-        };
-        let conns = conns.clone();
-        let wr = workspace_root.clone();
-        let wid = workspace_id.clone();
-        let tx = peer_ready_tx.clone();
-        let lock = append_lock.clone();
-        let in_flight = in_flight.clone();
-        let prog = progress.clone();
-        let nid = addr.id;
-        let has_direct = !addr.is_empty();
-        let label = crate::peer_label::log_label(peer);
-        tokio::spawn(async move {
-            let Some(_in_flight) = try_acquire_in_flight(&in_flight, nid) else {
-                debug!("boot: sync to {label} already in flight, skipping");
-                return;
-            };
-            info!(
-                peer = %label,
-                has_direct_addrs = has_direct,
-                "boot: connecting to peer for initial sync"
-            );
-            let wid_snapshot = wid.read().expect("workspace id rwlock poisoned").clone();
-            match delta_sync(&conns, addr, &wr, &wid_snapshot, actor, tx, &lock, &prog).await {
-                Ok(()) => info!("boot: initial sync to {label} ok"),
-                // Reachability belongs to the connection pool now.
-                Err(e) => warn!("boot: initial sync to {label} failed: {e}"),
-            }
-        });
-    }
-
-    // Gossip supervisor: real-time op-announce + mesh-membership over the topic
-    // derived from the STABLE, SHARED workspace id (NOT the local path — that
-    // differs per device and is what broke cross-device gossip). Two paired
-    // devices share one id, so they land on the same topic.
-    //
-    // Unlike the old fire-and-forget subscribe, this is a supervisor task that
-    // RE-SUBSCRIBES when the workspace id changes at runtime: a joiner that pairs
-    // after boot adopts the host's id, and the supervisor swaps to `blake3(new
-    // id)` so live gossip flows without a restart (item 1 of the resume-sync
-    // fix). It also runs even with zero peers at boot, so a device that pairs
-    // later still gets a live subscription via the id-change path. Reuses the
-    // same `Gossip`/`Endpoint` — one endpoint per identity stays intact. See
-    // `crate::engine_gossip`.
-    let gossip_ctx = crate::engine_gossip::GossipCtx {
-        gossip: gossip.clone(),
-        endpoint: endpoint.clone(),
-        conns: conns.clone(),
-        workspace_root: workspace_root.clone(),
-        workspace_id: workspace_id.clone(),
-        actor,
-        peer_ready_tx: peer_ready_tx.clone(),
-        append_lock: append_lock.clone(),
-        in_flight: in_flight.clone(),
-        peers_path: peers_path.clone(),
-        progress: progress.clone(),
-    };
-    let gossip_task = tokio::spawn(crate::engine_gossip::run_gossip(
-        gossip_ctx,
-        announce_rx,
-        wid_changed_rx,
-    ));
-
-    // Periodic catch-up loop: pick up peers paired AFTER boot and pull their
-    // full history. The boot-time connect above only saw peers.json as it was
-    // at start(); a device paired later writes to the same file but the running
-    // transport never re-reads it, so its op-log history is never pulled (only
-    // brand-new ops trickle in via gossip). This loop closes that gap.
-    let catchup_conns = conns.clone();
-    let catchup_wr = workspace_root.clone();
-    let catchup_wid = workspace_id.clone();
-    let catchup_tx = peer_ready_tx.clone();
-    let catchup_lock = append_lock.clone();
-    let catchup_in_flight = in_flight.clone();
-    let catchup_peers_path = peers_path.clone();
-    let catchup_progress = progress.clone();
-    // A second receiver on the same broadcast channel the gossip supervisor uses:
-    // when the joiner adopts the host's id, the catch-up loop clears its
-    // per-session `synced` dedup so it re-dials every peer under the new id (item
-    // 2 of the resume-sync fix). Without this, the single immediate post-pair
-    // sync marks the peer synced and the loop never re-dials it again.
-    let catchup_wid_changed = pairing_hub.subscribe_wid_changed();
-    let catchup = tokio::spawn(async move {
-        catch_up_loop(
-            catchup_conns,
-            catchup_peers_path,
-            catchup_wr,
-            catchup_wid,
-            actor,
-            catchup_tx,
-            catchup_lock,
-            catchup_in_flight,
-            catchup_wid_changed,
-            catchup_progress,
-        )
-        .await;
-    });
-
-    // Forced-sync drain: service GUI "sync now" / pull-to-refresh requests by
-    // running an immediate delta_sync pass over every peer (reuses the append
-    // lock + in-flight guard + health map). Without this the user's only way to
-    // pull was to wait for the 8s catch-up tick. Each completed pass bumps
-    // `sync_passes` so `completed_sync_passes()` observers (the iOS background
-    // FFI) can return early instead of sleeping a worst-case window. See
-    // `drain_sync_now`.
-    let sync_now = tokio::spawn(drain_sync_now(
-        sync_now_rx,
-        conns.clone(),
-        peers_path,
-        workspace_root.clone(),
-        workspace_id.clone(),
-        actor,
-        peer_ready_tx.clone(),
-        append_lock.clone(),
-        in_flight.clone(),
-        sync_passes,
-        progress.clone(),
-    ));
-
-    // Incoming sync connections are handled by the Router above.
-    // Wait for the shutdown signal.
-    let _ = shutdown_rx.await;
-    // Drop the published hub FIRST: the endpoint is about to close, so any later
-    // `pair_host` / `pair_join` must error ("not started") rather than touch a
-    // dead endpoint, and `is_running` must stop reading `true` before the drain
-    // below goes away. Aborting `sync_now` drops the channel's receiver, after
-    // which `sync_now_seq` returns 0; doing it in the other order left a window
-    // where the transport claimed to be running and refused every request.
-    *pairing_hub_slot.lock().expect("pairing hub mutex poisoned") = None;
-    catchup.abort();
-    sync_now.abort();
-    pair_sync.abort();
-    gossip_task.abort();
-    // Close pooled connections before the endpoint goes: peers then see a
-    // clean close instead of waiting out an idle timeout, which is what makes
-    // a restarted device look offline to its peers for a minute.
-    conns.close_all();
-    router.shutdown().await.ok();
-    endpoint.close().await;
-    Ok(())
-}
-
-/// Compute a deterministic gossip topic id from the STABLE, SHARED workspace id.
-///
-/// Keyed on [`WorkspaceId`], NOT the local path: two paired devices live at
-/// different paths but share one id, so they must land on the same topic. This
-/// is the load-bearing fix for the cross-device gossip bug — the old
-/// `blake3(workspace_root)` produced a different topic per device, so gossip
-/// never connected between real devices. `pub(crate)` so the integration test
-/// can assert "same id, different paths → same topic".
-pub(crate) fn workspace_topic_id(workspace_id: &WorkspaceId) -> TopicId {
-    let hash = blake3::hash(workspace_id.as_str().as_bytes());
-    TopicId::from_bytes(*hash.as_bytes())
 }

@@ -22,6 +22,7 @@
 //! second endpoint (one endpoint per identity stays intact — re-subscribe reuses
 //! the same `Gossip`/`Endpoint`).
 
+use std::borrow::BorrowMut;
 use std::path::PathBuf;
 
 use iroh_gossip::{Event, Gossip, GossipReceiver, GossipSender};
@@ -31,9 +32,9 @@ use outl_core::WorkspaceId;
 use tracing::{debug, info, warn};
 
 use crate::engine::{
-    delta_sync, try_acquire_in_flight, workspace_topic_id, Announce, AppendLock, InFlightPeers,
-    SharedWorkspaceId,
+    delta_sync, try_acquire_in_flight, Announce, AppendLock, InFlightPeers, SharedWorkspaceId,
 };
+use crate::engine_run::workspace_topic_id;
 use crate::peers::PeersStore;
 
 /// Everything the gossip supervisor needs, grouped so `run_iroh`'s spawn site
@@ -239,7 +240,7 @@ async fn broadcast_membership(sender: &GossipSender, peers_path: &std::path::Pat
 /// when the task is aborted.
 pub(crate) async fn run_gossip(
     ctx: GossipCtx,
-    mut announce_rx: tokio::sync::mpsc::UnboundedReceiver<Announce>,
+    mut announce_rx: impl BorrowMut<tokio::sync::mpsc::UnboundedReceiver<Announce>>,
     mut wid_changed_rx: tokio::sync::broadcast::Receiver<WorkspaceId>,
 ) {
     let mut membership_tick = tokio::time::interval(crate::engine_membership::MEMBERSHIP_INTERVAL);
@@ -257,6 +258,7 @@ pub(crate) async fn run_gossip(
         subscribe(&ctx.gossip, &wid, &ctx.peers_path, ctx.endpoint.id()).await
     };
     let mut topic = initial;
+    let announce_rx = announce_rx.borrow_mut();
 
     loop {
         // Re-derive the receiver each iteration: when there's no live topic we

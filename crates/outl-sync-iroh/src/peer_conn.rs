@@ -175,15 +175,20 @@ impl PeerConnections {
         }
     }
 
-    /// Close every pooled connection. Called on transport shutdown so peers
-    /// see a clean close instead of waiting out an idle timeout.
-    pub(crate) fn close_all(&self) {
+    /// Close and forget every pooled connection, returning whose they were.
+    ///
+    /// Called on transport shutdown, so peers see a clean close instead of
+    /// waiting out an idle timeout, and on resume, so the next dial is fresh.
+    pub(crate) fn close_all(&self, reason: &[u8]) -> Vec<iroh::EndpointId> {
         let Ok(mut live) = self.live.lock() else {
-            return;
+            return Vec::new();
         };
-        for (_, conn) in live.drain() {
-            conn.close(0u32.into(), b"shutdown");
-        }
+        live.drain()
+            .map(|(node_id, conn)| {
+                conn.close(0u32.into(), reason);
+                node_id
+            })
+            .collect()
     }
 
     /// The cached connection for `peer`, if there is one and QUIC still

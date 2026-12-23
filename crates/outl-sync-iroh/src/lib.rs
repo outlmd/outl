@@ -58,6 +58,8 @@ mod engine_gossip;
 mod engine_membership;
 mod engine_observe;
 mod engine_pairing;
+mod engine_resume;
+mod engine_run;
 mod engine_serve;
 mod engine_snapshot;
 mod engine_sync;

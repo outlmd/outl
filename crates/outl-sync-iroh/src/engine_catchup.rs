@@ -7,6 +7,7 @@
 //! backoff (`crate::catchup_backoff`, issue #711); see [`run_catch_up`] for the
 //! dedup + retry contract.
 
+use std::borrow::BorrowMut;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -132,7 +133,7 @@ pub(crate) async fn catch_up_loop(
 /// Drain the `sync_now` trigger channel, running a forced [`force_sync_all`]
 /// pass on every signal.
 ///
-/// Mirrors the `announce_rx` drain task in [`crate::engine::run_iroh`]: the sync
+/// Mirrors the `announce_rx` drain task in [`crate::engine_run::run_iroh`]: the sync
 /// side (`IrohSyncTransport::sync_now`) sends a unit on an unbounded channel,
 /// and this task — spawned once on the transport's runtime — services each
 /// request. Coalescing is fine: a burst of taps still ends in one converged
@@ -146,7 +147,8 @@ pub(crate) async fn catch_up_loop(
 /// Returns when the sender drops (transport shutdown).
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn drain_sync_now(
-    mut rx: tokio::sync::mpsc::UnboundedReceiver<()>,
+    // Owned or borrowed: the transport lends it, so it outlives the session.
+    mut rx: impl BorrowMut<tokio::sync::mpsc::UnboundedReceiver<()>>,
     conns: crate::peer_conn::PeerConnections,
     peers_path: PathBuf,
     workspace_root: PathBuf,
@@ -158,6 +160,7 @@ pub(crate) async fn drain_sync_now(
     passes_completed: Arc<AtomicU64>,
     progress: crate::progress::ProgressSink,
 ) {
+    let rx = rx.borrow_mut();
     while rx.recv().await.is_some() {
         // Coalesce every request already queued behind this one into a single
         // pass.
@@ -182,6 +185,12 @@ pub(crate) async fn drain_sync_now(
         } else {
             info!("sync-now: forced sync pass requested");
         }
+        // Published on drop, so a pass aborted by an endpoint rebuild still
+        // counts and `sync_requests` never runs ahead of it for good.
+        let _completed = CompletedPasses {
+            counter: &passes_completed,
+            requests: coalesced,
+        };
         force_sync_all(
             conns.clone(),
             peers_path.clone(),
@@ -194,11 +203,21 @@ pub(crate) async fn drain_sync_now(
             progress.clone(),
         )
         .await;
-        // The dial cycle over every peer finished (each dial succeeded or
-        // failed). Publish it for `completed_sync_passes()` pollers — once per
-        // REQUEST, not once per pass, so a waiter on sequence N still sees its
-        // own request satisfied by the pass that absorbed it.
-        passes_completed.fetch_add(coalesced, Ordering::Release);
+    }
+}
+
+/// Bumps the completed-pass counter when a pass ends, however it ends.
+///
+/// Once per REQUEST, not once per pass, so a waiter on sequence N still sees
+/// its own request satisfied by the pass that absorbed it.
+struct CompletedPasses<'a> {
+    counter: &'a AtomicU64,
+    requests: u64,
+}
+
+impl Drop for CompletedPasses<'_> {
+    fn drop(&mut self) {
+        self.counter.fetch_add(self.requests, Ordering::Release);
     }
 }
 

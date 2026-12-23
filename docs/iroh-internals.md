@@ -61,7 +61,9 @@ Every split below was forced by the file-size guard, but each one landed on a se
 | `engine_serve.rs` | The **responder**: `SyncProtocolHandler`, mounted on `SYNC_ALPN`. | Split out when the file crossed the size ratchet, along the line its own header already drew. The two sides share the wire format and nothing else: only this one asks `authz`, holds the inbound-serve count a background flush waits on, records inbound reachability, and self-heals a peer's stale address. It also learns a peer's home relay from the request, compared against the entry `authz` handed back, as the initiator does from the response (`peers/relay.rs`). |
 | `engine_observe.rs` | The read-only questions a caller asks a transport: `completed_sync_passes`, `sync_now_seq`, `inbound_serves`, `is_running` and the traffic counters (`traffic`, `peers_reached_since`). | Split out of `engine.rs` when the counters landed, along the line the accessors already drew: none of them starts, stops or dials anything. `is_running` is what a background window waits on instead of inferring it from a sequence number. |
 | `traffic.rs` | `SyncTraffic`: ops received and sent, and which peer last completed an exchange, as plain atomics and one short mutex. | A background window records what it moved. The counters are written from both sides of the wire (`engine_sync.rs`, `engine_serve.rs`) and must never change the outcome of an exchange, so they live apart from either. |
-| `engine.rs` | Boot orchestration: the `IrohSyncTransport` struct + channel wiring, `run_iroh`, the boot/catch-up/gossip task spawns, the router setup. | — |
+| `engine.rs` | The `IrohSyncTransport` struct, channel wiring and the sync thread `start()` spawns. | — |
+| `engine_run.rs` | `run_iroh` and one endpoint session at a time: the bind, the router setup, the boot/catch-up/gossip/drain task spawns, teardown and rebuild. | The session became something that can be replaced while the transport keeps running, so what is kept (`RunContext`) and what is rebuilt (`Session`) need to be two types. |
+| `engine_resume.rs` | `resume_network`: the debounce, dropping pooled connections, `Endpoint::network_change`, and the verdict that the endpoint is dead. | A different question from boot: what on a live session can no longer be trusted after a suspension. |
 | `coordination.rs` | The handles concurrent tasks meet on: `AppendLock`, `InFlightPeers` (+ `InFlightGuard`, `try_acquire_in_flight`), `InboundServes`, `SharedWorkspaceId`. | Four dial paths and the inbound `serve` all reach for these, and none of them care how `run_iroh` works. |
 | `oplog.rs` | What the wire **writes** to disk: `ingest_received_ops` and the append-serialization invariant. | Those durability rules hold regardless of which wire version calls them, so they are not protocol code. |
 | `oplog_own.rs` | What the ingest **says** about received ops that claim our own actor: `IngestOutcome`, the echo versus claim split, and the per-peer WARN limiter. The refusal itself stays in `oplog.rs`. | An op we already hold and an op we do not are refused alike but mean different things; one WARN per batch from an old peer buried every other line. Unit tests live in `oplog_own/tests.rs`. |
@@ -70,6 +72,22 @@ Every split below was forced by the file-size guard, but each one landed on a se
 | `protocol/` | What the bytes mean, one file per conversation: `alpn` (which ALPNs this endpoint answers, at which version), `close` (the close codes plus `classify_close` / `CloseVerdict`), `frame` (the 4-byte length prefix, with no opinion on the body), `delta` (the `SYNC_ALPN` body: vector clocks, op batches, `ACK_DURABLE`), `asset` (the manifest). `mod.rs` re-exports all of it, so callers keep writing `crate::protocol::<item>` and no wire byte depends on where the code lives. | A misclassified close is invisible at runtime (both non-success verdicts return the same error and re-push), so the decision table has to be a value a test can enumerate, not a `match` reachable only over real QUIC. |
 
 `engine.rs` re-exports `delta_sync`, `SyncProtocolHandler` and the `coordination` types, so `crate::engine::delta_sync` and `crate::engine::AppendLock` keep resolving for `engine_catchup`, `engine_gossip`, `engine_pairing` and `test_support`.
+
+## Resume after suspension
+
+A suspended process keeps pooled connections that QUIC still calls usable, and possibly a dead relay link.
+iroh does not notice on iOS, where its sleep detection polls once an hour.
+`IrohSyncTransport::resume_network` is the client's "we are back": it only signals the runtime, and calls within 500 ms fold into one recovery.
+
+The recovery closes every pooled connection, calls `Endpoint::network_change`, waits for the exchanges the close broke, and enqueues one forced pass.
+Closing matters beyond freshness: `delta_sync` has no timeout of its own once connected, so a stale exchange holds the peer's in-flight slot and a forced pass only joins it.
+
+When the QUIC driver dies (`All transports failed to receive`), `accept()` returns `None` and the `Router` closes the endpoint for good.
+The recovery sees that and rebuilds the session on the same thread, with the same identity and endpoint lease, binding only after the old endpoint has closed.
+A pairing that is open during a rebuild is lost.
+Nothing rebuilds on its own: it takes a resume call.
+
+Guards: `tests/network_resume.rs` and the unit tests in `engine_resume.rs`.
 
 ## Regression suite (Pilar 2)
 
@@ -209,7 +227,7 @@ The lock is a sibling of `identity.key`, not of the workspace, because the thing
 A process holding the endpoint for workspace A therefore keeps a process on workspace B off the wire.
 B's ops only leave the machine when a process that *does* hold the endpoint opens B — the shared `ops/` fallback converges B across local processes, not across devices.
 Scoping the lease per workspace would not fix this; it would let two endpoints bind the same node id, which is the exact failure this section exists to prevent.
-The real fix is one endpoint multiplexing every open workspace (the sync protocol already carries `WorkspaceId` per request), and that is a redesign of `engine::run_iroh`, not a change to the lease.
+The real fix is one endpoint multiplexing every open workspace (the sync protocol already carries `WorkspaceId` per request), and that is a redesign of `engine_run::run_iroh`, not a change to the lease.
 Until then, a user running two workspaces at once P2P-syncs the one whose process got there first.
 
 Pinned by `tests/endpoint_lease.rs` (`one_process_binds_the_device_endpoint_and_the_next_one_is_told_to_stay_off_the_wire`) plus the unit tests in `lease.rs`.
@@ -222,7 +240,7 @@ That stopped being true the moment `outl mcp serve` could hold the endpoint, and
 
 **Three call sites, three rules:**
 
-1. **Sync endpoint (`engine::run_iroh`)** — the one allowed long-lived endpoint.
+1. **Sync endpoint (`engine_run::run_iroh`)** — the one allowed long-lived endpoint.
    Router accepts `SYNC_ALPN` + gossip ALPN **+ `PAIRING_ALPN`** (rule 3) **+ `SNAPSHOT_ALPN`** (see "Phase-2 blob transfer"), all advertised in its `.alpns()`.
    All catch-up / boot / gossip / pairing dials go out through *this* endpoint (the one bound in `run_iroh`); no helper spins up a second.
 2. **Status (`status::probe_peers`)** — binds a transient endpoint, and **only if it wins the lease**.
