@@ -19,6 +19,7 @@
  * the wrapped value as the new draft.
  */
 
+import { wrapRange } from "@outl/shared/autocomplete";
 import { cycleTodo } from "@outl/shared/outline";
 
 function activeTextarea(): HTMLTextAreaElement | null {
@@ -39,22 +40,13 @@ export function wrapSelection(prefix: string, suffix: string = prefix) {
   if (!ta) return;
   const start = ta.selectionStart ?? 0;
   const end = ta.selectionEnd ?? start;
-  const before = ta.value.slice(0, start);
-  const selected = ta.value.slice(start, end);
-  const after = ta.value.slice(end);
+  const next = wrapRange(ta.value, start, end, prefix, suffix);
 
-  ta.value = `${before}${prefix}${selected}${suffix}${after}`;
+  ta.value = next.value;
   fireInputEvent(ta);
-
-  if (selected.length === 0) {
-    // Park caret between the delimiters: `**|**`.
-    const caret = start + prefix.length;
-    ta.setSelectionRange(caret, caret);
-  } else {
-    // Keep the selection on the previously-selected text — the
-    // delimiters wrap around it.
-    ta.setSelectionRange(start + prefix.length, end + prefix.length);
-  }
+  // The selection stays on the wrapped text; an empty one parks the
+  // caret between the delimiters: `**|**`.
+  ta.setSelectionRange(next.start, next.end);
 }
 
 /**

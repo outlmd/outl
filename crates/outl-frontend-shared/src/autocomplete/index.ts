@@ -34,6 +34,11 @@ export {
   detectSlashContext,
   type SlashContext,
 } from "./slash";
+export {
+  wrapRange,
+  wrapSelectionWithTyped,
+  type WrappedRange,
+} from "./wrap";
 import { openRefAt } from "./open-ref";
 
 export interface PairCompletion {

@@ -3,6 +3,7 @@ import {
   autoClosePair,
   autoDeletePair,
   autoPairBracket,
+  wrapSelectionWithTyped,
 } from "@outl/shared/autocomplete";
 import {
   type CaretExit,
@@ -177,7 +178,8 @@ export function EditableTextarea(props: {
         autoResize();
       }}
       onBeforeInput={(e) => {
-        // Auto-pair `(` / `[` / `{` and step over auto-inserted
+        // A Markdown delimiter over a selection wraps it. Otherwise
+        // auto-pair `(` / `[` / `{` and step over auto-inserted
         // closers (issue #21) — same Insert-mode behaviour as the
         // TUI. `beforeinput` (not keydown) because iOS soft
         // keyboards don't emit reliable per-character key events;
@@ -185,17 +187,26 @@ export function EditableTextarea(props: {
         // that survives every input method.
         if (e.inputType !== "insertText" || e.isComposing) return;
         const ta = e.currentTarget;
-        if (ta.selectionStart !== ta.selectionEnd) return; // typing over a selection
-        const caret = ta.selectionStart ?? 0;
-        const completion = autoPairBracket(ta.value, caret, e.data ?? "");
-        if (!completion) return;
+        const start = ta.selectionStart ?? 0;
+        const end = ta.selectionEnd ?? start;
+        let next: { value: string; start: number; end: number };
+        if (start !== end) {
+          const typed = e.data ?? "";
+          const wrapped = wrapSelectionWithTyped(ta.value, start, end, typed);
+          if (!wrapped) return; // typing over a selection
+          next = wrapped;
+        } else {
+          const pair = autoPairBracket(ta.value, start, e.data ?? "");
+          if (!pair) return;
+          next = { value: pair.value, start: pair.caret, end: pair.caret };
+        }
         e.preventDefault();
         // Same caret-reset trap as Backspace above — park twice,
         // around the Solid `value=` re-binding.
-        ta.value = completion.value;
-        parkCaret(ta, completion.caret);
-        props.onInput(completion.value);
-        parkCaret(ta, completion.caret);
+        ta.value = next.value;
+        parkCaret(ta, next.start, next.end);
+        props.onInput(next.value);
+        parkCaret(ta, next.start, next.end);
         autoResize();
       }}
       onInput={(e) => {

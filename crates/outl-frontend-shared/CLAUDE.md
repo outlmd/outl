@@ -97,6 +97,7 @@ crates/outl-frontend-shared/
     │   ├── index.ts        # autoClosePair, autoPairBracket, autoDeletePair, insertPair, insertText, detectRefContext, applySuggestion
     │   ├── emoji.ts        # the `:shortcode:` trigger, split out at the 600-line ratchet; re-exported from index.ts
     │   ├── slash.ts        # the `/command` trigger, same split, same re-export; stands down inside an open ref
+    │   ├── wrap.ts         # wrapping a selection in Markdown delimiters; re-exported from index.ts
     │   ├── open-ref.ts     # openRefAt — "is the caret inside an open `[[` / `((`", asked by slash.ts and index.ts
     │   └── autocomplete.test.ts
     ├── onboarding/

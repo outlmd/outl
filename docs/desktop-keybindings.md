@@ -154,6 +154,9 @@ Restoring one of those would silently revert the peer's edits; pages the peer di
 
 `lib/markdown-wrap.ts` owns these: each handler reads `document.activeElement`, splices the value, dispatches an `input` event so the Solid signal stays in sync, then repositions the caret / selection.
 
+Typing `*`, `_`, `~`, `` ` `` or `[` over a selection wraps it too (`wrapSelectionWithTyped`, `components/block-before-input.ts`).
+The text stays selected, so a second keystroke gives `**text**` or `[[text]]`, and no autocomplete popup opens while it is selected.
+
 ### Paste (with and without formatting)
 
 Behaviour + routing: [`docs/paste.md`](paste.md).
@@ -228,6 +231,7 @@ Load-bearing notes a contributor needs:
 - `Cmd/Ctrl+X` (cut) and `Cmd/Ctrl+Z` (undo) deliberately fall through to the webview — no catalog binding matches inside a textarea.
   Native per-keystroke undo is still broken: the controlled `value={draft()}` binding resets the textarea's undo stack on every keystroke (issue #80).
 - Bracket auto-pairing lives in `@outl/shared/autocomplete` (`autoPairBracket` / `autoDeletePair`, TUI parity), never here.
+  Wrapping a selection lives beside it (`wrapSelectionWithTyped`).
 - The five inline autocomplete popups share one keyboard contract via `handlePopupNav` (`lib/popup-nav.ts`, unit-tested): arrows cycle, `Enter`/`Tab` with no modifiers accept, `Esc` closes.
   `Shift+Tab` outdents on every popup now (the page-ref one used to accept it).
 - What each popup is triggered by and inserts: [`docs/desktop-ux.md`](desktop-ux.md#inline-autocomplete-popups).

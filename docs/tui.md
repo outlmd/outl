@@ -318,6 +318,7 @@ Typing goes into one block.
 | `(` `[` `{` | Insert the closing character too. Typing the closing character yourself adds a second one, so leave the one outl added |
 
 With text selected, typing a character replaces the selection, `Backspace` and `Delete` remove it, and `Esc` commits the block as usual.
+The exception is `*`, `_`, `~`, `` ` `` and `[`, which wrap the selection and keep it selected, so typing one twice gives `**text**`, `~~text~~` or `[[text]]`.
 Pasting a URL over the selection makes it a link, see [Paste a URL over selected text](paste.md#paste-a-url-over-selected-text).
 
 Other `Ctrl` and `Alt` chords do nothing in Insert and are never typed as text.

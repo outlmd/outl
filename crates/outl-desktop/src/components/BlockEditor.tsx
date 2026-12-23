@@ -1,6 +1,6 @@
 import { Show, createEffect, onCleanup, onMount } from "solid-js";
 
-import { autoDeletePair, autoPairBracket } from "@outl/shared/autocomplete";
+import { autoDeletePair } from "@outl/shared/autocomplete";
 import { caretExit, caretNavKey } from "@outl/shared/caret-nav";
 import { detectFence } from "@outl/shared/highlight";
 import {
@@ -16,6 +16,7 @@ import { moveOnce, setEditorOwnsHold } from "../lib/move-gate";
 import { readOsClipboard } from "../lib/os-clipboard";
 import { insertMoveFor } from "../lib/shortcuts";
 import { appState, setAppState } from "../lib/store";
+import { createBlockBeforeInput } from "./block-before-input";
 import { createBlurGuard } from "./block-blur";
 import type { EditorCallbacks } from "./block-callbacks";
 import { createBlockDatePick } from "./block-date-pick";
@@ -81,6 +82,12 @@ export function BlockEditor(props: {
     runPluginCommand: (pluginId, commandId) =>
       props.cb.onRunPluginCommand(pluginId, commandId),
     pickDate: (ctx, commandId) => datePick.begin(ctx, commandId),
+  });
+
+  const handleBeforeInput = createBlockBeforeInput({
+    textarea: () => textareaRef,
+    setText: (value) => props.setText(value),
+    refresh: () => suggest.refresh(),
   });
 
   /**
@@ -415,35 +422,6 @@ export function BlockEditor(props: {
     }
     // Default: let the keystroke through; the bound input handler
     // updates the draft signal.
-  }
-
-  /**
-   * Auto-pair `(` / `[` / `{` and step over auto-inserted closers
-   * (issue #21) — same Insert-mode behaviour as the TUI. Typing the
-   * second `[` lands as `[[|]]`, so the `[[` ref flow keeps working
-   * without `autoClosePair` (the closer is never doubled).
-   * `beforeinput` (not keydown) so layouts that reach brackets via
-   * AltGr / Option dead keys are matched by the character actually
-   * produced, never by the physical key.
-   */
-  function handleBeforeInput(e: InputEvent) {
-    if (e.inputType !== "insertText" || e.isComposing) return;
-    const ta = textareaRef;
-    if (!ta) return;
-    if (ta.selectionStart !== ta.selectionEnd) return; // typing over a selection
-    const completion = autoPairBracket(
-      ta.value,
-      ta.selectionStart ?? 0,
-      e.data ?? "",
-    );
-    if (!completion) return;
-    e.preventDefault();
-    props.setText(completion.value);
-    ta.value = completion.value;
-    ta.setSelectionRange(completion.caret, completion.caret);
-    // Setting the value programmatically doesn't fire `onInput`, and
-    // the caret may now sit inside a `[[…]]` — refresh the suggester.
-    suggest.refresh();
   }
 
   async function handlePaste(e: ClipboardEvent) {

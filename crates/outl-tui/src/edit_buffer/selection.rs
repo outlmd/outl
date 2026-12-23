@@ -81,6 +81,29 @@ impl EditBuffer {
         ))
     }
 
+    /// Wrap the selection in the Markdown delimiter `ch`, keeping the
+    /// inner text selected so a second keystroke gives `**x**` or
+    /// `[[x]]`. Returns `false`, changing nothing, without a selection
+    /// or when `ch` is not a delimiter.
+    ///
+    /// The delimiter set mirrors `wrapSelectionWithTyped` in
+    /// `@outl/shared/autocomplete`.
+    pub fn wrap_selection(&mut self, ch: char) -> bool {
+        let close = match ch {
+            '*' | '_' | '~' | '`' => ch,
+            '[' => ']',
+            _ => return false,
+        };
+        let Some(r) = self.selection() else {
+            return false;
+        };
+        self.chars.insert(r.end, close);
+        self.chars.insert(r.start, ch);
+        self.anchor = self.anchor.map(|a| a + 1);
+        self.cursor += 1;
+        true
+    }
+
     /// Replace the selection with `text`, leaving the cursor after it.
     /// Without a selection this is a plain insert at the cursor.
     pub fn replace_selection(&mut self, text: &str) {
@@ -259,6 +282,34 @@ mod tests {
         assert!(!b.delete_pair_back());
         assert!(b.delete_back());
         assert_eq!(b.as_string(), "[]]");
+    }
+
+    #[test]
+    fn wrap_selection_keeps_the_inner_text_selected_in_both_directions() {
+        let mut b = at("a🎉b c", 3);
+        b.extend_home();
+        assert!(b.wrap_selection('*'));
+        assert!(b.wrap_selection('*'));
+        assert_eq!(b.as_string(), "**a🎉b** c");
+        assert_eq!(b.selected_text().as_deref(), Some("a🎉b"));
+        assert_eq!(b.cursor, 2, "a backwards selection stays backwards");
+
+        let mut b = at("see docs", 4);
+        b.extend_end();
+        assert!(b.wrap_selection('['));
+        assert_eq!(b.as_string(), "see [docs]");
+        assert_eq!(b.cursor, 9);
+    }
+
+    #[test]
+    fn wrap_selection_declines_other_chars_and_no_selection() {
+        let mut b = at("abc", 3);
+        assert!(!b.wrap_selection('*'));
+        b.extend_left();
+        for ch in ['x', '(', '{', ']', ' '] {
+            assert!(!b.wrap_selection(ch), "{ch:?}");
+        }
+        assert_eq!(b.as_string(), "abc");
     }
 
     #[test]
