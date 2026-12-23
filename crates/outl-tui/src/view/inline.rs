@@ -6,7 +6,7 @@
 //! so column-to-byte alignment stays 1:1).
 
 use crate::{icons::IconSet, theme::Theme, view::journal_label::ref_label};
-use outl_actions::TodoState;
+use outl_actions::{heading::split_heading, TodoState};
 use outl_md::inline::{inline_to_source, tokenize, InlineTok};
 use ratatui::text::Span;
 
@@ -60,7 +60,8 @@ pub(crate) fn split_block_prefixes(text: &str) -> (Option<TodoState>, bool, &str
 }
 
 /// Render a block's body the way the outline renders it in read-only
-/// mode: strip and visualize a `TODO`/`DONE` prefix, then pass the
+/// mode: strip and visualize a `TODO`/`DONE` prefix, strip a heading
+/// marker and style the body by level, then pass the
 /// remainder through [`render_markdown_inline`].
 ///
 /// Used by the outline (for single-line bullets) **and** by the embed
@@ -95,6 +96,16 @@ fn render_pretty_block_text_impl(
     // dimming refs / tags / bold would erase their affordance, and
     // the `│` bar is already cue enough that "this is a quote".
     let (todo_state, quoted, body) = split_block_prefixes(text);
+    let (level, body) = split_heading(body);
+    let mut body_spans = render_markdown_inline_impl(body, theme, index, icons, expand_embed);
+    if let Some(level) = level {
+        // The heading is the base style, so refs, tags and code keep
+        // their own colours on top of it.
+        let base = theme.heading_level(level);
+        for sp in &mut body_spans {
+            sp.style = base.patch(sp.style);
+        }
+    }
     let mut out: Vec<Span<'static>> = Vec::new();
     if quoted {
         // Left bar + a space, dimmed. The `│` is one column wide; the
@@ -115,30 +126,18 @@ fn render_pretty_block_text_impl(
                 "☐ "
             };
             out.push(Span::styled(glyph, theme.todo_open));
-            out.extend(render_markdown_inline_impl(
-                body,
-                theme,
-                index,
-                icons,
-                expand_embed,
-            ));
+            out.extend(body_spans);
         }
         Some(TodoState::Done) => {
             out.push(Span::styled("☑ ", theme.todo_done));
-            for sp in render_markdown_inline_impl(body, theme, index, icons, expand_embed) {
+            for sp in body_spans {
                 out.push(Span::styled(
                     sp.content.into_owned(),
                     sp.style.patch(theme.todo_done_body),
                 ));
             }
         }
-        None => out.extend(render_markdown_inline_impl(
-            body,
-            theme,
-            index,
-            icons,
-            expand_embed,
-        )),
+        None => out.extend(body_spans),
     }
     out
 }
@@ -454,140 +453,4 @@ pub(crate) fn highlight_inline(text: &str, theme: &Theme) -> Vec<Span<'static>> 
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::theme::default_theme;
-
-    fn empty_index() -> outl_md::index::WorkspaceIndex {
-        outl_md::index::WorkspaceIndex::default()
-    }
-
-    /// A quoted bullet must lead with the `│ ` bar before any other
-    /// content. The TODO checkbox slots in after the bar so a quoted
-    /// open task reads as `│ ☐ body`.
-    #[test]
-    fn pretty_render_emits_quote_bar_first() {
-        let theme = default_theme();
-        let idx = empty_index();
-        let spans = render_pretty_block_text("> hello", &theme, &idx, &IconSet::default());
-        assert!(
-            spans
-                .first()
-                .map(|s| s.content.starts_with('│'))
-                .unwrap_or(false),
-            "expected leading │ bar, got {spans:#?}",
-        );
-    }
-
-    #[test]
-    fn pretty_render_composes_quote_and_todo() {
-        let theme = default_theme();
-        let idx = empty_index();
-        let spans = render_pretty_block_text("> TODO ship it", &theme, &idx, &IconSet::default());
-        // First span: quote bar. Second: TODO checkbox.
-        assert!(spans
-            .first()
-            .map(|s| s.content.starts_with('│'))
-            .unwrap_or(false));
-        assert!(
-            spans.iter().any(|s| s.content.contains('☐')),
-            "expected ☐ checkbox span somewhere after the bar, got {spans:#?}",
-        );
-    }
-
-    /// `TODO > body` must paint both checkbox and quote bar — the
-    /// user can author the prefixes in either order. Regression for
-    /// the screenshot where the TUI rendered `☐ > foo` literally
-    /// instead of `│ ☐ foo` when TODO came before quote.
-    #[test]
-    fn pretty_render_accepts_todo_before_quote() {
-        let theme = default_theme();
-        let idx = empty_index();
-        let spans = render_pretty_block_text("TODO > ship it", &theme, &idx, &IconSet::default());
-        assert!(spans
-            .first()
-            .map(|s| s.content.starts_with('│'))
-            .unwrap_or(false));
-        assert!(
-            spans.iter().any(|s| s.content.contains('☐')),
-            "expected ☐ checkbox span, got {spans:#?}",
-        );
-        // The literal `> ` must NOT survive to the body — split_block_prefixes
-        // ate both markers, the inline tokenizer sees `ship it` only.
-        assert!(
-            !spans.iter().any(|s| s.content.contains('>')),
-            "expected no literal `>` in the body, got {spans:#?}",
-        );
-    }
-
-    #[test]
-    fn split_block_prefixes_recognises_both_orders() {
-        let todo = Some(TodoState::Todo);
-        let doing = Some(TodoState::Doing);
-        let done = Some(TodoState::Done);
-        assert_eq!(split_block_prefixes("> TODO foo"), (todo, true, "foo"));
-        assert_eq!(split_block_prefixes("TODO > foo"), (todo, true, "foo"));
-        assert_eq!(split_block_prefixes("DOING > foo"), (doing, true, "foo"));
-        assert_eq!(split_block_prefixes("> DOING foo"), (doing, true, "foo"));
-        assert_eq!(split_block_prefixes("DONE > foo"), (done, true, "foo"));
-        assert_eq!(split_block_prefixes("> DONE foo"), (done, true, "foo"));
-        assert_eq!(split_block_prefixes("> foo"), (None, true, "foo"));
-        assert_eq!(split_block_prefixes("TODO foo"), (todo, false, "foo"));
-        assert_eq!(split_block_prefixes("DOING foo"), (doing, false, "foo"));
-        // The checkbox spelling reads the same (issue #230).
-        assert_eq!(split_block_prefixes("> [ ] foo"), (todo, true, "foo"));
-        assert_eq!(split_block_prefixes("[x] foo"), (done, false, "foo"));
-        assert_eq!(split_block_prefixes("foo"), (None, false, "foo"));
-        // Nested `>>` keeps inner `>` in body — no double-strip.
-        assert_eq!(split_block_prefixes("> > foo"), (None, true, "> foo"));
-    }
-
-    /// An image embed renders as a placeholder in pretty mode (the
-    /// terminal can't paint pixels) but survives verbatim in the
-    /// cursor-bearing raw render so column-to-byte alignment holds.
-    #[test]
-    fn image_pretty_shows_glyph_raw_keeps_source() {
-        let theme = default_theme();
-        let idx = empty_index();
-
-        // Image extension → 🖼 placeholder in the pretty render.
-        let pretty =
-            render_pretty_block_text("![cover](assets/x.png)", &theme, &idx, &IconSet::default());
-        assert!(
-            pretty.iter().any(|s| s.content.contains('🖼')),
-            "expected 🖼 placeholder for an image asset, got {pretty:#?}",
-        );
-
-        // Non-image extension → 📄 generic-file placeholder.
-        let pretty_doc =
-            render_pretty_block_text("![doc](assets/x.pdf)", &theme, &idx, &IconSet::default());
-        assert!(
-            pretty_doc.iter().any(|s| s.content.contains('📄')),
-            "expected 📄 placeholder for a non-image asset, got {pretty_doc:#?}",
-        );
-
-        // Cursor-bearing render keeps the raw `![alt](url)` delimiters so
-        // the visible cursor stays aligned with the source bytes.
-        let raw = highlight_inline("![cover](assets/x.png)", &theme);
-        let joined: String = raw.iter().map(|s| s.content.as_ref()).collect();
-        assert_eq!(
-            joined, "![cover](assets/x.png)",
-            "raw render must reproduce the source verbatim, got {joined:?}",
-        );
-    }
-
-    /// Plain (non-quoted) text must not get a leading bar.
-    #[test]
-    fn pretty_render_skips_bar_for_plain_text() {
-        let theme = default_theme();
-        let idx = empty_index();
-        let spans = render_pretty_block_text("plain body", &theme, &idx, &IconSet::default());
-        assert!(
-            !spans
-                .first()
-                .map(|s| s.content.starts_with('│'))
-                .unwrap_or(false),
-            "plain block must not lead with the quote bar, got {spans:#?}",
-        );
-    }
-}
+mod tests;

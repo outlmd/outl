@@ -389,8 +389,7 @@ The parse is CommonMark (setext headings, indented code, HTML blocks, nested lis
 | `---` | a block `---` |
 | a link reference definition (`[x]: https://...`) | a block with the line kept as written. A `#word` in it is wrapped like prose, so `[t]: #top` does not make a tag, and a local file target (`[logo]: img/logo.png`) is copied into `assets/` like any other relative file |
 
-The heading marker stays in the text because whether outl renders a heading block as a heading is still open (issue 640).
-When that is settled, the marker is what a later pass reads.
+The heading marker stays in the text, and outl renders the block as a [heading](markdown-format.md#headings).
 A paragraph that itself starts with `TODO ` or `DONE ` is read as a task by outl, as anywhere else in outl.
 
 The page is an outline, not raw text.

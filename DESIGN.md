@@ -664,6 +664,7 @@ The scale, as it actually appears in the code:
 | Page title (desktop) | 24px, semibold, `leading-[1.2] tracking-[-0.011em]` | the `<h1>` is in `PageHeader.tsx`, the words in `PageTitle.tsx`. A journal reads as a day (`Today`, `Yesterday`, `Thursday`) with the full date beside it at 15px in `fg-dim`, from `journalHeading()` in `@outl/shared/journal`; `Today` takes `accent`, the one place the header uses it. The ISO slug moves to the eyebrow, in mono, because it is the file name |
 | Journal title (mobile) | 17px, semibold | `JournalHeader.tsx`, same `journalHeading()`, date line at 12px under it on every day so the header height never changes |
 | Body | 17px / 1.5 | mobile `BlockBody` and `BlockTextarea`; desktop has no CSS base for block text: `DesktopSettings.font_size` (default `15`) is stored and editable in `SettingsModal`, but no stylesheet or component reads it, so a block renders at the webview's default size. The ratio is one shared token, `--outl-block-leading` in `@outl/shared/polish`, the same value on a row and on its edit textarea, so a row does not re-flow when it enters edit mode, and pinned in both clients by `polish/parity.test.ts`. Mobile's `body` still declares 17px / 1.4 as the page default |
+| Block heading, `#` to `######` (read mode) | desktop 1.6, 1.4, 1.2, 1.1, 1, 0.9em; mobile `title1`, `title2`, `title3`, `body`, `callout`, `subheadline`; semibold, `leading-tight` | `BlockBody.tsx` (desktop), `BlockReadBody.tsx` (mobile). Level 6 is `fg-dim`. The edit textarea stays at body size and shows the raw marker |
 | Ref / tag chip, resolved block ref (`pill` only) | 15px, weight 500 | `MarkdownInline.tsx` `pill` variant, which no block text uses today |
 | Inline code, file / asset chip | 14px | `MarkdownInline.tsx` — `` `code` `` and `FileChip` |
 | Desktop chrome, primary | 13px, `text-chrome` | what you read in chrome: a sidebar row, a button, a dialog's body, a popover row, a palette result, a field. The macOS size for the same controls |
@@ -686,7 +687,7 @@ The `desktop-chrome`, `desktop-chrome-secondary` and `desktop-chrome-tertiary` t
 `block-inline` carries a line height only, `--outl-block-leading: 1.5` (`@outl/shared/polish/styles.css:18`), because no code sets a desktop block font size.
 
 Mobile type follows the system text size.
-A size is one of the tokens named after the iOS text styles: `micro` 10, `caption2` 11, `caption1` 12, `footnote` 13, `code` 14, `subheadline` 15, `callout` 16, `body` 17, `title2` 22, `title1` 28, `large-title` 34, each multiplied by `--outl-type-scale`.
+A size is one of the tokens named after the iOS text styles: `micro` 10, `caption2` 11, `caption1` 12, `footnote` 13, `code` 14, `subheadline` 15, `callout` 16, `body` 17, `title3` 20, `title2` 22, `title1` 28, `large-title` 34, each multiplied by `--outl-type-scale`.
 A pixel size in a class is a size the user's Settings cannot reach, so `text-[Npx]` is banned on mobile (`lib/text-scale.css.test.ts`).
 Content scales from 0.82 to 2.0, and chrome with a fixed set of controls (`.outl-chrome-type`) stops at 1.3, the way UIKit bars do.
 A row that holds text takes `min-h-*`, so a larger size wraps instead of clipping.

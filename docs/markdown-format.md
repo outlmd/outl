@@ -23,6 +23,7 @@ All of it is plain markdown a text editor can read.
 | A block field | `key:: value` right under the bullet | [Block properties](#block-properties) |
 | A task | `TODO `, `DOING `, `DONE ` before the text, or `[ ]`, `[/]`, `[x]` | [Block-level prefixes](#block-level-prefixes-todo--doing--done--quote) |
 | A quote | `> ` before the text | [Block-level prefixes](#block-level-prefixes-todo--doing--done--quote) |
+| A heading | `# ` to `###### ` before the text | [Headings](#headings) |
 | A link to a page or a day | `[[Page name]]`, `[[2026-05-24]]` | [Inline syntax](#inline-syntax) |
 | A tag, nested | `#ops`, `#ops/deploy` | [Nested tags](#nested-tags-and-page-namespaces) |
 | A person | `[[@name]]` | [Mentions](#mentions-name) |
@@ -165,7 +166,7 @@ Plain `Enter` commits and creates a sibling — unless the cursor is inside an o
 
 ### Block-level prefixes (TODO / DOING / DONE / quote)
 
-A block's *kind* (open task, task in progress, completed task, blockquote) is encoded as a **text prefix** on the bullet's body, not as a separate AST field.
+A block's *kind* (open task, task in progress, completed task, blockquote, heading) is encoded as a **text prefix** on the bullet's body, not as a separate AST field.
 This keeps the wire format stable, round-trips through any CommonMark renderer, and lets a user drop the marker by erasing the prefix in their editor.
 
 | Prefix | Meaning | Helpers |
@@ -174,6 +175,7 @@ This keeps the wire format stable, round-trips through any CommonMark renderer, 
 | `DOING ` | Task somebody has started | `outl_actions::todo::DOING_PREFIX` / `split_todo` / `cycle_todo` |
 | `DONE ` | Completed task | `outl_actions::todo::DONE_PREFIX` / `split_todo` / `cycle_todo` |
 | `> ` | Blockquote (CommonMark-compatible) | `outl_actions::quote::QUOTE_PREFIX` / `split_quote` / `toggle_quote` |
+| `# ` to `###### ` | Heading, levels 1 to 6 | `outl_actions::heading::split_heading` |
 
 ```markdown
 - TODO write the RFC
@@ -239,6 +241,26 @@ Multi-line:
 ```
 
 Inline tokens (`**bold**`, `[[ref]]`, `#tag`, `((blk-…))`) tokenize **inside** the quoted body — the wrapper is transparent to the inline tokenizer.
+
+#### Headings
+
+A block whose text starts with 1 to 6 `#` followed by one space is a heading, drawn as H1 to H6 on desktop, mobile and TUI.
+
+```markdown
+- # Project
+- ## Open questions
+- > ### A quoted heading
+- TODO #### A task with a heading
+```
+
+- The marker stays in the block text, on disk and while editing.
+- `#tag` (no space after `#`) is a tag, not a heading.
+- A bare `#` and 7 or more `#` are ordinary text.
+- Inline syntax (bold, `[[ref]]`, `#tag`, `((blk-…))`, links, code) works inside a heading.
+- Task and quote markers come first: `TODO > # Title`.
+- The heading is the whole block, so the continuation lines of a multi-line heading block are styled too.
+- In the TUI, a multi-line block that starts with a task or quote marker shows the heading marker as written.
+- Embeds, inline block refs and breadcrumbs on desktop and mobile show the marker as written.
 
 ### Fenced code blocks inside a bullet
 
@@ -686,7 +708,8 @@ The `@`-prefixed link text is what makes the rendered reference visually a menti
 
 ### Permissive parsing & warnings
 
-A hand-written or imported `.md` may contain lines that don't fit the dialect — typically a leading `# heading`, a paragraph, or an HTML snippet.
+A hand-written or imported `.md` may contain lines that don't fit the dialect — typically a bare `# heading` line outside a bullet, a paragraph, or an HTML snippet.
+A `- # Title` bullet is a [heading block](#headings) and raises no warning.
 (A **table** used to be in that list. It is modelled now — see [Tables](#tables) — so it raises no warning; only a table-looking run with no delimiter row still does.)
 The parser is **permissive at every depth, not just the top level**.
 Such a line is preserved verbatim as a recovered block — a sibling at depth 0, a child of the block above it when indented with no open continuation to absorb it — and the recovery is recorded in `ParsedPage.warnings: Vec<ParseWarning>`.

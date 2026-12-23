@@ -120,6 +120,29 @@ fn quote_prefix_is_not_tokenized_as_an_inline() {
     );
 }
 
+/// A heading marker is block-level too: `#` followed by a space never
+/// opens a tag, while `#tag` stays one.
+#[test]
+fn heading_prefix_is_not_tokenized_as_a_tag() {
+    for level in 1..=6 {
+        let prefix = format!("{} ", "#".repeat(level));
+        let toks = tokenize_owned(&format!("{prefix}Title"));
+        assert!(
+            matches!(&toks[0], InlineToken::Plain { value } if value.starts_with(&prefix)),
+            "{prefix:?}: {toks:?}",
+        );
+        assert!(!toks.iter().any(|t| matches!(t, InlineToken::Tag { .. })));
+    }
+    assert!(matches!(
+        tokenize_owned("#tag").as_slice(),
+        [InlineToken::Tag { .. }]
+    ));
+    assert!(matches!(
+        tokenize_owned("# see #tag").as_slice(),
+        [InlineToken::Plain { .. }, InlineToken::Tag { .. }]
+    ));
+}
+
 #[test]
 fn serde_json_kind_field_matches_mobile_dto() {
     // Mobile reads `kind` lowercase via Serde's

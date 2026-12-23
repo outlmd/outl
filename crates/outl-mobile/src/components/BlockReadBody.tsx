@@ -6,8 +6,11 @@ import {
   EmbeddedSubtree,
   MarkdownInline,
   MarkdownTable,
+  splitHeading,
   splitQuote,
+  stripHeadingFromTokens,
   stripQuoteFromTokens,
+  type HeadingLevel,
 } from "@outl/shared/markdown";
 import { DiagramFence, chooseFence, diagramsMode } from "@outl/shared/diagram";
 import { HighlightedCode, detectFence } from "@outl/shared/highlight";
@@ -15,6 +18,16 @@ import { transformerFor } from "@outl/shared/plugins/transformer-registry";
 import { pageEmbedOnlyName } from "@outl/shared/outline";
 import { openImageViewer } from "../lib/image-viewer";
 import { PluginFence } from "./PluginFence";
+
+/** Size and leading per heading level. Prose keeps the block leading. */
+const HEADING_CLASS: Record<HeadingLevel, string> = {
+  1: "text-title1 font-semibold leading-tight",
+  2: "text-title2 font-semibold leading-tight",
+  3: "text-title3 font-semibold leading-tight",
+  4: "text-body font-semibold leading-tight",
+  5: "text-callout font-semibold leading-tight",
+  6: "text-subheadline font-semibold leading-tight",
+};
 
 export interface BlockReadBodyProps {
   block: BlockNode;
@@ -158,29 +171,44 @@ export function BlockReadBody(props: BlockReadBodyProps): JSX.Element {
       </>
     );
   }
-  // Chrome lives on the wrapper one level up; here we
-  // only strip `> ` from the first Plain token so the
-  // marker doesn't double-paint.
-  const split = splitQuote(props.block.text);
-  const tokens = split.quoted
-    ? stripQuoteFromTokens(props.block.tokens)
-    : props.block.tokens;
-  const bodyLength = split.quoted
-    ? split.body.length
-    : props.block.text.length;
+  // The quote chrome lives on the wrapper one level up, and a heading
+  // is drawn by the `<p>` below: strip both markers, quote first, so
+  // neither one double-paints. Accessors, so an edit to a mounted
+  // block is picked up.
+  const quote = () => splitQuote(props.block.text);
+  const heading = () => splitHeading(quote().body);
+  const tokens = () => {
+    const unquoted = quote().quoted
+      ? stripQuoteFromTokens(props.block.tokens)
+      : props.block.tokens;
+    return heading().level ? stripHeadingFromTokens(unquoted) : unquoted;
+  };
+  const textClass = () => {
+    const level = heading().level;
+    if (!level) return "text-body leading-(--outl-block-leading)";
+    // DONE brings its own, dimmer colour: two colour utilities on one
+    // element would be settled by stylesheet order.
+    const dim =
+      level === 6 && props.block.todo !== "DONE"
+        ? " text-(--color-outl-fg-dim)"
+        : "";
+    return `${HEADING_CLASS[level]}${dim}`;
+  };
   // `whitespace-pre-wrap`, as the desktop's prose has: a block's text
   // can hold several lines, and without it they ran together into one.
   return (
     <>
     <p
-      class="whitespace-pre-wrap break-words text-body leading-(--outl-block-leading)"
-      classList={{
-        "text-(--color-outl-fg-dimmer) line-through":
-          props.block.todo === "DONE",
-      }}
+      class={`whitespace-pre-wrap break-words ${textClass()}${
+        props.block.todo === "DONE"
+          ? " text-(--color-outl-fg-dimmer) line-through"
+          : ""
+      }`}
+      role={heading().level ? "heading" : undefined}
+      aria-level={heading().level ?? undefined}
     >
       <Show
-        when={bodyLength > 0}
+        when={heading().body.length > 0}
         fallback={
           <span class="italic text-(--color-outl-fg-dimmer)">
             Empty block
@@ -188,7 +216,7 @@ export function BlockReadBody(props: BlockReadBodyProps): JSX.Element {
         }
       >
         <MarkdownInline
-          tokens={tokens}
+          tokens={tokens()}
           variant="inline"
           blockAssets
           embeds={props.embeds}
