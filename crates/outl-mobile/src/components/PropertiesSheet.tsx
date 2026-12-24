@@ -54,6 +54,8 @@ export interface PropertiesSheetProps {
   onMessage: (text: string) => void;
   /** Refreshed page view after a write. */
   onView: (view: PageView) => void;
+  /** Follow a `[[ref]]` in a value. The sheet closes first. */
+  onRefClick?: (target: string) => void;
 }
 
 /** Which screen of the sheet is showing. */
@@ -138,6 +140,18 @@ export function PropertiesSheet(props: PropertiesSheetProps): JSX.Element {
     const block = id ? findBlock(view.outline, id) : null;
     return editableProperties(block?.properties);
   });
+
+  const tokens = () => {
+    const view = props.view;
+    if (scope() === "page") return view?.page_property_tokens;
+    const id = props.blockId;
+    return view && id ? findBlock(view.outline, id)?.property_tokens : undefined;
+  };
+
+  const followRef = (target: string) => {
+    props.onClose();
+    props.onRefClick?.(target);
+  };
 
   const keyChips = createMemo(() =>
     suggestedKeys(
@@ -353,6 +367,8 @@ export function PropertiesSheet(props: PropertiesSheetProps): JSX.Element {
             <Show when={mode().kind === "list"}>
               <PropertyFieldList
                 properties={properties()}
+                tokens={tokens()}
+                onRefClick={props.onRefClick ? followRef : undefined}
                 busy={busy()}
                 onEdit={startEdit}
                 onDelete={(key) => void write(key, "")}

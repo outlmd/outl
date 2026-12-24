@@ -9,14 +9,15 @@ use crate::view::embed::emit_block_embed;
 use crate::view::find_highlight::{block_counts, highlight_row};
 use crate::view::inline::{render_markdown_inline, render_pretty_block_text};
 use crate::view::multiline_inline::render_whole_block;
+use crate::view::row_chrome::{
+    property_value_spans, push_body_indent, push_property_row, ref_count_span, FoldMarker,
+};
 use crate::view::wrap::push_wrapped;
 use outl_md::parse::{OutlineNode, ParsedPage};
 use outl_md::view::{block_to_rows, BlockRowKind};
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use std::ops::Range;
-
-use crate::view::row_chrome::{push_body_indent, push_property_row, ref_count_span, FoldMarker};
 
 /// The one-line hint a brand-new page shows under its empty bullet.
 ///
@@ -52,10 +53,9 @@ pub(crate) fn render_outline(
 ) -> (Vec<Line<'static>>, Option<usize>, Vec<(usize, usize)>) {
     let mut out = Vec::new();
     for (k, v) in &p.properties {
-        out.push(Line::from(vec![
-            Span::styled(format!("{k}:: "), app.theme.property_key),
-            Span::styled(v.clone(), app.theme.property_value),
-        ]));
+        let mut spans = vec![Span::styled(format!("{k}:: "), app.theme.property_key)];
+        spans.extend(property_value_spans(v, app));
+        out.push(Line::from(spans));
     }
     if !p.properties.is_empty() && !p.blocks.is_empty() {
         out.push(Line::from(""));

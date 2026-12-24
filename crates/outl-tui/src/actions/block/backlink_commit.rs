@@ -103,7 +103,7 @@ impl App {
     {
         self.flush_pending_save();
 
-        if !self.backlink_block_can_take_the_write(target.page, target.block, gesture) {
+        if !self.backlink_block_can_take_the_write(&target, gesture) {
             return false;
         }
         let Some(meta) = outl_actions::page_meta(&self.workspace, target.page) else {
@@ -316,10 +316,14 @@ impl App {
     /// the keystrokes it had just dropped.
     fn backlink_block_can_take_the_write(
         &mut self,
-        page: NodeId,
-        block: NodeId,
+        target: &BacklinkTarget,
         gesture: BacklinkGesture,
     ) -> bool {
+        if target.is_page_property_row() {
+            self.status = outl_actions::refusal::page_property_row_text().into();
+            return false;
+        }
+        let BacklinkTarget { page, block } = *target;
         if self.backlink_row_is_live_on(page, block) {
             return true;
         }

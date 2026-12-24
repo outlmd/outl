@@ -388,3 +388,36 @@ fn a_namespace_skip_in_text_and_property_is_reported_once() {
         }]
     );
 }
+
+#[test]
+fn rename_rewrites_page_property_links() {
+    let mut s = world();
+    let notes = s.notes;
+    let set = |s: &mut World, key: &str, v: &str| {
+        set_property(
+            &mut s.w,
+            &s.hlc,
+            notes,
+            key,
+            Some(PropValue::Text(v.into())),
+        )
+        .unwrap()
+    };
+    set(&mut s, "authors", "[[alpha]], #alpha");
+    set(&mut s, "color", "#alpha");
+    set(&mut s, "alias", "[[alpha]]");
+    let ops = s.w.log().len();
+
+    let report = s.run();
+
+    let prop = |k: &str| match s.w.tree().property(notes, k) {
+        Some(PropValue::Text(t)) => t.clone(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(prop("authors"), "[[Beta Project]], #alpha");
+    assert_eq!(prop("color"), "#alpha");
+    assert_eq!(prop("alias"), "[[alpha]]", "alias is never rewritten");
+    assert_eq!(s.w.log().len(), ops + 1);
+    assert_eq!(report.rewritten_blocks, vec![notes.to_string()]);
+    assert_eq!(report.touched_pages, vec!["notes".to_string()]);
+}

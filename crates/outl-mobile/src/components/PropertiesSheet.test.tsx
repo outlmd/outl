@@ -445,3 +445,35 @@ describe("PropertiesSheet — a field list, not a chip row", () => {
     expect(button("Add property").className).toMatch(/min-h-\[44px\]/);
   });
 });
+
+describe("PropertiesSheet — a ref in a value", () => {
+  it("closes before navigating, and does not open the value editor", () => {
+    const calls: string[] = [];
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    const view = {
+      ...pageView([["owner", "[[Ana]]"]]),
+    };
+    Object.assign(view.outline[0], {
+      property_tokens: { "[[Ana]]": [{ kind: "ref", value: "Ana" }] },
+    });
+    dispose = render(
+      () =>
+        PropertiesSheet({
+          blockId: BLOCK_ID,
+          scope: "block",
+          pageId: PAGE_ID,
+          view: view as never,
+          onClose: () => calls.push("close"),
+          onRefClick: (t) => calls.push(`open ${t}`),
+          onMessage: () => {},
+          onView: () => {},
+        }) as never,
+      host,
+    );
+    expect(document.querySelector("button button")).toBeNull();
+    document.querySelector<HTMLButtonElement>('button[data-outl-ref="Ana"]')!.click();
+    expect(calls).toEqual(["close", "open Ana"]);
+    expect(document.querySelector('input[aria-label="owner value"]')).toBeNull();
+  });
+});

@@ -81,6 +81,10 @@ impl App {
         let Some(target) = self.focused_backlink_target_or_report() else {
             return;
         };
+        if target.is_page_property_row() {
+            self.status = outl_actions::refusal::page_property_row_text().into();
+            return;
+        }
         // Whether the block is live is asked here, before the edit
         // starts — and through `outl_actions::is_live`, the one owner of
         // that question, so this gate, the write gate in

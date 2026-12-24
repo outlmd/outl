@@ -8,7 +8,9 @@
 
 use crate::icons::IconSet;
 use crate::state::App;
+use crate::view::inline::render_markdown_inline;
 use crate::view::wrap::push_wrapped;
+use outl_md::InlineToken;
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
@@ -37,6 +39,31 @@ pub(crate) fn push_body_indent(
     if has_auto_run {
         spans.push(Span::raw(auto_run_pad(icons)));
     }
+}
+
+/// The spans of a property's value: literal text in the value style, each
+/// `[[ref]]` drawn as the link it is in block text. Which parts of a value
+/// are live is [`outl_actions::property_value`]'s answer.
+pub(crate) fn property_value_spans(value: &str, app: &App) -> Vec<Span<'static>> {
+    let plain = |text: String| Span::styled(text, app.theme.property_value);
+    let Some(tokens) = outl_actions::property_value::property_value_tokens(value) else {
+        return vec![plain(value.to_string())];
+    };
+    let mut out = Vec::new();
+    for token in tokens {
+        match token {
+            InlineToken::Plain { value } => out.push(plain(value)),
+            InlineToken::Ref { value } => out.extend(render_markdown_inline(
+                &format!("[[{value}]]"),
+                &app.theme,
+                &app.index,
+                &app.icons,
+            )),
+            // `property_value_tokens` emits only the two above.
+            _ => {}
+        }
+    }
+    out
 }
 
 /// Emit one `key:: value` row under the block that carries it, unless
@@ -85,10 +112,8 @@ pub(crate) fn push_property_row(
     if let Some(glyph) = app.icons.property_glyph(key) {
         head.push(Span::raw(format!("{glyph} ")));
     }
-    let content = vec![
-        Span::styled(format!("{key}:: "), app.theme.property_key),
-        Span::styled(value.to_string(), app.theme.property_value),
-    ];
+    let mut content = vec![Span::styled(format!("{key}:: "), app.theme.property_key)];
+    content.extend(property_value_spans(value, app));
     push_wrapped(guides, head, content, text_width, None, out);
 }
 

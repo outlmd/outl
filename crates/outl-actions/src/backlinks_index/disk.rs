@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use tracing::warn;
 
+use super::page_props::insert_page_props;
 use super::BacklinkIndex;
 use crate::alias_conflicts::PageClaims;
 use crate::backlinks::Backlink;
@@ -66,6 +67,7 @@ pub(super) fn build_into(
         let mut path: Vec<usize> = Vec::new();
         let mut ancestors: Vec<CrumbFrame<'_>> = Vec::new();
         let mut blocks = index.unlinked.is_some().then(Vec::new);
+        insert_page_props(&mut index, meta, &source_path, &outline.properties);
         walk_parsed(
             &outline.nodes,
             meta,
@@ -183,6 +185,7 @@ fn shallow_parsed(node: &OutlineNode) -> OutlineNode {
         todo: node.todo,
         collapsed: node.collapsed,
         properties: node.properties.clone(),
+        property_tokens: node.property_tokens.clone(),
         tokens: node.tokens.clone(),
         table: node.table.clone(),
         children: Vec::new(),

@@ -28,7 +28,13 @@
 
 import { For, Show, createEffect, createSignal, createMemo, on, onCleanup, type JSX } from "solid-js";
 
-import { propertyChips, type PropertyChip } from "@outl/shared/markdown";
+import type { InlineToken } from "@outl/shared/api/types";
+import {
+  PropertyValue,
+  propertyChips,
+  propertyRefTokens,
+  type PropertyChip,
+} from "@outl/shared/markdown";
 
 import { knownPropertyKeys, type PropertyKey } from "../lib/api";
 import { handlePopupNav } from "../lib/popup-nav";
@@ -81,6 +87,10 @@ export interface PropertyEditorProps {
   noun?: string;
   chipClass?: string;
   inputClass?: string;
+  /** `property_tokens` of the same block or page, keyed by value. */
+  tokens?: Record<string, InlineToken[]>;
+  /** Follow a `[[ref]]` inside a chip. Omit and it stays plain text. */
+  onRefClick?: (target: string) => void;
   /**
    * `"row"` (default) wraps chips on one line; `"stacked"` puts one
    * property per row, for the page header's expanded form.
@@ -257,18 +267,49 @@ export function PropertyEditor(props: PropertyEditorProps): JSX.Element {
                 })
               ) : (
                 <span class="group/chip inline-flex items-center">
-                  <button
-                    type="button"
-                    class={props.chipClass}
-                    title={`${chip.key}:: ${chip.value}`}
-                    onClick={() => {
-                      startEdit(chip);
-                    }}
+                  <Show
+                    when={
+                      props.onRefClick &&
+                      propertyRefTokens(props.tokens, chip.value)
+                    }
+                    fallback={
+                      <button
+                        type="button"
+                        class={props.chipClass}
+                        title={`${chip.key}:: ${chip.value}`}
+                        onClick={() => {
+                          startEdit(chip);
+                        }}
+                      >
+                        {chip.icon
+                          ? `${chip.icon} ${chip.value}`
+                          : `${chip.key}: ${chip.value}`}
+                      </button>
+                    }
                   >
-                    {chip.icon
-                      ? `${chip.icon} ${chip.value}`
-                      : `${chip.key}: ${chip.value}`}
-                  </button>
+                    {(tokens) => (
+                      // A ref is a button of its own, so the chip is not
+                      // one: the key button is the keyboard's way in.
+                      <span
+                        class={props.chipClass}
+                        title={`${chip.key}:: ${chip.value}`}
+                        data-property-edit
+                        onClick={() => startEdit(chip)}
+                      >
+                        <button
+                          type="button"
+                          aria-label={`Edit ${noun()} ${chip.key}`}
+                        >
+                          {chip.icon ?? `${chip.key}:`}
+                        </button>{" "}
+                        <PropertyValue
+                          value={chip.value}
+                          tokens={tokens()}
+                          onRefClick={props.onRefClick}
+                        />
+                      </span>
+                    )}
+                  </Show>
                   {/* Explicit delete. Emptying the value does the same
                       thing and always has — but a gesture nobody can see
                       is not an affordance. */}

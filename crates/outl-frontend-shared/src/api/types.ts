@@ -175,6 +175,8 @@ export interface BlockNode {
    * survives the same way collapsed does (op log, not sidecar).
    */
   properties: Array<[string, string]>;
+  /** `plain` / `ref` tokens of each property value that holds a ref. */
+  property_tokens?: Record<string, InlineToken[]>;
   /**
    * Present when the block's **whole** text is a markdown table (see
    * `./table`). A client that ignores it falls back to
@@ -309,12 +311,12 @@ export interface PageView {
   /** The page's stored filter, un-relabelled; same rules as `section_folds`. */
   saved_backlinks_filter?: BacklinkFilter | null;
   /**
-   * The page's own `key:: value` properties (`icon::`, `type::`, …),
-   * alpha-sorted, structural keys already filtered out by the backend.
-   * Same shape as {@link BlockNode.properties}. Optional on the wire only
-   * for an older binary; a current backend always sends it.
+   * The page's own `key:: value` properties, alpha-sorted, structural keys
+   * filtered out. Optional on the wire only for an older binary.
    */
   page_properties?: Array<[string, string]>;
+  /** {@link BlockNode.property_tokens}, for `page_properties`. */
+  page_property_tokens?: Record<string, InlineToken[]>;
   /**
    * Parser recovery records for the page's `.md`, empty or absent when it
    * is fully in the outl dialect. Drives `<ParseWarningsBanner />`: outl

@@ -229,6 +229,7 @@ fn row(page: &PageRecord, at: usize, range: &Range<usize>) -> UnlinkedRef {
             todo: block.todo,
             source_page: Some(page.meta.clone()),
             source_block: OutlineNode {
+                property_tokens: Default::default(),
                 id: block.id.clone(),
                 text: block.body.clone(),
                 todo: block.todo,

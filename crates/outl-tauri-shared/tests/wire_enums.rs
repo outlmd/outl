@@ -226,6 +226,7 @@ fn todo_state_matches_its_union() {
                 todo: Some(*state),
                 collapsed: false,
                 properties: Vec::new(),
+                property_tokens: Default::default(),
                 tokens: Vec::new(),
                 table: None,
                 children: Vec::new(),

@@ -105,6 +105,7 @@ fn node(text: &str, properties: Vec<(String, String)>) -> OutlineNode {
         todo: None,
         collapsed: false,
         properties,
+        property_tokens: Default::default(),
         tokens: Vec::new(),
         table: None,
         children: Vec::new(),
@@ -330,4 +331,24 @@ fn a_long_property_value_wraps_instead_of_being_cut() {
         rows.concat().contains("lazy dog"),
         "the tail of the value was dropped: {rows:?}"
     );
+}
+
+/// A page-property row is drawn as property values, so what looks like a
+/// link there is exactly what counts as a backlink.
+#[test]
+fn a_page_property_row_links_refs_and_leaves_tags_plain() {
+    let (app, _dir) = test_app();
+    let mut out = Vec::new();
+
+    push_page_property_lines("authors:: [[Ana]] #red", false, &app, &mut out, 80);
+
+    let style_of = |needle: &str| {
+        out[0]
+            .spans
+            .iter()
+            .find(|s| s.content.contains(needle))
+            .map(|s| s.style)
+    };
+    assert_eq!(style_of("Ana"), Some(app.theme.ref_link));
+    assert_eq!(style_of("#red"), Some(app.theme.property_value));
 }

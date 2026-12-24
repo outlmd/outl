@@ -57,11 +57,19 @@ function BlockPropertiesLine(props: {
   return (
     <Show
       when={props.cb.onSetProperty}
-      fallback={<BlockProperties properties={props.block.properties} />}
+      fallback={
+        <BlockProperties
+          properties={props.block.properties}
+          tokens={props.block.property_tokens}
+          onRefClick={props.cb.onRefClick}
+        />
+      }
     >
       {(setProperty) => (
         <PropertyEditor
           properties={props.block.properties}
+          tokens={props.block.property_tokens}
+          onRefClick={props.cb.onRefClick}
           onCommit={(key, value) => setProperty()(props.block.id, key, value)}
           onError={(msg) => setAppState("lastError", msg)}
           addOpen={appState.addPropertyBlockId === props.block.id}

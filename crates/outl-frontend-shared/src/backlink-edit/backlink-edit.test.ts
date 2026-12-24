@@ -209,6 +209,14 @@ describe("backlinkEditTargetFor", () => {
   });
 });
 
+describe("a page-property row", () => {
+  it("is read-only: its block id is the page itself", () => {
+    const l = withBlock(link({ pageId: "p1", blockId: "p1" }), node("p1"));
+    expect(backlinkEditTarget(l)).toBeNull();
+    expect(backlinkEditTargetFor(l, l.source_block)).toBeNull();
+  });
+});
+
 describe("flattenBacklinkRows", () => {
   it("walks each citing block then its subtree, depth-first", () => {
     const a = withBlock(

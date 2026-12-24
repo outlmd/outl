@@ -403,3 +403,58 @@ describe("a pointer never parks focus in the band", () => {
     expect(document.activeElement).toBe(hide);
   });
 });
+
+describe("page properties holding a ref", () => {
+  const value = "[[Ana]]";
+  const tokens = { [value]: [{ kind: "ref" as const, value: "Ana" }] };
+
+  function mountRef() {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const onRefClick = vi.fn();
+    const pref = createBandPreference(memoryStore());
+    const d = render(
+      () => (
+        <PagePropertyBand
+          properties={[["owner", value]]}
+          tokens={tokens}
+          onRefClick={onRefClick}
+          pageTitle={TITLE}
+          onCommit={vi.fn()}
+          preference={pref}
+        />
+      ),
+      host,
+    );
+    dispose = () => {
+      d();
+      host.remove();
+    };
+    const ref = () =>
+      host.querySelector<HTMLButtonElement>('button[data-outl-ref="Ana"]')!;
+    return { host, onRefClick, pref, ref };
+  }
+
+  it("collapsed: the ref navigates, the rest of the line expands", () => {
+    const m = mountRef();
+    expect(m.host.querySelector("button button")).toBeNull();
+    expect(summary(m.host)!.getAttribute("aria-label")).toContain("owner");
+    m.ref().click();
+    expect(m.onRefClick).toHaveBeenCalledWith("Ana");
+    expect(m.pref.expanded()).toBe(false);
+    m.host.querySelector<HTMLElement>("[data-property-edit]")!.click();
+    expect(m.pref.expanded()).toBe(true);
+  });
+
+  it("expanded: the ref navigates, the key and the value edit", () => {
+    const m = mountRef();
+    summary(m.host)!.click();
+    expect(m.host.querySelector("button button")).toBeNull();
+    const editing = () => m.host.querySelector('input[aria-label="owner value"]');
+    m.ref().click();
+    expect(m.onRefClick).toHaveBeenCalledWith("Ana");
+    expect(editing()).toBeNull();
+    byLabel(m.host, "Edit page property owner").click();
+    expect(editing()).not.toBeNull();
+  });
+});

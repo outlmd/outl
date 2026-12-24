@@ -23,7 +23,8 @@
 //! client*).
 
 use outl_actions::refusal::{
-    ahead_of_log_notice, stale_backlink_block_refusal, stale_backlink_block_unchanged_refusal,
+    ahead_of_log_notice, page_property_row_text, stale_backlink_block_refusal,
+    stale_backlink_block_unchanged_refusal,
 };
 use outl_actions::{
     create_from_backlink_row, edit_text, enclosing_page_id, is_live, ActionError, RowSide,
@@ -362,6 +363,10 @@ pub fn create_backlink_sibling<S: AppHost>(
 /// a third copy — so what "live" means could have come apart between
 /// the guard behind the actions and the two gates in front of them.
 fn stale_row_block(workspace: &Workspace, page: NodeId, node: NodeId) -> Option<&'static str> {
+    // A page-property row carries the page root as its block id.
+    if node == page {
+        return Some(page_property_row_text());
+    }
     if row_is_live_on(workspace, page, node) {
         return None;
     }
@@ -436,6 +441,9 @@ pub(super) fn refuse_a_dead_row<S: AppHost>(
     node: NodeId,
     wording: fn(&Workspace, NodeId) -> &'static str,
 ) -> Result<(), String> {
+    if node == page {
+        return Err(page_property_row_text().to_string());
+    }
     match with_ws(state, |ws| {
         Ok((!row_is_live_on(ws, page, node)).then(|| wording(ws, node)))
     })? {

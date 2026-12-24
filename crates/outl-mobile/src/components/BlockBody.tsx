@@ -22,7 +22,7 @@ export function rowPadLeft(depth: number): number {
 }
 
 /** Taps that land inside one of these were handled by that child (ref, tag, link, inline code, the bullet/checkbox, the textarea), so a row leaves them alone. Shared by the live row and the stream preview so the two cannot disagree. */
-export const INTERACTIVE_TAP_TARGETS = "a,button,[role='button'],code,textarea,input";
+export const INTERACTIVE_TAP_TARGETS = "a,button,[role='button'],code,textarea,input,[data-property-edit]";
 
 /**
  * One row's own content: the gesture layer plus the read / edit

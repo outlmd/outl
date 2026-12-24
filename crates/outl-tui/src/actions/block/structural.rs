@@ -263,7 +263,9 @@ impl App {
         // defect the re-entry's doc describes.
         let aimed_at = target.block;
         self.commit_in_flight_source_edit();
+        // A page row goes on to the commit to be refused out loud there.
         let somewhere_to_go = match how {
+            _ if target.is_page_property_row() => true,
             BacklinkMove::Indent | BacklinkMove::MoveUp => {
                 has_previous_sibling(&self.workspace, target.block)
             }

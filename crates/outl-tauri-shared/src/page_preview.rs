@@ -174,6 +174,7 @@ fn page_preview(root: &Path, slug: &str, kind: PageKind) -> Option<PageView> {
         // needs `outl_actions::property::page_properties`, which reads
         // the tree. Empty here, correct one view later.
         page_properties: Vec::new(),
+        page_property_tokens: Default::default(),
         warnings: outline.warnings,
         // The ahead-of-log check needs the op log, so this reply is
         // explicitly **unchecked**: a client's sticky banner must not be

@@ -148,8 +148,8 @@ These are real, they are recorded here so they are not discovered one at a time,
 2. **Namespace children are reported, not rewritten.**
    `[[source/child]]` and `#source/child` belong to a sub-page that is not being merged or renamed.
    They come back in `skipped_namespace_refs`, one entry per block and name.
-3. **Page refs in property values and in fenced code are not rewritten.**
-   A `key:: value` is an `Op::SetProp`, not block text, and the backlink index does not read it either.
+3. **Page refs in fenced code are not rewritten.**
+   Refs in block and page property values are, with one `Op::SetProp` per value, except under `title`, `alias` and `from-template` on a page.
    Code is never edited, even where backlinks still count a `[[x]]` inside a fence.
 4. **The backlink index matches an alias against `[[X]]` case-sensitively, while navigation is case-insensitive.**
    A merge whose source title differs from its slug only by case leaves a `[[Alpha]]` written later resolving to the target without appearing in the target's backlinks.
@@ -197,7 +197,7 @@ No client does yet, and the GUI change that added rename and merge deliberately 
 **Not covered: fixing the renamed-page-flips-back limit.**
 It needs `open_or_create` to notice that the deterministic id is live under a different slug, and every caller of `page_id_from_slug` leans on the id being a function of the slug.
 
-**Not covered: rewriting mentions inside property values, or a namespace subtree.**
+**Not covered: rewriting a namespace subtree.**
 See the known limits above.
 
 **Not covered: slug collisions from slugification, or per-device timezone journals.**

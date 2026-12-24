@@ -16,6 +16,11 @@ export {
   type HeadingLevel,
 } from "./heading";
 export { QuoteWrap, isBlockQuoted, type QuoteWrapProps } from "./QuoteWrap";
+export {
+  PropertyValue,
+  propertyRefTokens,
+  type PropertyValueProps,
+} from "./PropertyValue";
 export { BlockProperties, type BlockPropertiesProps } from "./BlockProperties";
 export {
   ATTRIBUTE_LINE_LIMIT,

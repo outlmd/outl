@@ -155,6 +155,7 @@ export function applyPageState(view: PageView): void {
     mdAheadOfLog: stickyAheadOfLog(view),
     pageProperties: view.page_properties ?? [],
   });
+  setAppState("pagePropertyTokens", reconcile(view.page_property_tokens ?? {}));
   // Reconcile the outline (see `setOutline`): only the block that
   // actually changed re-renders, not all N rows.
   setOutline(view.outline);

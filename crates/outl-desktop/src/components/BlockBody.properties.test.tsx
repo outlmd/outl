@@ -134,3 +134,32 @@ describe("BlockBody keeps the special renderers (#742)", () => {
     expect(host!.textContent).toContain("echo hello");
   });
 });
+
+describe.each([
+  ["editable", true],
+  ["read-only", false],
+])("BlockBody property ref on an %s row", (_name, editable) => {
+  it("follows the ref without starting an edit", () => {
+    const block: BlockNode = {
+      ...shapes.prose,
+      properties: [["owner", "[[Ana]]"]],
+      property_tokens: { "[[Ana]]": [{ kind: "ref", value: "Ana" }] },
+    };
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    const onRefClick = vi.fn();
+    const onStartEdit = vi.fn();
+    const cb = makeCb({ onRefClick, onSetProperty: vi.fn() });
+    if (!editable) delete (cb as { onSetProperty?: unknown }).onSetProperty;
+    const dispose = render(
+      () => <BlockBody block={block} cb={cb} onStartEdit={onStartEdit} />,
+      host,
+    );
+    expect(host.querySelector("button button")).toBeNull();
+    host.querySelector<HTMLButtonElement>('button[data-outl-ref="Ana"]')!.click();
+    expect(onRefClick).toHaveBeenCalledWith("Ana");
+    expect(onStartEdit).not.toHaveBeenCalled();
+    expect(host.querySelector("input")).toBeNull();
+    dispose();
+  });
+});

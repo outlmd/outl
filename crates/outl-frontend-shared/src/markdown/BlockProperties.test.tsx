@@ -186,3 +186,70 @@ describe("BlockProperties", () => {
     m.dispose();
   });
 });
+
+describe("BlockProperties with a ref in a value", () => {
+  const PROPS = [["owner", "ask [[Ana]]"]] as const;
+  const TOKENS = {
+    "ask [[Ana]]": [
+      { kind: "plain" as const, value: "ask " },
+      { kind: "ref" as const, value: "Ana" },
+    ],
+  };
+
+  function mountRef(onOpen?: () => void) {
+    const onRefClick = vi.fn();
+    const m = mount(() => (
+      <BlockProperties
+        properties={PROPS}
+        tokens={TOKENS}
+        onOpen={onOpen}
+        onRefClick={onRefClick}
+      />
+    ));
+    const ref = m.host.querySelector<HTMLButtonElement>('[data-outl-ref="Ana"]')!;
+    return { ...m, ref, onRefClick };
+  }
+
+  it("draws the ref as a link that only navigates, with no nested button", () => {
+    const onOpen = vi.fn();
+    const m = mountRef(onOpen);
+    expect(m.ref.tagName).toBe("BUTTON");
+    expect(m.ref.className).toContain("outl-ref");
+    expect(m.host.querySelector("button button")).toBeNull();
+    m.ref.click();
+    expect(m.onRefClick).toHaveBeenCalledWith("Ana");
+    expect(onOpen).not.toHaveBeenCalled();
+    m.dispose();
+  });
+
+  it("opens once from the rest of the line and from the key button", () => {
+    const onOpen = vi.fn();
+    const m = mountRef(onOpen);
+    m.host.querySelector<HTMLElement>("[data-property-edit]")!.click();
+    m.host.querySelector<HTMLElement>('button[aria-label="Properties"]')!.click();
+    expect(onOpen).toHaveBeenCalledTimes(2);
+    expect(m.onRefClick).not.toHaveBeenCalled();
+    m.dispose();
+  });
+
+  it("keeps Enter and Space on the ref away from the outline", () => {
+    const m = mountRef();
+    const seen = vi.fn();
+    window.addEventListener("keydown", seen);
+    for (const key of ["Enter", " "]) {
+      m.ref.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    }
+    expect(seen).not.toHaveBeenCalled();
+    window.removeEventListener("keydown", seen);
+    m.dispose();
+  });
+
+  it("stays plain text without a handler", () => {
+    const m = mount(() => (
+      <BlockProperties properties={PROPS} tokens={TOKENS} />
+    ));
+    expect(m.host.querySelector("button")).toBeNull();
+    expect(m.host.textContent).toContain("ask [[Ana]]");
+    m.dispose();
+  });
+});

@@ -137,6 +137,8 @@ export function BlockReadBody(props: BlockReadBodyProps): JSX.Element {
   const propertiesLine = () => (
     <BlockProperties
       properties={props.block.properties}
+      tokens={props.block.property_tokens}
+      onRefClick={tap(props.onRefClick)}
       label="Block properties"
       onOpen={
         props.onOpenProperties

@@ -119,6 +119,16 @@ A `[[page]]` in a property value is a link.
 `scheduled:: [[2026-12-20]]` puts the block under **Backlinks** on that day, and `owner:: [[avelino]]` puts it on `avelino`.
 Renaming or merging the page rewrites the value too.
 
+Page properties work the same way.
+`authors:: [[Ana]]` at the top of a page puts that page under **Backlinks** on `Ana`.
+All the page properties that cite a name share one row, whose text is the `key:: value` lines.
+Blocks on the same page that cite it keep their own rows.
+That row is read-only, so open the page to change the property.
+`title::` and `alias::` are names of the page, not links, so `[[ ]]` in them is never indexed or rewritten.
+
+The desktop and mobile apps draw the ref as a link you can click without opening the property editor.
+The terminal draws it in the link style, but a property line has no cursor there, so you cannot follow it from that line.
+
 A `#tag` in a value is plain text: `color:: #ff0000` does not create a page.
 A link inside backticks stays inert, and a `[[` without its `]]` is ignored.
 

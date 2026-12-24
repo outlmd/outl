@@ -25,6 +25,7 @@ import type {
   ParseWarning,
   PageMeta,
   ResolvedBlock,
+  InlineToken,
   WorkspaceSummary,
 } from "@outl/shared/api/types";
 
@@ -83,6 +84,8 @@ export interface AppStateShape {
    * be read in the TUI or the `.md`.
    */
   pageProperties: Array<[string, string]>;
+  /** `PageView.page_property_tokens`, keyed by property value. */
+  pagePropertyTokens: Record<string, InlineToken[]>;
   /**
    * Block whose property editor should open blank, or `null`.
    *
@@ -398,6 +401,7 @@ const [state, setState] = createStore<AppStateShape>({
   parseWarnings: [],
   mdAheadOfLog: undefined,
   pageProperties: [],
+  pagePropertyTokens: {},
   addPropertyBlockId: null,
   embeds: {},
   pageEmbeds: {},

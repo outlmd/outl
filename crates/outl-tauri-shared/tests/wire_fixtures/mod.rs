@@ -60,7 +60,11 @@ fn outline_leaf() -> OutlineNode {
         text: "restarted the ingest worker".into(),
         todo: Some(TodoState::Todo),
         collapsed: true,
-        properties: vec![("owner".into(), "avelino".into())],
+        properties: vec![("owner".into(), "[[avelino]]".into())],
+        property_tokens: outl_actions::property_value::property_tokens(&[(
+            "owner".into(),
+            "[[avelino]]".into(),
+        )]),
         tokens: Vec::new(),
         // Populated, not `None`: a key behind `skip_serializing_if` that
         // is never emitted cannot be compared against the TypeScript
@@ -134,6 +138,10 @@ pub fn page_view() -> PageView {
             }],
         }),
         page_properties: vec![("icon".into(), "🛠".into())],
+        page_property_tokens: outl_actions::property_value::property_tokens(&[(
+            "authors".into(),
+            "[[Ana]]".into(),
+        )]),
         warnings: vec![parse_warning()],
         md_ahead_of_log: Some(md_ahead_of_log()),
         md_ahead_of_log_checked: true,

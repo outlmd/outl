@@ -169,3 +169,31 @@ fn rerunning_rewrites_a_mention_a_peer_wrote_after_the_merge() {
     assert!(rerun.already_merged);
     assert_eq!(rerun.touched_pages, vec!["beta", "gamma"]);
 }
+
+#[test]
+fn a_page_property_ref_follows_the_merge_and_the_trashed_source_is_left_alone() {
+    let (mut w, hlc) = ws();
+    let alpha = page(&mut w, &hlc, "alpha", "Alpha");
+    page(&mut w, &hlc, "beta", "Beta");
+    let gamma = page(&mut w, &hlc, "gamma", "Gamma");
+    put(&mut w, &hlc, gamma, "authors", "[[Alpha]]");
+    put(&mut w, &hlc, alpha, "self", "[[Alpha]]");
+
+    let report = merge(&mut w, &hlc);
+
+    assert_eq!(prop(&w, gamma, "authors").unwrap(), "[[Beta]]");
+    assert!(report.touched_pages.contains(&"gamma".to_string()));
+    assert!(!report.touched_pages.contains(&"alpha".to_string()));
+    assert_eq!(prop(&w, alpha, "self").unwrap(), "[[Alpha]]");
+}
+
+#[test]
+fn merging_a_comma_name_keeps_its_bracketed_alias() {
+    let (mut w, hlc) = ws();
+    page(&mut w, &hlc, "alpha", "Smith, John");
+    let beta = page(&mut w, &hlc, "beta", "Beta");
+
+    merge(&mut w, &hlc);
+
+    assert!(prop(&w, beta, "alias").unwrap().contains("[[Smith, John]]"));
+}

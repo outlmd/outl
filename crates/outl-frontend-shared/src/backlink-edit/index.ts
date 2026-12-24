@@ -26,6 +26,9 @@
  * page, which is what legacy and migrated workspaces hold.
  * There is no page to send a mutation to, and guessing one would write
  * to the wrong document, so the row stays read-only.
+ *
+ * **A page-level property row has nothing to edit either.** Its block id
+ * is the page root, which is not a block, so the row is read-only too.
  */
 
 import type { Backlink, BlockNode, PageMeta } from "../api/types";
@@ -47,15 +50,18 @@ export interface BacklinkCommitPlan {
 
 /**
  * Which block does editing this row mutate, and on which page?
- * `null` when the row has no page to address (an orphan), which is the
- * client's cue to leave it read-only.
+ * `null` when the row has no page to address (an orphan) or is the page
+ * itself (a page property), which is the client's cue to leave it
+ * read-only.
  *
  * The citing block itself, by `link.block_id`. A **child** of it is
  * addressed by {@link backlinkEditTargetFor}, which differs only in the
  * block id it reads.
  */
 export function backlinkEditTarget(link: Backlink): BacklinkEditTarget | null {
-  if (link.source_page === null) return null;
+  if (link.source_page === null || link.block_id === link.source_page.id) {
+    return null;
+  }
   return { pageId: link.source_page.id, blockId: link.block_id };
 }
 
@@ -73,7 +79,9 @@ export function backlinkEditTargetFor(
   link: Backlink,
   node: BlockNode,
 ): BacklinkEditTarget | null {
-  if (link.source_page === null) return null;
+  if (link.source_page === null || node.id === link.source_page.id) {
+    return null;
+  }
   return { pageId: link.source_page.id, blockId: node.id };
 }
 

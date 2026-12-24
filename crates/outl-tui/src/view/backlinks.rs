@@ -23,7 +23,8 @@ pub(crate) use memo::{Panel, PanelMemo};
 use crate::state::{App, EditTarget, Focus, Mode};
 use crate::view::inline::render_markdown_inline;
 use crate::view::outline::{emit_block_lines, RenderMode};
-use crate::view::row_chrome::{push_property_row, FoldMarker};
+use crate::view::row_chrome::{property_value_spans, push_property_row, FoldMarker};
+use crate::view::wrap::push_wrapped;
 use outl_actions::{BacklinkCrumb, OutlineNode};
 use outl_core::id::NodeId;
 use ratatui::text::{Line, Span};
@@ -249,15 +250,23 @@ fn build_panel(
             _ => None,
         };
 
-        render_backlink_node(
-            &bl.source_block,
-            0,
-            focus_id,
-            app,
-            &mut out,
-            &mut selected_line,
-            inner_width,
-        );
+        if bl.source_page.as_ref().is_some_and(|p| p.id == bl.block_id) {
+            let focused = focus_id.is_some();
+            if focused && selected_line.is_none() {
+                selected_line = Some(out.len());
+            }
+            push_page_property_lines(&bl.source_block.text, focused, app, &mut out, inner_width);
+        } else {
+            render_backlink_node(
+                &bl.source_block,
+                0,
+                focus_id,
+                app,
+                &mut out,
+                &mut selected_line,
+                inner_width,
+            );
+        }
         // The children come off the index's side table, a refcount
         // bump per row: the cloned `Backlink` above is shallow on
         // purpose, and a deep copy here would run every frame.
@@ -275,6 +284,35 @@ fn build_panel(
     }
 
     (out, selected_line)
+}
+
+/// The row of a page-level property: one `key:: value` line per property,
+/// each value drawn as a property value and not as block text, so a `#tag`
+/// there stays plain.
+fn push_page_property_lines(
+    text: &str,
+    focused: bool,
+    app: &App,
+    out: &mut Vec<Line<'static>>,
+    text_width: u16,
+) {
+    let bullet_style = if focused {
+        app.theme.selected_bullet
+    } else {
+        app.theme.bullet
+    };
+    for (idx, line) in text.lines().enumerate() {
+        let mut head = vec![app.icons.fold_span(FoldMarker::None, &app.theme)];
+        if idx == 0 {
+            head.push(Span::styled("- ", bullet_style));
+        } else {
+            head.push(Span::raw("  "));
+        }
+        let (key, value) = line.split_once(":: ").unwrap_or((line, ""));
+        let mut content = vec![Span::styled(format!("{key}:: "), app.theme.property_key)];
+        content.extend(property_value_spans(value, app));
+        push_wrapped(Vec::new(), head, content, text_width, None, out);
+    }
 }
 
 /// Draw `nodes` and everything under them, `indent` levels in.

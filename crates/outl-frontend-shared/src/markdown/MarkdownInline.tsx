@@ -19,6 +19,10 @@ import { imageOpenAttrs, type ImageOpenHandler } from "./image-open";
  *  map — see {@link ResolvedBlock}. */
 export type EmbedMap = Record<string, ResolvedBlock>;
 
+/** A `[[ref]]` in running text. Shared with {@link PropertyValue}. */
+export const REF_LINK_CLASS =
+  "outl-ref cursor-pointer text-(--color-outl-ref-link-fg) decoration-(--color-outl-ref-link-fg)/60 underline-offset-2 hover:underline";
+
 /**
  * Button affordances (role / tabindex / click + Enter/Space handlers) for
  * a `<span>` that behaves as a link when `onLinkClick` is wired. Returns
@@ -443,7 +447,7 @@ function MarkdownTokens(props: MarkdownInlineProps): JSX.Element {
                     e.stopPropagation();
                     props.onRefClick(tok.value);
                   }}
-                  class="outl-ref cursor-pointer text-(--color-outl-ref-link-fg) decoration-(--color-outl-ref-link-fg)/60 underline-offset-2 hover:underline"
+                  class={REF_LINK_CLASS}
                 >
                   {journalRefLabel(tok.value)}
                 </span>

@@ -397,6 +397,7 @@ A citing page that changed on disk since the index was built can leave a row out
 
 A block counts as a mention of `[[x]]` when `x` is in its text **or in a property value** (`scheduled:: [[2026-12-20]]`).
 A `#tag` in a value does not count.
+A page-level property counts too, as one read-only row per page whose block id is the page root ([Properties](properties.md#links-in-a-property-value)).
 Both index builders go through `mentions_of`, so they agree, and no client has code for it.
 
 `outl_actions::backlinks_for_page` walks the whole workspace (`O(blocks)`) on every call.
