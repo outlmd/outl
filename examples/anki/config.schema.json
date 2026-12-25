@@ -1,0 +1,26 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Anki config",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "defaultDeck": {
+      "type": "string",
+      "title": "Default deck",
+      "description": "Deck for a card with no `anki-deck::` on its page and no subtag such as `#card/rust`. Created when it does not exist.",
+      "default": "outl"
+    },
+    "basicNoteType": {
+      "type": "string",
+      "title": "Basic note type",
+      "description": "Anki note type for a card without a cloze. Anki translates this name, so change it when your Anki is not in English. The first field gets the front and the second gets the back.",
+      "default": "Basic"
+    },
+    "clozeNoteType": {
+      "type": "string",
+      "title": "Cloze note type",
+      "description": "Anki note type for a card with a cloze. Anki translates this name too. The first field gets the text and the second gets the back.",
+      "default": "Cloze"
+    }
+  }
+}

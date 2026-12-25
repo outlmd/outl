@@ -2,8 +2,9 @@
 
 A gallery of small, self-contained example plugins, **one per capability**, so you can copy a working starting point instead of building from scratch.
 Each lives in [`examples/`](https://github.com/outlmd/outl/tree/main/examples) and has its own page below with the code, the manifest and how to run it.
-Thirteen of the fourteen folders in `examples/` were installed with the CLI, and the ones with a plain command (`stats`, `greet`, `pick`, `pulse`, `todo-archive-done`, `bump`) were run end to end.
-The fourteenth, [Reader](plugin-examples/reader.md), is the largest: a whole read-later app, with a demo workspace to try it on.
+Fourteen of the fifteen folders in `examples/` were installed with the CLI, and the ones with a plain command (`stats`, `greet`, `pick`, `pulse`, `todo-archive-done`, `bump`) were run end to end.
+`anki-sync` was run against a stand-in for AnkiConnect, not a real Anki.
+The fifteenth, [Reader](plugin-examples/reader.md), is the largest: a whole read-later app, with a demo workspace to try it on.
 
 New to plugins?
 Read the [tutorial](plugin-tutorial.md) first, then the [API reference](plugin-api.md).
@@ -24,10 +25,12 @@ Read the [tutorial](plugin-tutorial.md) first, then the [API reference](plugin-a
 | `page-view` | [Page View Demo](plugin-examples/page-view-demo.md) | A page type drawn as an interactive view, with a bridge button that runs a command |
 | `capture:read-later` | [Page View Demo](plugin-examples/page-view-demo.md) | Files a saved link the host already fetched and cleaned, once, however often it is delivered |
 | `network` | [Inspire](plugin-examples/inspire.md) | Fetches a quote from an API |
+| `timer` | [Anki](plugin-examples/anki.md) | Runs the same command from the menu and every 15 minutes |
 | `sync-transport` | [Echo Sync](plugin-examples/echo-sync.md) | A push/pull transport skeleton |
 | _several at once_ | [TODO Archiver](plugin-examples/todo-archiver.md) | op-hook + slash-command + keybinding + config-schema in one plugin |
 | _several at once_ | [Excalidraw](plugin-examples/excalidraw.md) | Draws an Excalidraw scene inline: rich transformer + network + secrets + storage |
 | _several at once_ | [Reader](plugin-examples/reader.md) | A read-later queue and a calm reader: `page-view`, `capture:read-later`, a keybinding and a toolbar button, with highlights stored as blocks |
+| _several at once_ | [Anki](plugin-examples/anki.md) | Turns `#card` blocks into Anki notes: timer + network + config, with an id saved on the block |
 
 ## Real integrations (external plugins)
 
@@ -58,6 +61,8 @@ Start from that repo, and see [Plugin API → Secrets, the full flow](plugin-api
 | File the links the user saves to read later | [Page View Demo](plugin-examples/page-view-demo.md) |
 | Read a saved article in a quiet column, and keep highlights as blocks | [Reader](plugin-examples/reader.md) |
 | Call a web API | [Inspire](plugin-examples/inspire.md), then [Excalidraw](plugin-examples/excalidraw.md) for secrets and a cache |
+| Run a command every few minutes | [Anki](plugin-examples/anki.md) |
+| Keep records in another app in step with blocks, without duplicates | [Anki](plugin-examples/anki.md) |
 | Build a sync backend | [Echo Sync](plugin-examples/echo-sync.md) (no client drives it yet) |
 
 ## The shape of an example
