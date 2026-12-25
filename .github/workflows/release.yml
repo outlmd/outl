@@ -157,6 +157,8 @@ name: Release
 #                         impersonates. Required alongside the provider.
 #   PLAY_GA_TRACK         track a `v*` tag goes to. Unset means `alpha`
 #                         (closed testing).
+#   PLAY_BETA_TRACK       track a nightly or manual beta goes to:
+#                         `internal` (unset means this), `alpha` or `beta`.
 #   PLAY_RELEASE_STATUS   `draft` (unset means this) or `completed`.
 #
 # The upload key is the signing key above: the AAB is signed with it in
@@ -166,7 +168,7 @@ name: Release
 # draft, so a failure there turns `build_android` red and costs only Play.
 # Building it does not: APK and AAB come out of one Gradle run, so a
 # bundle task that fails loses the APK too. Setup:
-# `docs/android-platform.md`.
+# `docs/google-play.md`.
 # ------------------------------------------------------------------
 
 on:
@@ -2789,10 +2791,10 @@ jobs:
 
   # Google Play, one track per kind of build:
   #
-  #   build                  track                          status
-  #   nightly / manual beta  internal                       PLAY_RELEASE_STATUS
-  #   `v*` tag               PLAY_GA_TRACK (default alpha)  PLAY_RELEASE_STATUS
-  #   `v*` tag, production   production                     always draft
+  #   build                  track                               status
+  #   nightly / manual beta  PLAY_BETA_TRACK (default internal)  PLAY_RELEASE_STATUS
+  #   `v*` tag               PLAY_GA_TRACK (default alpha)       PLAY_RELEASE_STATUS
+  #   `v*` tag, production   production                          always draft
   #
   # Promotion to production is always a human click in the Play Console.
   #
@@ -2815,7 +2817,7 @@ jobs:
   # Set `PLAY_RELEASE_STATUS=completed` afterwards.
   #
   # The very first bundle has to be uploaded by hand in the Console, since
-  # the API cannot create an app. Runbook: `docs/android-platform.md`.
+  # the API cannot create an app. Runbook: `docs/google-play.md`.
   ship_play:
     name: Ship the AAB to Google Play
     needs: [prepare, build_android]
@@ -2864,6 +2866,7 @@ jobs:
           PLAY_ACCESS_TOKEN: ${{ steps.gcp.outputs.access_token }}
           PLAY_PACKAGE_NAME: app.outl.mobile_app
           PLAY_GA_TRACK: ${{ vars.PLAY_GA_TRACK }}
+          PLAY_BETA_TRACK: ${{ vars.PLAY_BETA_TRACK }}
           PLAY_RELEASE_STATUS: ${{ vars.PLAY_RELEASE_STATUS }}
           VERSION_CODE: ${{ github.run_number }}
           VERSION_NAME: ${{ needs.prepare.outputs.version }}

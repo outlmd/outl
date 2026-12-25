@@ -383,7 +383,7 @@ It is signed with **one key for every release**, so a new APK installs over the 
 Until 0.15.0 each release was signed with a throwaway debug key, and every update cost the user an uninstall, which wipes the phone's local copy.
 The AAB is the Google Play copy of the same build.
 It is signed with the same key, checked against the same certificate pin, and uploaded as the `outl-android-aab` Actions artifact (kept 14 days, with R8's `mapping.txt` when there is one), not to the GitHub Release.
-The `ship_play` job then uploads it to Google Play: [Google Play](#google-play).
+The `ship_play` job then uploads it to Google Play: [`google-play.md`](google-play.md).
 The job is best-effort: `publish_release` waits for it but does not require its success, so a broken Android build never blocks the desktop/CLI release.
 Signing, checking and uploading the AAB run after the APK is already on the draft, so a failure there turns `build_android` red without taking the APK with it.
 Building it is the exception: APK and AAB come out of the same Gradle run, so a bundle task that fails loses the APK too.
@@ -486,155 +486,13 @@ The validity is long on purpose: the key can never be replaced without an uninst
 
 ### Google Play
 
-`ship_play` downloads the `outl-android-aab` artifact and publishes it through the Play Developer API.
-It authenticates with Workload Identity Federation (WIF): the job trades its GitHub OIDC token for a short-lived Google one, so no service account key is stored anywhere.
-It is skipped on a dry run and while `PLAY_WIF_PROVIDER` is unset, and no other job waits for it.
-
-| Build | Play track | Release status |
-|---|---|---|
-| Nightly or manual beta | `internal` (internal testing) | `PLAY_RELEASE_STATUS` |
-| `v*` GA tag | `PLAY_GA_TRACK`, default `alpha` (closed testing) | `PLAY_RELEASE_STATUS` |
-| `v*` GA tag with `PLAY_GA_TRACK=production` | `production` | always `draft` |
-
-**Promotion to production is always a human click in the Play Console.**
-The release notes are the `feat`, `fix` and `perf` commit subjects since the previous tag, cut to Play's 500 characters.
-
-| Repository variable | Holds | Unset |
-|---|---|---|
-| `PLAY_WIF_PROVIDER` | the WIF provider's full resource name | `ship_play` is skipped |
-| `PLAY_SERVICE_ACCOUNT` | email of the service account the job impersonates | required together with the provider |
-| `PLAY_GA_TRACK` | the track a `v*` tag goes to | `alpha` |
-| `PLAY_RELEASE_STATUS` | `draft` or `completed` | `draft` |
-
-These are **repository** variables, not `release` environment ones: a job's `if` only sees repository-level `vars`.
-
-`PLAY_RELEASE_STATUS` defaults to `draft` because, until the app is published, the API refuses anything else with `Only releases with status draft may be created on draft app`.
-A draft reaches no tester until somebody rolls it out in the Console.
-Set the variable to `completed` once the app has had its first release rolled out by hand and Play no longer lists it as a draft.
-
-**The Play app signing key is our keystore.**
-Android only installs an update over an app signed with the same certificate.
-With one key on both sides, a user can move from the GitHub APK to Play without uninstalling, and uninstalling deletes the notes stored on the phone.
-The same keystore is also the upload key, so a leaked CI secret exposes the app signing key itself, not a replaceable upload key.
-
-**`versionCode` must keep climbing.**
-Play refuses a `versionCode` it has already seen, and one lower than what a track already serves.
-It is `github.run_number` (above), so renaming or recreating `release.yml` breaks Play uploads too.
-Re-running `ship_play` for a bundle Play already holds skips the upload and finishes the track update.
-
-**A commit never cancels a review.**
-`edits.commit` defaults to cancelling whatever Google is reviewing and resubmitting it, and with a beta on every push a stable release could restart its review every day.
-The script commits with `changesInReviewBehavior=ERROR_IF_IN_REVIEW` instead.
-While a review is in progress a beta is not committed (a warning, the job stays green, the next push carries it) and a GA tag fails, to be re-run once the review is decided.
-
-### Setting up Google Play
-
-Done once, in this order.
-The variables come last on purpose: `ship_play` stays off until everything before them exists.
-
-**1. Create the Google Cloud side.**
-No project role is granted to the service account.
-The pool and provider names (`github`, `outl`) are free choices.
-
-```sh
-PROJECT_ID=...   # your Google Cloud project
-PROJECT_NUMBER=$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')
-
-gcloud services enable androidpublisher.googleapis.com iam.googleapis.com \
-  iamcredentials.googleapis.com sts.googleapis.com cloudresourcemanager.googleapis.com \
-  --project="$PROJECT_ID"
-
-gcloud iam service-accounts create outl-play-publisher --project="$PROJECT_ID" \
-  --display-name="outl Play publisher"
-
-gcloud iam workload-identity-pools create github --project="$PROJECT_ID" \
-  --location=global --display-name="GitHub Actions"
-
-gcloud iam workload-identity-pools providers create-oidc outl \
-  --project="$PROJECT_ID" --location=global --workload-identity-pool=github \
-  --issuer-uri="https://token.actions.githubusercontent.com" \
-  --attribute-mapping="google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.environment=assertion.environment" \
-  --attribute-condition="assertion.repository == 'outlmd/outl' && assertion.environment == 'release'"
-
-gcloud iam service-accounts add-iam-policy-binding \
-  "outl-play-publisher@${PROJECT_ID}.iam.gserviceaccount.com" --project="$PROJECT_ID" \
-  --role=roles/iam.workloadIdentityUser \
-  --member="principal://iam.googleapis.com/projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/github/subject/repo:outlmd@291934374/outl@1248334245:environment:release"
-```
-
-The subject carries the owner and repository ids because this repository uses GitHub's immutable OIDC subjects.
-The plain `repo:outlmd/outl:environment:release` form does not match, and the job fails at impersonation.
-Check the current prefix with `gh api repos/outlmd/outl/actions/oidc/customization/sub`.
-
-**2. Create the app in the Play Console and invite the service account.**
-The package name is `app.outl.mobile_app`, with an underscore.
-Under *Users and permissions*, invite `outl-play-publisher@PROJECT_ID.iam.gserviceaccount.com` with app-level access to that app only: *View app information (read-only)* and *Release apps to testing tracks*.
-Grant **no production permission**.
-Setting `PLAY_GA_TRACK=production` later would need it, which is a decision to take then.
-
-**3. Get the first AAB from a dry run on `main`.**
-It has to be `main`, because any other branch signs with a throwaway key and produces no AAB.
-
-```sh
-gh workflow run release.yml --ref main -f dry_run=true
-gh run download RUN_ID -n outl-android-aab   # once build_android is green
-```
-
-**4. Replace the app signing key with ours, before any release is rolled out.**
-Otherwise Google generates its own key, and a Play install cannot update the GitHub APK or the other way round.
-Start the first internal testing release, open *App signing*, choose *Change app signing key*, then the option to export and upload a key from a Java keystore.
-Download `pepk.jar` and the encryption public key from that dialog, and run **the command the dialog shows** against `outl-android.p12` (alias `outl`).
-It has this shape:
-
-```sh
-java -jar pepk.jar --keystore=outl-android.p12 --alias=outl --output=pepk-out.zip \
-  --include-cert --rsa-aes-encryption --encryption-key-path=encryption_public_key.pem
-```
-
-Upload the zip, then check that the **app signing** certificate SHA-256 the Console shows equals `ANDROID_SIGNING_CERT_SHA256`.
-Do not continue if it does not.
-
-**5. Upload that AAB by hand to internal testing.**
-Attach `outl-android.aab` (and `mapping.txt`) to the release from step 4 and roll it out.
-Fill in [Data Safety](#play-console-data-safety) when the Console asks.
-
-**6. Turn `ship_play` on.**
-
-```sh
-gcloud iam workload-identity-pools providers describe outl --project="$PROJECT_ID" \
-  --location=global --workload-identity-pool=github --format='value(name)'
-gh variable set PLAY_WIF_PROVIDER --body 'projects/PROJECT_NUMBER/locations/global/workloadIdentityPools/github/providers/outl'
-gh variable set PLAY_SERVICE_ACCOUNT --body 'outl-play-publisher@PROJECT_ID.iam.gserviceaccount.com'
-```
-
-The next release run ships.
-If the API rejects the track name `internal` on that first run, note that Google's current tracks page also calls the internal testing track `qa`.
-
-The Android TV (`leanback`) feature and launcher category were removed from the manifest, because outl is not a TV app and should not be offered as one.
+Publishing the AAB (`ship_play`, its tracks, the one-time setup and the Data Safety form) lives in [`google-play.md`](google-play.md).
 
 ### Reading a crash from an old build
 
 For an APK older than beta.261 `versionName` only says `0.13.0`, and the fallback is the tombstone's `pc`.
 Match it against `llvm-nm --dynamic lib/arm64-v8a/liboutl_mobile_lib.so` from each candidate APK: `pc` is the address inside the library, and the frame's `+N` gives the symbol's own address.
 That is how #401 was placed on beta.256, from `Rust_onCreate+96` at `pc 0xfeee88` (so the symbol sits at `0xfeee28`).
-
-### Play Console: Data Safety
-
-The Data Safety form is a Play Console answer, not a file in the repo, so nothing fails if it drifts from the app.
-Before the first Play submission, and again whenever what the app sends changes, fill it in to match [`privacy.md`](privacy.md) → Crash reports:
-
-| Question | Answer |
-|---|---|
-| Does the app collect or share user data? | Collects, does not share |
-| Data type | App info and performance → **Crash logs** |
-| Shared with third parties | **No** (Sentry processes the report for us, and a service provider acting on our behalf is not "sharing" under Play's definition) |
-| Linked to the user | **No**: no account, no device id, no persistent identifier |
-| Collection is optional | **Yes**: the user can turn it off in Settings, Privacy |
-| Purpose | App functionality |
-| Data encrypted in transit | Yes |
-| Way for users to request deletion | Not applicable, nothing is linked to a user; say so in the form |
-
-Crash reporting covers Rust panics only, not Kotlin exceptions ([RFC 0377](rfcs/0377-crash-reporting.md)), so the form must not claim broader coverage than the app has.
 
 ### The `.so` has to be linked for 16 KB pages
 

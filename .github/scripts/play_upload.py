@@ -18,11 +18,13 @@ Env vars:
     PLAY_PACKAGE_NAME     optional, defaults to app.outl.mobile_app
     PLAY_GA_TRACK         optional, track for a stable release,
                           defaults to alpha (closed testing)
+    PLAY_BETA_TRACK       optional, testing track for a prerelease
+                          (internal, alpha or beta), defaults to internal
     PLAY_RELEASE_STATUS   optional, draft (default) or completed
 
-A prerelease always goes to the internal track. A release on the
-production track is always a draft: promoting it to users is a human
-click in the Console.
+A prerelease goes to PLAY_BETA_TRACK and production is refused there. A
+release on the production track is always a draft: promoting it to users
+is a human click in the Console.
 
 Flags:
 
@@ -61,7 +63,8 @@ from typing import Any
 API_HOST = "https://androidpublisher.googleapis.com"
 DEFAULT_PACKAGE = "app.outl.mobile_app"
 DEFAULT_GA_TRACK = "alpha"
-PRERELEASE_TRACK = "internal"
+DEFAULT_BETA_TRACK = "internal"
+BETA_TRACKS = ("internal", "alpha", "beta")
 RELEASE_STATUSES = ("draft", "completed")
 NOTES_MAX = 500  # Play's limit per language, in Unicode characters.
 NOTES_LOCALE = "en-US"
@@ -186,10 +189,17 @@ def release_status(raw: str | None) -> str:
     return status
 
 
-def choose_track(prerelease: bool, ga_track: str | None, status: str) -> tuple[str, str]:
+def choose_track(
+    prerelease: bool, ga_track: str | None, status: str, beta_track: str | None = None
+) -> tuple[str, str]:
     """Where a release goes, and in which state."""
     if prerelease:
-        return PRERELEASE_TRACK, status
+        track = beta_track or DEFAULT_BETA_TRACK
+        # A nightly must never reach production users.
+        if track not in BETA_TRACKS:
+            allowed = ", ".join(BETA_TRACKS)
+            raise UsageError(f"PLAY_BETA_TRACK={track!r} is not one of: {allowed}")
+        return track, status
     track = ga_track or DEFAULT_GA_TRACK
     # CI never puts a build in front of production users on its own.
     return track, "draft" if track == "production" else status
@@ -428,7 +438,8 @@ def run(args: argparse.Namespace) -> int:
     prerelease = args.prerelease == "true"
     package = os.environ.get("PLAY_PACKAGE_NAME") or DEFAULT_PACKAGE
     status = release_status(os.environ.get("PLAY_RELEASE_STATUS"))
-    track, status = choose_track(prerelease, os.environ.get("PLAY_GA_TRACK"), status)
+    ga_track = os.environ.get("PLAY_GA_TRACK")
+    track, status = choose_track(prerelease, ga_track, status, os.environ.get("PLAY_BETA_TRACK"))
     token = os.environ.get("PLAY_ACCESS_TOKEN", "").strip()
     if any(ch.isspace() or not ch.isprintable() for ch in token):
         # http.client would echo the whole header in its ValueError.

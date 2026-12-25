@@ -155,6 +155,16 @@ class TrackAndStatus(unittest.TestCase):
     def test_prerelease_goes_to_internal_with_the_asked_status(self):
         self.assertEqual(play.choose_track(True, "production", "completed"), ("internal", "completed"))
 
+    def test_prerelease_goes_to_the_beta_track(self):
+        self.assertEqual(play.choose_track(True, None, "draft", ""), ("internal", "draft"))
+        self.assertEqual(play.choose_track(True, None, "completed", "alpha"), ("alpha", "completed"))
+        self.assertEqual(play.choose_track(True, None, "completed", "beta"), ("beta", "completed"))
+
+    def test_the_beta_track_must_be_a_testing_track(self):
+        for track in ("production", "nightly"):
+            with self.assertRaises(play.UsageError):
+                play.choose_track(True, None, "draft", track)
+
     def test_stable_goes_to_the_ga_track(self):
         self.assertEqual(play.choose_track(False, "", "draft"), ("alpha", "draft"))
         self.assertEqual(play.choose_track(False, "beta", "completed"), ("beta", "completed"))
@@ -324,6 +334,31 @@ class Edit(unittest.TestCase):
         self.assertEqual(code, 0, output)
         self.assertNotIn("mapping", fake.calls)
         self.assertIn("::warning::no mapping file", output)
+
+    def test_a_beta_goes_to_internal_by_default(self):
+        fake = FakePlay()
+        code, output = self.run_main(fake, prerelease="true")
+        self.assertEqual(code, 0, output)
+        self.assertEqual(fake.bodies["track"]["track"], "internal")
+
+    def test_a_beta_goes_to_the_configured_beta_track(self):
+        fake = FakePlay()
+        code, output = self.run_main(fake, env={"PLAY_BETA_TRACK": "alpha"}, prerelease="true")
+        self.assertEqual(code, 0, output)
+        self.assertEqual(fake.bodies["track"]["track"], "alpha")
+
+    def test_a_stable_release_ignores_the_beta_track(self):
+        for beta_track in ("internal", "production"):
+            fake = FakePlay()
+            code, output = self.run_main(fake, env={"PLAY_BETA_TRACK": beta_track})
+            self.assertEqual(code, 0, output)
+            self.assertEqual(fake.bodies["track"]["track"], "alpha")
+
+    def test_a_beta_never_reaches_production(self):
+        fake = FakePlay()
+        code, output = self.run_main(fake, env={"PLAY_BETA_TRACK": "production"}, prerelease="true")
+        self.assertEqual(code, 2, output)
+        self.assertEqual(fake.calls, [])
 
     def test_invalid_status_is_a_config_error_before_any_call(self):
         fake = FakePlay()

@@ -288,11 +288,11 @@ prepare -> build_android -> ship_play
 - `build_android` builds the APK and the AAB in one compile, attaches the APK to the draft, then signs and verifies the AAB and uploads it as the `outl-android-aab` artifact (14 days).
   The AAB is not a release asset, so [`scripts/release_assets.py`](../scripts/release_assets.py) does not list it.
 - `ship_play` (`ubuntu-24.04`, `release` environment, `id-token: write`) downloads that artifact, authenticates to Google through Workload Identity Federation and runs [`play_upload.py`](../.github/scripts/play_upload.py).
-  Betas go to internal testing, GA tags to `PLAY_GA_TRACK`.
+  Betas go to `PLAY_BETA_TRACK` (default `internal`), GA tags to `PLAY_GA_TRACK`.
   Nothing lists it in `needs`, so it holds back no release, package manifest or TestFlight build.
 
-It is configured by the repository variables `PLAY_WIF_PROVIDER`, `PLAY_SERVICE_ACCOUNT`, `PLAY_GA_TRACK` and `PLAY_RELEASE_STATUS`, and stores no secret of its own.
-What each one holds, the track table and the one-time setup live in [Android → Google Play](android-platform.md#google-play).
+It is configured by the repository variables `PLAY_WIF_PROVIDER`, `PLAY_SERVICE_ACCOUNT`, `PLAY_GA_TRACK`, `PLAY_BETA_TRACK` and `PLAY_RELEASE_STATUS`, and stores no secret of its own.
+What each one holds, the track table and the one-time setup live in [Google Play](google-play.md).
 
 | Failure | What you see | What to do |
 |---|---|---|
@@ -301,7 +301,7 @@ What each one holds, the track table and the one-time setup live in [Android →
 | Gradle fails to build the bundle | red `build_android` with no APK either, since both come from one build | same as any Android build failure: the next beta carries it |
 | Another release is in review on Play | a beta: a warning, `ship_play` stays green and nothing is committed; a GA tag: red `ship_play` | wait for the review, then re-run a GA's `ship_play` |
 | `PLAY_WIF_PROVIDER` unset, or a dry run | `ship_play` skipped | nothing |
-| Authentication step fails | red `ship_play` | check the service account variable and the IAM subject in [the runbook](android-platform.md#setting-up-google-play) |
+| Authentication step fails | red `ship_play` | check the service account variable and the IAM subject in [the runbook](google-play.md#setting-up-google-play) |
 | Play API refuses (`draft app`, `versionCode` already used, missing permission) | red `ship_play` with the HTTP status and body; the script discards the edit | read the body, then re-run the job while the artifact still exists |
 | R8 mapping upload fails | a warning, the release still ships | Play stack traces for that build stay obfuscated |
 
