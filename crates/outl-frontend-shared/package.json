@@ -16,7 +16,7 @@
     "solid-js": "^1.9.14"
   },
   "dependencies": {
-    "highlight.js": "^11.12.0",
+    "highlight.js": "^11.13.0",
     "pele": "1.13.0",
     "qrcode": "^1.5.4",
     "turndown": "^7.2.5"
