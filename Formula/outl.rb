@@ -5,14 +5,13 @@
 # not remove them. One download anchor per platform the `build` matrix
 # ships. Beta builds are served by `Formula/outl-beta.rb`.
 #
-# There is deliberately no `bottle do` block yet. Homebrew derives the
-# bottle name from the formula name (`outl-<version>.<tag>.bottle.tar.gz`,
-# with `outl/<version>/bin/outl` inside), the v0.14.0 release is immutable
-# and carries only the `outl-beta-*` bottles, and those cannot be poured
-# by a formula named `outl`. Without a bottle, Homebrew treats the install
-# as a build from source and runs its developer tools checks on macOS
-# (see docs/homebrew.md). The first GA after v0.14.0 ships stable bottles,
-# and `update_tap` inserts the block then, once the bottle digests exist.
+# The `bottle do` block arrived with v0.15.0, the first GA to ship stable
+# bottles, and `update_tap` keeps its digests current through the
+# `bottle-*` anchors. Homebrew derives the bottle name from the formula
+# name (`outl-<version>.<tag>.bottle.tar.gz`), so the `outl-beta-*`
+# bottles of earlier releases could never be poured by this formula, and
+# without a bottle an install is a build from source that runs Homebrew's
+# developer tools checks on macOS (see docs/homebrew.md).
 class Outl < Formula
   desc "Local-first outliner with CRDT sync"
   homepage "https://outl.app"

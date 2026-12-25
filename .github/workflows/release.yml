@@ -142,6 +142,32 @@ name: Release
 # signs with a throwaway debug key and warns. How to create the key:
 # `docs/android-platform.md` → Release.
 # ------------------------------------------------------------------
+# Google Play (`ship_play`).
+#
+# Repository *variables*, not secrets, and not environment variables
+# either: a job's `if` only sees repository-level `vars`. None of them is
+# a credential. The job trades its GitHub OIDC token for a short-lived
+# Google one, so no key is stored here at all.
+#
+#   PLAY_WIF_PROVIDER     the Workload Identity Federation provider,
+#                         `projects/<number>/locations/global/
+#                         workloadIdentityPools/<pool>/providers/<id>`.
+#                         Unset means `ship_play` is skipped.
+#   PLAY_SERVICE_ACCOUNT  email of the service account the provider
+#                         impersonates. Required alongside the provider.
+#   PLAY_GA_TRACK         track a `v*` tag goes to. Unset means `alpha`
+#                         (closed testing).
+#   PLAY_RELEASE_STATUS   `draft` (unset means this) or `completed`.
+#
+# The upload key is the signing key above: the AAB is signed with it in
+# `build_android`, under the same certificate pin as the APK. A failure in
+# `ship_play` holds nothing back, because no job needs it. Signing,
+# checking or uploading the AAB happens after the APK is already on the
+# draft, so a failure there turns `build_android` red and costs only Play.
+# Building it does not: APK and AAB come out of one Gradle run, so a
+# bundle task that fails loses the APK too. Setup:
+# `docs/android-platform.md`.
+# ------------------------------------------------------------------
 
 on:
   # No `branches: [main]` here on purpose — see the header. `tags` stays,
@@ -1672,13 +1698,18 @@ jobs:
     environment: ${{ (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && 'release' || '' }}
     # Optimized (release-build) APK, signed with the project's one Android
     # key (see "Android signing" in the header) and attached to the GitHub
-    # Release (no Google Play). Mirrors the iOS
+    # Release. The same build emits an AAB for Google Play, signed here and
+    # handed to `ship_play` as an actions artifact. Mirrors the iOS
     # `mobile.yml` shape — Rust + Android target + NDK + Bun frontend +
     # `cargo tauri android build`, version injected via `--config` (Tauri's
     # mobile path does NOT fall back to Cargo.toml — see
     # `crates/outl-mobile/CLAUDE.md`).
     # A failure here never blocks the release: `publish_release` waits for
     # this job but does not require its success (see its `if`).
+    outputs:
+      # `'true'` only once a signed AAB is up as an artifact. Empty for a
+      # throwaway key, so `ship_play` has nothing to guess at.
+      aab: ${{ steps.upload_aab.outputs.artifact-id != '' && 'true' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1851,11 +1882,12 @@ jobs:
             -dname "CN=Android Debug,O=Android,C=US"
           echo "mode=throwaway" >> "${GITHUB_OUTPUT}"
 
-      - name: Build release APK (arm64)
+      - name: Build release APK + AAB (arm64)
         working-directory: crates/outl-mobile
         # RELEASE build (Rust optimized + stripped, R8/proguard) — NOT
         # `--debug`, whose unoptimized `.so` + kept debug symbols balloon
-        # the APK past 1 GB. `--apk` skips the .aab.
+        # the APK past 1 GB. `--apk --aab` emits both from one compile: the
+        # APK goes on the GitHub Release, the AAB only to Google Play.
         #
         # `--config` injects the FULL version, `-beta.N` included, so the
         # APK's versionName says which build it is. It used to inject the
@@ -1877,7 +1909,7 @@ jobs:
         env:
           OUTL_SENTRY_DSN: ${{ secrets.OUTL_SENTRY_DSN_MOBILE }}
         run: |
-          cargo tauri android build --target aarch64 --apk --features sentry \
+          cargo tauri android build --target aarch64 --apk --aab --features sentry \
             --config "{\"version\": \"${{ needs.prepare.outputs.version }}\", \"bundle\": {\"android\": {\"versionCode\": ${{ github.run_number }}}}}"
 
       # The unstripped library, before AGP's copy of it reaches the APK.
@@ -2050,6 +2082,8 @@ jobs:
         # a published, immutable release and gets a bare `HTTP 422: Cannot
         # upload assets to an immutable release` — which reads like a token
         # scope problem and actually means "too late, cut a new beta".
+        # Unless the APK is already there: then the failure was in a Google
+        # Play step below, and the rerun is let through to retry it.
         #
         # Same `isDraft` probe `create_release` already makes; that job owns
         # the check on a fresh run but does not re-run alongside this one.
@@ -2058,6 +2092,14 @@ jobs:
           TAG='${{ needs.prepare.outputs.tag }}'
           IS_DRAFT=$(gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json isDraft --jq .isDraft)
           if [[ "${IS_DRAFT}" != "true" ]]; then
+            # The one rerun that can still do something: the APK made it
+            # and a Google Play step below did not. Let it reach them.
+            HAS_APK=$(gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json assets \
+                        --jq '[.assets[].name] | index("outl-android-arm64.apk") != null')
+            if [[ "${HAS_APK}" == "true" ]]; then
+              echo "::notice::${TAG} is published with the APK already attached; going on to the Google Play steps."
+              exit 0
+            fi
             echo "::error::${TAG} is already published, and an immutable release accepts no new assets — re-running this job cannot attach the APK. Push again to cut a new beta that carries it."
             exit 1
           fi
@@ -2066,6 +2108,89 @@ jobs:
             outl-android-arm64.apk.sha256 \
             --repo "${GITHUB_REPOSITORY}" \
             --clobber
+
+      # Everything below is the Google Play bundle, and it sits after the APK
+      # upload on purpose: whatever breaks here, the APK is already on the
+      # draft. The AAB is not a release asset (nobody can install one), so
+      # `scripts/release_assets.py` does not list it.
+      - name: Say why there is no AAB
+        if: steps.signing_key.outputs.mode == 'throwaway'
+        run: echo "::warning::throwaway signing key; no AAB is signed or uploaded, and nothing reaches Google Play."
+
+      - name: Sign the AAB
+        if: steps.signing_key.outputs.mode == 'release'
+        shell: bash
+        # The same key is the Play app signing key and the upload key, so the
+        # bundle is held to the same pin as the APK. `apksigner` does not
+        # sign bundles; `jarsigner` does, and `-storepass:env` keeps the
+        # password off the command line.
+        #
+        # `jarsigner -verify` exits 0 on a jar with no signature at all
+        # ("jar is unsigned"), so its exit code proves nothing on its own.
+        # The certificate pin below is the real gate. `-strict` needs the
+        # keystore and alias to verify against: without them a self-signed
+        # certificate, which every Android signing key is, fails with exit 4.
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          CERT_PIN: ${{ vars.ANDROID_SIGNING_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          OUTPUTS=crates/outl-mobile/src-tauri/gen/android/app/build/outputs
+          SRC=$(find "${OUTPUTS}" -name '*-release.aab' | head -n1)
+          if [[ -z "${SRC}" ]]; then
+            echo "::error::no release AAB under ${OUTPUTS} (expected bundle/universalRelease/app-universal-release.aab); run produced:"
+            find "${OUTPUTS}" -type f -print
+            exit 1
+          fi
+          KS="${RUNNER_TEMP}/signing.keystore"
+          KS_ARGS=(-keystore "${KS}" -storetype PKCS12 -storepass:env ANDROID_KEYSTORE_PASSWORD)
+          jarsigner "${KS_ARGS[@]}" -keypass:env ANDROID_KEYSTORE_PASSWORD \
+            -sigalg SHA256withRSA -digestalg SHA-256 \
+            -signedjar outl-android.aab "${SRC}" "${KEY_ALIAS}"
+          jarsigner -verify -strict "${KS_ARGS[@]}" outl-android.aab "${KEY_ALIAS}"
+          # Same comparison as the APK step: lowercase hex, no colons, and
+          # every signer has to be the pinned one, with at least one.
+          norm() { tr -d ': ' | tr '[:upper:]' '[:lower:]'; }
+          got=$({ keytool -printcert -jarfile outl-android.aab || true; } \
+                  | sed -n 's/^[[:space:]]*SHA256: //p' \
+                  | while read -r d; do printf '%s' "${d}" | norm; echo; done \
+                  | sort -u)
+          want=$(printf '%s' "${CERT_PIN}" | norm)
+          if [[ -z "${got}" || "${got}" != "${want}" ]]; then
+            echo "::error::the AAB is signed by certificate '${got}', and ANDROID_SIGNING_CERT_SHA256 pins '${want}'. Google Play would refuse the upload, or worse, the key on file is not the one users run."
+            exit 1
+          fi
+          # R8's mapping travels with the bundle so Play can deobfuscate
+          # stack traces. Its absence is not an error.
+          MAPPING="${OUTPUTS}/mapping/universalRelease/mapping.txt"
+          if [[ -f "${MAPPING}" ]]; then
+            cp "${MAPPING}" mapping.txt
+          else
+            echo "::warning::no R8 mapping at ${MAPPING}; Play crash reports from this build stay obfuscated."
+          fi
+
+      - name: Check the AAB ships no debug info and loads where pages are 16 KB
+        if: steps.signing_key.outputs.mode == 'release'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/check-artifact-stripped.py outl-android.aab
+          python3 crates/outl-mobile/scripts/android-apk-page-alignment.py outl-android.aab
+
+      # Uploaded in a dry run too: it is how the bundle for Play's manual
+      # first upload is obtained.
+      - name: Upload the AAB artifact
+        id: upload_aab
+        if: steps.signing_key.outputs.mode == 'release'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: outl-android-aab
+          path: |
+            outl-android.aab
+            mapping.txt
+          retention-days: 14
+          if-no-files-found: error
 
   screenshots:
     name: Release screenshots
@@ -2661,3 +2786,93 @@ jobs:
             -f release_build=true \
             -f ios_build=false
           echo "::notice::Signed iOS build dispatched on ${TAG}; TestFlight follows when it finishes: ${GITHUB_SERVER_URL}/${GH_REPO}/actions/workflows/mobile.yml?query=branch%3A${TAG}"
+
+  # Google Play, one track per kind of build:
+  #
+  #   build                  track                          status
+  #   nightly / manual beta  internal                       PLAY_RELEASE_STATUS
+  #   `v*` tag               PLAY_GA_TRACK (default alpha)  PLAY_RELEASE_STATUS
+  #   `v*` tag, production   production                     always draft
+  #
+  # Promotion to production is always a human click in the Play Console.
+  #
+  # No job `needs` this one, so Play being down, or refusing a bundle, never
+  # holds a release, a package manager bump or TestFlight.
+  #
+  # Skipped while `PLAY_WIF_PROVIDER` is unset (header → "Google Play"), so
+  # this file is safe to merge before anything exists in Google Cloud.
+  #
+  # Auth is Workload Identity Federation, not a service account JSON key:
+  # each run mints a short-lived token from its own OIDC identity, so there
+  # is no long-lived credential to leak or rotate.
+  #
+  # versionCode is `github.run_number` (see the build step) and Play never
+  # accepts one twice or one going backwards. Renaming or recreating this
+  # workflow resets the counter and every later upload is refused.
+  #
+  # Status defaults to `draft` because, until the app is published, the API
+  # answers "Only releases with status draft may be created on draft app".
+  # Set `PLAY_RELEASE_STATUS=completed` afterwards.
+  #
+  # The very first bundle has to be uploaded by hand in the Console, since
+  # the API cannot create an app. Runbook: `docs/android-platform.md`.
+  ship_play:
+    name: Ship the AAB to Google Play
+    needs: [prepare, build_android]
+    # `!cancelled()` for failure mode 3 in the header: without it a GA run
+    # skips this through the skipped `tag` job above it.
+    if: >-
+      !cancelled() &&
+      needs.build_android.result == 'success' &&
+      needs.build_android.outputs.aab == 'true' &&
+      needs.prepare.outputs.dry_run != 'true' &&
+      vars.PLAY_WIF_PROVIDER != ''
+    # Hosted: a download and a few API calls, no compile.
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: read
+      id-token: write # the OIDC token Workload Identity Federation exchanges
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          # Release notes are the commit subjects since the previous tag.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Download the AAB
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: outl-android-aab
+          path: play
+
+      # No credentials file: it would land in the checkout, and the access
+      # token is the only thing the next step needs.
+      - name: Authenticate to Google Cloud
+        id: gcp
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ vars.PLAY_WIF_PROVIDER }}
+          service_account: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+          create_credentials_file: false
+
+      - name: Upload to Google Play
+        env:
+          PLAY_ACCESS_TOKEN: ${{ steps.gcp.outputs.access_token }}
+          PLAY_PACKAGE_NAME: app.outl.mobile_app
+          PLAY_GA_TRACK: ${{ vars.PLAY_GA_TRACK }}
+          PLAY_RELEASE_STATUS: ${{ vars.PLAY_RELEASE_STATUS }}
+          VERSION_CODE: ${{ github.run_number }}
+          VERSION_NAME: ${{ needs.prepare.outputs.version }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/play_upload.py \
+            --aab play/outl-android.aab \
+            --mapping play/mapping.txt \
+            --version-code "${VERSION_CODE}" \
+            --version-name "${VERSION_NAME}" \
+            --prerelease "${PRERELEASE}"

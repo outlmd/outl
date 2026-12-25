@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail the build if an APK carries a native library 16 KB pages cannot load.
+"""Fail the build if an APK or AAB carries a native library 16 KB pages cannot load.
 
 Some Android devices page at 16 KB rather than 4 KB: the Pixel 8 and 9
 families as a developer option, newer hardware by default, and Google Play
@@ -21,7 +21,12 @@ neither reports anything when it stops:
 Checking the finished APK covers both at once, plus any library arriving
 through a dependency we do not build.
 
-Usage: android-apk-page-alignment.py <apk>
+An AAB is checked for the first of the two only.
+Its libraries sit under `base/lib/<abi>/`, and Play generates the APKs a
+device installs from it, so where an entry lands inside the bundle's zip says
+nothing about where it lands in the file that gets mapped.
+
+Usage: android-apk-page-alignment.py <apk|aab>
 """
 
 import struct
@@ -57,6 +62,14 @@ def payload_offset(apk_path, info):
     return info.header_offset + 30 + name_len + extra_len
 
 
+def is_bundle(path, names):
+    """An AAB, by its name or by the layout only a bundle has."""
+    return path.lower().endswith(".aab") or any(
+        n == "base/manifest/AndroidManifest.xml" or n.startswith("base/lib/")
+        for n in names
+    )
+
+
 def check(apk_path):
     failures = []
     checked = 0
@@ -66,11 +79,15 @@ def check(apk_path):
         if not entries:
             return [f"{apk_path} holds no native libraries at all"]
 
+        bundle = is_bundle(apk_path, apk.namelist())
+        # A bundle keeps everything one level down, under its module's name.
+        root = ["base", "lib"] if bundle else ["lib"]
+
         for info in entries:
             parts = info.filename.split("/")
-            if len(parts) < 2 or parts[0] != "lib":
+            if len(parts) <= len(root) or parts[: len(root)] != root:
                 continue
-            if parts[1] not in ABIS_64_BIT:
+            if parts[len(root)] not in ABIS_64_BIT:
                 continue
             checked += 1
 
@@ -90,7 +107,8 @@ def check(apk_path):
 
             # A deflated entry is unpacked on install, so only the ELF
             # alignment above governs it.
-            if info.compress_type == zipfile.ZIP_STORED:
+            # In a bundle the offset is Play's to decide, not ours.
+            if not bundle and info.compress_type == zipfile.ZIP_STORED:
                 offset = payload_offset(apk_path, info)
                 if offset % PAGE:
                     failures.append(
@@ -106,14 +124,21 @@ def check(apk_path):
 
 def main():
     if len(sys.argv) != 2:
-        sys.exit(f"usage: {sys.argv[0]} <apk>")
+        sys.exit(f"usage: {sys.argv[0]} <apk|aab>")
 
     failures = check(sys.argv[1])
     if failures:
         for line in failures:
             print(f"::error::16 KB page alignment: {line}")
+        with zipfile.ZipFile(sys.argv[1]) as archive:
+            bundle = is_bundle(sys.argv[1], archive.namelist())
+        subject = (
+            "the APKs Play builds from this AAB crash"
+            if bundle
+            else "this APK crashes"
+        )
         sys.exit(
-            "this APK crashes on launch on any device with 16 KB pages; "
+            f"{subject} on launch on any device with 16 KB pages; "
             "see the Android link flags in .cargo/config.toml"
         )
     print("every 64-bit native library is 16 KB page aligned")
