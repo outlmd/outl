@@ -3,7 +3,7 @@
 A gallery of small, self-contained example plugins, **one per capability**, so you can copy a working starting point instead of building from scratch.
 Each lives in [`examples/`](https://github.com/outlmd/outl/tree/main/examples) and has its own page below with the code, the manifest and how to run it.
 Fourteen of the fifteen folders in `examples/` were installed with the CLI, and the ones with a plain command (`stats`, `greet`, `pick`, `pulse`, `todo-archive-done`, `bump`) were run end to end.
-`anki-sync` was run against a stand-in for AnkiConnect, not a real Anki.
+`anki-sync` was run against a real Anki 26.11, in an empty profile.
 The fifteenth, [Reader](plugin-examples/reader.md), is the largest: a whole read-later app, with a demo workspace to try it on.
 
 New to plugins?

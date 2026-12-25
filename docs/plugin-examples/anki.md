@@ -75,7 +75,7 @@ Applied 0 change(s).
 ```
 
 The tests use a fake host and a fake AnkiConnect.
-The README has a [checklist for a real Anki](https://github.com/outlmd/outl/tree/main/examples/anki#check-it-against-a-real-anki) in a throwaway profile.
+The README has a [checklist for a real Anki](https://github.com/outlmd/outl/tree/main/examples/anki#check-it-against-a-real-anki) in a throwaway profile, and says which versions it passed on.
 
 ## Related
 

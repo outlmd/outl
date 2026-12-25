@@ -10,7 +10,7 @@ How it is built, and why, is in [docs/plugin-examples/anki.md](../../docs/plugin
 
 - Anki desktop, open, on the same computer as outl.
 - The AnkiConnect add-on: in Anki, **Tools → Add-ons → Get Add-ons**, code `2055492159`, then restart Anki.
-- If your Anki is not in English, the names of its Basic and Cloze note types: see [Settings](#settings).
+- The names of your Basic and Cloze note types, when Anki does not call them that: most languages translate them, see [Settings](#settings).
 
 ## Install
 
@@ -84,11 +84,12 @@ Tags and other fields you fill in Anki stay.
 | Setting | Default | Change it when |
 |---|---|---|
 | `defaultDeck` | `outl` | You want cards without a deck somewhere else |
-| `basicNoteType` | `Basic` | Your Anki is not in English: it translates the name. **Tools → Manage Note Types** lists yours |
+| `basicNoteType` | `Basic` | Yours has another name. **Tools → Manage Note Types** lists it: `基本` in Japanese, `Einfach` in German, still `Basic` in Korean |
 | `clozeNoteType` | `Cloze` | The same, for clozes |
 
 ```bash
-outl -w <workspace> plugin config set app.outl.examples.anki basicNoteType 기본
+outl -w <workspace> plugin config set app.outl.examples.anki basicNoteType 基本
+outl -w <workspace> plugin config set app.outl.examples.anki clozeNoteType 穴埋め問題
 ```
 
 ## Troubleshooting
@@ -126,6 +127,7 @@ Run it from a terminal to see a line per card.
 
 The tests use a fake AnkiConnect.
 This checks the real one, in an empty outl workspace and an Anki folder of its own, so your collection is not involved.
+It passed on Linux with Anki 26.11 and AnkiConnect 26.12.7.0 and 25.11.2.0, except step 6, which was not tried.
 
 1. Quit Anki.
    Start it with a throwaway folder: `anki -b ~/anki-outl-test`.

@@ -104,11 +104,11 @@ describe("note types and decks", () => {
 
   test("a translated Anki works with the configured names", async () => {
     const { anki, host } = setup();
-    anki.models = new Map([["기본", ["앞면", "뒷면"]]]);
-    host.config = { basicNoteType: "기본", defaultDeck: "공부" };
+    anki.models = new Map([["基本", ["表面", "裏面"]]]);
+    host.config = { basicNoteType: "基本", defaultDeck: "공부" };
     await host.sync();
-    expect(anki.only()).toMatchObject({ modelName: "기본", deckName: "공부" });
-    expect(anki.only().fields["앞면"]).toBe("What is ownership?");
+    expect(anki.only()).toMatchObject({ modelName: "基本", deckName: "공부" });
+    expect(anki.only().fields["表面"]).toBe("What is ownership?");
   });
 
   test("a blank or mistyped setting falls back to the default", async () => {
