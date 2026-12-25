@@ -16,31 +16,39 @@
 class Outl < Formula
   desc "Local-first outliner with CRDT sync"
   homepage "https://outl.app"
-  version "0.14.0"
+  version "0.15.0"
   license "MIT"
+
+  bottle do
+    root_url "https://github.com/outlmd/outl/releases/download/v0.15.0" # anchor: bottle-root-url
+    sha256 cellar: :any_skip_relocation, arm64_ventura: "af7c8818e675f0c4bdcb1c0e4910263ef800270944541f79ef7ad448dee118a2" # anchor: bottle-macos-arm64
+    sha256 cellar: :any_skip_relocation, ventura: "81bfc68c11398ab50f9d47fd2ec235aec4b39f3cf948d0dd9eb77ecb9b42655f" # anchor: bottle-macos-x64
+    sha256 cellar: :any_skip_relocation, x86_64_linux: "065549df33b55adc4fc6fb762db6e8e37a23973f208fa457c660991adf2cc1bf" # anchor: bottle-linux-x64
+    sha256 cellar: :any_skip_relocation, arm64_linux: "a301c27b3aa6bb8ccb52f6a0cd7f19ad53ca1362ff0ba50028d78572bedd52df" # anchor: bottle-linux-arm64
+  end
 
   on_macos do
     on_arm do
       url "https://github.com/outlmd/outl/releases/download/v#{version}/outl-macos-arm64.tar.gz"
-      sha256 "0debe40310866a80805855459cc143b882fa1c52a9d273fd1f6af57777962e98" # anchor: macos-arm64
+      sha256 "79375b7bb67d75e9188cd203dace2b2b7c0b3eca0aa89649e570a75522453bec" # anchor: macos-arm64
     end
     on_intel do
       url "https://github.com/outlmd/outl/releases/download/v#{version}/outl-macos-x64.tar.gz"
-      sha256 "be04f7fcba85645291f4e5f19aae25c0b17f72889b11f18c3552baa9c6a775c8" # anchor: macos-x64
+      sha256 "133475705cee475f675dcf28d0135703476fb84699f89eb8c482b23308d5441d" # anchor: macos-x64
     end
   end
 
   on_linux do
     on_intel do
       url "https://github.com/outlmd/outl/releases/download/v#{version}/outl-linux-x64.tar.gz"
-      sha256 "e92eaaf39056d181d672639b5fc240a7abf9fdb107c929b159b6283741d5f508" # anchor: linux-x64
+      sha256 "9bad040b8c2000c822a8cc8c5b50324004b60aaef3054f282de96603acd27a75" # anchor: linux-x64
     end
     # ARM64 Linux is a Tier 1 Homebrew platform since 5.0.0, and the
     # binary is built natively (`blacksmith-8vcpu-ubuntu-2204-arm`), not
     # emulated.
     on_arm do
       url "https://github.com/outlmd/outl/releases/download/v#{version}/outl-linux-arm64.tar.gz"
-      sha256 "10f0de57b7001367f189b774e234648399ce79743b203abff76364e5fd45626d" # anchor: linux-arm64
+      sha256 "8b0a2e0d3a2db2cb9576a6b3250d80fc4d2cc43599b4a55e29cefb2772dacfd7" # anchor: linux-arm64
     end
   end
 
