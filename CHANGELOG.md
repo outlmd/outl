@@ -5,6 +5,8 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ## [Unreleased]
 
+## [0.15.0] — 2026-12-25
+
 ### Added
 
 - **Type a Markdown delimiter over selected text to wrap it.**
