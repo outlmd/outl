@@ -51,6 +51,8 @@ Containers are opened, not trusted: `.tar.gz`, `.zip`, `.apk`, `.ipa`, and a
 directory are walked for anything whose magic says it is a binary. A path that
 is *meant* to hold debug info (`.dSYM`, `.dwp`, `.pdb`, `.debug`) is skipped —
 those are what we just uploaded.
+An AAB's `BUNDLE-METADATA/` is skipped for the same reason: Play keeps it,
+including AGP's unstripped `*.so.sym` copies, and never ships it to a device.
 
 Finding no binary at all is a failure too. A check that passes because it
 looked at nothing is worse than no check: it reports the thing it did not do.
@@ -91,6 +93,13 @@ ZIP_SUFFIXES = (".zip", ".apk", ".ipa", ".aab", ".jar")
 
 # Files whose entire job is to carry debug info.
 DEBUG_COMPANIONS = (".dsym", ".dwp", ".pdb", ".debug", ".dwarf", ".bcsymbolmap")
+
+# An AAB's top-level folder that Play keeps for itself and never puts in the
+# APKs it generates. AGP writes an unstripped copy of every native library
+# there (`debugSymbolLevel`) so the Play Console can symbolicate a native
+# crash, so reading it would fail every bundle for a file no user receives.
+# Only inside an `.aab`: the name means nothing in any other zip.
+AAB_UNSHIPPED_PREFIX = "BUNDLE-METADATA/"
 
 
 def _u(fmt, buf, off):
@@ -409,11 +418,14 @@ def walk(path, allow_symbols, results):
         return
 
     if lowered.endswith(ZIP_SUFFIXES):
+        bundle = lowered.endswith(".aab")
         with zipfile.ZipFile(path) as archive:
             for info in archive.infolist():
                 if info.is_dir() or info.file_size > MAX_BLOB:
                     continue
                 if is_debug_companion(info.filename):
+                    continue
+                if bundle and info.filename.startswith(AAB_UNSHIPPED_PREFIX):
                     continue
                 with archive.open(info) as handle:
                     judge(

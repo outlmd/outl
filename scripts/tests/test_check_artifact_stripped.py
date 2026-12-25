@@ -271,6 +271,34 @@ class ContainerTest(unittest.TestCase):
                 self.assertIn("base/lib/arm64-v8a/libx.so", results["checked"][0])
                 self.assertEqual(len(results["failures"]), expected)
 
+    def test_bundle_metadata_symbols_in_aab_are_not_read(self):
+        # AGP's debugSymbolLevel puts an unstripped copy of each library under
+        # BUNDLE-METADATA/ for Play's crash symbolication. Play never puts that
+        # folder in an APK, so it ships to nobody. v0.15.0-beta.357 went red on
+        # exactly this file.
+        unstripped = elf64([(".text", SHT_PROGBITS, SHF_ALLOC | 0x4, 32),
+                            (".symtab", SHT_SYMTAB, 0, 48)])
+        stripped = elf64([(".text", SHT_PROGBITS, SHF_ALLOC | 0x4, 32)])
+        path = os.path.join(self.tmp.name, "outl-android.aab")
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr("BUNDLE-METADATA/com.android.tools.build.debugsymbols/"
+                             "arm64-v8a/libx.so.sym", unstripped)
+            archive.writestr("base/lib/arm64-v8a/libx.so", stripped)
+        results = verdict(path)
+        self.assertEqual(len(results["checked"]), 1)
+        self.assertIn("base/lib/arm64-v8a/libx.so", results["checked"][0])
+        self.assertEqual(results["failures"], [])
+
+    def test_bundle_metadata_is_only_skipped_inside_an_aab(self):
+        # The folder name means nothing outside a bundle: a zip or an APK that
+        # holds it would ship it.
+        unstripped = elf64([(".text", SHT_PROGBITS, SHF_ALLOC | 0x4, 32),
+                            (".symtab", SHT_SYMTAB, 0, 48)])
+        path = os.path.join(self.tmp.name, "outl.zip")
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr("BUNDLE-METADATA/libx.so", unstripped)
+        self.assertEqual(len(verdict(path)["failures"]), 1)
+
     def test_apk_with_only_class_files_reads_nothing(self):
         path = self.apk({"DebugProbesKt.bin": java_class(52)})
         self.assertEqual(verdict(path)["checked"], [])
