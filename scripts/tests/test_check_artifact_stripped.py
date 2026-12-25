@@ -255,6 +255,22 @@ class ContainerTest(unittest.TestCase):
         path = self.apk({"lib/arm64-v8a/liboutl_mobile_lib.so": unstripped})
         self.assertEqual(len(verdict(path)["failures"]), 2)
 
+    def test_library_under_base_lib_in_aab_is_read(self):
+        # An AAB keeps its libraries one level down, under the module name.
+        unstripped = elf64([(".text", SHT_PROGBITS, SHF_ALLOC | 0x4, 32),
+                            (".debug_line", SHT_PROGBITS, 0, 64),
+                            (".symtab", SHT_SYMTAB, 0, 48)])
+        stripped = elf64([(".text", SHT_PROGBITS, SHF_ALLOC | 0x4, 32)])
+        for blob, expected in ((unstripped, 2), (stripped, 0)):
+            with self.subTest(expected=expected):
+                path = os.path.join(self.tmp.name, "outl-android.aab")
+                with zipfile.ZipFile(path, "w") as archive:
+                    archive.writestr("base/lib/arm64-v8a/libx.so", blob)
+                results = verdict(path)
+                self.assertEqual(len(results["checked"]), 1)
+                self.assertIn("base/lib/arm64-v8a/libx.so", results["checked"][0])
+                self.assertEqual(len(results["failures"]), expected)
+
     def test_apk_with_only_class_files_reads_nothing(self):
         path = self.apk({"DebugProbesKt.bin": java_class(52)})
         self.assertEqual(verdict(path)["checked"], [])

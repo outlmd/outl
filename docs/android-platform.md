@@ -328,7 +328,7 @@ That is what keeps them covered by the host test suite, where neither platform's
 
 ## Gradle and manifest
 
-The app declares `minSdk = 24` (Android 7.0) and `targetSdk = 36` in `gen/android/app/build.gradle.kts`, and the release job builds an arm64 APK only.
+The app declares `minSdk = 24` (Android 7.0) and `targetSdk = 36` in `gen/android/app/build.gradle.kts`, and the release job builds for arm64 only, as an APK and an AAB.
 Those two numbers are what [mobile.md](mobile.md#install) tells users.
 Change them there and in the guide together.
 
@@ -377,15 +377,21 @@ Failures are logged and swallowed, matching `attach_mdns`: a device with no `Wif
 
 ## Release
 
-`release.yml`'s `build_android` job builds an optimized (release) arm64 APK on every release and attaches it to the GitHub Release.
+Every `release.yml` run builds an optimized (release) arm64 APK **and** an AAB in `build_android`, from one `cargo tauri android build --apk --aab`.
+The APK is attached to the GitHub Release as `outl-android-arm64.apk`.
 It is signed with **one key for every release**, so a new APK installs over the old one.
 Until 0.15.0 each release was signed with a throwaway debug key, and every update cost the user an uninstall, which wipes the phone's local copy.
-There is still no Play track.
+The AAB is the Google Play copy of the same build.
+It is signed with the same key, checked against the same certificate pin, and uploaded as the `outl-android-aab` Actions artifact (kept 14 days, with R8's `mapping.txt` when there is one), not to the GitHub Release.
+The `ship_play` job then uploads it to Google Play: [Google Play](#google-play).
 The job is best-effort: `publish_release` waits for it but does not require its success, so a broken Android build never blocks the desktop/CLI release.
+Signing, checking and uploading the AAB run after the APK is already on the draft, so a failure there turns `build_android` red without taking the APK with it.
+Building it is the exception: APK and AAB come out of the same Gradle run, so a bundle task that fails loses the APK too.
 
 **What best-effort costs, which took three releases to notice.**
 The draft flips to published with or without the APK, and a published release is immutable, so "Re-run failed jobs" on the Android job arrives too late to attach anything.
 It used to answer with a bare `HTTP 422: Cannot upload assets to an immutable release`, which reads like a token problem; the upload step now checks `isDraft` first and says what it actually means.
+The one rerun that still does something is a published release that already has the APK: the upload step lets it through, so a failed AAB step can be retried and reach Play.
 The only route to an APK on the release is a new beta, so it is the next nightly — or a manual `release.yml` dispatch if you do not want to wait.
 
 Worse, a job's implicit `success()` reads the whole ancestor tree rather than its direct `needs`, so a failed Android build also skipped `update_tap` — through a `publish_release` that had succeeded.
@@ -437,7 +443,7 @@ Tauri's own derivation is `major*1e6 + minor*1e3 + patch`, which ignores the pre
 The new numbers start below that `13000`, which mattered only for an in-place update, and there was none while every release had its own key.
 With one key there is, and Android installs over an existing app only when the new `versionCode` is higher.
 `run_number` only grows, so that holds, as long as the workflow keeps its identity: renaming or recreating `release.yml` restarts the counter, and every APK after that is refused as a downgrade until the counter passes the last one shipped.
-Nothing in the app or the frontend reads either field; the consumers are the OEM crash handler, Android's update check, `pm dump`, and a future Play upload.
+Nothing in the app or the frontend reads either field; the consumers are the OEM crash handler, Android's update check, `pm dump`, and Google Play.
 
 ### The signing key
 
@@ -448,14 +454,15 @@ Nothing in the app or the frontend reads either field; the consumers are the OEM
 | `ANDROID_KEYSTORE_BASE64` | secret | the PKCS12 keystore, base64 |
 | `ANDROID_KEYSTORE_PASSWORD` | secret | the keystore password, which is also the key's (PKCS12 keeps one) |
 | `ANDROID_KEY_ALIAS` | secret | the key's alias |
-| `ANDROID_SIGNING_CERT_SHA256` | variable | the certificate's SHA-256, checked against the finished APK |
+| `ANDROID_SIGNING_CERT_SHA256` | variable | the certificate's SHA-256, checked against the finished APK and AAB |
 
-On `main` and `v*` the job fails before the build when any of the four is missing, and fails after signing when the APK's certificate is not the pinned one.
+On `main` and `v*` the job fails before the build when any of the four is missing, and fails after signing when the APK's or the AAB's certificate is not the pinned one.
 Both are deliberate exceptions to "no step gates on a secret" in the workflow header.
 A missing crash DSN costs reports.
 A missing or swapped key ships an APK that cannot update the one installed, and the only way past that is an uninstall that deletes the phone's notes.
 A swapped key is the dangerous one, because it signs a perfectly valid APK: the pin is the only thing that notices.
 Every other ref (a fork, a pull request, a branch dry run) signs with a throwaway debug key and says so in a warning.
+Those runs sign and upload no AAB.
 
 Creating it, once:
 
@@ -476,6 +483,134 @@ The pin is compared without colons and case, so the value can be pasted as `keyt
 **Back the keystore and its password up somewhere that is not GitHub.**
 Secrets cannot be read back, and a lost key means a new one, which is one more uninstall for every Android user.
 The validity is long on purpose: the key can never be replaced without an uninstall, so it has to outlive the app.
+
+### Google Play
+
+`ship_play` downloads the `outl-android-aab` artifact and publishes it through the Play Developer API.
+It authenticates with Workload Identity Federation (WIF): the job trades its GitHub OIDC token for a short-lived Google one, so no service account key is stored anywhere.
+It is skipped on a dry run and while `PLAY_WIF_PROVIDER` is unset, and no other job waits for it.
+
+| Build | Play track | Release status |
+|---|---|---|
+| Nightly or manual beta | `internal` (internal testing) | `PLAY_RELEASE_STATUS` |
+| `v*` GA tag | `PLAY_GA_TRACK`, default `alpha` (closed testing) | `PLAY_RELEASE_STATUS` |
+| `v*` GA tag with `PLAY_GA_TRACK=production` | `production` | always `draft` |
+
+**Promotion to production is always a human click in the Play Console.**
+The release notes are the `feat`, `fix` and `perf` commit subjects since the previous tag, cut to Play's 500 characters.
+
+| Repository variable | Holds | Unset |
+|---|---|---|
+| `PLAY_WIF_PROVIDER` | the WIF provider's full resource name | `ship_play` is skipped |
+| `PLAY_SERVICE_ACCOUNT` | email of the service account the job impersonates | required together with the provider |
+| `PLAY_GA_TRACK` | the track a `v*` tag goes to | `alpha` |
+| `PLAY_RELEASE_STATUS` | `draft` or `completed` | `draft` |
+
+These are **repository** variables, not `release` environment ones: a job's `if` only sees repository-level `vars`.
+
+`PLAY_RELEASE_STATUS` defaults to `draft` because, until the app is published, the API refuses anything else with `Only releases with status draft may be created on draft app`.
+A draft reaches no tester until somebody rolls it out in the Console.
+Set the variable to `completed` once the app has had its first release rolled out by hand and Play no longer lists it as a draft.
+
+**The Play app signing key is our keystore.**
+Android only installs an update over an app signed with the same certificate.
+With one key on both sides, a user can move from the GitHub APK to Play without uninstalling, and uninstalling deletes the notes stored on the phone.
+The same keystore is also the upload key, so a leaked CI secret exposes the app signing key itself, not a replaceable upload key.
+
+**`versionCode` must keep climbing.**
+Play refuses a `versionCode` it has already seen, and one lower than what a track already serves.
+It is `github.run_number` (above), so renaming or recreating `release.yml` breaks Play uploads too.
+Re-running `ship_play` for a bundle Play already holds skips the upload and finishes the track update.
+
+**A commit never cancels a review.**
+`edits.commit` defaults to cancelling whatever Google is reviewing and resubmitting it, and with a beta on every push a stable release could restart its review every day.
+The script commits with `changesInReviewBehavior=ERROR_IF_IN_REVIEW` instead.
+While a review is in progress a beta is not committed (a warning, the job stays green, the next push carries it) and a GA tag fails, to be re-run once the review is decided.
+
+### Setting up Google Play
+
+Done once, in this order.
+The variables come last on purpose: `ship_play` stays off until everything before them exists.
+
+**1. Create the Google Cloud side.**
+No project role is granted to the service account.
+The pool and provider names (`github`, `outl`) are free choices.
+
+```sh
+PROJECT_ID=...   # your Google Cloud project
+PROJECT_NUMBER=$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')
+
+gcloud services enable androidpublisher.googleapis.com iam.googleapis.com \
+  iamcredentials.googleapis.com sts.googleapis.com cloudresourcemanager.googleapis.com \
+  --project="$PROJECT_ID"
+
+gcloud iam service-accounts create outl-play-publisher --project="$PROJECT_ID" \
+  --display-name="outl Play publisher"
+
+gcloud iam workload-identity-pools create github --project="$PROJECT_ID" \
+  --location=global --display-name="GitHub Actions"
+
+gcloud iam workload-identity-pools providers create-oidc outl \
+  --project="$PROJECT_ID" --location=global --workload-identity-pool=github \
+  --issuer-uri="https://token.actions.githubusercontent.com" \
+  --attribute-mapping="google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.environment=assertion.environment" \
+  --attribute-condition="assertion.repository == 'outlmd/outl' && assertion.environment == 'release'"
+
+gcloud iam service-accounts add-iam-policy-binding \
+  "outl-play-publisher@${PROJECT_ID}.iam.gserviceaccount.com" --project="$PROJECT_ID" \
+  --role=roles/iam.workloadIdentityUser \
+  --member="principal://iam.googleapis.com/projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/github/subject/repo:outlmd@291934374/outl@1248334245:environment:release"
+```
+
+The subject carries the owner and repository ids because this repository uses GitHub's immutable OIDC subjects.
+The plain `repo:outlmd/outl:environment:release` form does not match, and the job fails at impersonation.
+Check the current prefix with `gh api repos/outlmd/outl/actions/oidc/customization/sub`.
+
+**2. Create the app in the Play Console and invite the service account.**
+The package name is `app.outl.mobile_app`, with an underscore.
+Under *Users and permissions*, invite `outl-play-publisher@PROJECT_ID.iam.gserviceaccount.com` with app-level access to that app only: *View app information (read-only)* and *Release apps to testing tracks*.
+Grant **no production permission**.
+Setting `PLAY_GA_TRACK=production` later would need it, which is a decision to take then.
+
+**3. Get the first AAB from a dry run on `main`.**
+It has to be `main`, because any other branch signs with a throwaway key and produces no AAB.
+
+```sh
+gh workflow run release.yml --ref main -f dry_run=true
+gh run download RUN_ID -n outl-android-aab   # once build_android is green
+```
+
+**4. Replace the app signing key with ours, before any release is rolled out.**
+Otherwise Google generates its own key, and a Play install cannot update the GitHub APK or the other way round.
+Start the first internal testing release, open *App signing*, choose *Change app signing key*, then the option to export and upload a key from a Java keystore.
+Download `pepk.jar` and the encryption public key from that dialog, and run **the command the dialog shows** against `outl-android.p12` (alias `outl`).
+It has this shape:
+
+```sh
+java -jar pepk.jar --keystore=outl-android.p12 --alias=outl --output=pepk-out.zip \
+  --include-cert --rsa-aes-encryption --encryption-key-path=encryption_public_key.pem
+```
+
+Upload the zip, then check that the **app signing** certificate SHA-256 the Console shows equals `ANDROID_SIGNING_CERT_SHA256`.
+Do not continue if it does not.
+
+**5. Upload that AAB by hand to internal testing.**
+Attach `outl-android.aab` (and `mapping.txt`) to the release from step 4 and roll it out.
+Fill in [Data Safety](#play-console-data-safety) when the Console asks.
+
+**6. Turn `ship_play` on.**
+
+```sh
+gcloud iam workload-identity-pools providers describe outl --project="$PROJECT_ID" \
+  --location=global --workload-identity-pool=github --format='value(name)'
+gh variable set PLAY_WIF_PROVIDER --body 'projects/PROJECT_NUMBER/locations/global/workloadIdentityPools/github/providers/outl'
+gh variable set PLAY_SERVICE_ACCOUNT --body 'outl-play-publisher@PROJECT_ID.iam.gserviceaccount.com'
+```
+
+The next release run ships.
+If the API rejects the track name `internal` on that first run, note that Google's current tracks page also calls the internal testing track `qa`.
+
+The Android TV (`leanback`) feature and launcher category were removed from the manifest, because outl is not a TV app and should not be offered as one.
 
 ### Reading a crash from an old build
 
@@ -530,6 +665,8 @@ Two alignments have to hold, and they come from different steps:
 Neither says anything when it stops working — the build is green, the APK installs, the signature verifies, and the app dies on the device.
 So `build_android` runs [`android-apk-page-alignment.py`](../crates/outl-mobile/scripts/android-apk-page-alignment.py) over the signed APK and fails the job.
 Checking the finished artifact covers both steps at once, plus any library arriving through a dependency we do not build.
+It runs over the signed AAB too, checking the ELF alignment only: Play builds the APKs from the bundle, so the zip offsets are not ours to set.
+The strip check above reads the AAB as well.
 
 To check an APK by hand:
 
