@@ -120,7 +120,7 @@ jobs:
       - name: Install toolchain
         run: rustup show
       - name: Install cargo-deny
-        uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
         with:
           tool: cargo-deny@0.20.2
       - name: cargo deny check advisories
