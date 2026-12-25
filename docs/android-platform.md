@@ -378,7 +378,9 @@ Failures are logged and swallowed, matching `attach_mdns`: a device with no `Wif
 ## Release
 
 `release.yml`'s `build_android` job builds an optimized (release) arm64 APK on every release and attaches it to the GitHub Release.
-It is **debug-signed** — the build is a release build, only the signature is a throwaway key; a real upload keystore and a Play track are tracked in [issue #171](https://github.com/outlmd/outl/issues/171).
+It is signed with **one key for every release**, so a new APK installs over the old one.
+Until 0.15.0 each release was signed with a throwaway debug key, and every update cost the user an uninstall, which wipes the phone's local copy.
+There is still no Play track.
 The job is best-effort: `publish_release` waits for it but does not require its success, so a broken Android build never blocks the desktop/CLI release.
 
 **What best-effort costs, which took three releases to notice.**
@@ -432,10 +434,50 @@ The Rust side was already honest: `outl-telemetry` builds the Sentry release fro
 
 `versionCode` is `github.run_number`, the same counter that names `beta.N`, so beta.261 ships `versionCode=261` and the two cannot disagree.
 Tauri's own derivation is `major*1e6 + minor*1e3 + patch`, which ignores the prerelease and gave every 0.13.0 beta `13000`.
-The new numbers start below that `13000`, which matters only for an in-place update, and there is no such thing here.
-Each release is signed with a throwaway debug key, so installing over an older APK already fails with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`.
-The move to a real upload key ([#171](https://github.com/outlmd/outl/issues/171)) is one more signature change and one more uninstall.
-Nothing in the app or the frontend reads either field; the consumers are the OEM crash handler, `pm dump`, and a future Play upload.
+The new numbers start below that `13000`, which mattered only for an in-place update, and there was none while every release had its own key.
+With one key there is, and Android installs over an existing app only when the new `versionCode` is higher.
+`run_number` only grows, so that holds, as long as the workflow keeps its identity: renaming or recreating `release.yml` restarts the counter, and every APK after that is refused as a downgrade until the counter passes the last one shipped.
+Nothing in the app or the frontend reads either field; the consumers are the OEM crash handler, Android's update check, `pm dump`, and a future Play upload.
+
+### The signing key
+
+`build_android` reads it from the `release` environment, so only `main` and `v*` tags can reach it.
+
+| Name | Kind | Holds |
+|---|---|---|
+| `ANDROID_KEYSTORE_BASE64` | secret | the PKCS12 keystore, base64 |
+| `ANDROID_KEYSTORE_PASSWORD` | secret | the keystore password, which is also the key's (PKCS12 keeps one) |
+| `ANDROID_KEY_ALIAS` | secret | the key's alias |
+| `ANDROID_SIGNING_CERT_SHA256` | variable | the certificate's SHA-256, checked against the finished APK |
+
+On `main` and `v*` the job fails before the build when any of the four is missing, and fails after signing when the APK's certificate is not the pinned one.
+Both are deliberate exceptions to "no step gates on a secret" in the workflow header.
+A missing crash DSN costs reports.
+A missing or swapped key ships an APK that cannot update the one installed, and the only way past that is an uninstall that deletes the phone's notes.
+A swapped key is the dangerous one, because it signs a perfectly valid APK: the pin is the only thing that notices.
+Every other ref (a fork, a pull request, a branch dry run) signs with a throwaway debug key and says so in a warning.
+
+Creating it, once:
+
+```sh
+keytool -genkeypair -v -storetype PKCS12 \
+  -keystore outl-android.p12 -alias outl \
+  -keyalg RSA -keysize 4096 -validity 36500 \
+  -dname "CN=outl, O=outl, C=BR"
+base64 -i outl-android.p12 | gh secret set ANDROID_KEYSTORE_BASE64 --env release
+gh secret set ANDROID_KEYSTORE_PASSWORD --env release   # prompts for it
+gh secret set ANDROID_KEY_ALIAS --env release --body outl
+keytool -list -v -keystore outl-android.p12 -alias outl  # copy the SHA256: line
+gh variable set ANDROID_SIGNING_CERT_SHA256 --body '<the SHA256 value>'
+```
+
+The pin is compared without colons and case, so the value can be pasted as `keytool` prints it.
+
+**Back the keystore and its password up somewhere that is not GitHub.**
+Secrets cannot be read back, and a lost key means a new one, which is one more uninstall for every Android user.
+The validity is long on purpose: the key can never be replaced without an uninstall, so it has to outlive the app.
+
+### Reading a crash from an old build
 
 For an APK older than beta.261 `versionName` only says `0.13.0`, and the fallback is the tombstone's `pc`.
 Match it against `llvm-nm --dynamic lib/arm64-v8a/liboutl_mobile_lib.so` from each candidate APK: `pc` is the address inside the library, and the frame's `+N` gives the symbol's own address.

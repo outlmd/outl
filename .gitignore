@@ -88,6 +88,13 @@ docs/app-store-*
 .clj-kondo/
 .envrc
 
+# Signing keys kept by a maintainer next to the checkout (the Android
+# release keystore: docs/android-platform.md → The signing key).
+.secrets/
+*.p12
+*.jks
+*.keystore
+
 # Written by .claude/skills/run-desktop/battery: the last state the
 # layout battery passed against. Local, never shared.
 .claude/.ux-battery-stamp

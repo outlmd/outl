@@ -116,6 +116,31 @@ name: Release
 # before the secrets exist all produce a working binary that reports
 # nothing. No step gates on a secret being present, and none may start
 # to — an `if` that fails on an empty DSN is what would break them.
+#
+# ------------------------------------------------------------------
+# Android signing (the `release` environment).
+#
+#   ANDROID_KEYSTORE_BASE64   secret. The PKCS12 keystore, base64. One key
+#                             for every release, so an APK installs over
+#                             the previous one instead of asking for an
+#                             uninstall.
+#   ANDROID_KEYSTORE_PASSWORD secret. Store and key password (PKCS12 keeps
+#                             one password for both).
+#   ANDROID_KEY_ALIAS         secret. The key's alias inside the keystore.
+#   ANDROID_SIGNING_CERT_SHA256  variable, not a secret. The signing
+#                             certificate's SHA-256, as `apksigner verify
+#                             --print-certs` prints it. Checked against
+#                             the finished APK.
+#
+# These are the one exception to the rule above, and only on `main` and
+# `v*` tags: there, `build_android` fails when any of the four is missing.
+# A crash DSN that is missing costs reports; a signing key that is missing
+# or different costs every Android user an uninstall, which wipes the
+# phone's local copy. The pin is there for the second case: a rotated
+# secret signs a perfectly valid APK, and nothing else would notice that
+# it no longer updates in place. Any other ref (a fork, a branch dry run)
+# signs with a throwaway debug key and warns. How to create the key:
+# `docs/android-platform.md` → Release.
 # ------------------------------------------------------------------
 
 on:
@@ -1645,10 +1670,9 @@ jobs:
     runs-on: blacksmith-8vcpu-ubuntu-2404
     # See the secrets block at the top: the token is in this environment.
     environment: ${{ (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && 'release' || '' }}
-    # Optimized (release-build) APK, debug-signed, attached to the GitHub
-    # Release (no Google Play). Like iOS, the build is RELEASE (optimized);
-    # only the *signature* is a throwaway debug key — a real upload
-    # keystore + Play track are tracked in issue #171. Mirrors the iOS
+    # Optimized (release-build) APK, signed with the project's one Android
+    # key (see "Android signing" in the header) and attached to the GitHub
+    # Release (no Google Play). Mirrors the iOS
     # `mobile.yml` shape — Rust + Android target + NDK + Bun frontend +
     # `cargo tauri android build`, version injected via `--config` (Tauri's
     # mobile path does NOT fall back to Cargo.toml — see
@@ -1784,19 +1808,48 @@ jobs:
       - name: Install frontend dependencies
         run: bun install --frozen-lockfile
 
-      - name: Generate debug keystore
+      - name: Load the signing key
+        id: signing_key
         shell: bash
-        # No release keystore/secret yet (issue #171). We sign the
-        # optimized RELEASE APK with a throwaway Android debug key so it
-        # installs via sideload (Play rejects a debug key — fine, GitHub
-        # Release only). Same params as the SDK's stock
-        # `~/.android/debug.keystore`.
+        # Before the build, so a missing key fails in seconds rather than
+        # after twenty minutes of Rust. On `main` and `v*` the key and its
+        # pin are required (header → "Android signing"); anywhere else a
+        # throwaway debug key stands in, with the SDK's stock
+        # `~/.android/debug.keystore` parameters, so a fork or a branch dry
+        # run still produces an APK that installs.
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          CERT_PIN: ${{ vars.ANDROID_SIGNING_CERT_SHA256 }}
         run: |
+          set -euo pipefail
+          KS="${RUNNER_TEMP}/signing.keystore"
+          missing=()
+          [[ -n "${KEYSTORE_B64}" ]] || missing+=(ANDROID_KEYSTORE_BASE64)
+          [[ -n "${KEYSTORE_PASSWORD}" ]] || missing+=(ANDROID_KEYSTORE_PASSWORD)
+          [[ -n "${KEY_ALIAS}" ]] || missing+=(ANDROID_KEY_ALIAS)
+          [[ -n "${CERT_PIN}" ]] || missing+=(ANDROID_SIGNING_CERT_SHA256)
+          if [[ ${#missing[@]} -eq 0 ]]; then
+            printf '%s' "${KEYSTORE_B64}" | base64 --decode > "${KS}"
+            echo "mode=release" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+          note="Android signing not configured (missing: ${missing[*]})"
+          if [[ "${GITHUB_REF}" == refs/heads/main || "${GITHUB_REF}" == refs/tags/v* ]]; then
+            # A throwaway key here would publish an APK that cannot update
+            # the one users already have, and nothing would say so.
+            echo "::error::${note}. A release APK signed with any other key forces every Android user to uninstall."
+            exit 1
+          fi
+          echo "::warning::${note}; signing with a throwaway debug key, which will not update an installed release build."
           keytool -genkeypair -v \
-            -keystore "${RUNNER_TEMP}/debug.keystore" \
+            -keystore "${KS}" \
+            -storetype PKCS12 \
             -storepass android -keypass android \
             -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
             -dname "CN=Android Debug,O=Android,C=US"
+          echo "mode=throwaway" >> "${GITHUB_OUTPUT}"
 
       - name: Build release APK (arm64)
         working-directory: crates/outl-mobile
@@ -1810,10 +1863,11 @@ jobs:
         # crash report (issue #401) named a range of builds instead of one.
         # versionCode is `github.run_number`, the same counter that names
         # `beta.N`; Tauri's own derivation ignores the prerelease and gave
-        # all of them 13000. Starting below that 13000 is harmless because
-        # an update here already needs an uninstall (throwaway debug key
-        # per release, issue #171). Full reasoning:
-        # `docs/android-platform.md` → Release.
+        # all of them 13000. With one signing key, Android updates in place
+        # only to a higher versionCode, so the counter must never go back:
+        # renaming or recreating this workflow resets `run_number` and
+        # every following APK would be refused as a downgrade. Full
+        # reasoning: `docs/android-platform.md` → Release.
         #
         # No `RUSTFLAGS` here, deliberately. `.cargo/config.toml` carries the
         # `max-page-size=16384` link flag for the Android targets, an exported
@@ -1892,7 +1946,14 @@ jobs:
       - name: Sign + stage APK
         shell: bash
         # A release build with no signing config emits an *unsigned* APK;
-        # zipalign then debug-sign it with apksigner so it installs.
+        # zipalign it, then sign it with the key the "Load the signing key"
+        # step chose. The passwords reach apksigner through `env:`, so they
+        # never appear on a command line.
+        env:
+          MODE: ${{ steps.signing_key.outputs.mode }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          CERT_PIN: ${{ vars.ANDROID_SIGNING_CERT_SHA256 }}
         run: |
           set -euo pipefail
           SRC=$(find crates/outl-mobile/src-tauri/gen/android/app/build/outputs/apk \
@@ -1909,13 +1970,39 @@ jobs:
           # already run. Needs build-tools 35+, which is
           # what the newest-installed pick above resolves to.
           "${BT}/zipalign" -f -P 16 4 "${SRC}" "${RUNNER_TEMP}/aligned.apk"
+          if [[ "${MODE}" == release ]]; then
+            KEY_ARGS=(--ks-pass env:ANDROID_KEYSTORE_PASSWORD
+                      --key-pass env:ANDROID_KEYSTORE_PASSWORD
+                      --ks-key-alias "${KEY_ALIAS}")
+          else
+            KEY_ARGS=(--ks-pass pass:android --key-pass pass:android
+                      --ks-key-alias androiddebugkey)
+          fi
           "${BT}/apksigner" sign \
-            --ks "${RUNNER_TEMP}/debug.keystore" \
-            --ks-pass pass:android --key-pass pass:android \
-            --ks-key-alias androiddebugkey \
+            --ks "${RUNNER_TEMP}/signing.keystore" \
+            "${KEY_ARGS[@]}" \
             --out outl-android-arm64.apk \
             "${RUNNER_TEMP}/aligned.apk"
           "${BT}/apksigner" verify outl-android-arm64.apk
+          if [[ "${MODE}" == release ]]; then
+            # Compared as lowercase hex with no colons, so the variable can
+            # be pasted from either `apksigner` or `keytool -list -v`. The
+            # line prefix is not matched: it depends on the build-tools
+            # version (`Signer #1 certificate ...` on older ones,
+            # `V3.0 Signer: certificate ...` on 37), and a pattern that
+            # misses reads as a wrong key. Every scheme block has to name
+            # the one pinned certificate.
+            norm() { tr -d ': ' | tr '[:upper:]' '[:lower:]'; }
+            got=$("${BT}/apksigner" verify --print-certs outl-android-arm64.apk \
+                    | sed -n 's/.*certificate SHA-256 digest: //p' \
+                    | while read -r d; do printf '%s' "${d}" | norm; echo; done \
+                    | sort -u)
+            want=$(printf '%s' "${CERT_PIN}" | norm)
+            if [[ -z "${got}" || "${got}" != "${want}" ]]; then
+              echo "::error::the APK is signed by certificate '${got}', and ANDROID_SIGNING_CERT_SHA256 pins '${want}'. Installed copies would refuse it as an update."
+              exit 1
+            fi
+          fi
           shasum -a 256 outl-android-arm64.apk > outl-android-arm64.apk.sha256
 
       - name: Check the APK loads where pages are 16 KB
