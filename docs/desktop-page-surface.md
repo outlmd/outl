@@ -214,8 +214,9 @@ The chord has no chip to click, so `AddProperty` writes `appState.addPropertyBlo
 The editor calls `onAddOpenChange(false)` on close, which is what lets a second press re-open it on the same block.
 The page-property band is hidden while zoomed — the header is a *block* then, and page metadata under a block title reads as the block's.
 
-The page header mounts `components/PagePropertyBand.tsx` instead of a bare `PropertyEditor`: one summary line when collapsed, and `<PropertyEditor layout="stacked" renderChip={…} />` when expanded.
+`components/PageProperties.tsx` mounts `components/PagePropertyBand.tsx` instead of a bare `PropertyEditor`: one summary line when collapsed, and `<PropertyEditor layout="stacked" renderChip={…} />` when expanded.
 Two props on the editor make that possible without a second editor: `layout` (`"row"` or `"stacked"`) and `renderChip(chip, { edit, remove })`, which replaces how a property *reads* while edit and delete still go through the editor's own draft and `write`, so the commit contract above is the same for both.
+A stream day's `PageHeader` mounts it below the pinned heading, and a single page mounts it inside `OutlineView`'s scroller.
 `components/PagePropertyRow.tsx` is the stacked row, and `lib/page-property-band.ts` owns the pure part: what the summary says (`pagePropertySummary`, starting from `propertyChips`, so which keys are visible is still `@outl/shared`'s decision), the display hints, and the preference.
 `isTruthyValue` is a declared mirror of `outl_md::index::is_truthy`.
 `splitTags` separates on a comma or whitespace like `outl_actions::merge_pages`'s tag reader, because outl's importers write `tags:: #a #b`, but never inside `[[…]]`.

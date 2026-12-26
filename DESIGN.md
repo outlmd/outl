@@ -682,7 +682,7 @@ Block text is not chrome: it takes `DesktopSettings.font_size`, and the files th
 
 The `typography` tokens in the front matter follow the same split.
 `body` is the mobile page default (17px, 1.4, `crates/outl-mobile/src/styles.css:321-322`), and it keeps that name because other tokens reference `{typography.body.fontFamily}`.
-The `desktop-chrome`, `desktop-chrome-secondary` and `desktop-chrome-tertiary` tokens are the three chrome sizes (13, 11 and 10px, `crates/outl-desktop/src/styles.css:98-100`), `desktop-page-title` is `PageHeader.tsx:139` (24px, 600, 1.2, -0.011em) and `palette-input` is `Picker.tsx:234` (15px).
+The `desktop-chrome`, `desktop-chrome-secondary` and `desktop-chrome-tertiary` tokens are the three chrome sizes (13, 11 and 10px, `crates/outl-desktop/src/styles.css:98-100`), `desktop-page-title` is `PageHeader.tsx:168` (24px, 600, 1.2, -0.011em) and `palette-input` is `Picker.tsx:234` (15px).
 `mobile-page-title` is `JournalHeader.tsx` (`text-body`, 17px, semibold), `mobile-title2` is the sheet titles (22px, `TasksSheet.tsx:64`) and `mobile-title1` is the Devices title (28px, `devices/TitleRow.tsx:17`); `text-large-title` (34px) is the Settings page title (`SettingsSheet.tsx:281`), the one place the scale tops out; mobile sizes multiply by `--outl-type-scale`, so the front matter shows the scale at 1.
 `block-inline` carries a line height only, `--outl-block-leading: 1.5` (`@outl/shared/polish/styles.css:18`), because no code sets a desktop block font size.
 
@@ -1161,7 +1161,7 @@ box there.
 ### Desktop (`crates/outl-desktop/src/components/`)
 
 Three-pane chrome, mouse + keyboard. `AppShell` (the grid), `Sidebar` (page list + month calendar),
-`OutlineView` (the outline itself) under `PageHeader` (eyebrow, zoom path, the `<h1>` title via `PageTitle`, the attach, history and graph buttons, and the page property band), `BlockRow` / `BlockBody` / `BlockEditor`
+`OutlineView` (the outline itself) under `PageHeader` (eyebrow, zoom path, the `<h1>` title via `PageTitle`, the attach, history and graph buttons), `PageProperties` (the page property band, which scrolls with the outline), `BlockRow` / `BlockBody` / `BlockEditor`
 (gutter, fold chevron, indent guides, autocomplete via `SuggestPopups`, property editor, code fences via
 `CodeFenceView`), `PageSections` (namespace rows), `InlineBacklinks` under `BacklinksHeader` (the section's fold header, count, `BacklinkFilterChips`, the filter button with its `BacklinkFilterPopover`, and the order toggle), `PropertyEditor`, `BatchToolbar`,
 `FindBar` (find in page: the `BatchToolbar` shell at the same spot, the two never on screen together; both are `FloatingBar`, so the shell is written once).
@@ -1256,7 +1256,7 @@ Terminal: the sidebar column, 24 columns wide and toggled with `\` (`view/sideba
 
 **Chips and badges.**
 - Reference and tag chips are the `pill` variant of `MarkdownInline` (`rounded-md`, accent at 12%, 15px, weight 500), used for compact read-only contexts and not for block text.
-- Property chips: `rounded bg-(--color-outl-fg)/8 px-1.5 py-0.5 text-xs opacity-70 hover:opacity-100` on a block (`BlockBody.tsx:179`), with `text-chrome-secondary` in the page header (`PageHeader.tsx:234`).
+- Property chips: `rounded bg-(--color-outl-fg)/8 px-1.5 py-0.5 text-xs opacity-70 hover:opacity-100` on a block (`BlockBody.tsx:179`), with `text-chrome-secondary` in the page property band (`PageProperties.tsx:38`).
 - Filter chips: `rounded-full px-2.5 py-0.5`, owned by `filterChipClass` in `@outl/shared/backlink-filter` (the desktop re-exports it from `lib/chrome-classes.ts`) and used by the graph panel and the backlinks filter, on both clients.
   `on` is solid `--color-outl-accent` with `--color-outl-accent-fg` (the desktop-only `bg-selected` alias resolves to the same tokens, but the phone does not declare it), and `off` is `opacity-70` rising to full on hover.
   The backlinks filter's include chip is `on`.
@@ -1308,7 +1308,7 @@ Alpha washes are here because the front matter cannot write them.
 | | disabled | `disabled:opacity-50` (the plugin button) | `ChromeToggleBar.tsx:175` |
 | Inline link (`inline`) | hover | underline appears on hover only; `[[ref]]`, `#tag` and `[text](url)` share it | `MarkdownInline.tsx:312,446,479` |
 | Chip (`pill`) | pressed | `active:opacity-60` | `MarkdownInline.tsx:432,465` |
-| Property chip | hover | `opacity-70`, then `hover:opacity-100` | `BlockBody.tsx:179`, `PageHeader.tsx:234` |
+| Property chip | hover | `opacity-70`, then `hover:opacity-100` | `BlockBody.tsx:179`, `PageProperties.tsx:38` |
 | Mobile `.outl-press` | pressed | `scale(0.96)` and `opacity: 0.7`; under reduced motion only the opacity remains. Used by `BottomBar` alone | `crates/outl-mobile/src/styles.css:147-173` |
 | Mobile rows and text buttons | pressed | no `hover:` anywhere; `active:opacity-50` to `-70`, `active:bg-(--color-outl-border)/20` to `/40` | `settings/ios-list.tsx:26`, `Calendar.tsx:176`, `JournalChrome.tsx:137` |
 | Bottom bar tab | current | `aria-current="page"` with accent text, others `fg_dim` | `BottomBar.tsx:44-50` |

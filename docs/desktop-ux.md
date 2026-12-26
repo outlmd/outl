@@ -290,7 +290,8 @@ The sequence is `openBacklinkContext` in `lib/backlink-jump.ts`, and the unfold 
   Fetched on each open and never cached: the backend answer is a map scan, and a cached list is wrong the first time the user adds a key.
   Navigation goes through `handlePopupNav`, the same contract the `[[` and `/` popups use.
 
-**Page properties** sit under the page title as a band (`components/PagePropertyBand.tsx`, mounted by `PageHeader.tsx`), fed by `appState.pageProperties` ← `PageView.page_properties` and written through `set_page_property`.
+**Page properties** sit under the page title as a band (`components/PagePropertyBand.tsx`, wired to the store by `PageProperties.tsx`), fed by `appState.pageProperties` ← `PageView.page_properties` and written through `set_page_property`.
+The band is part of the page body, so it scrolls with the outline.
 
 - **Collapsed (the default)** it is one quiet line: the values first, the key in the tooltip, at most three of them, then `+N more`.
   A blog page with `date`, `url`, eight tags and three other keys reads `2026-11-28 · https://outl.app/blog/… · 8 tags · +3 more`.
@@ -389,7 +390,8 @@ The property band and "+ prop" are not pinned, so the pinned part stays two line
 - Keyboard motion and `scrollIntoView` stop below the pinned heading: every row carries `scroll-margin-top` of the measured heading height plus 1rem (`--outl-stream-pin`).
   `ensureFocusedVisible` and the drag-select edge band treat a row under the heading as hidden, and the heading doubles as the window drag strip on macOS.
 - Jumping to a day (`[` / `]`, back / forward) puts that day's heading at the very top, not under the previous day's.
-- Only the stream pins. A single page (a non-journal page, a zoom, or the stream turned off) keeps the header above the scroller.
+- Only the stream pins. A single page (a non-journal page, a zoom, or the stream turned off) keeps the eyebrow and title above the scroller.
+  Its property band is inside the scroller, and opening another page starts at the top.
 
 ## Find in page
 

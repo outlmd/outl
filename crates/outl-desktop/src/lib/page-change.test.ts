@@ -3,7 +3,11 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { BlockNode, PageMeta } from "@outl/shared/api/types";
 
-import { installPageChangeEffect, resetForNavigation } from "./page-change";
+import {
+  installPageChangeEffect,
+  installScrollResetEffect,
+  resetForNavigation,
+} from "./page-change";
 import { appState, setAppState, setOutline } from "./store";
 
 function block(id: string, children: BlockNode[] = []): BlockNode {
@@ -138,5 +142,41 @@ describe("resetForNavigation", () => {
     expect(appState.focusBlockId).toBeNull();
     expect(appState.selectedBacklinkBlockId).toBeNull();
     expect(appState.editingBacklink).toBeNull();
+  });
+});
+
+describe("installScrollResetEffect", () => {
+  let dispose: () => void = () => {};
+  afterEach(() => {
+    dispose();
+    setAppState({ page: null } as never);
+  });
+
+  function mount(enabled: boolean) {
+    setAppState("page", page("p1"));
+    const el = document.createElement("div");
+    createRoot((d) => {
+      dispose = d;
+      installScrollResetEffect(
+        () => el,
+        () => enabled,
+      );
+    });
+    el.scrollTop = 120;
+    return el;
+  }
+
+  it("returns to the top on another page, not on a commit of the same one", () => {
+    const el = mount(true);
+    setAppState("page", page("p1"));
+    expect(el.scrollTop).toBe(120);
+    setAppState("page", page("p2"));
+    expect(el.scrollTop).toBe(0);
+  });
+
+  it("leaves the position alone when disabled", () => {
+    const el = mount(false);
+    setAppState("page", page("p2"));
+    expect(el.scrollTop).toBe(120);
   });
 });

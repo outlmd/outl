@@ -426,6 +426,7 @@ LaunchServices only registers `outl://` and reads `CFBundleDocumentTypes` from t
 ### Journal stream rules
 
 - **A stream day is a page.** In stream mode `OutlineView` does not mount the pinned `PageHeader`; each day renders its own inline (`StreamDay` takes it as a render prop). The focused day gets the actionable one, the rest `readOnly`, `placement` `first` / `next`. There is no "Back to <day>" on the desktop.
+- **The property band scrolls with its page.** A single page mounts `<PageProperties />` inside the scroller, never in the pinned header, where an expanded form covers the outline. The arrows' handler sits on `<main>` there, the only ancestor holding every stop (#774).
 - **The day heading is pinned.** The eyebrow + title of `PageHeader` (`placement` `first` / `next`) is the `.outl-stream-pin` unit; the header and the `data-stream-day` wrapper are `display: contents` so the unit sits directly in the day's `<section>` and sticks inside it. Nothing may scroll to the wrapper (no box) or to the pinned unit (a no-op while stuck): `scrollToFocusedDay` and `ensureFocusedVisible` target `[data-stream-section]`. Keep the property band outside the unit, and keep the section's top padding (`pt-5` / `pt-1`) plus the unit's `pt-11` equal to the old `pt-16` / `pt-12`, or the layout battery sees every row shift.
 - **Keys cross days.** In Normal mode `j` / `k` and the arrows past a day's last or first row (backlinks included) call `stepInStream` with a landing, never `openJournalFor`, and add no history entry.
 
