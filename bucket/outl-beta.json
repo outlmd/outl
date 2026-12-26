@@ -14,18 +14,18 @@
     "these blocks against the release build matrix and fails on a `$version`",
     "that got back in."
   ],
-  "version": "0.15.0-beta.357",
+  "version": "0.15.0-beta.359",
   "description": "Local-first outliner with CRDT sync: TUI, CLI and MCP server (beta channel, rebuilt on every push to main)",
   "homepage": "https://outl.app",
   "license": "MIT",
   "architecture": {
     "64bit": {
-      "url": "https://github.com/outlmd/outl/releases/download/v0.15.0-beta.357/outl-windows-x64.zip",
-      "hash": "b706f078b1d77724972bb88664b47a144d3077a2cb8cf33901e21fca4c46c5a8"
+      "url": "https://github.com/outlmd/outl/releases/download/v0.15.0-beta.359/outl-windows-x64.zip",
+      "hash": "9ac47bf067d43b70e12e7d29f3a3a378f27397af14f56e25c80a9f759b4e6173"
     },
     "arm64": {
-      "url": "https://github.com/outlmd/outl/releases/download/v0.15.0-beta.357/outl-windows-arm64.zip",
-      "hash": "9ce5bed232676c66bf4eabcda2ef91aa884ce3034796f6fedb1699144816e5c8"
+      "url": "https://github.com/outlmd/outl/releases/download/v0.15.0-beta.359/outl-windows-arm64.zip",
+      "hash": "2ee381faa31716bc5ae9a9b4bcad9fe1295e8ffd779dae91e4c38188c1b120d6"
     }
   },
   "bin": "outl.exe",
