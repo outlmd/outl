@@ -86,7 +86,8 @@ crates/outl-desktop/
 │   │                         #     CodeFenceView / SuggestPopups, BacklinksPanel, Picker,
 │   │                         #   SettingsModal, ChromeToggleBar, SyncIndicator,
 │   │                         #   PropertyEditor (key:: value chips + create/delete),
-│   │                         #   PagePropertyBand / PagePropertyRow (page header:
+│   │                         #   PageProperties (band wiring) →
+│   │                         #   PagePropertyBand / PagePropertyRow (page properties:
 │   │                         #     summary line, stacked form),
 │   │                         #   Onboarding, WorkspacePicker,
 │   │                         #   GraphPanel (graph view shell: header, side list,

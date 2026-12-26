@@ -62,12 +62,14 @@ import {
   clearEditingIfStill,
 } from "../lib/view-guard";
 import { openBlockRefSource } from "../lib/backlink-jump";
-import { installPageChangeEffect } from "../lib/page-change";
+import { installPageChangeEffect, installScrollResetEffect } from "../lib/page-change";
+import { pageHeaderKeydown } from "../lib/keyboard-reach";
 import { createCaretNavOps } from "./outline-caret-nav";
 import { createCommitOps } from "./outline-commit";
 import { createPasteOps } from "./outline-paste";
 import { createStructureOps } from "./outline-structure";
 import { PageHeader } from "./PageHeader";
+import { PageProperties } from "./PageProperties";
 import { PluginPageView } from "./PluginPageView";
 import { LiveDayBody } from "./LiveDayBody";
 import { JournalStream } from "./JournalStream";
@@ -536,6 +538,8 @@ export function OutlineView() {
     () => streamEnabled() && appState.page?.kind === "journal" && focus() === null,
   );
 
+  installScrollResetEffect(() => scrollerRef, () => !streamActive());
+
   return (
     // `min-w-0 min-h-0` is what makes the inner `overflow-y-auto`
     // actually constrain to the viewport. Two defaults bite here:
@@ -553,14 +557,23 @@ export function OutlineView() {
     //
     // Classic Tailwind/flexbox/grid pitfall on both axes; the two
     // unlocks pair.
-    <main ref={mainRef} class="flex h-full min-h-0 min-w-0 flex-col outline-none" data-outl-region="outline" tabIndex={-1}>
+    <main ref={mainRef} class="flex h-full min-h-0 min-w-0 flex-col outline-none" data-outl-region="outline" tabIndex={-1}
+      onKeyDown={(e) => { if (!streamActive()) pageHeaderKeydown(e); }}>
       {/* In the stream every day carries its own header and it scrolls with
           the day; the pinned one is for a single page. */}
       <Show when={!streamActive()}>{pageHeader({ readOnly: false, placement: "pinned" })}</Show>
 
-      <div ref={scrollerRef} class={`outl-cursor-room min-w-0 flex-1 overflow-y-auto px-12 pb-6 ${streamActive() ? "" : "pt-1"}`} data-outl-scroller
+      <div ref={scrollerRef} class="outl-cursor-room min-w-0 flex-1 overflow-y-auto px-12 pb-6" data-outl-scroller
         onPointerDown={(e) => dragSelect.onPointerDown(e)} onMouseDown={(e) => dragSelect.onMouseDown(e)}>
         <div class="outl-reading mx-auto w-full max-w-3xl">
+          {/* A single page's properties scroll with its body. */}
+          <Show when={!streamActive()}>
+            <PageProperties
+              focus={focus}
+              onRefClick={(t) => void handleRefClick(t)}
+              onSetPageProperty={(k, v) => void setPagePropertyOnCurrent(k, v)}
+            />
+          </Show>
           {/* The one place that picks the body: the journal stream, or the
               single live day (zoomed, not a journal, or the stream turned off). */}
           <Show

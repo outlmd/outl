@@ -105,3 +105,28 @@ export function installPageChangeEffect(): void {
     }),
   );
 }
+
+/**
+ * Scroll a single page back to the top when the page id changes.
+ *
+ * The scroller outlives navigation and the property band scrolls inside
+ * it, so without this the next page could open with its band already out
+ * of view. Synchronous on purpose: a jump to a block reveals it from a
+ * microtask and still wins. The journal stream (`enabled` false) owns its
+ * own scroll position.
+ */
+export function installScrollResetEffect(
+  scroller: () => HTMLElement | undefined,
+  enabled: () => boolean,
+): void {
+  createEffect(
+    on(
+      () => appState.page?.id,
+      () => {
+        const el = scroller();
+        if (el && enabled()) el.scrollTop = 0;
+      },
+      { defer: true },
+    ),
+  );
+}

@@ -134,7 +134,9 @@ export function rovingKeydown(
 export const PAGE_HEADER_STOP = "[data-outl-header-stop]";
 
 /**
- * Wire as `onKeyDown` on the page header.
+ * Wire as `onKeyDown` on the element holding every stop of one page: a
+ * stream day's header, or the outline `<main>` on a single page, whose
+ * property band sits in the scroller.
  *
  * The header's controls are **chrome, not catalog actions**: the title
  * is a door to renaming, not an `Action` with a chord — minting one

@@ -117,6 +117,17 @@ describe("PageHeader in the journal stream", () => {
     expect(unit.contains(section.querySelector("[data-row]"))).toBe(false);
   });
 
+  it("only_a_stream_header_carries_the_property_band", () => {
+    setAppState({ page: meta(TODAY), todaySlug: TODAY });
+    const inline = mount({ placement: "first" });
+    expect(inline.querySelector("[data-page-property-band]")).not.toBeNull();
+    dispose?.();
+    document.body.innerHTML = "";
+
+    const pinned = mount({ placement: "pinned" });
+    expect(pinned.querySelector("[data-page-property-band]")).toBeNull();
+  });
+
   it("the_single_page_header_has_no_pinned_unit", () => {
     setAppState({ page: meta(TODAY), todaySlug: TODAY });
     const host = mount({ placement: "pinned" });
