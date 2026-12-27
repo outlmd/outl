@@ -257,21 +257,26 @@ class ManifestMode(unittest.TestCase):
         self.edit("Formula/outl.rb", "# anchor: linux-x64", "# anchor: linux-x86")
         self.assertComplains("Formula/outl.rb has no `# anchor: linux-x64` line")
 
-    def test_a_stable_formula_without_a_bottle_block_passes(self):
-        """The committed state: v0.14.0 is immutable, so no bottle block."""
+    def test_a_stable_formula_with_its_bottle_block_passes(self):
+        """The committed state since v0.15.0, the first GA with stable bottles."""
         with open(self.path("Formula/outl.rb")) as handle:
-            self.assertNotIn("\n  bottle do\n", handle.read())
+            self.assertIn("\n  bottle do\n", handle.read())
+        self.assertEqual(self.problems(), [])
+
+    def test_a_stable_formula_without_a_bottle_block_passes(self):
+        """The state before v0.15.0, which `update_tap` still has to accept."""
+        with open(self.path("Formula/outl.rb")) as handle:
+            text = handle.read()
+        start = text.index("\n  bottle do\n")
+        end = text.index("\n  end\n", start) + len("\n  end\n")
+        with open(self.path("Formula/outl.rb"), "w") as handle:
+            handle.write(text[:start] + text[end:])
         self.assertEqual(self.problems(), [])
 
     def test_a_stable_formula_with_a_partial_bottle_block_fails(self):
-        self.edit(
-            "Formula/outl.rb",
-            '  on_macos do',
-            '  bottle do\n'
-            '    root_url "https://example.invalid" # anchor: bottle-root-url\n'
-            '    sha256 cellar: :any_skip_relocation, arm64_ventura: "0" # anchor: bottle-macos-arm64\n'
-            '  end\n\n  on_macos do',
-        )
+        with open(self.path("Formula/outl.rb")) as handle:
+            line = next(row for row in handle if row.rstrip().endswith("# anchor: bottle-macos-x64"))
+        self.edit("Formula/outl.rb", line, "")
         self.assertComplains("has no `# anchor: bottle-macos-x64` line")
 
     def test_a_stable_cask_anchor_deleted(self):

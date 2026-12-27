@@ -8,12 +8,14 @@ import { pageHeaderKeydown } from "../lib/keyboard-reach";
 import { appState, setAppState, toggleGraph } from "../lib/store";
 import { dragRegion } from "../lib/window-chrome";
 import { PageTitleEditor } from "./PageTitleEditor";
-import { PagePropertyBand } from "./PagePropertyBand";
+import { PageProperties } from "./PageProperties";
 import { ZoomTitle } from "./ZoomTitle";
 
 /**
- * Everything above the outline: the eyebrow, the title, the two icon
- * buttons beside the slug, and the page's own `key:: value` property band.
+ * The page's heading: the eyebrow, the title and the icon buttons beside
+ * the slug. In the journal stream it also carries the day's property band
+ * (`<PageProperties />`). A single page mounts that band inside the
+ * scroller instead, so it never stays fixed over the outline.
  *
  * Lifted out of `<OutlineView />` verbatim when the title became the
  * rename door — that file is frozen by the size ratchet
@@ -59,7 +61,9 @@ export function PageHeader(props: {
   // The controls below — the title's rename door, Attach file, Page
   // history — are one roving group. They are chrome, not catalog
   // actions, so arrows are their reach and no chord is minted
-  // (`lib/keyboard-reach.ts`).
+  // (`lib/keyboard-reach.ts`). A pinned header leaves the arrows to
+  // `<OutlineView />`'s `<main>`, the only ancestor that also holds the
+  // property band.
   //
   // No rule under the header: a full-width border read as two stacked
   // panes, not as a title naming the outline below it. `pt-16` clears
@@ -71,9 +75,9 @@ export function PageHeader(props: {
   // buttons are their own targets and stay clickable.
   return (
     <header
-      class={inStream() ? "contents" : "px-12 pt-16 pb-3"}
+      class={inStream() ? "contents" : "px-12 pt-16 pb-2"}
       data-tauri-drag-region={dragRegion()}
-      onKeyDown={pageHeaderKeydown}
+      onKeyDown={inStream() ? pageHeaderKeydown : undefined}
     >
       <div class={inStream() ? "contents" : "mx-auto max-w-3xl"}>
         {/*
@@ -242,28 +246,15 @@ export function PageHeader(props: {
           )}
         </Show>
 
-        {/*
-         * The page's own `key:: value` properties (`icon::`,
-         * `type::`, …): one summary line, expandable to a stacked form
-         * over the same editor the block chips use, because they are
-         * the same data (issue #13). Hidden
-         * while zoomed: the header is a *block* then, and page
-         * metadata under a block title reads as the block's.
-         */}
-        <div class={inStream() ? "pb-2" : undefined}>
-          <Show when={!props.focus() && !props.readOnly && page()}>
-            <PagePropertyBand
-              properties={appState.pageProperties}
-              pageTitle={appState.page?.title ?? ""}
-              tokens={appState.pagePropertyTokens}
-              onRefClick={props.onRefClick}
-              onCommit={props.onSetPageProperty}
-              onError={(msg) => setAppState("lastError", msg)}
-              chipClass="rounded bg-(--color-outl-fg)/8 px-1.5 py-0.5 text-chrome-secondary opacity-70 hover:opacity-100"
-              inputClass="rounded border border-(--color-outl-accent)/50 bg-(--color-outl-bg) px-1.5 py-0.5 text-chrome-secondary outline-none"
-            />
-          </Show>
-        </div>
+        <Show when={inStream()}>
+          <PageProperties
+            focus={props.focus}
+            page={props.page}
+            readOnly={props.readOnly}
+            onRefClick={props.onRefClick}
+            onSetPageProperty={props.onSetPageProperty}
+          />
+        </Show>
       </div>
     </header>
   );

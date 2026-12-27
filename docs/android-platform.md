@@ -328,7 +328,7 @@ That is what keeps them covered by the host test suite, where neither platform's
 
 ## Gradle and manifest
 
-The app declares `minSdk = 24` (Android 7.0) and `targetSdk = 36` in `gen/android/app/build.gradle.kts`, and the release job builds an arm64 APK only.
+The app declares `minSdk = 24` (Android 7.0) and `targetSdk = 36` in `gen/android/app/build.gradle.kts`, and the release job builds for arm64 only, as an APK and an AAB.
 Those two numbers are what [mobile.md](mobile.md#install) tells users.
 Change them there and in the guide together.
 
@@ -377,13 +377,21 @@ Failures are logged and swallowed, matching `attach_mdns`: a device with no `Wif
 
 ## Release
 
-`release.yml`'s `build_android` job builds an optimized (release) arm64 APK on every release and attaches it to the GitHub Release.
-It is **debug-signed** — the build is a release build, only the signature is a throwaway key; a real upload keystore and a Play track are tracked in [issue #171](https://github.com/outlmd/outl/issues/171).
+Every `release.yml` run builds an optimized (release) arm64 APK **and** an AAB in `build_android`, from one `cargo tauri android build --apk --aab`.
+The APK is attached to the GitHub Release as `outl-android-arm64.apk`.
+It is signed with **one key for every release**, so a new APK installs over the old one.
+Until 0.15.0 each release was signed with a throwaway debug key, and every update cost the user an uninstall, which wipes the phone's local copy.
+The AAB is the Google Play copy of the same build.
+It is signed with the same key, checked against the same certificate pin, and uploaded as the `outl-android-aab` Actions artifact (kept 14 days, with R8's `mapping.txt` when there is one), not to the GitHub Release.
+The `ship_play` job then uploads it to Google Play: [`google-play.md`](google-play.md).
 The job is best-effort: `publish_release` waits for it but does not require its success, so a broken Android build never blocks the desktop/CLI release.
+Signing, checking and uploading the AAB run after the APK is already on the draft, so a failure there turns `build_android` red without taking the APK with it.
+Building it is the exception: APK and AAB come out of the same Gradle run, so a bundle task that fails loses the APK too.
 
 **What best-effort costs, which took three releases to notice.**
 The draft flips to published with or without the APK, and a published release is immutable, so "Re-run failed jobs" on the Android job arrives too late to attach anything.
 It used to answer with a bare `HTTP 422: Cannot upload assets to an immutable release`, which reads like a token problem; the upload step now checks `isDraft` first and says what it actually means.
+The one rerun that still does something is a published release that already has the APK: the upload step lets it through, so a failed AAB step can be retried and reach Play.
 The only route to an APK on the release is a new beta, so it is the next nightly — or a manual `release.yml` dispatch if you do not want to wait.
 
 Worse, a job's implicit `success()` reads the whole ancestor tree rather than its direct `needs`, so a failed Android build also skipped `update_tap` — through a `publish_release` that had succeeded.
@@ -432,32 +440,59 @@ The Rust side was already honest: `outl-telemetry` builds the Sentry release fro
 
 `versionCode` is `github.run_number`, the same counter that names `beta.N`, so beta.261 ships `versionCode=261` and the two cannot disagree.
 Tauri's own derivation is `major*1e6 + minor*1e3 + patch`, which ignores the prerelease and gave every 0.13.0 beta `13000`.
-The new numbers start below that `13000`, which matters only for an in-place update, and there is no such thing here.
-Each release is signed with a throwaway debug key, so installing over an older APK already fails with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`.
-The move to a real upload key ([#171](https://github.com/outlmd/outl/issues/171)) is one more signature change and one more uninstall.
-Nothing in the app or the frontend reads either field; the consumers are the OEM crash handler, `pm dump`, and a future Play upload.
+The new numbers start below that `13000`, which mattered only for an in-place update, and there was none while every release had its own key.
+With one key there is, and Android installs over an existing app only when the new `versionCode` is higher.
+`run_number` only grows, so that holds, as long as the workflow keeps its identity: renaming or recreating `release.yml` restarts the counter, and every APK after that is refused as a downgrade until the counter passes the last one shipped.
+Nothing in the app or the frontend reads either field; the consumers are the OEM crash handler, Android's update check, `pm dump`, and Google Play.
+
+### The signing key
+
+`build_android` reads it from the `release` environment, so only `main` and `v*` tags can reach it.
+
+| Name | Kind | Holds |
+|---|---|---|
+| `ANDROID_KEYSTORE_BASE64` | secret | the PKCS12 keystore, base64 |
+| `ANDROID_KEYSTORE_PASSWORD` | secret | the keystore password, which is also the key's (PKCS12 keeps one) |
+| `ANDROID_KEY_ALIAS` | secret | the key's alias |
+| `ANDROID_SIGNING_CERT_SHA256` | variable | the certificate's SHA-256, checked against the finished APK and AAB |
+
+On `main` and `v*` the job fails before the build when any of the four is missing, and fails after signing when the APK's or the AAB's certificate is not the pinned one.
+Both are deliberate exceptions to "no step gates on a secret" in the workflow header.
+A missing crash DSN costs reports.
+A missing or swapped key ships an APK that cannot update the one installed, and the only way past that is an uninstall that deletes the phone's notes.
+A swapped key is the dangerous one, because it signs a perfectly valid APK: the pin is the only thing that notices.
+Every other ref (a fork, a pull request, a branch dry run) signs with a throwaway debug key and says so in a warning.
+Those runs sign and upload no AAB.
+
+Creating it, once:
+
+```sh
+keytool -genkeypair -v -storetype PKCS12 \
+  -keystore outl-android.p12 -alias outl \
+  -keyalg RSA -keysize 4096 -validity 36500 \
+  -dname "CN=outl, O=outl, C=BR"
+base64 -i outl-android.p12 | gh secret set ANDROID_KEYSTORE_BASE64 --env release
+gh secret set ANDROID_KEYSTORE_PASSWORD --env release   # prompts for it
+gh secret set ANDROID_KEY_ALIAS --env release --body outl
+keytool -list -v -keystore outl-android.p12 -alias outl  # copy the SHA256: line
+gh variable set ANDROID_SIGNING_CERT_SHA256 --body '<the SHA256 value>'
+```
+
+The pin is compared without colons and case, so the value can be pasted as `keytool` prints it.
+
+**Back the keystore and its password up somewhere that is not GitHub.**
+Secrets cannot be read back, and a lost key means a new one, which is one more uninstall for every Android user.
+The validity is long on purpose: the key can never be replaced without an uninstall, so it has to outlive the app.
+
+### Google Play
+
+Publishing the AAB (`ship_play`, its tracks, the one-time setup and the Data Safety form) lives in [`google-play.md`](google-play.md).
+
+### Reading a crash from an old build
 
 For an APK older than beta.261 `versionName` only says `0.13.0`, and the fallback is the tombstone's `pc`.
 Match it against `llvm-nm --dynamic lib/arm64-v8a/liboutl_mobile_lib.so` from each candidate APK: `pc` is the address inside the library, and the frame's `+N` gives the symbol's own address.
 That is how #401 was placed on beta.256, from `Rust_onCreate+96` at `pc 0xfeee88` (so the symbol sits at `0xfeee28`).
-
-### Play Console: Data Safety
-
-The Data Safety form is a Play Console answer, not a file in the repo, so nothing fails if it drifts from the app.
-Before the first Play submission, and again whenever what the app sends changes, fill it in to match [`privacy.md`](privacy.md) → Crash reports:
-
-| Question | Answer |
-|---|---|
-| Does the app collect or share user data? | Collects, does not share |
-| Data type | App info and performance → **Crash logs** |
-| Shared with third parties | **No** (Sentry processes the report for us, and a service provider acting on our behalf is not "sharing" under Play's definition) |
-| Linked to the user | **No**: no account, no device id, no persistent identifier |
-| Collection is optional | **Yes**: the user can turn it off in Settings, Privacy |
-| Purpose | App functionality |
-| Data encrypted in transit | Yes |
-| Way for users to request deletion | Not applicable, nothing is linked to a user; say so in the form |
-
-Crash reporting covers Rust panics only, not Kotlin exceptions ([RFC 0377](rfcs/0377-crash-reporting.md)), so the form must not claim broader coverage than the app has.
 
 ### The `.so` has to be linked for 16 KB pages
 
@@ -488,6 +523,8 @@ Two alignments have to hold, and they come from different steps:
 Neither says anything when it stops working — the build is green, the APK installs, the signature verifies, and the app dies on the device.
 So `build_android` runs [`android-apk-page-alignment.py`](../crates/outl-mobile/scripts/android-apk-page-alignment.py) over the signed APK and fails the job.
 Checking the finished artifact covers both steps at once, plus any library arriving through a dependency we do not build.
+It runs over the signed AAB too, checking the ELF alignment only: Play builds the APKs from the bundle, so the zip offsets are not ours to set.
+The strip check above reads the AAB as well.
 
 To check an APK by hand:
 

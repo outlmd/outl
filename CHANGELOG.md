@@ -12,6 +12,11 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
   Run **Anki: sync cards**, or leave outl open and it syncs every 15 minutes.
   A later sync updates the same note, so the review history stays.
   It needs the Anki desktop app with the AnkiConnect add-on on the same computer, so it does not work on the phone ([how to](examples/anki/README.md), [#762](https://github.com/outlmd/outl/issues/762)).
+
+## [0.15.0] — 2026-12-25
+
+### Added
+
 - **Type a Markdown delimiter over selected text to wrap it.**
   `*`, `_`, `~`, `` ` `` and `[` keep the text selected, so typing one twice gives `**bold**`, `~~strike~~` or `[[link]]`.
   Works in the TUI, desktop and mobile ([#755](https://github.com/outlmd/outl/issues/755)).
@@ -147,6 +152,10 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Changed
 
+- **Android updates install over the previous version and keep your notes.**
+  Every release is now signed with the same key.
+  Before, each one had its own throwaway key, so updating meant uninstalling, which deleted the phone's local copy.
+  Coming from an older build, sync the phone with another device, then uninstall it one last time ([Install on Android](docs/getting-started.md#install-on-android)).
 - **A plugin overlay can no longer load anything from the network by itself.**
   Overlays from `ctx.ui.render` and rich fences now carry the Content-Security-Policy page views already had.
   A script, image, font or `fetch` from a remote host inside one stops working, because it went around the plugin's `network:` permission.

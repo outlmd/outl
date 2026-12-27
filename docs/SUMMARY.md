@@ -115,6 +115,7 @@
 * [App Store listing copy](app-store-description.md)
 * [Privacy policy](privacy.md)
 * [Android platform integration](android-platform.md)
+* [Google Play](google-play.md)
 * [Contributing & code review](contributing.md)
 
 ## RFCs

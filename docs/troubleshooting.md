@@ -64,9 +64,12 @@ The builds need Ubuntu 22.04, Debian 12, Fedora 36 or newer.
 On an older distro, [build from source](getting-started.md#from-source).
 
 **Android: installing a new APK fails with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`.**
-Every release is signed with a fresh key, so Android refuses to update in place.
-Uninstall the old build and install the new one.
-The phone's local copy goes with the app; pair it again and whatever had synced to another device comes back ([#171](https://github.com/outlmd/outl/issues/171)).
+The build on the phone is from before 0.15.0, when each release was signed with a throwaway key, so Android refuses to update it in place.
+Sync the phone with another device, then uninstall the old build and install the new one.
+The phone's local copy goes with the app; pair it again and whatever had synced to another device comes back.
+From 0.15.0 on, every release shares one key and updates in place.
+
+If it happens between two builds that are both 0.15.0 or newer, the APK was not signed by the project's key: report it as a bug.
 
 ## Starting outl
 

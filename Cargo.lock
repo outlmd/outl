@@ -2337,7 +2337,7 @@ dependencies = [
 
 [[package]]
 name = "discussions-discord"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "flate2",
  "serde",
@@ -6478,7 +6478,7 @@ dependencies = [
 
 [[package]]
 name = "outl-actions"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "aho-corasick",
  "chrono",
@@ -6503,7 +6503,7 @@ dependencies = [
 
 [[package]]
 name = "outl-cli"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -6541,7 +6541,7 @@ dependencies = [
 
 [[package]]
 name = "outl-config"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "dirs",
  "serde",
@@ -6554,7 +6554,7 @@ dependencies = [
 
 [[package]]
 name = "outl-core"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "chrono",
  "criterion",
@@ -6577,7 +6577,7 @@ dependencies = [
 
 [[package]]
 name = "outl-desktop"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -6626,7 +6626,7 @@ dependencies = [
 
 [[package]]
 name = "outl-exec"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "boa_engine",
@@ -6653,7 +6653,7 @@ dependencies = [
 
 [[package]]
 name = "outl-import"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -6677,7 +6677,7 @@ dependencies = [
 
 [[package]]
 name = "outl-md"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "chrono",
  "comrak",
@@ -6701,7 +6701,7 @@ dependencies = [
 
 [[package]]
 name = "outl-mobile"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "chrono",
  "dirs",
@@ -6746,7 +6746,7 @@ dependencies = [
 
 [[package]]
 name = "outl-plugins"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "apple-native-keyring-store",
  "base64 0.23.1",
@@ -6772,7 +6772,7 @@ dependencies = [
 
 [[package]]
 name = "outl-shortcuts"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -6780,7 +6780,7 @@ dependencies = [
 
 [[package]]
 name = "outl-sync-iroh"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -6815,7 +6815,7 @@ dependencies = [
 
 [[package]]
 name = "outl-tauri-shared"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -6843,7 +6843,7 @@ dependencies = [
 
 [[package]]
 name = "outl-telemetry"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "proptest",
  "regex",
@@ -6857,7 +6857,7 @@ dependencies = [
 
 [[package]]
 name = "outl-theme"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -6868,7 +6868,7 @@ dependencies = [
 
 [[package]]
 name = "outl-tui"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "arboard",
@@ -6903,7 +6903,7 @@ dependencies = [
 
 [[package]]
 name = "outl-ws"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -13186,7 +13186,7 @@ checksum = "0637d3a5566a82fa5214bae89087bc8c9fb94cd8e8a3c07feb691bb8d9c632db"
 
 [[package]]
 name = "xtask"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "clap",
  "serde_json",

@@ -47,7 +47,7 @@ export function PagePropertyBand(props: {
   /** Keys whose row is showing `less`. Held here because the rows are
    *  rebuilt on every re-apply of the page (see `PagePropertyRow`). */
   const [openRows, setOpenRows] = createSignal<ReadonlySet<string>>(new Set());
-  /** A fresh object per page. `PageHeader` keeps the band mounted across
+  /** A fresh object per page. The band stays mounted across
    *  navigation, so without a key the editor — and an add row typed on
    *  the last page, which Enter would write to this one — survived it.
    *  The keyed `<Show>`'s child takes a parameter on purpose: Solid

@@ -69,6 +69,21 @@ jobs:
       - name: release strip check
         run: python3 scripts/tests/test_check_artifact_stripped.py
 
+      # The 16 KB page check reads `lib/<abi>/` in an APK and `base/lib/<abi>/`
+      # in an AAB, and only the APK has its zip offsets checked, since Play
+      # builds the final APK from the bundle. A layout it stops recognising
+      # finds no library and either fails every release or, worse, passes one.
+      - name: android page alignment
+        run: python3 scripts/tests/test_android_page_alignment.py
+
+      # `play_upload.py` runs for real only on a release, against an API with
+      # no rehearsal. Its suite pins what decides what Play receives: the
+      # track and status (production is always a draft), the release notes,
+      # the skip of a versionCode Play already holds, and that a commit never
+      # cancels a review in progress.
+      - name: play upload
+        run: python3 scripts/tests/test_play_upload.py
+
       # `scripts/release_assets.py` is the list of what a release publishes
       # and which assets are allowed to be missing. Five other places have to
       # agree with it — the three build matrices, the `update_tap` loops, and

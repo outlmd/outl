@@ -141,11 +141,13 @@ iOS pairing is by camera: see [Sync a second device](#sync-a-second-device).
 Download `outl-android-arm64.apk` from the latest [release](https://github.com/outlmd/outl/releases) and open it on the phone.
 Android asks you to allow installs from your browser or file manager the first time.
 
-Each release is signed with a fresh key, so installing a new build over an old one fails with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`.
-Uninstall the old build first.
+From 0.15.0 on, every release is signed with the same key, so a new APK installs over the old one and keeps your notes.
+
+Builds from before 0.15.0 were each signed with a throwaway key, and Android refuses to update one of those in place (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`).
+Let the phone sync with another device, then uninstall the old build and install the new one.
 Uninstalling removes the phone's local copy, and its device identity with it.
 Whatever had already synced to another device comes back when you pair the phone again.
-Background on the signing gap: [#171](https://github.com/outlmd/outl/issues/171), [Android platform](android-platform.md).
+This happens once: the next update installs in place.
 
 ## Create a workspace
 

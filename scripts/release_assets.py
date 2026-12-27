@@ -179,8 +179,8 @@ DESKTOP: tuple[Leg, ...] = (
         assets=("outl-desktop-windows-aarch64-setup.exe",),
         required=False,
     ),
-    # Signed with a throwaway debug key and sideload-only (issue #171), so a
-    # failure here has never held a release and still does not.
+    # Sideload-only (not on Play), so a failure here has never held a
+    # release and still does not.
     Leg(
         job="build_android",
         key="aarch64",

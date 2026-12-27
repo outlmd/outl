@@ -239,7 +239,7 @@ Not follow-ups. An app whose binary reports crashes and whose App Privacy answer
 - `app-store-description.md` — drop "no telemetry" (line 54); App Privacy becomes **Crash Data** and **Other Diagnostic Data**, both *not linked to the user*, purpose *App Functionality* (line 131).
 - `app-store-review-notes.md` — rewrite line 61.
 - `PrivacyInfo.xcprivacy` — which data types, and whether any API reason joins the four already there, is settled below in **Settled: two data types, and no new API reason**. `NSPrivacyTracking` stays `false` either way: this is not cross-app tracking.
-- Play Data Safety — a form, not a file. It goes in the release checklist in [`android-platform.md`](../android-platform.md).
+- Play Data Safety — a form, not a file. It goes in the release checklist in [`google-play.md`](../google-play.md#play-console-data-safety).
 
 ### 9. Declared gaps (invariant 12)
 
