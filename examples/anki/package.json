@@ -1,0 +1,21 @@
+{
+  "name": "outl-anki",
+  "version": "1.0.0",
+  "description": "Example outl plugin: sync #card blocks to Anki through AnkiConnect.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/index.ts --bundle --format=iife --platform=neutral --target=es2022 --outfile=index.js",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@outl/plugin-sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}

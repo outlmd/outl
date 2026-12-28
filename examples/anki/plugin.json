@@ -1,0 +1,32 @@
+{
+  "$schema": "https://outl.app/schemas/plugin-v1.json",
+  "id": "app.outl.examples.anki",
+  "name": "Anki",
+  "version": "1.0.0",
+  "api": "^1.1",
+  "main": "index.js",
+  "description": "Sends #card blocks to the Anki desktop app through AnkiConnect. A later sync updates the same note, so the review history stays.",
+  "author": "ReuHomi",
+  "license": "MIT",
+  "category": "productivity",
+  "capabilities": [
+    "slash-command",
+    "timer",
+    "config-schema"
+  ],
+  "permissions": [
+    "read-page",
+    "write-page",
+    "submit-op",
+    "network:127.0.0.1"
+  ],
+  "contributes": {
+    "commands": [
+      { "id": "anki-sync", "title": "Anki: sync cards" }
+    ],
+    "timers": [
+      { "command": "anki-sync", "every": "15m" }
+    ],
+    "configSchema": "config.schema.json"
+  }
+}
