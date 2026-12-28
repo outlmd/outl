@@ -5,6 +5,14 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ## [Unreleased]
 
+### Added
+
+- **Study your notes in Anki with the new Anki example plugin.**
+  A block tagged `#card` becomes an Anki note, with its children as the answer, and `==text==` or `{{c1::text}}` makes a cloze.
+  Run **Anki: sync cards**, or leave outl open and it syncs every 15 minutes.
+  A later sync updates the same note, so the review history stays.
+  It needs the Anki desktop app with the AnkiConnect add-on on the same computer, so it does not work on the phone ([how to](examples/anki/README.md), [#762](https://github.com/outlmd/outl/issues/762)).
+
 ## [0.15.0] — 2026-12-25
 
 ### Added
