@@ -14,6 +14,8 @@ If you want to know what to press rather than how the keystroke is resolved, rea
 - `Enter` splits the block at the caret, `Shift+Enter` breaks the line, `Tab` and `Shift+Tab` indent and outdent, and `Alt+Up/Down` moves the block, all without leaving the block.
 - `Cmd/Ctrl+X`, `C` and `V` mean text inside a block and whole blocks outside one.
 - The `Vim mode` setting changes none of this ([desktop settings](desktop-settings.md#vim-mode)).
+- On a non-Latin layout (Cyrillic, Greek, Hebrew, …) a letter chord is the same physical key as on a US keyboard, and so are `[` and `]`: `вв` runs `d d`.
+  Other symbols are where your layout prints them.
 
 Before the dispatcher runs, `lib/browser-guard.ts` calls `preventDefault` on keys the embedded browser would act on (`F5`, `Ctrl+R`, `Ctrl+P`, `F12`, `Alt+←`, …).
 It never stops propagation, so every chord in the catalog still resolves here exactly as before.
@@ -215,6 +217,7 @@ Load-bearing notes a contributor needs:
   The handler's comment carries the mechanism; `BlockRow.tab-dispatch.test.tsx` is the net, in both directions.
   **On Linux, WebKitGTK reports `Shift+Tab` as `key: "Unidentified"`, `code: "Tab"`** (GTK sends `ISO_Left_Tab`, which `keyValueStringForGdkKeyval` does not map), so a raw `e.key === "Tab"` never sees it.
   `lib/key-normalize.ts` (`isTabKey` / `normalizedKey`) is the one place that maps it back; every Tab check and `eventToChord` go through it.
+  `eventToChord` calls it through `shortcutKey`, which also reads a non-Latin letter from `event.code` (issue #628).
 - **`Cmd/Ctrl+Shift+↑/↓` and `Alt+↑/↓` move the block and keep it in edit mode, on itself.**
   The catalog has three Insert rows per direction, so the editor asks `insertMoveFor(e)` instead of spelling the chord.
   The letter chords (`Shift+K` / `Shift+J`) are Normal and Visual only, because in Insert they would eat typing.

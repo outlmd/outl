@@ -33,7 +33,7 @@ import {
   pluginKeybindings,
 } from "./api";
 
-import { normalizedKey } from "./key-normalize";
+import { shortcutKey } from "./key-normalize";
 import { detectMode } from "./mode";
 import { editorOwnsHold, setEditorOwnsHold } from "./move-gate";
 import { paletteActions } from "./palette-results";
@@ -61,7 +61,7 @@ function modsOf(e: KeyboardEvent): number {
     // shifted form — adding the SHIFT bit would prevent matches
     // against bindings like `ch('?')` that the TUI / catalog
     // expresses without the modifier.
-    const k = normalizedKey(e);
+    const k = shortcutKey(e);
     // Space is a named key in the catalog (`Key::Space`), not a symbol,
     // so `Cmd+Shift+Space` keeps its SHIFT bit.
     const isSymbolChar = k.length === 1 && k !== " " && !/[a-zA-Z]/.test(k);
@@ -71,12 +71,12 @@ function modsOf(e: KeyboardEvent): number {
 }
 
 /**
- * Translate `e.key` (the DOM's localized key name) to a portable
- * [`Key`]. Returns `null` for keys we don't care about (pure
+ * Translate `e.key` (the DOM's localized key name, or the physical key
+ * for a non-Latin letter: `shortcutKey`) to a portable [`Key`]. Returns `null` for keys we don't care about (pure
  * modifier presses, dead keys, etc.) so the caller can skip them.
  */
 function eventToKey(e: KeyboardEvent): Key | null {
-  const k = normalizedKey(e);
+  const k = shortcutKey(e);
   switch (k) {
     case "Enter":
       return { kind: "Enter" };

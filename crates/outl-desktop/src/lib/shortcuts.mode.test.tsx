@@ -42,8 +42,8 @@ let uninstall: () => void;
 let textarea: HTMLTextAreaElement;
 
 /** Returns whether the page was allowed to handle the key itself. */
-function press(key: string): boolean {
-  const e = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+function press(key: string, code = ""): boolean {
+  const e = new KeyboardEvent("keydown", { key, code, bubbles: true, cancelable: true });
   (document.activeElement ?? document.body).dispatchEvent(e);
   return !e.defaultPrevented;
 }
@@ -73,7 +73,7 @@ describe("typing in a focused editor", () => {
     it(`is never a block command when mode is ${stale}`, () => {
       setAppState("mode", stale);
       textarea.focus();
-      const reachedTextarea = ["c", "d", "d", "x"].map(press);
+      const reachedTextarea = ["c", "d", "d", "x"].map((k) => press(k));
       expect(reachedTextarea).toEqual([true, true, true, true]);
       expect(fired).toEqual([]);
     });
@@ -87,6 +87,24 @@ describe("typing in a focused editor", () => {
     expect(press("c")).toBe(true);
     expect(fired).toEqual([]);
     input.remove();
+  });
+});
+
+describe("a non-Latin keyboard layout (issue #628)", () => {
+  it("runs `d d` from the same two keys", () => {
+    setAppState("mode", "vim-normal");
+    textarea.blur();
+    expect(press("в", "KeyD")).toBe(false);
+    expect(press("в", "KeyD")).toBe(false);
+    expect(fired).toEqual(["DeleteBlock"]);
+  });
+
+  it("still types in a focused editor", () => {
+    setAppState("mode", "vim-normal");
+    textarea.focus();
+    expect(press("в", "KeyD")).toBe(true);
+    expect(press("в", "KeyD")).toBe(true);
+    expect(fired).toEqual([]);
   });
 });
 

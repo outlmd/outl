@@ -5,6 +5,13 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ## [Unreleased]
 
+### Fixed
+
+- **Desktop shortcuts work on a non-Latin keyboard layout.**
+  With a Cyrillic, Greek or Hebrew layout active, `dd`, `j`, `k` and `Ctrl+P` did nothing, because the app compared the letter the layout prints.
+  They now follow the physical key, and so do `[` and `]`.
+  Latin layouts such as AZERTY and Dvorak are unchanged ([#628](https://github.com/outlmd/outl/issues/628)).
+
 ## [0.15.0] — 2026-12-25
 
 ### Added
