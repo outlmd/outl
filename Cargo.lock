@@ -6717,6 +6717,7 @@ dependencies = [
 name = "outl-mobile"
 version = "0.15.0"
 dependencies = [
+ "boa_engine",
  "chrono",
  "dirs",
  "jni 0.22.5",

@@ -15,6 +15,8 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Fixed
 
+- **JavaScript no longer crashes the app on Android arm64.**
+  Running a plugin or a JavaScript code block could close the app.
 - **Query blocks run on the phone.**
   They refresh when you open the page, pull to refresh or come back to the app, and long-press on one offers **Run query**.
   Before, the phone only showed the last result another device had synced ([#783](https://github.com/outlmd/outl/issues/783)).

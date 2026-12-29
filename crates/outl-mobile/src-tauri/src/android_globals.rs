@@ -42,6 +42,9 @@
 //! is a launch smoke test on a real emulator, which does not exist yet
 //! ([`docs/android-platform.md`](../../../../docs/android-platform.md)).
 //!
+//! The same kind of manifest check guards `boa_engine`'s `jsvalue-enum`
+//! feature, which no line of code names and only Android needs.
+//!
 //! Test-only — there is nothing here for the running app to call.
 
 #[cfg(test)]
@@ -81,6 +84,40 @@ mod tests {
                  `initialize_android_context` is an `assert!` failure that aborts the app \
                  on launch, on every device. See `android_jni.rs` and \
                  `docs/android-platform.md`."
+            );
+        }
+    }
+
+    /// Fails if the Android build loses `boa_engine/jsvalue-enum`.
+    ///
+    /// Without it Boa NaN-boxes pointers and panics on the tagged heap
+    /// pointers Android aarch64 hands out. The version is compared with
+    /// the crates that run JavaScript because features unify only within
+    /// one semver-compatible version.
+    #[test]
+    fn android_enables_boa_enum_jsvalue() {
+        let parse = |toml: &str| -> toml::Table { toml.parse().expect("manifest must parse") };
+        let mobile = parse(include_str!("../Cargo.toml"));
+
+        let boa = mobile["target"][r#"cfg(target_os = "android")"#]["dependencies"]
+            .get("boa_engine")
+            .expect("Android must declare `boa_engine`, see docs/android-platform.md");
+        assert!(
+            boa.get("features")
+                .and_then(toml::Value::as_array)
+                .is_some_and(|f| f.iter().any(|v| v.as_str() == Some("jsvalue-enum"))),
+            "Android needs `boa_engine/jsvalue-enum` or JavaScript panics at runtime, \
+             see docs/android-platform.md"
+        );
+
+        for manifest in [
+            include_str!("../../../outl-plugins/Cargo.toml"),
+            include_str!("../../../outl-exec/Cargo.toml"),
+        ] {
+            assert_eq!(
+                boa.get("version"),
+                parse(manifest)["dependencies"]["boa_engine"].get("version"),
+                "`boa_engine` versions must match or the feature does not reach the interpreter"
             );
         }
     }

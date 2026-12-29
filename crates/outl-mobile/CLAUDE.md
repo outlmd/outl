@@ -209,6 +209,8 @@ Every Android launch died in `panic_cannot_unwind`, on every device, on a clean 
 
 The stack trace, the reasoning and the rule it generalises to: [`docs/android-platform.md` → `ndk_context` belongs to `tao`](../../docs/android-platform.md#ndk_context-belongs-to-tao-and-seeding-it-here-aborted-every-launch).
 
+Android also needs `boa_engine/jsvalue-enum`, declared in this crate's Android target table only for feature unification, so do not remove it as unused: [`docs/android-platform.md` → JavaScript values](../../docs/android-platform.md#javascript-values-are-not-nan-boxed-on-android).
+
 ## Plugin timers run in the foreground only
 
 Bootstrap and timers run on the shared plugin thread ([`outl-tauri-shared`](../outl-tauri-shared/CLAUDE.md) → "Background plugin runs"), and the phone grants both capabilities.
