@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isTabKey, normalizedKey } from "./key-normalize";
+import { isTabKey, normalizedKey, shortcutKey } from "./key-normalize";
 
 /** happy-dom may ignore `keyCode` in the init dict, so pin it by hand. */
 function ev(init: KeyboardEventInit & { keyCode?: number }): KeyboardEvent {
@@ -51,5 +51,42 @@ describe("normalizedKey", () => {
   it("treats plain Tab without shift as Tab", () => {
     expect(isTabKey(ev({ key: "Tab", code: "Tab", keyCode: 9 }))).toBe(true);
     expect(isTabKey(ev({ key: "Unidentified", code: "Tab", keyCode: 9 }))).toBe(true);
+  });
+});
+
+describe("shortcutKey", () => {
+  it.each([
+    ["Russian", "в", "KeyD", "d"],
+    ["Ukrainian", "і", "KeyS", "s"],
+    ["Greek", "ξ", "KeyJ", "j"],
+    ["Hebrew", "ג", "KeyD", "d"],
+    ["Arabic, two characters on one key", "لا", "KeyB", "b"],
+    ["Thai, a vowel mark", "ี", "KeyU", "u"],
+    ["Russian, a letter on the bracket key", "х", "BracketLeft", "["],
+    ["Russian, a letter on the bracket key", "ъ", "BracketRight", "]"],
+  ])("reads a %s letter from its physical key (%s)", (_layout, key, code, expected) => {
+    expect(shortcutKey(ev({ key, code }))).toBe(expected);
+  });
+
+  it.each([
+    ["AZERTY", "a", "KeyQ"],
+    ["Dvorak", "e", "KeyD"],
+    ["Portuguese", "ç", "Semicolon"],
+    ["Russian colon, on the 6 key", ":", "Digit6"],
+    ["Russian slash, on the backslash key", "/", "Backslash"],
+    ["Russian letter on a key no binding reads", "ж", "Semicolon"],
+    ["named key", "Enter", "Enter"],
+  ])("keeps the printed key: %s", (_layout, key, code) => {
+    expect(shortcutKey(ev({ key, code }))).toBe(key);
+  });
+
+  it("leaves AltGr typing alone", () => {
+    const e = ev({ key: "ґ", code: "KeyU", ctrlKey: true, altKey: true });
+    Object.defineProperty(e, "getModifierState", { value: (m: string) => m === "AltGraph" });
+    expect(shortcutKey(e)).toBe("ґ");
+  });
+
+  it("keeps the letter when the event carries no code", () => {
+    expect(shortcutKey({ key: "в" })).toBe("в");
   });
 });

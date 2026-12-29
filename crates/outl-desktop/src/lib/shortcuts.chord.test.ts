@@ -36,6 +36,22 @@ describe("eventToChord", () => {
     });
   });
 
+  it("gives a non-Latin letter the chord of its physical key", () => {
+    expect(eventToChord(ev({ key: "в", code: "KeyD" }))).toEqual({
+      mods: 0,
+      key: { kind: "Char", value: "d" },
+    });
+    // Shift+I, so the letter has to count as a letter and keep its SHIFT bit.
+    expect(eventToChord(ev({ key: "Ш", code: "KeyI", shiftKey: true }))).toEqual({
+      mods: MOD_SHIFT,
+      key: { kind: "Char", value: "i" },
+    });
+    expect(eventToChord(ev({ key: "з", code: "KeyP", ctrlKey: true }))).toEqual({
+      mods: MOD_CTRL,
+      key: { kind: "Char", value: "p" },
+    });
+  });
+
   it("still ignores an Unidentified key that is not Tab", () => {
     expect(eventToChord(ev({ key: "Unidentified", code: "KeyQ" }))).toBeNull();
   });

@@ -1,6 +1,6 @@
 /** The fields read here; lets callers (and tests) pass a plain object. */
 export type KeyLike = Pick<KeyboardEvent, "key"> &
-  Partial<Pick<KeyboardEvent, "code" | "keyCode">>;
+  Partial<Pick<KeyboardEvent, "code" | "keyCode" | "shiftKey" | "getModifierState">>;
 
 /**
  * Key-name normalization for the desktop webview.
@@ -22,6 +22,32 @@ export function normalizedKey(e: KeyLike): string {
   if (e.code === "Tab") return "Tab";
   if (!e.code && e.keyCode === 9) return "Tab";
   return e.key;
+}
+
+/** One typed letter of a script other than Latin. Marks count too: Thai
+ *  and Devanagari vowels have keys of their own. */
+const NON_LATIN_LETTER = /^(?:(?!\p{Script=Latin})[\p{L}\p{M}])+$/u;
+
+/**
+ * The key a chord is matched on (issue #628).
+ *
+ * The catalog names its letters in Latin, so on a Cyrillic, Greek or
+ * Hebrew layout `d` arrives as `в`, `δ` or `ג` and matches nothing. Such
+ * a letter is read from its place on the keyboard instead. `[` and `]`
+ * are too, because those layouts put letters on them.
+ *
+ * Everything else keeps `e.key`: a Latin layout that moves letters
+ * (AZERTY, Dvorak) means the letter it prints, and a symbol such as `:`
+ * or `/` is wherever the layout has it. AltGr is typing, never a chord.
+ */
+export function shortcutKey(e: KeyLike): string {
+  const key = normalizedKey(e);
+  if (!NON_LATIN_LETTER.test(key) || e.getModifierState?.("AltGraph")) return key;
+  const letter = /^Key([A-Z])$/.exec(e.code ?? "")?.[1];
+  if (letter) return letter.toLowerCase();
+  if (e.code === "BracketLeft" && !e.shiftKey) return "[";
+  if (e.code === "BracketRight" && !e.shiftKey) return "]";
+  return key;
 }
 
 /** True for Tab, including the WebKitGTK Shift+Tab shape. Modifiers are
