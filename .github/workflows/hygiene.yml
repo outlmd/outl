@@ -124,3 +124,9 @@ jobs:
       # fails when a mapped docs page no longer exists.
       - name: docs reminder
         run: python3 scripts/tests/test_docs_reminder.py
+
+      # `fix-advisories.py` rewrites Cargo.lock from a Claude Code hook. The
+      # suite pins that a bump which does not clear its advisory is reverted,
+      # and that an offline run is never read as clean.
+      - name: advisory fixer
+        run: python3 scripts/tests/test_fix_advisories.py

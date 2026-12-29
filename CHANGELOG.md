@@ -15,6 +15,11 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Fixed
 
+- **Query blocks run on the phone.**
+  They refresh when you open the page, pull to refresh or come back to the app, and long-press on one offers **Run query**.
+  Before, the phone only showed the last result another device had synced ([#783](https://github.com/outlmd/outl/issues/783)).
+- **An edit made while a page with a query was opening could be undone on the desktop.**
+  The query now runs against what you just typed ([#783](https://github.com/outlmd/outl/issues/783)).
 - **Desktop shortcuts work on a non-Latin keyboard layout.**
   With a Cyrillic, Greek or Hebrew layout active, `dd`, `j`, `k` and `Ctrl+P` did nothing, because the app compared the letter the layout prints.
   They now follow the physical key, and so do `[` and `]`.

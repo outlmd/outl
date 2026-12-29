@@ -115,6 +115,7 @@ import {
 } from "./Journal.boot";
 import { installJournalPolls } from "./Journal.polls";
 import { createNavigation } from "./Journal.navigation";
+import { createQueryRun } from "./Journal.query-run";
 import { createJournalNav, navChromeProps } from "./Journal.nav";
 import { PageSections } from "./PageSections";
 import { BlockContextMenu } from "./BlockContextMenu";
@@ -330,7 +331,7 @@ export function Journal() {
   // `Journal.navigation.ts` owns why opening a page and folding in a
   // reply about the open one are different acts. (`applyView` below is
   // a hoisted declaration, so naming it here is fine.)
-  const { resetForNavigation, openView } = createNavigation({ applyView, setFocusBlockId, setSelection });
+  const { resetForNavigation, openView, showView } = createNavigation({ applyView, setFocusBlockId, setSelection, onOpened: (v) => void runQueries(v) });
 
   function applyView(v: PageView) {
     if (v.projection_error) setError(v.projection_error);
@@ -388,6 +389,7 @@ export function Journal() {
   }
   // A plugin reply lands seconds late: `guardPluginView` keeps it off a page left and out of a textarea.
   const pluginSink = { message: (t: string) => setError(t), views: showPluginViews, view: guardPluginView({ openPageId: pageId, editing: () => editingId() !== null, apply: applyView, refused: offerRefusedReply, defer: () => boot.deferReload() }) };
+  const runQueries = createQueryRun({ openPageId: pageId, land: pluginSink.view });
 
   // Refresh the plugin-contributed toolbar buttons. Best-effort: plugins
   // load lazily on the host's first request, so this is called after the
@@ -438,7 +440,7 @@ export function Journal() {
     refreshPeerStatus,
     todaySlug: () => dayNav.today(),
     onReloaded: notifyStreamReload,
-    onViewPrefs: backlinkCard.viewPrefsArrived,
+    onViewPrefs: backlinkCard.viewPrefsArrived, onOpened: (v) => void runQueries(v),
   });
   const { loadTodayWithRetry, pullAndReload } = boot;
   // Connectivity listeners + the background tickers (`Journal.polls.ts`).
@@ -1119,15 +1121,14 @@ export function Journal() {
    * Open the page a block lives on, zoomed into that block, for a
    * block-search hit or a row in Tasks. `openRef` runs the
    * journal-vs-page decision, since neither carries a page kind. The
-   * zoom goes on after `applyView`, which drops any zoom on a page
-   * switch; a block that has since moved away falls back to the full
+   * zoom goes on after `openView`, which drops any zoom; a block that has since moved away falls back to the full
    * page like every other stale zoom.
    */
   async function openBlock(slug: string, id: string) {
     haptic("light");
     const next = await withError(() => openRef(slug));
     if (!next) return;
-    applyView(next);
+    openView(next);
     setFocusBlockId(id);
   }
 
@@ -1280,7 +1281,7 @@ export function Journal() {
         <div class="min-h-[60vh]">
         <JournalDays
           enabled={streamOn} scroller={() => mainEl} view={view} todaySlug={dayNav.today}
-          focus={{ editingId, openView, applyView, commitEdit, startEdit, toggleTodo: (id) => void blockOps.toggleTodo(id), report: (m) => setError(m) }}
+          focus={{ editingId, openView: showView, applyView, commitEdit, startEdit, toggleTodo: (id) => void blockOps.toggleTodo(id), report: (m) => setError(m) }}
           onRefClick={handleRefClick} onBlockRefClick={(_h, r) => void backlinkLanding.jumpToBlock(r)} onTagClick={handleTagClick} onLinkClick={handleLinkClick}
           live={() => (<>
         {/* The page's own `key:: value` metadata (`icon::`, `type::`),

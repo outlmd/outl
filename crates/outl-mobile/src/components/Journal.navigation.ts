@@ -29,6 +29,8 @@ export interface NavigationDeps {
   setFocusBlockId: (id: string | null) => void;
   /** The range selection, scoped to the page it was started on. */
   setSelection: (s: null) => void;
+  /** A page the user opened is on screen. Not told about {@link showView}. */
+  onOpened?: (v: PageView) => void;
 }
 
 export function createNavigation(deps: NavigationDeps) {
@@ -40,14 +42,25 @@ export function createNavigation(deps: NavigationDeps) {
     deps.setSelection(null);
   }
 
+  function showView(v: PageView) {
+    // Before the view lands, so no frame renders the new page through
+    // the old page's zoom.
+    resetForNavigation();
+    deps.applyView(v);
+  }
+
   return {
     resetForNavigation,
+    /**
+     * Make a page the open one without counting as opening it: the journal
+     * scroll moving focus to a day already on screen. Focusing a day runs
+     * nothing, the desktop's rule too (`lib/stream-focus.ts` there).
+     */
+    showView,
     /** Show a page the user asked for. */
     openView(v: PageView) {
-      // Before the view lands, so no frame renders the new page through
-      // the old page's zoom.
-      resetForNavigation();
-      deps.applyView(v);
+      showView(v);
+      deps.onOpened?.(v);
     },
   };
 }
