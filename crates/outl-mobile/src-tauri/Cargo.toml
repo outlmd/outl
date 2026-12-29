@@ -135,6 +135,11 @@ objc2-foundation = { version = "0.3", default-features = false, features = [
 [target.'cfg(target_os = "android")'.dependencies]
 jni = "0.22"
 rustls-platform-verifier = "0.7"
+# Never named in code: declared only so feature unification reaches the Boa
+# that `outl-plugins` and `outl-exec` run. Android tags the top byte of heap
+# pointers, and Boa's default NaN-boxed values panic on that. The version
+# must match theirs. See `docs/android-platform.md`.
+boa_engine = { version = "0.22", features = ["jsvalue-enum"] }
 
 [features]
 default = []

@@ -109,6 +109,16 @@ A global that tolerates a second write costs nothing either way; one that assert
 
 ---
 
+## JavaScript values are not NaN-boxed on Android
+
+Boa packs heap pointers into the spare bits of a 64-bit float by default.
+Android arm64 allocators use the top byte of a pointer for memory tagging, so the pointer does not fit.
+Running a plugin or a JavaScript code block could then panic with `this platform is not compatible with a nan-boxed JsValueInner`.
+
+`outl-mobile` enables `boa_engine/jsvalue-enum` in its Android target table, which switches Boa to an enum representation.
+Other targets keep the NaN-boxed one.
+The `android_enables_boa_enum_jsvalue` test in `android_globals.rs` fails if the feature is dropped or the `boa_engine` versions drift apart.
+
 ## When the native library does not load
 
 A device can refuse `liboutl_mobile_lib.so` outright: a 4 KB-aligned build on a 16 KB-page phone (v0.12.0-beta.226, see [below](#the-so-has-to-be-linked-for-16-kb-pages)), or an ABI the APK does not carry.
