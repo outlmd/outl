@@ -165,7 +165,9 @@ export function buildContextActions(
       fenceLang === "node" ||
       fenceLang === "py" ||
       fenceLang === "python" ||
-      fenceLang === "lua");
+      fenceLang === "lua" ||
+      fenceLang === "query" ||
+      fenceLang === "tasks");
   return [
     ...(canRun && fence
       ? [

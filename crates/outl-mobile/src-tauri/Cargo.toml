@@ -67,6 +67,8 @@ outl-exec = { workspace = true, features = [
     "lang-js",
     "lang-python",
     "lang-lua",
+    # Not an interpreter: a read-only filter over the workspace index.
+    "lang-query",
 ] }
 
 tauri = { workspace = true }

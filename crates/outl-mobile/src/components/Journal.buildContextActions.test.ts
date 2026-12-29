@@ -424,3 +424,20 @@ describe("buildContextActions — range selection (RFC 0254 phase 3)", () => {
     expect(h.selectBlocks).not.toHaveBeenCalled();
   });
 });
+
+describe("buildContextActions — Run on a fenced block", () => {
+  const actionsFor = (text: string, h = handlers()) =>
+    buildContextActions(BLOCK_ID, pageView([{ ...block(), text }]), h, false);
+
+  it.each(["query", "tasks", "Query"])("offers Run on a %s block", (lang) => {
+    const h = handlers();
+    const run = actionsFor("```" + lang + "\nstatus: todo\n```", h).find((a) => a.id === "runCode");
+    expect(run?.label).toBe(`Run ${lang}`);
+    run!.onSelect();
+    expect(h.runCode).toHaveBeenCalledWith(BLOCK_ID);
+  });
+
+  it("does not offer it for a language the phone cannot run", () => {
+    expect(ids(actionsFor("```rust\nfn main() {}\n```"))).not.toContain("runCode");
+  });
+});

@@ -23,6 +23,7 @@
 //! That moves the *stall*, not the mutex: `run_code_block` and
 //! `run_auto_run_blocks` still hold the workspace lock for the whole
 //! execution, because `outl_exec` writes the result subblock through it.
+//! The sweep reads its workspace index before taking that lock.
 //! The win is that an edit now waits on a lock instead of on a thread
 //! that cannot even deliver the keystroke.
 
@@ -31,22 +32,26 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use outl_actions::{
-    page_meta as page_meta_action, read_page_outline_with_workspace,
-    run_code_block as action_run_code_block, BacklinkIndex, ExecOutputDto, RunCodeBlockOutcome,
+    apply_page_md_with_sidecar_if_stale, page_meta as page_meta_action,
+    read_page_outline_with_workspace, run_code_block as action_run_code_block, BacklinkIndex,
+    ExecOutputDto, RunCodeBlockOutcome,
 };
 use outl_core::hlc::HlcGenerator;
 use outl_core::id::NodeId;
 use outl_core::workspace::Workspace;
 use outl_exec::{extract_fence, run_block_at_index, RuntimeRegistry};
+use outl_md::index::WorkspaceIndex;
 use outl_md::lang;
 use parking_lot::Mutex;
 use serde::Serialize;
 use tracing::warn;
 
 use crate::commit::discard_slot;
+use crate::disk_index::{with_disk_index, DiskIndexSlot};
 use crate::helpers::{build_page_view, parse_node_id};
 use crate::host::AppHost;
 use crate::offload;
+use crate::projection::ProjectionBarrier;
 use crate::state::PageView;
 
 /// Wire reply for `run_code_block`. Adds the [`PageView`] to the shared
@@ -84,6 +89,10 @@ struct ExecHost {
     /// The host's cached backlink index, so a run refreshes it inside its
     /// own workspace lock rather than taking that lock a second time.
     backlinks: Option<Arc<Mutex<Option<BacklinkIndex>>>>,
+    /// The warm index the read-only commands share, when the host keeps one.
+    disk_index: Option<Arc<DiskIndexSlot>>,
+    /// Waits for queued projections, so the index sees the last commit.
+    barrier: Option<ProjectionBarrier>,
 }
 
 impl ExecHost {
@@ -94,6 +103,8 @@ impl ExecHost {
             hlc: state.hlc().clone(),
             registry: state.exec_registry(),
             backlinks: state.backlink_index(),
+            disk_index: state.disk_index(),
+            barrier: state.projection_writer().map(|w| w.barrier()),
         })
     }
 
@@ -236,91 +247,126 @@ pub async fn run_auto_run_blocks<S: AppHost>(
 
 /// The blocking half of [`run_auto_run_blocks`], split out so the async
 /// entry point stays the three lines that move host handles onto the
-/// pool. Holds the workspace lock twice, briefly for the refreshed view
-/// and for the whole sweep in between — the sweep writes each block's
-/// result through the tree, so it cannot be any shorter than the
-/// execution it drives.
+/// pool.
+///
+/// This runs on every page open, while the user may be typing, so the
+/// workspace-wide index is read **between** two short holds of the
+/// workspace lock and never under one: a commit waits for the page's own
+/// blocks to run, not for every `.md` in the graph. Reading it under the
+/// lock would also deadlock, since the index waits for queued projections
+/// and the projection worker takes that lock to write them.
 fn auto_run_on_page(host: &ExecHost, page: NodeId, page_id: &str) -> Result<AutoRunReply, String> {
     let registry = &host.registry;
-    let root = &host.root;
-
     let auto_run_langs: Vec<String> = registry
         .languages()
         .filter(|lang| registry.get(lang).map(|r| r.auto_run()).unwrap_or(false))
         .map(String::from)
         .collect();
 
-    // Does any auto-run runtime actually read `ExecContext::index`?
-    // Only `query` does today; the answer gates the derivation below.
-    let needs_index = auto_run_langs
-        .iter()
-        .filter_map(|lang| registry.get(lang))
-        .any(|r| r.needs_workspace_index());
-
-    if auto_run_langs.is_empty() {
+    let has_targets = !auto_run_langs.is_empty()
+        && offload::locked(&host.workspace, |ws| {
+            Ok(!auto_run_targets(host, ws, page, page_id, &auto_run_langs)?.is_empty())
+        })?;
+    if !has_targets {
         let view = host.view(page)?;
         return Ok(AutoRunReply { ran: 0, view });
     }
 
-    let ran = offload::locked_mut(&host.workspace, |ws| {
-        let meta =
-            page_meta_action(ws, page).ok_or_else(|| format!("page not found: {page_id}"))?;
-        let outline =
-            read_page_outline_with_workspace(root, &meta, ws).map_err(|e| e.to_string())?;
-
-        let mut targets: Vec<usize> = Vec::new();
-        let mut cursor = 0usize;
-        collect_auto_run_flat_indices(&outline.nodes, &auto_run_langs, &mut cursor, &mut targets);
-
-        let md_path = outl_actions::journal::page_md_path(root, &meta);
-        let hlc = &host.hlc;
-        // Build once for the whole sweep, not per block: a runtime
-        // handed no index builds its own, and this loop runs every
-        // auto-run block on the page. Skipped entirely when no target's
-        // runtime reads one, so a page of `auto-run::` python blocks
-        // does not pay for a facility only `query` uses.
-        //
-        // The **disk** build, not `outl_actions::index::derive`, and
-        // deliberately so. This runs on every page load and holds the
-        // workspace mutex for the whole command, while deriving reads
-        // `block_text` for every node: the lazy-boot materialization
-        // that froze the app in #179, and the reason
-        // `build_backlink_index_from_disk` exists beside its
-        // from-workspace twin. What the derivation buys is real, but not
-        // worth a stall on the boot path. The short-lived readers that
-        // hold no UI (CLI, MCP) get it instead.
-        let index = (needs_index && !targets.is_empty())
-            .then(|| outl_md::index::WorkspaceIndex::build(root));
-        let mut count = 0usize;
-        // Any attempt may have rewritten the `.md`. Always a patch, never
-        // a drop: this runs on every page load, and a failing fence there
-        // must not cost every navigation a full index rebuild (invariant
-        // 15). The index is a projection of the `.md`, so reading that
-        // file back is right whether a block wrote it or failed first.
-        let attempted = !targets.is_empty();
-        for idx in targets {
-            if let Err(e) = run_block_at_index(
-                ws,
-                hlc,
-                &md_path,
-                idx,
-                registry,
-                Some(&root.join(".outl").join("orphans.log")),
-                index.as_ref(),
-            ) {
-                warn!("auto-run block {idx} failed: {e}");
-            } else {
-                count += 1;
-            }
-        }
-        if attempted {
-            host.refresh_backlinks(ws, page, true);
-        }
-        Ok(count)
-    })?;
+    let sweep = |index: Option<&WorkspaceIndex>| {
+        offload::locked_mut(&host.workspace, |ws| {
+            sweep_page(host, ws, page, page_id, &auto_run_langs, index)
+        })
+    };
+    // Does any auto-run runtime actually read `ExecContext::index`?
+    // Only `query` does today. One index for the whole sweep: a runtime
+    // handed none builds its own, per block.
+    let needs_index = auto_run_langs
+        .iter()
+        .filter_map(|lang| registry.get(lang))
+        .any(|r| r.needs_workspace_index());
+    // The **disk** index, not `outl_actions::index::derive`: deriving
+    // reads `block_text` for every node, the lazy-boot materialization
+    // that froze the app in #179.
+    let ran = if needs_index {
+        with_disk_index(
+            host.disk_index.as_deref(),
+            host.barrier.as_ref(),
+            &host.root,
+            |index| sweep(Some(index)),
+        )?
+    } else {
+        sweep(None)?
+    };
 
     let view = host.view(page)?;
     Ok(AutoRunReply { ran, view })
+}
+
+/// Flat positions, in the page's `.md`, of the blocks that run on open.
+fn auto_run_targets(
+    host: &ExecHost,
+    ws: &Workspace,
+    page: NodeId,
+    page_id: &str,
+    auto_run_langs: &[String],
+) -> Result<Vec<usize>, String> {
+    let meta = page_meta_action(ws, page).ok_or_else(|| format!("page not found: {page_id}"))?;
+    let outline =
+        read_page_outline_with_workspace(&host.root, &meta, ws).map_err(|e| e.to_string())?;
+    let mut targets = Vec::new();
+    collect_auto_run_flat_indices(&outline.nodes, auto_run_langs, &mut 0, &mut targets);
+    Ok(targets)
+}
+
+/// Run every auto-run block on the page, under the caller's lock.
+/// Returns how many ran.
+fn sweep_page(
+    host: &ExecHost,
+    ws: &mut Workspace,
+    page: NodeId,
+    page_id: &str,
+    auto_run_langs: &[String],
+    index: Option<&WorkspaceIndex>,
+) -> Result<usize, String> {
+    // `run_block_at_index` reads the `.md` and reconciles it back into the
+    // op log, so a file that is behind the tree (a commit whose projection
+    // is still queued, a peer's ops) would undo what it is missing. Same
+    // refresh `run_code_block` makes, and a refusal propagates: a page out
+    // of sync with its log must not execute.
+    apply_page_md_with_sidecar_if_stale(ws, &host.root, page).map_err(|e| e.to_string())?;
+
+    // Asked again: the page may have changed while the index was read, and
+    // a position is only good for the file it was read from.
+    let targets = auto_run_targets(host, ws, page, page_id, auto_run_langs)?;
+    if targets.is_empty() {
+        return Ok(0);
+    }
+    let meta = page_meta_action(ws, page).ok_or_else(|| format!("page not found: {page_id}"))?;
+    let md_path = outl_actions::journal::page_md_path(&host.root, &meta);
+    let orphans_log = host.root.join(".outl").join("orphans.log");
+    let mut count = 0usize;
+    for idx in targets {
+        if let Err(e) = run_block_at_index(
+            ws,
+            &host.hlc,
+            &md_path,
+            idx,
+            &host.registry,
+            Some(&orphans_log),
+            index,
+        ) {
+            warn!("auto-run block {idx} failed: {e}");
+        } else {
+            count += 1;
+        }
+    }
+    // Any attempt may have rewritten the `.md`. Always a patch, never a
+    // drop: this runs on every page load, and a failing fence there must
+    // not cost every navigation a full index rebuild (invariant 15). The
+    // index is a projection of the `.md`, so reading that file back is
+    // right whether a block wrote it or failed first.
+    host.refresh_backlinks(ws, page, true);
+    Ok(count)
 }
 
 /// Batch-resolve embed handles to their source content.

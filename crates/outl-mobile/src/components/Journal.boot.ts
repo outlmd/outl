@@ -115,6 +115,11 @@ export interface JournalBootDeps {
    * fold, filter or order moves nothing in it. Never from a stream view.
    */
   onViewPrefs?: (view: PageView, ticket: FoldTicket) => void | Promise<void>;
+  /**
+   * The page is on screen because the user opened the app or asked for a
+   * refresh. Never the background poll.
+   */
+  onOpened?: (view: PageView) => void;
 }
 
 export interface JournalBoot {
@@ -197,6 +202,7 @@ export function createJournalBoot(deps: JournalBootDeps): JournalBoot {
         // deferred boot work (sync, the orphan sweep, the snapshot).
         bootMark("first_content");
         finishLoad(false, null);
+        deps.onOpened?.(v);
         return;
       } catch (e) {
         const msg = String(e);
@@ -308,6 +314,7 @@ export function createJournalBoot(deps: JournalBootDeps): JournalBoot {
             deps.view()?.page.id === cur.page.id
           ) {
             deps.applyView(next);
+            if (!bg) deps.onOpened?.(next);
           }
           if (
             !superseded &&
