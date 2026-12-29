@@ -163,6 +163,10 @@ percent-encoding = "2"
 # (`SYSPROTO_CONTROL`, and `libc::system` gated off iOS in 0.2.191).
 # 0.12 is what lets libc stay at 0.2.189.
 # Lift both the moment those crates ship the narrowed gates.
+#
+# The pin also holds notify-rust at 4.18 in Cargo.lock: 4.19 moved to zbus 6,
+# whose first release with the RUSTSEC-2026-0724 fix (6.9.0) needs
+# libc ^0.2.191 through zruntime. 4.18 stays on zbus 5, fixed in 5.19.1.
 parking_lot = "0.12"
 lru = "0.19"
 
