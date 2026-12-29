@@ -78,4 +78,30 @@ describe("createNavigation", () => {
     expect(calls.setFocusBlockId).toHaveBeenCalledWith(null);
     expect(calls.applyView).not.toHaveBeenCalled();
   });
+
+  it("reports a page the user opened, after it is on screen", () => {
+    const order: string[] = [];
+    const nav = createNavigation({
+      applyView: () => order.push("applyView"),
+      setFocusBlockId: () => {},
+      setSelection: () => {},
+      onOpened: () => order.push("opened"),
+    });
+
+    nav.openView(view());
+
+    expect(order).toEqual(["applyView", "opened"]);
+  });
+
+  it("stays quiet when a day only gains focus in the journal scroll", () => {
+    const { calls } = harness();
+    const onOpened = vi.fn();
+    const nav = createNavigation({ ...calls, onOpened });
+
+    nav.showView(view());
+
+    expect(calls.applyView).toHaveBeenCalledOnce();
+    expect(calls.setFocusBlockId).toHaveBeenCalledWith(null);
+    expect(onOpened).not.toHaveBeenCalled();
+  });
 });

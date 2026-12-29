@@ -15,8 +15,10 @@
 //!   No commit, reload or switch touches it: the cache asks the disk on
 //!   every call, so a writer that forgets it exists cannot make it stale.
 //! - **Who reads it:** the commands above, on the blocking pool, with no
-//!   workspace lock held. Nothing takes this slot while holding the
-//!   workspace, so there is no lock order to get wrong.
+//!   workspace lock held, plus the page-open sweep
+//!   (`commands::exec::run_auto_run_blocks`), which takes the workspace
+//!   lock *inside* its read. So the order is slot, then workspace, and
+//!   nothing may take this slot while holding the workspace.
 //! - **How a test gets its own copy:** the slot is per host
 //!   ([`crate::host::AppHost::disk_index`]); a host returning `None`
 //!   builds per call, as before.

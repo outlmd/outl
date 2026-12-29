@@ -98,6 +98,10 @@ docs/app-store-*
 # Written by .claude/skills/run-desktop/battery: the last state the
 # layout battery passed against. Local, never shared.
 .claude/.ux-battery-stamp
+
+# Written by .claude/hooks/advisories-sweep.sh: the last lockfile state
+# checked against RustSec. Local, never shared.
+.claude/.advisories-stamp
 issue497.zip
 
 # Written by crates/outl-mobile/scripts/ios-preview.sh while a preview

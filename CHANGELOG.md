@@ -13,6 +13,14 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
   A later sync updates the same note, so the review history stays.
   It needs the Anki desktop app with the AnkiConnect add-on on the same computer, so it does not work on the phone ([how to](examples/anki/README.md), [#762](https://github.com/outlmd/outl/issues/762)).
 
+### Fixed
+
+- **Query blocks run on the phone.**
+  They refresh when you open the page, pull to refresh or come back to the app, and long-press on one offers **Run query**.
+  Before, the phone only showed the last result another device had synced ([#783](https://github.com/outlmd/outl/issues/783)).
+- **An edit made while a page with a query was opening could be undone on the desktop.**
+  The query now runs against what you just typed ([#783](https://github.com/outlmd/outl/issues/783)).
+
 ## [0.15.0] — 2026-12-25
 
 ### Added

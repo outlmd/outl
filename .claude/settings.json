@@ -134,6 +134,11 @@
           {
             "type": "command",
             "command": "${CLAUDE_PROJECT_DIR}/.claude/hooks/desktop-ux-sweep.sh"
+          },
+          {
+            "type": "command",
+            "command": "${CLAUDE_PROJECT_DIR}/.claude/hooks/advisories-sweep.sh",
+            "timeout": 120
           }
         ]
       }

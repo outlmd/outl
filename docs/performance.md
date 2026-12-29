@@ -259,7 +259,7 @@ It is revalidated rather than invalidated, so no commit, reload or peer write ha
 
 Where the cost lives now: the desktop retains the index.
 Mobile keeps no slot, because the build peaks at 236 MB RSS on that graph; its commands still build per call.
-`run_auto_run_blocks` stays off the slot: it builds under the workspace lock.
+`run_auto_run_blocks` reads it too, before taking the workspace lock, so a commit made while a page opens does not wait on a workspace-wide read.
 
 Tests: `crates/outl-md/tests/index_cache.rs` pins equivalence against a fresh build and, through `RefreshStats`, that a refresh parses no page when nothing changed and only the edited page after one edit; `crates/outl-tauri-shared/tests/disk_index_shared.rs` pins the host slot.
 The numbers above were measured on a real graph, not a fixture.

@@ -572,3 +572,28 @@ describe("boot sequence", () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe("the opened page is reported once it is on screen", () => {
+  it("after the boot load, behind the first_content mark", async () => {
+    const v = view();
+    commands.openTodayJournal.mockResolvedValue(v);
+    const onOpened = vi.fn(() => expect(bootApi.bootMark).toHaveBeenCalledWith("first_content"));
+    const { boot } = harness({ onOpened });
+    await boot.loadTodayWithRetry();
+    expect(onOpened).toHaveBeenCalledWith(v);
+  });
+
+  it("after a refresh the user asked for, never on the background poll", async () => {
+    const cur = view();
+    const next = view(cur.page.slug, [{ id: "b1" }, { id: "b2" }]);
+    graph.openExistingPage.mockResolvedValue(next);
+    const onOpened = vi.fn();
+    const { boot } = harness({ view: () => cur, onOpened });
+
+    await boot.pullAndReload({ background: true });
+    expect(onOpened).not.toHaveBeenCalled();
+
+    await boot.pullAndReload();
+    expect(onOpened).toHaveBeenCalledExactlyOnceWith(next);
+  });
+});

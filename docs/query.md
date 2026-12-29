@@ -250,6 +250,8 @@ The line number counts from the first line of the fence body.
 
 A query fence re-runs when its page loads, on the TUI, desktop and mobile alike, so no client needs a key press.
 A block you changed on another page shows up in the list the next time this page loads.
+On the phone, pull to refresh and coming back to the app run it too.
+A query you just wrote runs without leaving the page from the **Run** button on the desktop, or from **Run query** in the block's long-press menu on mobile.
 
 ## Architecture
 
@@ -266,7 +268,7 @@ A block you changed on another page shows up in the list the next time this page
 
 The runtime uses the index its caller injected (`ExecContext::index`) and falls back to building one from `ctx.workspace_root` when there is none — no incremental index today.
 On the fallback path every fence execution re-reads and re-parses the whole workspace, so a caller that already holds a `Workspace` should derive the index once (`outl_actions::index::derive`) and pass it in.
-Every shipping caller now does: the TUI's auto-run loop passes the index it already maintains, and the desktop / mobile paths derive one per sweep.
+Every shipping caller now does: the TUI's auto-run loop passes the index it already maintains, and the desktop / mobile sweep reads one index off disk before it takes the workspace lock (the desktop's is the shared warm one).
 The fallback remains for an embedder that has neither.
 For workspaces under ~1000 pages this is sub-second; the per-page op log shards plan ([`docs/sync.md`](sync.md)) will be needed before 10k pages.
 
