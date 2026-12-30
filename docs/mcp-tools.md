@@ -2,6 +2,7 @@
 
 Every tool `outl mcp serve` registers, with its arguments, what it returns, and what it can break.
 There are **49**, and `tools/list` is the authority: this page is checked against it.
+A server started with [`--read-only` or `--tools`](mcp.md#start-it-with-fewer-tools) lists fewer.
 
 New here?
 Start at [MCP](mcp.md) to wire a host, then come back when you need an argument name.
@@ -207,6 +208,7 @@ Repair (`outl doctor --repair`) stays a terminal command.
 | `PAGE_NOT_FOUND` | The slug names no page. | Check `outl_page_list`. A title is not a slug. |
 | `BLOCK_NOT_FOUND`, `INVALID_BLOCK_ID` | The id is not a block id, or no such block. | Re-read the page to get ids. Ids come from `outline` fields, never from rendered markdown. |
 | `NO_WORKSPACE` | The `--workspace` path has no `.outl/` folder, or its `config.toml` does not load. | Fix the host config. Not retryable from inside the conversation. |
+| `TOOL_NOT_ALLOWED` | The server was started with [`--read-only` or `--tools`](mcp.md#start-it-with-fewer-tools) and does not expose this tool. | Not retryable from inside the conversation. |
 | `INVALID_ARG` | A missing or mistyped argument, bad date, unknown tool or batch op. | The message names the argument. |
 | `INVALID_DATE` | A date the parser rejects. | Use ISO `YYYY-MM-DD`. |
 | `SLUG_CONFLICT` | Renaming onto an existing page. | Pass `merge: true`, or pick another slug. |

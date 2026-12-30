@@ -617,7 +617,7 @@ CLI exit code is `1` in that case; MCP returns the payload via the normal envelo
 | `outl reconcile [--ahead-of-log] [--allow-bulk-delete]` | —             |
 | `outl recover [--apply] [--min-lines=N]`     | —                       |
 | `outl compact [--apply] [--no-horizon] [--force]` | —                  |
-| `outl mcp serve [--workspace=…] [--standalone]` | —                    |
+| `outl mcp serve [--workspace=…] [--standalone] [--read-only] [--tools=a,b]` | — |
 | `outl peer pair\|qr\|list\|remove\|status\|revoke-all` | —                 |
 | `outl plugin init\|search\|list\|install\|run\|view\|config\|secret\|enable\|disable\|remove` | — |
 | `outl sync`                                  | —                       |
