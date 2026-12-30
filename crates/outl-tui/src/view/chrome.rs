@@ -10,7 +10,7 @@
 //! here.
 
 use crate::outline_ops::count_todos;
-use crate::state::{App, Mode, View, HELP_HINT_INSERT, HELP_HINT_NORMAL, HELP_HINT_VISUAL};
+use crate::state::{footer_help_hint, App, Mode, View};
 use outl_actions::clock;
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
@@ -288,18 +288,14 @@ fn left_segments(app: &App, width: usize) -> Line<'static> {
         spans.push(Span::raw(" "));
     }
 
-    // A status message outranks the hint. The hint is a constant per
-    // mode, so after the first session it carries nothing; the message
-    // is the one thing the user could not have predicted, and it used
-    // to be painted after 76 cells of hint, i.e. off the edge of any
-    // terminal under ~128 columns (#428).
+    // A status message outranks the hint. The hint follows mode and
+    // focus (sidebar / backlinks use different keys than the outline),
+    // so after the first session it carries little; the message is the
+    // one thing the user could not have predicted, and it used to be
+    // painted after 76 cells of hint, i.e. off the edge of any terminal
+    // under ~128 columns (#428).
     if app.status.is_empty() {
-        let hint = match app.mode {
-            Mode::Insert { .. } => HELP_HINT_INSERT,
-            Mode::Visual { .. } => HELP_HINT_VISUAL,
-            Mode::Normal => HELP_HINT_NORMAL,
-        };
-        spans.push(Span::styled(hint, app.theme.hint));
+        spans.push(Span::styled(footer_help_hint(app), app.theme.hint));
     } else {
         let used: usize = spans.iter().map(|s| s.content.width()).sum();
         let room = width.saturating_sub(used + 2);
@@ -369,13 +365,16 @@ fn right_segments_width(app: &App) -> u16 {
 
 #[cfg(test)]
 mod tests {
-    use crate::state::App;
+    use crate::state::{App, Focus, SidebarSection};
     use outl_core::{ActorId, Workspace};
     use ratatui::backend::TestBackend;
     use ratatui::Terminal;
     use tempfile::TempDir;
 
-    fn painted(status: &str, w: u16) -> String {
+    fn painted_with<F>(w: u16, configure: F) -> String
+    where
+        F: FnOnce(&mut App),
+    {
         let dir = TempDir::new().unwrap();
         let actor = ActorId::new();
         let ws = Workspace::open_in_memory(actor).unwrap();
@@ -387,7 +386,7 @@ mod tests {
             false,
         )
         .unwrap();
-        app.status = status.to_string();
+        configure(&mut app);
         let mut terminal = Terminal::new(TestBackend::new(w, 24)).unwrap();
         terminal
             .draw(|f| crate::view::render_app(f, &mut app))
@@ -399,6 +398,12 @@ mod tests {
             .iter()
             .map(|c| c.symbol())
             .collect()
+    }
+
+    fn painted(status: &str, w: u16) -> String {
+        painted_with(w, |app| {
+            app.status = status.to_string();
+        })
     }
 
     #[test]
@@ -423,6 +428,37 @@ mod tests {
     fn without_a_status_the_hint_still_paints() {
         let screen = painted("", 120);
         assert!(screen.contains("i edit"), "hint gone: {screen}");
+    }
+
+    #[test]
+    fn footer_hint_with_sidebar_focus_lists_sidebar_keys() {
+        let screen = painted_with(120, |app| {
+            app.show_sidebar = true;
+            app.sidebar_focus = Some(SidebarSection::Pinned);
+        });
+        assert!(
+            screen.contains("Tab section"),
+            "expected sidebar hint, got: {screen}"
+        );
+        assert!(
+            !screen.contains("c fold"),
+            "outline hint leaked with sidebar focus: {screen}"
+        );
+    }
+
+    #[test]
+    fn footer_hint_with_backlink_focus_lists_backlink_keys() {
+        let screen = painted_with(120, |app| {
+            app.focus = Focus::Backlink { idx: 0, node: None };
+        });
+        assert!(
+            screen.contains("Esc outline"),
+            "expected backlink hint, got: {screen}"
+        );
+        assert!(
+            !screen.contains("K/J move"),
+            "outline hint leaked with backlink focus: {screen}"
+        );
     }
 
     #[test]

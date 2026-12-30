@@ -15,6 +15,8 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Fixed
 
+- **The TUI footer hint matches sidebar and backlinks focus, and names the `q q` quit chord.**
+  With the sidebar or backlinks pane focused, the footer had still listed outline keys and a bare `q` ([#443](https://github.com/outlmd/outl/issues/443)).
 - **JavaScript no longer crashes the app on Android arm64.**
   Running a plugin or a JavaScript code block could close the app.
 - **Query blocks run on the phone.**
