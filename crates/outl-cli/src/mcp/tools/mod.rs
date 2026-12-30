@@ -20,6 +20,8 @@ mod payload;
 mod registry;
 
 pub use dispatch::call;
+pub(crate) use dispatch::is_mutating;
+pub(crate) use payload::tool_error_payload;
 pub use registry::list;
 
 /// Build one entry in the `tools/list` shape.

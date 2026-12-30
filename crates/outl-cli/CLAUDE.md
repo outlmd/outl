@@ -266,6 +266,13 @@ The full mapping (CLI ↔ MCP tool) is documented in [`docs/cli.md`](../../docs/
 - `outl mcp serve [--workspace=…]` — JSON-RPC 2.0 over stdio implementing the MCP protocol surface Claude Desktop expects (`initialize`, `tools/list`, `tools/call`, `resources/list`, `resources/read`, `prompts/list`, `prompts/get`).
   Every tool is a thin router that delegates to the same handler the CLI subcommand calls — there is no second business-logic path.
 
+**`--read-only` and `--tools` are applied to messages, in `mcp/policy.rs`, never inside a handler.**
+The standalone server and the bridge to `outl serve` both run that one check, so a flag cannot hold in one and be ignored in the other.
+The daemon knows nothing about it: the policy belongs to one client, and the bridge is that client's own process.
+A new tool that writes goes in `MUTATING` (or in `WRITES_FILES` when it only writes outside the workspace), and a new resource or prompt names the tool behind it in `policy.rs`.
+`read_only_exposes_exactly_the_tools_that_cannot_write` and `every_resource_and_prompt_stands_on_a_real_tool` fail until that is done.
+What each flag does for a user is in [`docs/mcp.md`](../../docs/mcp.md#start-it-with-fewer-tools).
+
 **The response is projected for an LLM consumer, not a script — this is the one place the MCP surface diverges from the CLI, and the handler is untouched.**
 `mcp/tools/payload.rs` owns the wrapping; [`docs/cli.md`](../../docs/cli.md#commands-by-domain) owns the wire shape itself; [RFC 0276](../../docs/rfcs/0276-mcp-content-only-replies.md) owns why (content-only success, enveloped error, no `outputSchema`) and what was rejected.
 What belongs here is the part a reader of that doc cannot see: **why a field is safe to drop**, and the two ways that judgement has already been got wrong.
@@ -420,6 +427,7 @@ src/
 │   └── workspace_info.rs  # outl workspace info
 └── mcp/
     ├── mod.rs             # stdio loop, dispatch, ServerCtx
+    ├── policy.rs          # --read-only / --tools: what a session exposes
     ├── protocol.rs        # JSON-RPC 2.0 shapes + error codes
     ├── tools/
     │   ├── mod.rs         #   shared helpers (tool_def, require_str, …)

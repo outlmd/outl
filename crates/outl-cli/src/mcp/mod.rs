@@ -28,6 +28,7 @@ use outl_md::index::WorkspaceIndex;
 use outl_sync_iroh::TransportOutcome;
 
 mod embedded;
+mod policy;
 mod prompts;
 mod protocol;
 mod resources;
@@ -35,6 +36,9 @@ mod socket;
 mod tools;
 
 pub(crate) use embedded::{start_embedded, EmbeddedServer, SharedWs};
+pub use policy::ToolPolicyArgs;
+
+use policy::ToolPolicy;
 
 /// Protocol version this server speaks.
 pub const PROTOCOL_VERSION: &str = "2024-11-05";
@@ -53,15 +57,22 @@ pub const SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// a platform without sockets, or `standalone`) it owns the workspace itself,
 /// exactly as it always has. Which one was chosen goes to stderr through
 /// tracing; stdout is the protocol channel and is never written to here.
-pub fn serve(workspace_path: PathBuf, standalone: bool) -> anyhow::Result<()> {
+///
+/// `policy` narrows what the session exposes and holds in both cases.
+pub fn serve(
+    workspace_path: PathBuf,
+    standalone: bool,
+    policy: &ToolPolicyArgs,
+) -> anyhow::Result<()> {
+    let policy = ToolPolicy::from_args(policy)?;
     if standalone {
         tracing::info!("mcp: --standalone; opening the workspace in this process");
-    } else if embedded::bridge(&workspace_path)? {
+    } else if embedded::bridge(&workspace_path, &policy)? {
         return Ok(());
     } else {
         tracing::info!("mcp: no running `outl serve` for this workspace; running standalone");
     }
-    let ctx = Arc::new(ServerCtx::new(workspace_path));
+    let ctx = Arc::new(ServerCtx::new(workspace_path, policy));
     let stdin = std::io::stdin();
     let stdout = std::io::stdout();
     serve_session(stdin.lock(), stdout.lock(), &ctx)?;
@@ -139,6 +150,9 @@ pub(crate) struct ServerCtx {
     /// embedded server's. `None` is the standalone server, which opens and
     /// owns its workspace through `state`.
     shared: Option<Arc<SharedWs>>,
+    /// What this session exposes. Always everything on the embedded server:
+    /// there the bridge holds the policy, one per client.
+    policy: ToolPolicy,
 }
 
 #[derive(Default)]
@@ -165,12 +179,13 @@ struct ServerState {
 }
 
 impl ServerCtx {
-    fn new(workspace_path: PathBuf) -> Self {
+    fn new(workspace_path: PathBuf, policy: ToolPolicy) -> Self {
         Self {
             workspace_path,
             state: Mutex::new(ServerState::default()),
             peer_dirty: Arc::new(AtomicBool::new(false)),
             shared: None,
+            policy,
         }
     }
 
@@ -184,6 +199,7 @@ impl ServerCtx {
             state: Mutex::new(ServerState::default()),
             peer_dirty: Arc::clone(&shared.peer_dirty),
             shared: Some(shared),
+            policy: ToolPolicy::default(),
         }
     }
 
@@ -420,31 +436,37 @@ impl ServerCtx {
 }
 
 fn handle_line(line: &str, ctx: &Arc<ServerCtx>) -> Option<String> {
-    let request: protocol::JsonRpcRequest = match serde_json::from_str(line) {
+    let request = match parse_request(line) {
         Ok(req) => req,
-        Err(e) => {
-            // Parse error — id may not be available; respond with null id.
-            let resp = protocol::JsonRpcResponse::error(
-                Value::Null,
-                protocol::PARSE_ERROR,
-                format!("invalid JSON: {e}"),
-            );
-            return serde_json::to_string(&resp).ok();
-        }
+        Err(reply) => return Some(reply),
     };
-
-    // Notifications (no `id`) get no response.
-    let is_notification = request.id.is_none();
-    let id = request.id.clone().unwrap_or(Value::Null);
-    let method = request.method.clone();
-    let params = request.params.unwrap_or(Value::Null);
-
-    let result = dispatch(&method, params, ctx);
-
-    if is_notification {
-        return None;
+    let id = request.id.clone();
+    let mut result = match ctx.policy.refuse(&request) {
+        Some(refusal) => refusal,
+        None => dispatch(&request.method, request.params.unwrap_or(Value::Null), ctx),
+    };
+    if let Ok(value) = &mut result {
+        ctx.policy.trim(value);
     }
+    reply(id, result)
+}
 
+/// Parse one line, or the parse-error reply to send back for it. The id may
+/// not be readable at that point, so that reply carries a null one.
+fn parse_request(line: &str) -> Result<protocol::JsonRpcRequest, String> {
+    serde_json::from_str(line).map_err(|e| {
+        let resp = protocol::JsonRpcResponse::error(
+            Value::Null,
+            protocol::PARSE_ERROR,
+            format!("invalid JSON: {e}"),
+        );
+        serde_json::to_string(&resp).unwrap_or_default()
+    })
+}
+
+/// Serialize the reply to a request. A notification (no `id`) gets none.
+fn reply(id: Option<Value>, result: Result<Value, protocol::JsonRpcError>) -> Option<String> {
+    let id = id?;
     let response = match result {
         Ok(value) => protocol::JsonRpcResponse::success(id, value),
         Err(err) => protocol::JsonRpcResponse::error(id, err.code, err.message),
@@ -512,7 +534,10 @@ mod tests {
         let dir = tempfile::TempDir::new().expect("tempdir");
         crate::cmd::init::run(dir.path(), "global", false).expect("init workspace");
         let wc = ws::open(dir.path()).expect("open workspace");
-        let ctx = Arc::new(ServerCtx::new(dir.path().to_path_buf()));
+        let ctx = Arc::new(ServerCtx::new(
+            dir.path().to_path_buf(),
+            ToolPolicy::default(),
+        ));
 
         // Pre-filled so `ensure_transport` returns before asking iroh for an
         // endpoint; the channel wiring under test runs before that point.
