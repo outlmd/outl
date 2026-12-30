@@ -48,6 +48,28 @@ node shoot.mjs --only desktop,mobile --out /tmp/shots
 
 Ports 1420 and 1421 must be free; the script starts and stops the dev servers itself.
 
+## App Store listing images
+
+`--only store` renders the images uploaded to App Store Connect, six for iPhone (1206x2622) and six for iPad 13" (2064x2752), into `<out>/store/<iphone|ipad>/`.
+It is opt-in, so a release run does not produce them.
+
+```sh
+node shoot.mjs --only store --out /tmp/store
+```
+
+`store.mjs` owns the order and the headlines, and `lib/store-frame.mjs` draws them.
+The iPad set is captured at an iPad viewport: an iPhone in an iPad slot is a Guideline 2.3.3 risk.
+
+App Review rejected 0.14.0 over these images and the listing text, so two rules hold here:
+
+- **No price** (Guideline 2.3.7). "Free" counts as a price, in the images and in the promotional text. The description is the only place it may appear.
+- **No other platform by name** (Guideline 2.3.10), and that includes the fixture content visible on screen.
+
+`refuseRejectedWords` in `store.mjs` stops the run when a headline breaks either rule.
+It reads the headlines only, so look at the images before uploading them.
+
+Run it from the tag of the build under review, not from `main`: the listing has to show the UI the reviewer opens.
+
 ## What is left out, and why
 
 These would show a bug instead of the feature, so the shot list skips them:

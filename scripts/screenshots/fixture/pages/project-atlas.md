@@ -14,5 +14,5 @@ type:: project
     | --- | --- |
     | Private beta | [[{{day:-4}}]] |
     | Public launch | [[{{day:+7}}]] |
-    | Android parity | [[{{day:+21}}]] |
-  - Leads: [[@Marco Lima]] on beta, [[@Ana Costa]] on launch, [[@Priya Shah]] on Android
+    | Offline maps | [[{{day:+21}}]] |
+  - Leads: [[@Marco Lima]] on beta, [[@Ana Costa]] on launch, [[@Priya Shah]] on maps

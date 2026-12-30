@@ -1,3 +1,3 @@
-- Call with [[@Priya Shah]] about Android parity for [[Project Atlas]]
+- Call with [[@Priya Shah]] about offline maps for [[Project Atlas]]
   - TODO Share the conflict banner sketches #atlas
 - DONE Finished chapter 5 from the [[Reading list]] :books:

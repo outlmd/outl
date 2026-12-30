@@ -1,7 +1,7 @@
 icon:: 👤
-role:: Android engineer
+role:: Mobile engineer
 title:: Priya Shah
 type:: person
 
-- Leads Android parity for [[Project Atlas]]
+- Leads offline maps for [[Project Atlas]]
 - Overlaps mornings with the team

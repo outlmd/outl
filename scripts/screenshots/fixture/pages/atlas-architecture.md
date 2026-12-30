@@ -9,7 +9,7 @@ type:: doc
         Duration::from_secs(secs) + jitter()
     }
     ```
-- Open question from [[@Priya Shah]]: do we need ==conflict banners== on Android?
+- Open question from [[@Priya Shah]]: do we need ==conflict banners== on small screens?
 - Storage choice and its trade-offs live on [[Project Atlas]]
 - Retry path after a write lands locally
   - ```mermaid

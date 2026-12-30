@@ -43,7 +43,22 @@
       if (slug.startsWith("templates-")) continue;
       for (const n of walk(v.outline)) {
         if (n.todo === "TODO" || n.todo === "DOING") {
-          out.push({ id: n.id, source_slug: slug, status: n.todo.toLowerCase(), text: n.text.replace(/^(TODO|DOING) /, "") });
+          const children = n.children ?? [];
+          const subtasks = children.filter((c) => c.todo);
+          out.push({
+            id: n.id,
+            source_slug: slug,
+            status: n.todo.toLowerCase(),
+            text: n.text.replace(/^(TODO|DOING) /, ""),
+            children: children.map((c) => ({
+              id: c.id,
+              status: c.todo ? c.todo.toLowerCase() : null,
+              text: c.text.replace(/^(TODO|DOING|DONE) /, ""),
+            })),
+            children_total: children.length,
+            subtasks_total: subtasks.length,
+            subtasks_done: subtasks.filter((c) => c.todo === "DONE").length,
+          });
         }
       }
     }

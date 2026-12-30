@@ -3,7 +3,9 @@
 // Chromium under `?mock=1`, the TUI recorded with vhs, all on the same
 // "Atlas" demo workspace built by the real outl binary.
 //
-//   node shoot.mjs [--out DIR] [--outl PATH] [--only desktop,mobile,tui]
+//   node shoot.mjs [--out DIR] [--outl PATH] [--only desktop,mobile,tui,store]
+//
+// `store` (the App Store listing images) is opt-in: a release does not need it.
 //
 // See README.md for what it needs installed.
 import { spawn, spawnSync } from "node:child_process";
@@ -13,8 +15,10 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { chromium } from "playwright";
 import { frame } from "./lib/frame.mjs";
+import { storeFrame } from "./lib/store-frame.mjs";
 import { buildWorkspace, dumpFixture } from "./lib/workspace.mjs";
 import { desktopShots, mobileShots, HERO } from "./shots.mjs";
+import { storeDevices, storeShots } from "./store.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, "../..");
@@ -88,7 +92,7 @@ const firstRunDone = `try { localStorage.setItem("outl.crash-reports-notice", "d
 
 async function shootWeb(browser, url, device, shots) {
   for (const shot of shots) {
-    for (const scheme of ["light", "dark"]) {
+    for (const scheme of device.schemes ?? ["light", "dark"]) {
       const name = `${device.prefix}-${shot.name}-${scheme}`;
       const ctx = await browser.newContext({
         viewport: device.viewport,
@@ -107,18 +111,27 @@ async function shootWeb(browser, url, device, shots) {
         await page.goto(url);
         await page.waitForLoadState("networkidle");
         await page.waitForTimeout(1200);
+        // What the native shell reports on a real device; a browser has no insets.
+        if (device.safeAreaTop) {
+          await page.evaluate((px) => document.documentElement.style.setProperty("--safe-area-inset-top", `${px}px`), device.safeAreaTop);
+        }
         if (shot.act) await shot.act(page, fx);
         await page.waitForTimeout(600);
         const raw = join(out, "raw", `${name}.png`);
         await page.screenshot({ path: raw });
-        await frame(browser, {
-          raw,
-          out: join(out, "framed", `${name}-framed.png`),
-          kind: device.mobile ? "mobile" : "desktop",
-          scheme,
-          dpr: device.dpr,
-          ...device.viewport,
-        });
+        if (shot.copy) {
+          mkdirSync(join(out, "store", device.prefix), { recursive: true });
+          await storeFrame(browser, { raw, out: join(out, "store", device.prefix, `${shot.name}.png`), device, copy: shot.copy });
+        } else {
+          await frame(browser, {
+            raw,
+            out: join(out, "framed", `${name}-framed.png`),
+            kind: device.mobile ? "mobile" : "desktop",
+            scheme,
+            dpr: device.dpr,
+            ...device.viewport,
+          });
+        }
         made.push(name);
         console.log(`ok   ${name}`);
       } catch (e) {
@@ -207,6 +220,11 @@ try {
     await withServer("outl-mobile", 1420, async (url) => {
       await shootWeb(browser, url, { prefix: "mobile-iphone", viewport: { width: 390, height: 844 }, dpr: 3, mobile: true }, mobileShots);
       await shootWeb(browser, url, { prefix: "mobile-android", viewport: { width: 412, height: 915 }, dpr: 2.625, mobile: true }, mobileShots);
+    });
+  }
+  if (only.has("store")) {
+    await withServer("outl-mobile", 1420, async (url) => {
+      for (const device of storeDevices) await shootWeb(browser, url, device, storeShots);
     });
   }
   if (only.has("tui")) {
