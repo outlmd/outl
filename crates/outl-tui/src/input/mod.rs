@@ -43,6 +43,8 @@ use crossterm::event::KeyModifiers;
 mod chord_adapter;
 mod insert;
 pub(crate) mod line_edit;
+#[cfg(test)]
+mod missed_chord_tests;
 mod normal;
 mod overlay;
 mod plugin_chord;

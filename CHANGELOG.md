@@ -15,6 +15,9 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 
 ### Fixed
 
+- **The TUI no longer runs a lone key after an incomplete chord.**
+  Pressing `g` then `t`, or `z` then `r`, used to fall through and jump to today's journal or arm replace-char; the mistyped second key is swallowed instead ([#433](https://github.com/outlmd/outl/issues/433)).
+
 - **JavaScript no longer crashes the app on Android arm64.**
   Running a plugin or a JavaScript code block could close the app.
 - **Query blocks run on the phone.**
