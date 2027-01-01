@@ -10,13 +10,35 @@
 //! here.
 
 use crate::outline_ops::count_todos;
-use crate::state::{footer_help_hint, App, Mode, View};
+use crate::state::{App, Focus, Mode, View, HELP_HINT_INSERT, HELP_HINT_NORMAL, HELP_HINT_VISUAL};
 use outl_actions::clock;
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Paragraph};
 use unicode_width::UnicodeWidthStr;
+
+pub(crate) const HELP_HINT_SIDEBAR: &str =
+    "j/k move  Tab section  Enter open  d delete  Esc outline  ? help  q q";
+pub(crate) const HELP_HINT_BACKLINK: &str = "j/k move  i edit  g g top  ? help  q q";
+
+/// Footer hint for the current mode and keyboard focus.
+pub(crate) fn footer_help_hint(app: &App) -> &'static str {
+    match &app.mode {
+        Mode::Insert { .. } => HELP_HINT_INSERT,
+        Mode::Visual { .. } => HELP_HINT_VISUAL,
+        Mode::Normal => {
+            if app.sidebar_focus.is_some() {
+                HELP_HINT_SIDEBAR
+            } else {
+                match app.focus {
+                    Focus::Backlink { .. } => HELP_HINT_BACKLINK,
+                    Focus::Outline | Focus::Unlinked { .. } => HELP_HINT_NORMAL,
+                }
+            }
+        }
+    }
+}
 
 /// Header (top, 3 lines): breadcrumb on the left, status chips on the
 /// right. Splits the row in half so chips never overlap the title even
@@ -452,8 +474,16 @@ mod tests {
             app.focus = Focus::Backlink { idx: 0, node: None };
         });
         assert!(
-            screen.contains("Esc outline"),
+            screen.contains("g g top"),
             "expected backlink hint, got: {screen}"
+        );
+        assert!(
+            screen.contains("i edit"),
+            "expected backlink edit key in hint, got: {screen}"
+        );
+        assert!(
+            !screen.contains("Esc outline"),
+            "backlink hint must not advertise Esc for outline: {screen}"
         );
         assert!(
             !screen.contains("K/J move"),

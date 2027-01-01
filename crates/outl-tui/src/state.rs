@@ -26,31 +26,10 @@ use std::time::{Instant, SystemTime};
 
 pub(crate) const HELP_HINT_NORMAL: &str =
     "i edit  o new  c fold  Enter open ref  K/J move  C-T TODO  u undo  ? help  q q";
-pub(crate) const HELP_HINT_SIDEBAR: &str =
-    "j/k move  Tab section  Enter open  d delete  Esc outline  ? help  q q";
-pub(crate) const HELP_HINT_BACKLINK: &str = "j/k move  i edit cite  Esc outline  ? help  q q";
 pub(crate) const HELP_HINT_INSERT: &str =
     "Esc commit  Enter new block  Ctrl+T TODO  Tab indent  Shift-Tab outdent  Alt+↑/↓ move";
 pub(crate) const HELP_HINT_VISUAL: &str =
     "j/k extend  d/x delete  y yank  Tab indent  S-Tab outdent  Esc cancel";
-
-/// Footer hint for the current mode and keyboard focus.
-pub(crate) fn footer_help_hint(app: &App) -> &'static str {
-    match &app.mode {
-        Mode::Insert { .. } => HELP_HINT_INSERT,
-        Mode::Visual { .. } => HELP_HINT_VISUAL,
-        Mode::Normal => {
-            if app.sidebar_focus.is_some() {
-                HELP_HINT_SIDEBAR
-            } else {
-                match app.focus {
-                    Focus::Backlink { .. } => HELP_HINT_BACKLINK,
-                    Focus::Outline | Focus::Unlinked { .. } => HELP_HINT_NORMAL,
-                }
-            }
-        }
-    }
-}
 
 /// Maximum entries in either history stack. Past this, oldest entries
 /// drop off the front. Enough for many minutes of fluent editing without
