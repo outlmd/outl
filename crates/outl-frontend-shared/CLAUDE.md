@@ -145,7 +145,7 @@ crates/outl-frontend-shared/
     │   ├── page-embed.ts   # pageEmbedOnlyName + collectPageEmbedNames — the `![[page]]` twins of embedOnlyHandle / collectBlockRefHandles (re-exported from index.ts)
     │   └── outline.test.ts
     ├── drag-drop/
-    │   ├── index.ts          # installFileDrop, physicalToCss, blockIdFromElement/AtPhysical, joinAssetMarkdowns, appendMarkdownToBlock
+    │   ├── index.ts          # installFileDrop, physicalToCss, blockIdFromElement/AtPhysical, joinAssetMarkdowns, appendMarkdownToBlock, edgeScrollDelta
     │   └── drag-drop.test.ts
     ├── plugins/
     │   └── transformer-registry.ts  # content-transformer registry + (blockId, body) result cache
@@ -171,8 +171,14 @@ crates/outl-frontend-shared/
     │   ├── mfu.test.ts
     │   ├── lock.ts          # the user's opt-out from MFU — port of Swift ToolbarLock
     │   ├── lock.test.ts
-    │   ├── keys.test.ts     # pins both storage-key literals (cross-language contract)
-    │   ├── storage.ts       # internal: defensive localStorage wrapper shared by mfu + lock
+    │   ├── config.ts        # per-context layout blob (outl.toolbar.config.v1), parse + read / write
+    │   ├── config.test.ts
+    │   ├── items.ts         # row per context from counts + lock + config, and the Settings edits
+    │   ├── items.test.ts
+    │   ├── context.ts       # text / code / table from the caret
+    │   ├── context.test.ts
+    │   ├── keys.test.ts     # pins the storage-key literals (cross-language contract)
+    │   ├── storage.ts       # internal: defensive localStorage wrapper shared by mfu + lock + config
     │   └── index.ts         # barrel (@outl/shared/toolbar)
     └── peers/
         ├── index.ts        # PairingQR, PeerList, ticketToSvg, syncState, pendingLabel (barrel)

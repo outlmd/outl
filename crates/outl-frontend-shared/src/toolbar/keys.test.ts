@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MFU_STORAGE_KEY } from "./mfu";
 import { LOCK_STORAGE_KEY } from "./lock";
+import { CONFIG_STORAGE_KEY } from "./config";
 
 /**
  * Both keys are a cross-language contract: `OutlToolbar.swift`
@@ -21,5 +22,9 @@ describe("toolbar storage keys — cross-language contract", () => {
 
   it("pins the order-lock key", () => {
     expect(LOCK_STORAGE_KEY).toBe("outl.toolbar.lock.v1");
+  });
+
+  it("pins the layout config key", () => {
+    expect(CONFIG_STORAGE_KEY).toBe("outl.toolbar.config.v1");
   });
 });

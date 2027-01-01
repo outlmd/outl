@@ -14,7 +14,6 @@ vi.mock("@tauri-apps/api/window", () => ({
 import {
   DRAG_SLOP_PX,
   createBlockDragSelect,
-  edgeScrollDelta,
   outlineBlockIdAt,
   shouldStartEdit,
 } from "./block-drag-select";
@@ -148,17 +147,6 @@ describe("outlineBlockIdAt", () => {
     expect(outlineBlockIdAt(body("bl"), ids)).toBeNull();
     expect(outlineBlockIdAt(null, ids)).toBeNull();
     expect(outlineBlockIdAt(body("b"), ["a"])).toBeNull();
-  });
-});
-
-describe("edgeScrollDelta", () => {
-  it("scrolls inside the 40px bands and nowhere else", () => {
-    expect(edgeScrollDelta(300, 0, 600)).toBe(0);
-    expect(edgeScrollDelta(5, 0, 600)).toBeLessThan(0);
-    expect(edgeScrollDelta(595, 0, 600)).toBeGreaterThan(0);
-    expect(Math.abs(edgeScrollDelta(0, 0, 600))).toBeGreaterThan(
-      Math.abs(edgeScrollDelta(30, 0, 600)),
-    );
   });
 });
 

@@ -19,7 +19,7 @@
  * mounted once and these rows repaint as its signals change.
  */
 
-import { Show, type JSX } from "solid-js";
+import { For, Show, type JSX } from "solid-js";
 
 /** Hairline separators start at the label, not the card's edge, like UIKit's
  *  inset grouped table: the first row of a group has none. */
@@ -27,6 +27,38 @@ const ROW = "group/row flex w-full items-stretch pl-4 text-left active:bg-(--col
 const ROW_BODY =
   "flex min-h-11 min-w-0 flex-1 items-center gap-3 border-t border-(--color-outl-border)/40 py-2 pr-4 group-first/row:border-t-0";
 const LABEL = "min-w-0 flex-1 text-body text-(--color-outl-fg)";
+
+/** iOS segmented control: one of a few short choices, each a toggle button. */
+export function SegmentedControl<T extends string>(props: {
+  label: string;
+  options: readonly { value: T; label: string }[];
+  value: T;
+  onSelect: (value: T) => void;
+}): JSX.Element {
+  return (
+    <div
+      role="group"
+      aria-label={props.label}
+      class="mx-4 mb-4 flex gap-0.5 rounded-xl bg-(--color-outl-border)/40 p-0.5"
+    >
+      <For each={props.options}>
+        {(option) => (
+          <button
+            type="button"
+            aria-pressed={props.value === option.value}
+            onClick={() => props.onSelect(option.value)}
+            class="min-h-11 min-w-0 flex-1 rounded-[10px] px-2 text-subheadline text-(--color-outl-fg)"
+            classList={{
+              "bg-(--color-outl-bg-elev) font-semibold shadow-sm": props.value === option.value,
+            }}
+          >
+            {option.label}
+          </button>
+        )}
+      </For>
+    </div>
+  );
+}
 
 /** A titled card of rows, with an optional footer in the same breath. */
 export function InsetGroup(props: {

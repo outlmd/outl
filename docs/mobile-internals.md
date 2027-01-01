@@ -149,7 +149,7 @@ It is the client's **only** preferences screen: every other sheet here (`Devices
 
 **It is a full-screen page, not a card** (issue 739): `fixed inset-0 z-[55]` with its own `ios-scroll` region, a fixed bar with **Done** top right and a large title ("Settings", `text-large-title`) under it.
 The file kept its name from when it was a bottom sheet.
-There is no router: a local `page` signal (`root`, `background-sync`, `journal-title`, `diagrams`) swaps the body, a pushed page slides in with `.outl-slide-in` (transform and opacity only, switched off under reduced motion), and the signal resets to `root` on every open.
+There is no router: a local `page` signal (`root`, `background-sync`, `journal-title`, `diagrams`, `toolbar`) swaps the body, a pushed page slides in with `.outl-slide-in` (transform and opacity only, switched off under reduced motion), and the signal resets to `root` on every open.
 The rows are the primitives in `components/settings/ios-list.tsx` (`InsetGroup`, `NavRow`, `ActionRow`, `SwitchRow`, `CheckRow`, `SubpageHeader`); the screen decides what a tap does and which haptic goes with it (light on a switch, selection on a picker, none on plain navigation).
 `sheets.bounded.test.ts` accounts for it with the `full-screen` bound, since it carries neither `outl-sheet-up` nor `justify-end`.
 
@@ -162,8 +162,8 @@ The gesture stays as the shortcut.
 
 Two rules govern what may go in it:
 
-- **Per-device UI state, not workspace data, unless the process itself has to read it.** Nothing here goes through the op log: two devices disagreeing about their own toolbar layout is not a conflict to reconcile (root `CLAUDE.md` invariant 7). The toolbar lock stays in `localStorage`. `editor.diagrams` is per-device too but lives in `~/.config/outl/config.toml`, so the desktop on this machine sees the same choice; the sheet reads and writes that key through `get_editor_diagrams` / `set_editor_diagrams`. The journal date format (`[calendar] journal_title_format`) is the same kind of row, through `get_journal_title_format` / `set_journal_title_format`, and the setter refuses a pattern that does not validate. A preference that *is* workspace data belongs in `outl.toml`, not here.
-- **The setting's logic lives in `@outl/shared` or in a shared command, not in the sheet.** The toolbar lock is `@outl/shared/toolbar`'s `lock.ts`, the diagram switch is `@outl/shared/diagram`'s `diagramsMode`; this file only renders the row and calls them. A preference implemented inside the sheet is a preference the other bar can't honour.
+- **Per-device UI state, not workspace data, unless the process itself has to read it.** Nothing here goes through the op log: two devices disagreeing about their own toolbar layout is not a conflict to reconcile (root `CLAUDE.md` invariant 7). The toolbar lock and layout stay in `localStorage`. `editor.diagrams` is per-device too but lives in `~/.config/outl/config.toml`, so the desktop on this machine sees the same choice; the sheet reads and writes that key through `get_editor_diagrams` / `set_editor_diagrams`. The journal date format (`[calendar] journal_title_format`) is the same kind of row, through `get_journal_title_format` / `set_journal_title_format`, and the setter refuses a pattern that does not validate. A preference that *is* workspace data belongs in `outl.toml`, not here.
+- **The setting's logic lives in `@outl/shared` or in a shared command, not in the sheet.** The toolbar lock and layout are `@outl/shared/toolbar`'s `lock.ts` and `items.ts`, the diagram switch is `@outl/shared/diagram`'s `diagramsMode`; this file only renders the row and calls them. A preference implemented inside the sheet is a preference the other bar can't honour.
 
 **Crash reports goes further than either, because it is consent rather than a preference** (RFC 0377).
 `localStorage` cannot hold it: `outl-telemetry` reads `[telemetry] enabled` out of the global config at **process start**, before a workspace or a webview exists.
@@ -186,7 +186,7 @@ Who writes an entry, what each outcome means and how to check one on a device: [
 
 **A preference this screen writes has to be readable by whoever acts on it.** The toolbar lock's first version stored the counts it derives from in `UserDefaults` on the iOS side, where this sheet — which is web on both platforms — could not see them: Lock froze a cold-start row instead of the user's, and Reset was a no-op. Before adding a setting, check that the surface which consumes it reads the same store this sheet writes.
 
-Toolbar behaviour it controls (lock, reset, and why the row now only reshuffles between editing sessions): [`docs/mobile-ux.md` → Keyboard accessory bar](mobile-ux.md#keyboard-accessory-bar-android-web-bar--ios-native-bar).
+Toolbar behaviour it controls (customization, lock, restore, and why the row now only reshuffles between editing sessions): [`docs/mobile-ux.md` → Keyboard accessory bar](mobile-ux.md#keyboard-accessory-bar-android-web-bar--ios-native-bar).
 
 ## Reminders (`remind::`)
 
@@ -239,7 +239,8 @@ The hook-driven `applyView` guards on `!editingId()` so it never resets the text
 
 Frontend: the plugin DTOs + wrappers (`pluginList` / `pluginToolbar` / `pluginRun` / `pluginSyncHooks`, …) live in `@outl/shared/api`.
 The stacked-squares header glyph opens `components/PluginSheet.tsx` — a bottom sheet that lists + runs commands and pipes `notify` / errors to the toast.
-Toolbar buttons are inline header glyphs.
+Plugin toolbar buttons are inline header glyphs.
+Plugin commands can also be added to the [keyboard toolbar](mobile-ux.md#customizing-the-toolbar).
 `Journal.tsx` loads `pluginToolbar()` in `onMount` into a `toolbarButtons()` signal and renders one `<button>` per entry next to the sheet glyph.
 `runToolbarButton` → `pluginRun(...)` reuses the sheet's toast / `showPluginViews` / `applyView` path.
 The same commands are also rows of the inline [`/` menu](mobile-ux.md#slash-menu), which commits the block, then runs `pluginRun`.

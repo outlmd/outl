@@ -7,6 +7,10 @@ import XCTest
 final class ToolbarStoreTests: XCTestCase {
 
     private func pair(_ mfu: String?, _ lock: String?) -> String {
+        payload([mfu, lock])
+    }
+
+    private func payload(_ slots: [String?]) -> String {
         let slot = { (v: String?) -> String in
             guard let v else { return "null" }
             let escaped = v
@@ -14,7 +18,7 @@ final class ToolbarStoreTests: XCTestCase {
                 .replacingOccurrences(of: "\"", with: "\\\"")
             return "\"\(escaped)\""
         }
-        return "[\(slot(mfu)),\(slot(lock))]"
+        return "[" + slots.map(slot).joined(separator: ",") + "]"
     }
 
     // MARK: - parsePair
@@ -53,6 +57,39 @@ final class ToolbarStoreTests: XCTestCase {
         XCTAssertNil(ToolbarStore.parsePair("[]"))
         XCTAssertNil(ToolbarStore.parsePair("[null]"))
         XCTAssertNil(ToolbarStore.parsePair("[null,null,null]"))
+    }
+
+    // MARK: - parseSnapshot
+
+    func testSnapshotReadsEverySlot() {
+        let raw = payload([
+            "{\"bold\":3}",
+            "[\"code\"]",
+            "{\"version\":1,\"contexts\":{\"code\":{\"order\":[\"undo\"],\"hidden\":[]}}}",
+            "{\"context\":\"code\",\"commands\":null}",
+        ])
+        let read = ToolbarStore.parseSnapshot(raw)
+        XCTAssertEqual(read?.snapshot.counts, ["bold": 3])
+        XCTAssertEqual(read?.snapshot.locked?.first, .code)
+        XCTAssertEqual(read?.snapshot.config.contexts[.code]?.order, ["undo"])
+        XCTAssertEqual(read?.state, ToolbarWebState(context: .code))
+    }
+
+    func testSnapshotWithNothingStoredIsValid() {
+        let read = ToolbarStore.parseSnapshot(payload([nil, nil, nil, "null"]))
+        XCTAssertEqual(read?.snapshot, ToolbarStore.Snapshot())
+        XCTAssertEqual(read?.state, ToolbarWebState())
+    }
+
+    func testUnusableSnapshotPayloadReturnsNil() {
+        XCTAssertNil(ToolbarStore.parseSnapshot(nil))
+        XCTAssertNil(ToolbarStore.parseSnapshot("not json"))
+        XCTAssertNil(ToolbarStore.parseSnapshot("[null,null]"))
+    }
+
+    func testCountsOnlyCoverTheMiddleRange() {
+        let raw = "{\"codeIndent\":4,\"newLine\":2,\"done\":1,\"bold\":1}"
+        XCTAssertEqual(ToolbarStore.parseCounts(raw), ["bold": 1])
     }
 
     // MARK: - parseCounts (mirrors the TS `parseCounts`)

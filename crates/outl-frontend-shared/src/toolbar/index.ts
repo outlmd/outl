@@ -10,6 +10,9 @@
  * copy — see `./lock`.
  */
 export {
+  CONTEXT_DEFAULTS,
+  TOOLBAR_CONTEXTS,
+  type ToolbarContext,
   DEFAULT_ORDER,
   MIDDLE_ORDER,
   PINNED_FIRST,
@@ -42,3 +45,31 @@ export {
   resolveMiddleFromStore,
   unlockOrderInStore,
 } from "./lock";
+export {
+  CONFIG_STORAGE_KEY,
+  parseConfig,
+  readConfigFromStore,
+  writeConfigToStore,
+  type ToolbarConfigV1,
+  type ToolbarContextConfig,
+} from "./config";
+export { resolveToolbarContext } from "./context";
+export {
+  addCommandInStore,
+  commandItemId,
+  listContextEntries,
+  lockTextOrderInStore,
+  parseItemId,
+  pluginItemId,
+  readSnapshotFromStore,
+  removeCommandInStore,
+  reorderInStore,
+  resolveContextItems,
+  resolveToolbarConfig,
+  restoreDefaultInStore,
+  setHiddenInStore,
+  type ParsedItemId,
+  type ToolbarCommandDescriptor,
+  type ToolbarEntry,
+  type ToolbarSnapshot,
+} from "./items";

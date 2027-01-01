@@ -19,7 +19,7 @@
  * rule `extendVisualRange` keeps for the keyboard.
  */
 
-import { blockIdFromElement } from "@outl/shared/drag-drop";
+import { blockIdFromElement, edgeScrollDelta } from "@outl/shared/drag-drop";
 import { readStreamPin } from "@outl/shared/journal-stream";
 import { flattenVisible, visualRangeSet } from "@outl/shared/outline";
 
@@ -61,21 +61,6 @@ export function outlineBlockIdAt(
   if (!el || el.closest("[data-backlink-row]")) return null;
   const id = blockIdFromElement(el);
   return id !== null && visibleIds.includes(id) ? id : null;
-}
-
-/** Auto-scroll step for a pointer at `y` over a scroller spanning
- *  `top..bottom`: negative near the top, positive near the bottom,
- *  faster the closer to the edge, zero in between. */
-export function edgeScrollDelta(y: number, top: number, bottom: number): number {
-  if (y < top + EDGE_PX) {
-    const depth = Math.min(EDGE_PX, top + EDGE_PX - y);
-    return -Math.ceil((depth / EDGE_PX) * MAX_SCROLL_STEP);
-  }
-  if (y > bottom - EDGE_PX) {
-    const depth = Math.min(EDGE_PX, y - (bottom - EDGE_PX));
-    return Math.ceil((depth / EDGE_PX) * MAX_SCROLL_STEP);
-  }
-  return 0;
 }
 
 function isTextField(el: Element | null): boolean {
@@ -217,7 +202,8 @@ export function createBlockDragSelect(opts: DragSelectOptions): BlockDragSelect 
       const rect = scroller.getBoundingClientRect();
       // The edge band starts below the pinned heading: inside it the
       // pointer is over the heading and no row can be reached.
-      const delta = edgeScrollDelta(g.y, rect.top + readStreamPin(scroller), rect.bottom);
+      const top = rect.top + readStreamPin(scroller);
+      const delta = edgeScrollDelta(g.y, top, rect.bottom, EDGE_PX, MAX_SCROLL_STEP);
       if (delta !== 0) {
         scroller.scrollTop += delta;
         track(g.x, g.y);

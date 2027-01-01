@@ -31,3 +31,43 @@ export function detectFence(text: string): FenceParts | null {
     body: m[2],
   };
 }
+
+/** A fence located inside a block's text. Offsets are UTF-16 units. */
+export interface FenceSpan {
+  /** Start of the opener line. */
+  start: number;
+  /** End of the closer line, or of the text while unclosed. */
+  end: number;
+  /** Start of the first body line. */
+  bodyStart: number;
+  /** Start of the closer line, `null` while unclosed. */
+  closeStart: number | null;
+}
+
+/**
+ * The fence the caret sits in, delimiter lines included. Unlike
+ * `detectFence` this also answers for a fence still being typed: it
+ * counts as soon as the opener line has a newline after it.
+ */
+export function fenceAt(text: string, caret: number): FenceSpan | null {
+  let offset = 0;
+  let open: { start: number; bodyStart: number } | null = null;
+  for (const line of text.split("\n")) {
+    const end = offset + line.length;
+    if (!open) {
+      if (/^```[^`]*$/.test(line.trimEnd()) && end < text.length) {
+        open = { start: offset, bodyStart: end + 1 };
+      }
+    } else if (line.trim() === "```") {
+      if (caret >= open.start && caret <= end) {
+        return { ...open, end, closeStart: offset };
+      }
+      open = null;
+    }
+    offset = end + 1;
+  }
+  if (open && caret >= open.start) {
+    return { ...open, end: text.length, closeStart: null };
+  }
+  return null;
+}

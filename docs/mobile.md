@@ -156,9 +156,21 @@ The buttons between them scroll sideways:
 
 The order of the middle buttons follows what you use most.
 It only changes between editing sessions, never while the keyboard is up, so a button you just pressed stays where it was.
-To freeze it, open **Settings → Keyboard toolbar → Lock button order**.
-**Reset button order** forgets your usage counts.
-Both apply the next time the keyboard opens and are per device.
+
+The buttons follow the cursor.
+The table above is the **Text** row.
+Inside a code fence you get the **Code** row (indent, outdent, exit fence, undo, redo, move up, move down, delete).
+Inside a pipe table you get the **Table** row (next cell, new row, new column, undo, redo, bold, italic, code, delete).
+
+Open **Settings → Keyboard Toolbar** to change each of the three rows:
+
+- Drag a button, or use its arrows, to reorder it.
+- Switch a button off to hide it. `+` and hide-keyboard always stay.
+- **+ Add Command** adds an app action or an installed plugin command.
+- **Lock Button Order** (Text only) freezes the order. Reordering the Text row locks it too.
+- **Restore Default** asks first, then puts that row back to its original buttons and order.
+
+Changes apply the next time the keyboard opens and are per device.
 
 Missing on purpose: strikethrough and a link button.
 Type `~~text~~` and `[label](url)` by hand.
@@ -415,8 +427,8 @@ Rows that carry a chevron open a subpage with a Back button, and **Done** closes
 | | Trash | Deleted blocks from any device, and restore. |
 | Journal & Editor | Journal Title | Subpage. How a journal date is shown: today's date drawn in each preset, or a custom pattern such as `MMM do, yyyy`, with a live preview. Default shows `YYYY-MM-DD`. Display only: files and refs keep `YYYY-MM-DD`. Saved to `[calendar] journal_title_format` in the global config and applied at once. A pattern that does not validate is refused with the reason, and the choice does not move. |
 | | Diagrams | Subpage. **Pele** draws Mermaid fences as diagrams, **Off** leaves them as highlighted source. Shared with the desktop on the same machine. |
+| | Keyboard Toolbar | Subpage. Choose, reorder and add the keyboard toolbar buttons for text, code and tables, see [Edit a block](#edit-a-block). This device only. |
 | | Continuous Journal | Scroll past the end of a day to read the days before it. This device only. |
-| Keyboard Toolbar | Lock Button Order, Reset Button Order | The keyboard toolbar, see [Edit a block](#edit-a-block). |
 | Privacy & Help | Crash Reports | On by default. Turn it off here. A report carries a stack trace, the OS and the CPU, and no note content. This is the only switch on the phone, because there is no `outl` command to run. |
 | | What's What | The first-run walkthrough again. |
 

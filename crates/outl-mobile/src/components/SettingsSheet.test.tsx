@@ -21,6 +21,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../lib/haptics", () => ({ haptic: () => {} }));
 
+const store = new Map<string, string>();
+vi.stubGlobal("localStorage", {
+  getItem: (key: string) => store.get(key) ?? null,
+  setItem: (key: string, value: string) => void store.set(key, value),
+  removeItem: (key: string) => void store.delete(key),
+  clear: () => store.clear(),
+});
+
 // Crash reporting is the one row here that talks to the backend, so the
 // suite supplies the config instead of a Tauri bridge. `saved` is what
 // the command persisted, which is also what the switch is allowed to
@@ -128,6 +136,11 @@ function switchRow(label: string): HTMLButtonElement | undefined {
   ) as HTMLButtonElement | undefined;
 }
 
+/** Push the Keyboard Toolbar subpage, where the toolbar settings live. */
+function openToolbarPage(): void {
+  button("Keyboard Toolbar")!.click();
+}
+
 function lockRow(): HTMLButtonElement | undefined {
   return switchRow("Lock button order");
 }
@@ -141,9 +154,7 @@ function reportsRow(): HTMLButtonElement | undefined {
 }
 
 afterEach(() => {
-  // happy-dom here exposes no `localStorage`; the toolbar store is
-  // defensive about that, so the sheet renders either way.
-  globalThis.localStorage?.clear();
+  localStorage.clear();
   dispose?.();
   dispose = undefined;
   document.body.innerHTML = "";
@@ -170,8 +181,11 @@ describe("SettingsSheet", () => {
     expect(streamEnabled()).toBe(true);
   });
 
-  it("renders the toolbar lock row when open", () => {
+  it("keeps the toolbar settings on their own subpage", () => {
     mount();
+    expect(lockRow()).toBeUndefined();
+    openToolbarPage();
+    expect(document.body.querySelector("h1")!.textContent).toBe("Keyboard Toolbar");
     const row = lockRow();
     expect(row).toBeDefined();
     expect(row!.textContent).toContain("Lock Button Order");
@@ -180,6 +194,7 @@ describe("SettingsSheet", () => {
 
   it("draws its own toggle, not a Solid control-flow component", () => {
     mount();
+    openToolbarPage();
     // The knob only exists if the local helper ran: a Solid built-in of
     // the same tag name renders its children instead (and throws when
     // there are none).
@@ -192,6 +207,7 @@ describe("SettingsSheet", () => {
 
   it("moves the knob and flips aria-checked on tap", () => {
     mount();
+    openToolbarPage();
     lockRow()!.click();
     expect(lockRow()!.getAttribute("aria-checked")).toBe("true");
     const knob = lockRow()!.querySelector<HTMLElement>(
@@ -287,17 +303,6 @@ describe("SettingsSheet — crash reports", () => {
     await settle();
     expect(setReportsCalls).toEqual([]);
   });
-
-  // The lock row sits above this one; both are `role="switch"`, so a
-  // positional lookup would silently cross them.
-  it("is a different row from the toolbar lock", async () => {
-    mount();
-    await settle();
-    expect(reportsRow()).not.toBe(lockRow());
-    reportsRow()!.click();
-    await settle();
-    expect(lockRow()!.getAttribute("aria-checked")).toBe("false");
-  });
 });
 
 describe("the settings screen fits the screen", () => {
@@ -356,13 +361,6 @@ describe("SettingsSheet root", () => {
     const { onClose } = mount();
     button("Done")!.click();
     expect(onClose).toHaveBeenCalledTimes(1);
-  });
-
-  it("confirms a reset in the footer", () => {
-    mount();
-    expect(text()).not.toContain("Order reset.");
-    button("Reset Button Order")!.click();
-    expect(text()).toContain("Order reset.");
   });
 });
 

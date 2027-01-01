@@ -32,6 +32,29 @@ export function physicalToCss(
 }
 
 /**
+ * Auto-scroll step, in px per frame, for a pointer at `y` over a scroller
+ * spanning `top..bottom`: negative near the top, positive near the bottom,
+ * faster the closer to the edge, zero outside the `edge` bands.
+ */
+export function edgeScrollDelta(
+  y: number,
+  top: number,
+  bottom: number,
+  edge: number,
+  maxStep: number,
+): number {
+  if (y < top + edge) {
+    const depth = Math.min(edge, top + edge - y);
+    return -Math.ceil((depth / edge) * maxStep);
+  }
+  if (y > bottom - edge) {
+    const depth = Math.min(edge, y - (bottom - edge));
+    return Math.ceil((depth / edge) * maxStep);
+  }
+  return 0;
+}
+
+/**
  * Walk up from a hit element to the nearest node carrying a
  * `data-block-id` (an outline row or its open textarea), returning that
  * block id — or `null` when the drop didn't land on a block (the header,

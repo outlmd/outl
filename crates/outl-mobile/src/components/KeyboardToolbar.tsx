@@ -1,11 +1,17 @@
-import { For, type JSX } from "solid-js";
+import { createMemo, For, type JSX } from "solid-js";
 import {
   PINNED_FIRST,
   PINNED_LAST,
-  resolveMiddleFromStore,
-  type ToolbarAction,
+  readSnapshotFromStore,
+  resolveContextItems,
+  isToolbarAction,
   TOOLBAR_META,
+  type ToolbarCommandDescriptor,
+  type ToolbarContext,
 } from "@outl/shared/toolbar";
+
+import { builtinCommandDescriptors } from "../lib/toolbar-commands";
+import { ToolbarGlyph } from "./ToolbarGlyph";
 
 /**
  * Web-rendered keyboard accessory bar — the cross-platform successor to
@@ -22,60 +28,70 @@ import {
  * this file is pure chrome (icons + capsule + the focus-preserving tap
  * glue).
  *
- * **The order is resolved once per mount and never during a session.**
+ * **The stored layout is read once per mount and never during a session.**
  * The parent gates this component on `editingId()`, so a mount *is* an
- * editing session: the row is laid out when the keyboard comes up and
- * holds still until it goes down. Re-reading after every tap (which is
- * what this did, mirroring the native bar's `rebuildButtons()`) moved
- * the button the user had just hit out from under their finger before
- * they could hit it again, so indent-indent-indent landed on three
- * different buttons — issue #269. MFU still counts every tap; it just
- * gets to act on the count at the next session rather than mid-gesture.
+ * editing session. Re-reading after a tap moved the button the user had
+ * just hit out from under their finger (issue #269). The row does follow
+ * the caret's `context`, but always against that one snapshot, so MFU
+ * only acts on new counts at the next session.
  */
 export function KeyboardToolbar(props: {
-  onAction: (action: ToolbarAction) => void;
+  context: ToolbarContext;
+  /** `null` until the plugin list loaded; app commands show meanwhile. */
+  commands: readonly ToolbarCommandDescriptor[] | null;
+  /** A builtin action, `cmd:<action>` or `plugin:<id>:<command>`. */
+  onAction: (id: string) => void;
 }): JSX.Element {
-  // Resolved at mount: the frozen order when the user has locked the
-  // toolbar, otherwise what MFU makes of the counts so far. Deliberately
-  // a plain const, not a signal — nothing during an editing session is
-  // allowed to change it, and a signal would invite exactly that.
-  const order: ToolbarAction[] = resolveMiddleFromStore();
+  const snapshot = readSnapshotFromStore();
+  const commands = () => props.commands ?? builtinCommandDescriptors();
+  const items = createMemo(() =>
+    resolveContextItems(props.context, snapshot, commands()),
+  );
 
-  // The tap is counted by `Journal.tsx`'s `dispatchToolbarAction`,
-  // which both bars fire through — counting here too would double
-  // every Android tap relative to an iOS one.
-  function fire(action: ToolbarAction) {
-    props.onAction(action);
+  // The tap is counted by `dispatchToolbarAction`, which both bars fire
+  // through — counting here too would double every Android tap.
+  function fire(id: string) {
+    props.onAction(id);
   }
 
   return (
     <div class="outl-kb-capsule pointer-events-auto flex max-w-full items-center gap-1 rounded-full bg-(--color-outl-bg-elev) px-2 py-1 shadow-[var(--shadow-capsule)]">
-      <ToolbarButton action={PINNED_FIRST} onFire={fire} />
+      <ToolbarButton id={PINNED_FIRST} label={TOOLBAR_META[PINNED_FIRST].label} onFire={fire} />
       <div class="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        <For each={order}>
-          {(action) => <ToolbarButton action={action} onFire={fire} />}
+        <For each={items()}>
+          {(item) => (
+            <ToolbarButton
+              id={item.id}
+              label={item.label}
+              icon={commands().find((c) => c.id === item.id)?.icon}
+              onFire={fire}
+            />
+          )}
         </For>
       </div>
-      <ToolbarButton action={PINNED_LAST} onFire={fire} />
+      <ToolbarButton id={PINNED_LAST} label={TOOLBAR_META[PINNED_LAST].label} onFire={fire} />
     </div>
   );
 }
 
 function ToolbarButton(props: {
-  action: ToolbarAction;
-  onFire: (action: ToolbarAction) => void;
+  id: string;
+  label: string;
+  icon?: string;
+  onFire: (id: string) => void;
 }): JSX.Element {
-  const meta = TOOLBAR_META[props.action];
-  const destructive =
-    meta.style.kind === "symbol" && meta.style.destructive === true;
+  const destructive = () => {
+    if (!isToolbarAction(props.id)) return false;
+    const { style } = TOOLBAR_META[props.id];
+    return style.kind === "symbol" && style.destructive === true;
+  };
   return (
     <button
       type="button"
-      aria-label={meta.label}
+      aria-label={props.label}
       class="flex h-9 w-10 shrink-0 items-center justify-center rounded-full text-(--color-outl-fg) active:bg-(--color-outl-border)/30"
       classList={{
-        "text-(--color-outl-destructive)":
-          destructive,
+        "text-(--color-outl-destructive)": destructive(),
       }}
       // preventDefault on pointerdown keeps focus in the textarea — a
       // plain button tap would blur it and dismiss the soft keyboard,
@@ -83,102 +99,9 @@ function ToolbarButton(props: {
       // click still fires (default-prevented focus shift ≠ prevented
       // click), so the action runs with the keyboard still up.
       onPointerDown={(e) => e.preventDefault()}
-      onClick={() => props.onFire(props.action)}
+      onClick={() => props.onFire(props.id)}
     >
-      <ToolbarGlyph action={props.action} />
+      <ToolbarGlyph id={props.id} icon={props.icon} />
     </button>
-  );
-}
-
-/** Renders a button's face: a literal glyph (`[[`, `((`, `#`) or an SVG
- *  icon. The `symbol` name is the SF Symbol id the iOS bar uses, reused
- *  here as a stable key; the web draws its own equivalent. */
-function ToolbarGlyph(props: { action: ToolbarAction }): JSX.Element {
-  const style = TOOLBAR_META[props.action].style;
-  if (style.kind === "text") {
-    return <span class="font-mono text-callout font-medium">{style.glyph}</span>;
-  }
-  switch (style.symbol) {
-    case "plus":
-      return <Svg>{<path d="M12 5v14M5 12h14" />}</Svg>;
-    case "increase.indent":
-      return (
-        <Svg>
-          <path d="M3 6h18" />
-          <path d="M3 18h18" />
-          <path d="M11 12h10" />
-          <path d="M4 9l3 3-3 3" />
-        </Svg>
-      );
-    case "decrease.indent":
-      return (
-        <Svg>
-          <path d="M3 6h18" />
-          <path d="M3 18h18" />
-          <path d="M11 12h10" />
-          <path d="M7 9l-3 3 3 3" />
-        </Svg>
-      );
-    case "arrow.up":
-      return <Svg>{<path d="M12 19V5M5 12l7-7 7 7" />}</Svg>;
-    case "arrow.down":
-      return <Svg>{<path d="M12 5v14M5 12l7 7 7-7" />}</Svg>;
-    case "arrow.uturn.left":
-      return <Svg>{<path d="M9 7L4 12l5 5M4 12h11a5 5 0 0 0 0-10h-1" />}</Svg>;
-    case "arrow.uturn.right":
-      return <Svg>{<path d="M15 7l5 5-5 5M20 12H9a5 5 0 0 1 0-10h1" />}</Svg>;
-    case "bold":
-      return <span class="text-callout font-bold">B</span>;
-    case "italic":
-      return <span class="font-serif text-callout italic">I</span>;
-    case "code":
-      return (
-        <Svg>
-          <path d="M8 9l-3 3 3 3" />
-          <path d="M16 9l3 3-3 3" />
-        </Svg>
-      );
-    case "checkmark.circle":
-      return (
-        <Svg>
-          <circle cx="12" cy="12" r="9" />
-          <path d="M8.5 12.5l2.5 2.5 4.5-5" />
-        </Svg>
-      );
-    case "trash":
-      return (
-        <Svg>
-          <path d="M4 7h16" />
-          <path d="M9 7V5h6v2" />
-          <path d="M6 7l1 13h10l1-13" />
-        </Svg>
-      );
-    case "keyboard.down":
-      return (
-        <Svg>
-          <rect x="3" y="4" width="18" height="10" rx="2" />
-          <path d="M8 18l4 3 4-3" />
-        </Svg>
-      );
-    default:
-      return <span class="text-callout">?</span>;
-  }
-}
-
-function Svg(props: { children: JSX.Element }): JSX.Element {
-  return (
-    <svg
-      width="21"
-      height="21"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      aria-hidden="true"
-    >
-      {props.children}
-    </svg>
   );
 }

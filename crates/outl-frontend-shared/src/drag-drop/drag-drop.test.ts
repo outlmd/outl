@@ -3,9 +3,26 @@ import { describe, expect, it } from "vitest";
 import {
   appendMarkdownToBlock,
   blockIdFromElement,
+  edgeScrollDelta,
   joinAssetMarkdowns,
   physicalToCss,
 } from "./index";
+
+describe("edgeScrollDelta", () => {
+  const step = (y: number) => edgeScrollDelta(y, 0, 600, 40, 18);
+
+  it("scrolls inside the edge bands and nowhere else", () => {
+    expect(step(300)).toBe(0);
+    expect(step(5)).toBeLessThan(0);
+    expect(step(595)).toBeGreaterThan(0);
+  });
+
+  it("speeds up toward the edge and caps past it", () => {
+    expect(Math.abs(step(0))).toBeGreaterThan(Math.abs(step(30)));
+    expect(step(-100)).toBe(-18);
+    expect(step(700)).toBe(18);
+  });
+});
 
 describe("physicalToCss", () => {
   it("divides physical pixels by the device pixel ratio", () => {

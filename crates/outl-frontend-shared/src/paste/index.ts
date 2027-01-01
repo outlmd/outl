@@ -74,6 +74,36 @@ export function looksLikeTable(text: string): boolean {
   return false;
 }
 
+/** The table the caret sits in, as UTF-16 offsets of its first line's
+ *  start and last line's end. Same span rule as `outl_md::table_span`. */
+export function tableSpanAt(
+  text: string,
+  caret: number,
+): { start: number; end: number } | null {
+  if (!text.includes("|")) return null;
+  const lines = text.split("\n");
+  const starts: number[] = [];
+  let offset = 0;
+  for (const line of lines) {
+    starts.push(offset);
+    offset += line.length + 1;
+  }
+  let i = 0;
+  while (i + 1 < lines.length) {
+    const rule = lines[i + 1];
+    if (!isTableRow(lines[i]) || !isTableRow(rule) || !isDelimiterRow(rule)) {
+      i += 1;
+      continue;
+    }
+    let last = i + 1;
+    while (last + 1 < lines.length && isTableRow(lines[last + 1])) last += 1;
+    const end = starts[last] + lines[last].length;
+    if (caret >= starts[i] && caret <= end) return { start: starts[i], end };
+    i = last + 1;
+  }
+  return null;
+}
+
 /** A line that could be a row: non-blank, carries a pipe, not a bullet. */
 function isTableRow(line: string): boolean {
   const trimmed = line.trim();

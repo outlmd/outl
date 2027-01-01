@@ -1,5 +1,8 @@
 import { type JSX, Show } from "solid-js";
-import type { ToolbarAction } from "@outl/shared/toolbar";
+import type {
+  ToolbarCommandDescriptor,
+  ToolbarContext,
+} from "@outl/shared/toolbar";
 import { useKeyboardInset } from "../lib/viewport";
 import { KeyboardToolbar } from "./KeyboardToolbar";
 import { SuggesterStrip } from "./SuggesterStrip";
@@ -26,7 +29,9 @@ import { SuggesterStrip } from "./SuggesterStrip";
  */
 export function KeyboardAccessory(props: {
   active: boolean;
-  onAction: (action: ToolbarAction) => void;
+  context: ToolbarContext;
+  commands: readonly ToolbarCommandDescriptor[] | null;
+  onAction: (id: string) => void;
 }): JSX.Element {
   const inset = useKeyboardInset();
   return (
@@ -36,7 +41,11 @@ export function KeyboardAccessory(props: {
         style={{ bottom: `${inset()}px` }}
       >
         <SuggesterStrip />
-        <KeyboardToolbar onAction={props.onAction} />
+        <KeyboardToolbar
+          context={props.context}
+          commands={props.commands}
+          onAction={props.onAction}
+        />
       </div>
     </Show>
   );

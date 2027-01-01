@@ -318,6 +318,11 @@ pub fn capability_support(cap: Capability) -> ClientSupport {
             desktop: NotApplicable(why::NO_SOFT_KEYBOARD_BAR),
             mobile: Full,
         },
+        Capability::ToolbarCustomization => ClientSupport {
+            tui: NotApplicable(why::NO_SOFT_KEYBOARD_BAR_TO_CUSTOMIZE),
+            desktop: NotApplicable(why::NO_SOFT_KEYBOARD_BAR_TO_CUSTOMIZE),
+            mobile: Full,
+        },
         // Desktop: `tauri.conf.json`'s `fileAssociations` puts outl in
         // the OS "Open With" list for `.md` / `.markdown` / `.txt` /
         // `.text`, and `src-tauri/src/open_with.rs` routes the macOS
