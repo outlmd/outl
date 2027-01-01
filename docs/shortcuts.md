@@ -45,7 +45,7 @@ Only [`client-parity.md`](client-parity.md) is generated.
   We list one form per row to keep the table readable.
 - A chord in the form `q q` is a vim-style two-key sequence: press the first, then the second.
   On the desktop the pending first key expires after 1 s; the TUI waits for the next key with no timeout.
-  In the TUI, a second key that matches nothing is not swallowed: it runs as if you had pressed it alone, so `g t` ends up on today's journal through plain `t`.
+  In the TUI, a second key that matches nothing is swallowed and the status hint clears, so `g t` does not open the task list or jump to today's journal ([#433](https://github.com/outlmd/outl/issues/433)).
 
 ---
 
@@ -336,7 +336,7 @@ What the TUI can't do is deliver while it's closed, since a terminal session has
 | Add a reminder to the selected block | `g r` (writes `remind:: 9am`; reports the existing rule instead of overwriting) | `Cmd+R`, or `g r` in Normal | long-press the block → **Remind me…** |
 | "Nag me" preset (`remind:: now every 1h until DONE`) | `g R` (overwrites, escalating is explicit) | `g R` in Normal | none |
 | Open the reminders list | `g n` | `Cmd+Shift+R` / `Ctrl+Shift+R` | Reminders tab in the bottom bar |
-| Open the task list (open `TODO` / `DOING`, by page, the first 200, with the uncapped count shown) | none (`query` block with `status: open`; `g t` lands on today's journal) | `g t`, or `Cmd+Shift+L` / `Ctrl+Shift+L` | Tasks tab |
+| Open the task list (open `TODO` / `DOING`, by page, the first 200, with the uncapped count shown) | none (`query` block with `status: open`; `g t` is swallowed, it does not open the list) | `g t`, or `Cmd+Shift+L` / `Ctrl+Shift+L` | Tasks tab |
 | In the list: open the reminder's page | `Enter` | `Enter` / click the row | tap the row |
 | Snooze the selected block 1h, without opening the list | `g s` | `g s` in Normal | the chips in the sheet (no chord surface) |
 | In the list: snooze 1h | `s` | the `1h` / `tomorrow` / `next week` buttons | the `1h` / `Tomorrow` / `Next week` chips |
@@ -461,10 +461,10 @@ It dispatches Normal-mode keys from its own `match` in `input/normal.rs`, and `i
 The catalog and those arms can disagree without anything failing to compile.
 Treat a TUI cell in the tables above as documentation of the `match`, not of the catalog.
 
-They disagree on 20 chords, 6 of them destructive.
+They disagree on 22 chords, 5 of them destructive.
 `Ctrl+X` is `CutBlock` in the catalog and deletes a character in the TUI.
 `Ctrl+Shift+R` is `OpenReminders` in the catalog and redoes in the TUI.
-`Ctrl+Z` is `Undo` in the catalog and arms the `z` fold chord in the TUI, two keystrokes from a silent content edit.
+`Ctrl+Z` is `Undo` in the catalog and arms the `z` fold chord in the TUI; a mistyped follow-up key is swallowed ([#433](https://github.com/outlmd/outl/issues/433)), but the first key still never undoes.
 `crates/outl-shortcuts/tests/tui_catalog_divergence.rs` pins both halves: the catalog rows through `lookup`, the TUI arms by reading `input/normal.rs`.
 Which side is right is a product decision nobody has made, so the list is pinned rather than resolved: a new divergence, or a change to a listed one, fails the test.
 

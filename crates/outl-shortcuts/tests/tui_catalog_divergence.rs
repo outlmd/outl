@@ -14,7 +14,7 @@
 //! are checked on the catalog side only, and the TUI side is pinned
 //! by `f6_refocuses_the_open_sidebar_after_escape`. So the two
 //! halves can disagree about what a key does without anything failing
-//! to compile — and they do, on 20 chords, 6 of which mutate the
+//! to compile — and they do, on 22 chords, 5 of which mutate the
 //! user's content, the op log, or end the session.
 //!
 //! Root `CLAUDE.md` invariant 12 says a capability difference with no
@@ -262,12 +262,11 @@ const KNOWN_DIVERGENCES: &[Divergence] = &[
         chord: "Ctrl+z",
         mode: Mode::Normal,
         catalog: Action::Undo,
-        tui_does: "arms the `z` fold-chord family; the *next* key resolves in the bare-key \
-              arms, where a lowercase `r` arms replace-char and the key after that \
-              overwrites a character",
-        harm: Harm::Destructive,
-        note: "Two keystrokes from `Ctrl+Z` to a silent content edit. The TUI undoes \
-              with `u`.",
+        tui_does: "arms the `z` fold-chord family; a second key that completes no `z…` \
+              chord is swallowed ([#433]), but the first key still never undoes",
+        harm: Harm::Different,
+        note: "The TUI undoes with `u`. A missed `z…` follow-up no longer falls through to \
+              bare `r` / `t` / other arms.",
     },
     Divergence {
         chord: "Ctrl+Shift+z",
@@ -282,10 +281,12 @@ const KNOWN_DIVERGENCES: &[Divergence] = &[
         chord: "g t",
         mode: Mode::Normal,
         catalog: Action::OpenTaskList,
-        tui_does: "`g` is pending, `t` matches no chord arm and falls through to the bare \
-              `t` arm: jumps to today's journal",
+        tui_does: "`g` is pending, `t` matches no chord arm and is swallowed; the task list \
+              never opens",
         harm: Harm::Different,
-        note: "support.rs records the TUI as Missing; the nudge points at a `query` block.",
+        note: "support.rs records the TUI as Missing; the nudge points at a `query` block. \
+              ([#433](https://github.com/outlmd/outl/issues/433) stopped the old fall-through \
+              to bare `t`.)",
     },
     Divergence {
         chord: "Ctrl+Shift+l",
@@ -451,7 +452,7 @@ fn the_divergence_list_has_not_silently_shrunk() {
         .filter(|d| d.harm == Harm::Destructive)
         .count();
     assert_eq!(
-        destructive, 6,
+        destructive, 5,
         "the count of destructive divergences changed — these are the rows where \
          the user loses content, an op, or the session, so a change here is the \
          one that needs saying out loud",

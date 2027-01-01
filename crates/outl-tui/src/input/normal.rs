@@ -370,7 +370,10 @@ pub(crate) fn handle_normal_key(app: &mut App, key: KeyEvent) -> Result<bool> {
                 app.zoom_out(); // `zo` — `Action::ZoomOut`.
                 return Ok(false);
             }
-            _ => {} // fall through to normal handling
+            _ => {
+                app.status.clear(); // Missed chord: swallow the second key (#433).
+                return Ok(false);
+            }
         }
     }
 
