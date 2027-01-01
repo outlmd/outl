@@ -61,12 +61,16 @@ function cellCaret(table: Table, row: number, col: number): number {
   return table.starts[row] + start + offset;
 }
 
+function tableWidth(rows: ReturnType<typeof cellsOf>[]): number {
+  return rows.reduce((width, cells) => Math.max(width, cells.length), 1);
+}
+
 /** A new empty row under line `after`, caret in its first cell. */
 function insertRow(table: Table, after: number): TextEdit {
   const { text, lines, starts } = table;
   const at = starts[after] + lines[after].length;
   // Outer pipes always: without them an all-empty row has no cells.
-  const row = "|" + "  |".repeat(Math.max(1, cellsOf(lines[0]).length));
+  const row = "|" + "  |".repeat(tableWidth(lines.map(cellsOf)));
   return { text: `${text.slice(0, at)}\n${row}${text.slice(at)}`, caret: at + 3 };
 }
 
@@ -91,18 +95,16 @@ export function newRow(text: string, caret: number): TextEdit | null {
 export function newColumn(text: string, caret: number): TextEdit | null {
   const table = locate(text, caret);
   if (!table) return null;
-  const width = cellsOf(table.lines[0]).length;
+  const rows = table.lines.map(cellsOf);
+  const width = tableWidth(rows);
   const lines = table.lines.map((line, i) => {
     const cell = i === DELIMITER_ROW ? " --- |" : "  |";
-    const cells = cellsOf(line);
+    const cells = rows[i];
     const body = line.trimEnd();
     // A trailing outer pipe sits right after the last cell.
     const closed = cells.length === 0 || cells[cells.length - 1][1] < body.length;
     // Short rows are padded so the new cell lands in the new column.
-    const padding = (i === DELIMITER_ROW ? " --- |" : "  |").repeat(
-      Math.max(0, width - cells.length),
-    );
-    return body + (closed ? "" : " |") + padding + cell;
+    return body + (closed ? "" : " |") + cell.repeat(width - cells.length + 1);
   });
   const row = table.row === DELIMITER_ROW ? 0 : table.row;
   const start = table.starts[0];

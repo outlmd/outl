@@ -18,6 +18,7 @@
  * Rich-clipboard (`text/html`) → outl markdown conversion lives in
  * `./html` (`htmlToOutlMarkdown`), re-exported here.
  */
+import { fenceMarker } from "../highlight/fence";
 
 import { htmlToOutlMarkdown } from "./html";
 
@@ -91,7 +92,7 @@ export function tableSpanAt(
   let i = 0;
   while (i + 1 < lines.length) {
     const rule = lines[i + 1];
-    if (!isTableRow(lines[i]) || !isTableRow(rule) || !isDelimiterRow(rule)) {
+    if (!isTableRow(lines[i]) || !isDelimiterRow(rule)) {
       i += 1;
       continue;
     }
@@ -104,17 +105,23 @@ export function tableSpanAt(
   return null;
 }
 
-/** A line that could be a row: non-blank, carries a pipe, not a bullet. */
+/** Mirror `outl_md::table::is_row`, including `parse_property_line`'s
+ *  non-whitespace key followed by `:: ` or a terminal `::`. */
 function isTableRow(line: string): boolean {
   const trimmed = line.trim();
-  if (!trimmed || trimmed === "-" || trimmed.startsWith("- ")) return false;
-  return /(^|[^\\])\|/.test(trimmed);
+  if (trimmed.startsWith("- ") || fenceMarker(trimmed)) return false;
+  if (/^\P{White_Space}+\p{White_Space}*::( |$)/u.test(trimmed)) return false;
+  for (let i = 0; i < trimmed.length; i += 1) {
+    if (trimmed[i] === "\\") i += 1;
+    else if (trimmed[i] === "|") return true;
+  }
+  return false;
 }
 
 /** `| --- | :-: |` — every cell a rule. Mirror of `is_delimiter_row`. */
 function isDelimiterRow(line: string): boolean {
   const trimmed = line.trim();
-  if (!trimmed.includes("|")) return false;
+  if (!isTableRow(trimmed)) return false;
   const cells = trimmed
     .replace(/^\|/, "")
     .replace(/\|$/, "")

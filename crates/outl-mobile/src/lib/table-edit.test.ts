@@ -50,6 +50,21 @@ describe("newRow", () => {
 });
 
 describe("newColumn", () => {
+  it.each(["status:: x | y", "```a | b", "~~~a | b"])("stops before %s", (line) => {
+    const text = `${table}\n${line}`;
+    expect(newColumn(text, 0)?.text).toBe(`${newColumn(table, 0)!.text}\n${line}`);
+    expect(newColumn(text, text.length)).toBeNull();
+  });
+
+  it("uses the widest body row for column and row insertion", () => {
+    const wide = `${table} 3 |`;
+    expect(mark(newColumn(wide, 0))).toBe(
+      "| a | b |  | ^ |\n| --- | --- | --- | --- |\n| 1 | 2 | 3 |  |",
+    );
+    expect(mark(newRow(wide, wide.length))).toBe(`${wide}\n| ^ |  |  |`);
+    expect(mark(nextCell(wide, wide.length))).toBe(`${wide}\n| ^ |  |  |`);
+  });
+
   it("adds a cell to every row and focuses the current one", () => {
     expect(mark(newColumn(table, at("1")))).toBe(
       "| a | b |  |\n| --- | --- | --- |\n| 1 | 2 | ^ |",

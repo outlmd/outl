@@ -3,21 +3,13 @@
  * put while the keyboard covers the bottom of the screen.
  */
 
-import { For, Show, createSignal, type JSX } from "solid-js";
+import { For, Show, createMemo, createSignal, type JSX } from "solid-js";
 import { Portal } from "solid-js/web";
+import { matchesQuery, searchQuery } from "@outl/shared/search";
 import type { ToolbarCommandDescriptor } from "@outl/shared/toolbar";
 
 import { useKeyboardInset } from "../../lib/viewport";
 import { ToolbarGlyph } from "../ToolbarGlyph";
-
-/** Every word of `query` must appear in the label or a keyword. */
-function matches(command: ToolbarCommandDescriptor, query: string): boolean {
-  const haystack = [command.label, ...(command.keywords ?? [])].join(" ").toLowerCase();
-  return query
-    .toLowerCase()
-    .split(/\s+/)
-    .every((word) => haystack.includes(word));
-}
 
 export function ToolbarCommandPicker(props: {
   /** Commands not yet on this row. */
@@ -27,7 +19,11 @@ export function ToolbarCommandPicker(props: {
 }): JSX.Element {
   const [query, setQuery] = createSignal("");
   const keyboardInset = useKeyboardInset();
-  const results = () => props.commands.filter((c) => matches(c, query().trim()));
+  const results = createMemo(() => {
+    const q = searchQuery(query());
+    if (!q) return props.commands;
+    return props.commands.filter((c) => matchesQuery(q, [c.label, ...(c.keywords ?? [])]));
+  });
 
   return (
     <Portal>

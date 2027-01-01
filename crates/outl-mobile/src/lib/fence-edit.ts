@@ -44,6 +44,6 @@ export function closeFence(text: string, caret: number): TextEdit | null {
   const fence = fenceAt(text, caret);
   if (!fence) return null;
   let next = text;
-  if (fence.closeStart === null) next += text.endsWith("\n") ? "```" : "\n```";
+  if (fence.closeStart === null) next += (text.endsWith("\n") ? "" : "\n") + fence.marker;
   return { text: next, caret: next.length };
 }

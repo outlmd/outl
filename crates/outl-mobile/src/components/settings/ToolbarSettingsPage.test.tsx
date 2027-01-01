@@ -180,7 +180,7 @@ describe("ToolbarSettingsPage", () => {
     };
     const offered = () => all("[data-command]").map((c) => c.dataset.command);
 
-    type("journal");
+    type("TODAY\u0085journal");
     expect(offered()).toEqual(["cmd:openToday"]);
     type("pages");
     expect(offered()).toEqual(["cmd:openSearch"]);

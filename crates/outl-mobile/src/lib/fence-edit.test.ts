@@ -32,6 +32,7 @@ describe("fence edits", () => {
 
   it("closes an open fence and lands at the end", () => {
     expect(closeFence("```js\nx", 7)).toEqual({ text: "```js\nx\n```", caret: 11 });
+    expect(closeFence("~~~js\nx", 7)).toEqual({ text: "~~~js\nx\n~~~", caret: 11 });
     expect(closeFence("```js\n", 6)).toEqual({ text: "```js\n```", caret: 9 });
   });
 
