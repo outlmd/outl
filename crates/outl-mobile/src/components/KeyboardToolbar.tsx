@@ -56,7 +56,15 @@ export function KeyboardToolbar(props: {
   }
 
   return (
-    <div class="outl-kb-capsule pointer-events-auto flex max-w-full items-center gap-1 rounded-full bg-(--color-outl-bg-elev) px-2 py-1 shadow-[var(--shadow-capsule)]">
+    <div
+      class="outl-kb-capsule pointer-events-auto flex max-w-full items-center gap-1 rounded-full bg-(--color-outl-bg-elev) px-2 py-1 shadow-[var(--shadow-capsule)]"
+      // preventDefault on pointerdown keeps focus in the textarea, on a
+      // button or between two. A plain tap would blur it and dismiss the
+      // soft keyboard, which is exactly what a keyboard accessory must
+      // never do. The click still fires, so the action runs with the
+      // keyboard still up.
+      onPointerDown={(e) => e.preventDefault()}
+    >
       <ToolbarButton id={PINNED_FIRST} label={TOOLBAR_META[PINNED_FIRST].label} onFire={fire} />
       <FadingScrollRow resetKey={props.context}>
         <For each={items()}>
@@ -97,12 +105,6 @@ function ToolbarButton(props: {
         "text-(--color-outl-fg)": !destructive(),
         "text-(--color-outl-destructive)": destructive(),
       }}
-      // preventDefault on pointerdown keeps focus in the textarea — a
-      // plain button tap would blur it and dismiss the soft keyboard,
-      // which is exactly what a keyboard accessory must never do. The
-      // click still fires (default-prevented focus shift ≠ prevented
-      // click), so the action runs with the keyboard still up.
-      onPointerDown={(e) => e.preventDefault()}
       onClick={() => props.onFire(props.id)}
     >
       <ToolbarGlyph id={props.id} icon={props.icon} />

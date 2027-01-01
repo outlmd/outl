@@ -8,7 +8,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 ### Changed
 
 - **The phone's keyboard toolbar shows when there are more buttons.**
-  Half a button peeks at the edge, faded and marked with an arrow, on iOS and Android.
+  The next button peeks at the edge and fades out, and tapping it brings it into view, on iOS and Android.
   On iOS, the code and table buttons now use the same icons as on Android ([#798](https://github.com/outlmd/outl/issues/798)).
 
 ### Added

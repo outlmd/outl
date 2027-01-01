@@ -1,60 +1,70 @@
 import { describe, expect, it } from "vitest";
 
 import cases from "./toolbar-strip-cases.json";
-import { fadeEdges, MIN_GAP, stripLayout } from "./toolbar-strip";
+import {
+  BASE_GAP,
+  FADE_ALPHAS,
+  FADE_WIDTH,
+  fadeEdges,
+  fadeMask,
+  revealOffset,
+  stripLayout,
+} from "./toolbar-strip";
 
 describe("stripLayout", () => {
-  it.each(cases)("$name", ({ widths, viewport, overflows, gap, cut }) => {
+  it.each(cases.layouts)("$name", ({ widths, viewport, overflows, gap, peek }) => {
     const layout = stripLayout(widths, viewport);
     expect(layout.overflows).toBe(overflows);
     expect(layout.gap).toBeCloseTo(gap, 6);
-    expect(layout.cut).toBe(cut);
+    expect(layout.peek).toBeCloseTo(peek, 6);
   });
 
-  it("cuts through a button centre at every rest position, at any width", () => {
-    // Plain comparisons, asserted once: an `expect` per rest position
-    // makes this sweep slower than the test timeout on CI.
-    const close = (a: number, b: number) => Math.abs(a - b) < 1e-6;
-    const failures: string[] = [];
+  it("cuts through a button at the start and the end, at any width", () => {
+    const wrong: string[] = [];
     for (let viewport = 192; viewport <= 1200; viewport += 1) {
       for (let count = 1; count <= 30; count += 1) {
-        const widths = Array<number>(count).fill(40);
-        const { overflows, gap, cut } = stripLayout(widths, viewport);
-        const at = `viewport ${viewport}, ${count} buttons`;
+        const { overflows, gap, peek } = stripLayout(Array<number>(count).fill(40), viewport);
         if (!overflows) {
-          if (gap !== MIN_GAP) failures.push(`${at}: gap ${gap} without overflow`);
+          if (gap !== BASE_GAP) wrong.push(`${viewport}/${count}: gap ${gap}`);
           continue;
         }
-        if (gap < MIN_GAP) failures.push(`${at}: gap ${gap} below MIN_GAP`);
-        if (cut !== 20) failures.push(`${at}: cut ${cut}`);
+        // Equal buttons mirror the same peek at the end of the scroll.
         const pitch = 40 + gap;
         const max = count * pitch - gap - viewport;
-        const last = Math.round(max / pitch);
-        // The last rest position is the end of the scroll.
-        if (!close(last * pitch, max)) failures.push(`${at}: last rest ${last * pitch} != ${max}`);
-        for (let rest = 0; rest <= last; rest += 1) {
-          const left = rest * pitch;
-          // Both strip edges fall on a button edge, so hiding `cut`
-          // from either side ends on that button's centre.
-          const buttons = (left + viewport - cut - 20) / pitch;
-          if (!close(buttons, Math.round(buttons))) {
-            failures.push(`${at}: rest ${rest} ends at ${buttons} buttons`);
-          }
-        }
+        const atEnd = (Math.floor(max / pitch) + 1) * pitch - gap - max;
+        const ok =
+          gap >= 0 &&
+          gap <= 8 &&
+          peek >= 22 - 1e-6 &&
+          peek <= 30 + 1e-6 &&
+          Math.abs(atEnd - peek) < 1e-6;
+        if (!ok) wrong.push(`${viewport}/${count}: gap ${gap}, peek ${peek}, end ${atEnd}`);
       }
     }
-    expect(failures).toEqual([]);
+    expect(wrong).toEqual([]);
+  });
+});
+
+describe("revealOffset", () => {
+  it.each(cases.reveals)("$name", ({ start, width, offset, viewport, maxOffset, target }) => {
+    expect(revealOffset(start, width, offset, viewport, maxOffset)).toBe(target);
+  });
+});
+
+describe("fadeMask", () => {
+  it("matches the ramp the native bar reads", () => {
+    expect({ width: FADE_WIDTH, alphas: FADE_ALPHAS }).toEqual(cases.fade);
   });
 
-  it("keeps the peek at the start with variable widths", () => {
-    const widths = [40, 56, 40, 72, 40, 40, 64];
-    for (let viewport = 140; viewport < 370; viewport += 1) {
-      const { gap, cut } = stripLayout(widths, viewport);
-      let edge = -gap;
-      const ends = widths.map((width) => (edge += gap + width));
-      const index = ends.findIndex((end) => Math.abs(end - viewport) < 1e-6);
-      expect(index).toBeGreaterThan(0);
-      expect(cut).toBe(widths[index] / 2);
+  it("never puts two alphas on one stop", () => {
+    expect(fadeMask("none")).toBe("none");
+    for (const edges of ["start", "end", "both"] as const) {
+      const stops = fadeMask(edges).match(
+        /(black|rgb\([^)]*\)) (calc\([^)]*\)\)|min\([^)]*\)|\d+%)/g,
+      )!;
+      const positions = stops.map((stop) => stop.replace(/^(black|rgb\([^)]*\)) /, ""));
+      expect(stops).toHaveLength(edges === "both" ? 10 : 6);
+      expect(new Set(positions).size).toBe(positions.length);
     }
   });
 });

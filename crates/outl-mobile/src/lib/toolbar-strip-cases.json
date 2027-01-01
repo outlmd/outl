@@ -1,14 +1,36 @@
-[
-  {"name": "fits with room", "widths": [40, 40, 40], "viewport": 262, "overflows": false, "gap": 4, "cut": 0},
-  {"name": "exact fit", "widths": [40, 40, 40, 40, 40, 40], "viewport": 260, "overflows": false, "gap": 4, "cut": 0},
-  {"name": "within the sub-pixel slack", "widths": [40, 40, 40, 40, 40, 40], "viewport": 259, "overflows": false, "gap": 4, "cut": 0},
-  {"name": "overflow just past the slack", "widths": [40, 40, 40, 40, 40, 40], "viewport": 258, "overflows": true, "gap": 14.5, "cut": 20},
-  {"name": "320px phone", "widths": [40, 40, 40, 40, 40, 40, 40, 40, 40, 40], "viewport": 192, "overflows": true, "gap": 10.666666666666666, "cut": 20},
-  {"name": "390px phone", "widths": [40, 40, 40, 40, 40, 40, 40, 40, 40, 40], "viewport": 262, "overflows": true, "gap": 4.4, "cut": 20},
-  {"name": "tablet that fits", "widths": [40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40], "viewport": 640, "overflows": false, "gap": 4, "cut": 0},
-  {"name": "tablet that overflows", "widths": [40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40], "viewport": 640, "overflows": true, "gap": 6.153846153846154, "cut": 20},
-  {"name": "variable widths", "widths": [40, 60, 30, 50, 40], "viewport": 150, "overflows": true, "gap": 10, "cut": 15},
-  {"name": "room for one button only", "widths": [40, 40, 40], "viewport": 60, "overflows": true, "gap": 4, "cut": 0},
-  {"name": "unmeasured strip", "widths": [40, 40, 40], "viewport": 0, "overflows": false, "gap": 4, "cut": 0},
-  {"name": "empty row", "widths": [], "viewport": 262, "overflows": false, "gap": 4, "cut": 0}
-]
+{
+  "fade": {"width": 32, "alphas": [0, 0.4, 0.75, 0.94, 1]},
+  "layouts": [
+    {"name": "fits with room", "widths": [40, 40, 40], "viewport": 262, "overflows": false, "gap": 4, "peek": 0},
+    {"name": "exact fit", "widths": [40, 40, 40, 40, 40, 40], "viewport": 260, "overflows": false, "gap": 4, "peek": 0},
+    {"name": "within the sub-pixel slack", "widths": [40, 40, 40, 40, 40, 40], "viewport": 259, "overflows": false, "gap": 4, "peek": 0},
+    {"name": "overflow just past the slack", "widths": [40, 40, 40, 40, 40, 40], "viewport": 258, "overflows": true, "gap": 5.6, "peek": 30},
+    {"name": "320px phone", "widths": [40, 40, 40, 40, 40, 40, 40, 40, 40, 40], "viewport": 192, "overflows": true, "gap": 2.5, "peek": 22},
+    {"name": "360px phone", "widths": [40, 40, 40, 40, 40, 40, 40, 40, 40, 40], "viewport": 232, "overflows": true, "gap": 2, "peek": 22},
+    {"name": "375px phone", "widths": [40, 40, 40, 40, 40, 40, 40, 40, 40, 40], "viewport": 247, "overflows": true, "gap": 4, "peek": 27},
+    {"name": "390px phone", "widths": [40, 40, 40, 40, 40, 40, 40, 40, 40, 40], "viewport": 262, "overflows": true, "gap": 6.4, "peek": 30},
+    {"name": "393px phone", "widths": [40, 40, 40, 40, 40, 40, 40, 40, 40, 40], "viewport": 265, "overflows": true, "gap": 7, "peek": 30},
+    {"name": "402px phone", "widths": [40, 40, 40, 40, 40, 40, 40, 40, 40, 40], "viewport": 274, "overflows": true, "gap": 2, "peek": 22},
+    {"name": "412px phone", "widths": [40, 40, 40, 40, 40, 40, 40, 40, 40, 40], "viewport": 284, "overflows": true, "gap": 3.6666666666666665, "peek": 22},
+    {"name": "430px phone", "widths": [40, 40, 40, 40, 40, 40, 40, 40, 40, 40], "viewport": 302, "overflows": true, "gap": 5.333333333333333, "peek": 30},
+    {"name": "tablet that fits", "widths": [40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40], "viewport": 640, "overflows": false, "gap": 4, "peek": 0},
+    {"name": "tablet that overflows", "widths": [40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40], "viewport": 640, "overflows": true, "gap": 4, "peek": 24},
+    {"name": "variable widths", "widths": [40, 60, 30, 50, 40], "viewport": 170, "overflows": true, "gap": 4, "peek": 28},
+    {"name": "no gap in range leaves a peek", "widths": [40, 60, 30, 50, 40], "viewport": 150, "overflows": true, "gap": 4, "peek": 0},
+    {"name": "room for one button only", "widths": [40, 40, 40], "viewport": 60, "overflows": true, "gap": 4, "peek": 0},
+    {"name": "a single button", "widths": [40], "viewport": 30, "overflows": true, "gap": 4, "peek": 0},
+    {"name": "unmeasured strip", "widths": [40, 40, 40], "viewport": 0, "overflows": false, "gap": 4, "peek": 0},
+    {"name": "empty row", "widths": [], "viewport": 262, "overflows": false, "gap": 4, "peek": 0}
+  ],
+  "reveals": [
+    {"name": "cut at the end", "start": 232, "width": 40, "offset": 0, "viewport": 262, "maxOffset": 200, "target": 42},
+    {"name": "cut at the start", "start": 100, "width": 40, "offset": 120, "viewport": 262, "maxOffset": 200, "target": 68},
+    {"name": "fully inside", "start": 100, "width": 40, "offset": 0, "viewport": 262, "maxOffset": 200, "target": null},
+    {"name": "a fifth outside still fires", "start": 230, "width": 40, "offset": 0, "viewport": 262, "maxOffset": 200, "target": null},
+    {"name": "more than a fifth outside", "start": 231, "width": 40, "offset": 0, "viewport": 262, "maxOffset": 200, "target": 41},
+    {"name": "a fifth outside at the start still fires", "start": 100, "width": 40, "offset": 108, "viewport": 262, "maxOffset": 200, "target": null},
+    {"name": "first button clamps to the start", "start": 0, "width": 40, "offset": 20, "viewport": 262, "maxOffset": 200, "target": 0},
+    {"name": "last button clamps to the end", "start": 400, "width": 40, "offset": 150, "viewport": 262, "maxOffset": 178, "target": 178},
+    {"name": "unmeasured strip", "start": 100, "width": 40, "offset": 0, "viewport": 0, "maxOffset": 200, "target": null}
+  ]
+}

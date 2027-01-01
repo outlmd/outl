@@ -2,11 +2,13 @@ import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { fadeMask } from "../lib/toolbar-strip";
 import { FadingScrollRow } from "./FadingScrollRow";
 
 afterEach(() => {
   document.body.innerHTML = "";
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("<FadingScrollRow />", () => {
@@ -54,48 +56,77 @@ describe("<FadingScrollRow />", () => {
     expect(scroller.dataset.fade).toBe("none");
   });
 
-  it("spreads the buttons to leave a peek, and shows a chevron per hidden side", () => {
-    const rect = vi
-      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
-      .mockImplementation(function (this: HTMLElement) {
-        return { width: this.tagName === "BUTTON" ? 40 : 262 } as DOMRect;
-      });
-    const size = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(440);
-    const client = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(262);
+  /** Ten 40px buttons in a 262px strip, laid out from the inline gap. */
+  function mountOverflowing() {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this.tagName !== "BUTTON") return { left: 0, width: 262 } as DOMRect;
+      const content = this.parentElement!;
+      const pitch = 40 + parseFloat(content.style.columnGap || "4");
+      const index = Array.from(content.children).indexOf(this);
+      return { left: index * pitch - content.parentElement!.scrollLeft, width: 40 } as DOMRect;
+    });
+    vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(458);
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(262);
+    const fired = vi.fn();
     const [key, setKey] = createSignal("text");
     const host = document.body.appendChild(document.createElement("div"));
     const dispose = render(
       () => (
         <FadingScrollRow resetKey={key()}>
-          {Array.from({ length: 10 }, () => (
-            <button />
+          {Array.from({ length: 10 }, (_, i) => (
+            <button onClick={() => fired(i)}>
+              <span />
+            </button>
           ))}
         </FadingScrollRow>
       ),
       host,
     );
     const scroller = host.querySelector<HTMLElement>("[data-fade]")!;
-    const content = scroller.firstElementChild as HTMLElement;
-    const chevrons = () =>
-      Array.from(host.querySelectorAll<HTMLElement>("[data-chevron]"), (c) => c.dataset.chevron);
+    const scrollTo = vi.fn();
+    scroller.scrollTo = scrollTo;
+    const tap = (index: number, detail = 1) =>
+      scroller
+        .querySelectorAll("button span")
+        [index]!.dispatchEvent(new MouseEvent("click", { bubbles: true, detail }));
+    return { scroller, setKey, fired, scrollTo, tap, dispose };
+  }
 
-    expect(content.style.columnGap).toBe("4.4px");
-    expect(scroller.parentElement!.style.getPropertyValue("--strip-cut")).toBe("20px");
-    expect(scroller.style.scrollSnapType).toBe("x mandatory");
-    expect(chevrons()).toEqual(["end"]);
+  it("spreads the buttons to leave a peek, and masks only the hidden sides", () => {
+    const { scroller, setKey, dispose } = mountOverflowing();
+    const content = scroller.firstElementChild as HTMLElement;
+    const mask = () => scroller.style.getPropertyValue("mask-image");
+
+    expect(content.style.columnGap).toBe("6.4px");
+    expect(scroller.dataset.fade).toBe("end");
+    expect(mask()).toBe(fadeMask("end"));
 
     scroller.scrollLeft = 50;
     scroller.dispatchEvent(new Event("scroll"));
-    expect(chevrons()).toEqual(["start", "end"]);
-    expect(host.querySelector("[data-chevron]")!.getAttribute("aria-hidden")).toBe("true");
+    expect(mask()).toBe(fadeMask("both"));
 
     setKey("table");
     expect(scroller.scrollLeft).toBe(0);
-    expect(chevrons()).toEqual(["end"]);
-
+    expect(scroller.dataset.fade).toBe("end");
     dispose();
-    rect.mockRestore();
-    size.mockRestore();
-    client.mockRestore();
+  });
+
+  it("reveals a cut button on tap instead of firing it", () => {
+    const { fired, scrollTo, tap, dispose } = mountOverflowing();
+
+    tap(5);
+    expect(fired).not.toHaveBeenCalled();
+    // Its end lands just inside the fade: 232 + 40 + 32 - 262.
+    expect(scrollTo).toHaveBeenCalledWith({ left: 42, behavior: "smooth" });
+
+    tap(4);
+    expect(fired).toHaveBeenCalledExactlyOnceWith(4);
+    // Keyboard and screen reader activation always fires.
+    tap(5, 0);
+    expect(fired).toHaveBeenLastCalledWith(5);
+    expect(scrollTo).toHaveBeenCalledOnce();
+    dispose();
   });
 });
