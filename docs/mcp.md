@@ -141,9 +141,9 @@ Not every CLI command is a tool.
 
 ## What an agent can and cannot touch
 
-The server has no login and no permission list of its own.
+The server has no login and, unless you [start it with fewer tools](#start-it-with-fewer-tools), no permission list of its own.
 Its trust boundary is the process: whoever can start `outl mcp serve` as you is you.
-That is the right model for a local tool, and it means the safety is in three places you control.
+That is the right model for a local tool, and it means the safety is in three places you control, plus the flags you start it with.
 
 **1. Where it can reach.**
 
@@ -181,7 +181,37 @@ A sensible split:
 In Claude Code the allowlist is `allowed-tools` in a command's frontmatter or `permissions.allow` in settings.
 The tool names carry the host's prefix: see [tool naming](mcp-recipes.md#tool-naming).
 
-**A write can refuse.**
+### Start it with fewer tools
+
+Two flags on `outl mcp serve` take tools away from the assistant, whatever the host is set to allow.
+
+| Flag | What the assistant gets |
+|---|---|
+| `--read-only` | The 24 tools that cannot write |
+| `--tools outl_search,outl_page_get` | Only the tools you name |
+| both | The tools on your list that cannot write |
+
+A read-only registration in Claude Code:
+
+```bash
+claude mcp add outl --scope user -- outl --workspace /Users/you/notes mcp serve --read-only
+```
+
+A tool that is not exposed is missing from `tools/list`, and a call to it is refused with `TOOL_NOT_ALLOWED`.
+A name in `--tools` that is not a tool stops the server at startup, so a typo cannot pass for a missing tool.
+
+- **`--read-only` also hides three tools that do not look like writes.**
+  `outl_daily_today` and `outl_daily_get` create the day's page when it does not exist, and `outl_export_hugo` writes a file.
+  To read a journal use `outl_daily_range` for the dates and `outl_page_get` with the date as the slug.
+- **[Resources and prompts](#resources-and-prompts) follow the tool that does the same job.**
+  `outl://workspace/info` needs `outl_workspace_info`, `outl://daily/today` needs `outl_daily_today`, `outl://page/{slug}` needs `outl_page_render`, `outl-summarize-day` needs `outl_daily_get` and `outl-blog-from-block` needs `outl_block_tree`.
+- **They work beside [`outl serve`](#running-beside-outl-serve) too.**
+  The flags belong to one registration, so a read-only assistant and a full one can share the daemon.
+- **They limit what comes through MCP, nothing else.**
+  An assistant that can also run commands on your machine can still run `outl` or edit the `.md` files.
+
+### When a write refuses
+
 If a page's `.md` holds lines outl never recorded (typically an edit from a plain text editor that no client has picked up), a write would delete them for good, so outl refuses with `PAGE_MARKDOWN_AHEAD_OF_LOG`.
 The reply names the page, how many lines are at risk, one sample, and the fix: run `outl reconcile --ahead-of-log` in a terminal inside the workspace.
 An assistant should stop and tell you, not retry.
@@ -273,8 +303,12 @@ Run the same action on the CLI with `--json` (`outl page get notes --json`).
 Same code path, same error, easier to read.
 If the CLI works and the tool does not, file a bug with both outputs.
 
+**`TOOL_NOT_ALLOWED`, or a tool is missing from the list.**
+The server was started with `--read-only` or `--tools`.
+Change the `args` in the host config and restart the host.
+
 **`PAGE_MARKDOWN_AHEAD_OF_LOG`.**
-See [A write can refuse](#what-an-agent-can-and-cannot-touch).
+See [When a write refuses](#when-a-write-refuses).
 Run `outl reconcile --ahead-of-log`.
 
 **An edit I made in the app is missing from a tool's answer.**

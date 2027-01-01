@@ -39,14 +39,19 @@
 //! device actor it falls back to a read-only open (see
 //! [`crate::ws::open_resident`]) and retries on the next peer signal.
 
+#[cfg(unix)]
+use std::io::{BufRead, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::thread::JoinHandle;
 
 use parking_lot::Mutex;
+#[cfg(unix)]
+use serde_json::Value;
 use tracing::{info, warn};
 
+use super::policy::ToolPolicy;
 use super::socket;
 use super::ServerCtx;
 use crate::output::{codes, ApiError};
@@ -384,9 +389,12 @@ fn accept_loop(listener: socket::McpListener, ctx: Arc<ServerCtx>, shutdown: Arc
 /// Pipe stdin/stdout to a live embedded server for `workspace`, if there is
 /// one. `Ok(true)` means the session ran as a bridge and is over;
 /// `Ok(false)` means there was nothing to bridge to.
+///
+/// Without a policy the bytes pass through untouched. With one, every message
+/// is read on the way: the daemon serves all its clients alike and does not
+/// know what this one was started with.
 #[cfg(unix)]
-pub(super) fn bridge(workspace: &Path) -> anyhow::Result<bool> {
-    use std::io::Write;
+pub(super) fn bridge(workspace: &Path, policy: &ToolPolicy) -> anyhow::Result<bool> {
     let path = socket::socket_path(workspace);
     let Ok(stream) = socket::connect(&path) else {
         return Ok(false);
@@ -396,20 +404,86 @@ pub(super) fn bridge(workspace: &Path) -> anyhow::Result<bool> {
         path.display()
     );
     let mut to_server = stream.try_clone()?;
+    let requests = policy.clone();
     // Detached on purpose: when the server goes away first, this thread may be
     // parked in a stdin read that never returns, and must not hold the exit.
     std::thread::spawn(move || {
-        let _ = std::io::copy(&mut std::io::stdin().lock(), &mut to_server);
+        let mut stdin = std::io::stdin().lock();
+        let _ = if requests.is_restricted() {
+            // `Stdout`, not its lock: the other direction writes there too,
+            // and each `write_all` of a whole line takes the lock by itself.
+            forward_requests(stdin, &mut to_server, std::io::stdout(), &requests)
+        } else {
+            std::io::copy(&mut stdin, &mut to_server).map(|_| ())
+        };
         let _ = to_server.shutdown(std::net::Shutdown::Write);
     });
     let mut from_server = stream;
     let mut stdout = std::io::stdout();
-    std::io::copy(&mut from_server, &mut stdout)?;
+    if policy.is_restricted() {
+        forward_replies(std::io::BufReader::new(from_server), &mut stdout, policy)?;
+    } else {
+        std::io::copy(&mut from_server, &mut stdout)?;
+    }
     stdout.flush()?;
     Ok(true)
 }
 
+/// Client to daemon under a policy. What the policy refuses is answered on
+/// `client` and never sent.
+///
+/// The parsed request is what goes out, not the line it came from, so the
+/// daemon cannot read something else in it than what was checked here.
+#[cfg(unix)]
+fn forward_requests<R: BufRead, S: Write, C: Write>(
+    reader: R,
+    mut server: S,
+    mut client: C,
+    policy: &ToolPolicy,
+) -> std::io::Result<()> {
+    for line in reader.lines() {
+        let line = line?;
+        if line.trim().is_empty() {
+            continue;
+        }
+        let answer = match super::parse_request(line.trim()) {
+            Err(parse_error) => Some(parse_error),
+            Ok(request) => match policy.refuse(&request) {
+                Some(refusal) => super::reply(request.id, refusal),
+                None => {
+                    let line = serde_json::to_string(&request)?;
+                    server.write_all(format!("{line}\n").as_bytes())?;
+                    continue;
+                }
+            },
+        };
+        if let Some(answer) = answer {
+            client.write_all(format!("{answer}\n").as_bytes())?;
+            client.flush()?;
+        }
+    }
+    Ok(())
+}
+
+/// Daemon to client under a policy: list replies are trimmed, the rest passes.
+#[cfg(unix)]
+fn forward_replies<R: BufRead, C: Write>(
+    reader: R,
+    mut client: C,
+    policy: &ToolPolicy,
+) -> std::io::Result<()> {
+    for line in reader.lines() {
+        let mut reply: Value = serde_json::from_str(&line?)?;
+        if let Some(result) = reply.get_mut("result") {
+            policy.trim(result);
+        }
+        client.write_all(format!("{reply}\n").as_bytes())?;
+        client.flush()?;
+    }
+    Ok(())
+}
+
 #[cfg(not(unix))]
-pub(super) fn bridge(_workspace: &Path) -> anyhow::Result<bool> {
+pub(super) fn bridge(_workspace: &Path, _policy: &ToolPolicy) -> anyhow::Result<bool> {
     Ok(false)
 }

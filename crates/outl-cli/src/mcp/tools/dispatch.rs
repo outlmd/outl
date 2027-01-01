@@ -97,6 +97,11 @@ const MUTATING: &[&str] = &[
     "outl_trash_restore",
 ];
 
+/// Whether `name` is in [`MUTATING`], for `--read-only` (`mcp/policy.rs`).
+pub(crate) fn is_mutating(name: &str) -> bool {
+    MUTATING.contains(&name)
+}
+
 /// Dispatch a `tools/call` request to the correct handler.
 pub fn call(params: Value, ctx: &Arc<ServerCtx>) -> Result<Value, JsonRpcError> {
     let name = params
