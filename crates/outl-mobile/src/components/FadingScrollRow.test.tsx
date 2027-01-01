@@ -1,25 +1,12 @@
+import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { fadeEdges, FadingScrollRow } from "./FadingScrollRow";
+import { FadingScrollRow } from "./FadingScrollRow";
 
 afterEach(() => {
   document.body.innerHTML = "";
   vi.unstubAllGlobals();
-});
-
-describe("fadeEdges", () => {
-  it("fades only the sides that hide content", () => {
-    expect(fadeEdges(0, 200, 200)).toBe("none");
-    expect(fadeEdges(0, 300, 200)).toBe("end");
-    expect(fadeEdges(50, 300, 200)).toBe("both");
-    expect(fadeEdges(100, 300, 200)).toBe("start");
-  });
-
-  it("ignores sub-pixel leftovers", () => {
-    expect(fadeEdges(0.5, 200.5, 200)).toBe("none");
-    expect(fadeEdges(99.4, 300, 200)).toBe("start");
-  });
 });
 
 describe("<FadingScrollRow />", () => {
@@ -27,6 +14,8 @@ describe("<FadingScrollRow />", () => {
     let resized = () => {};
     const observed: Element[] = [];
     const disconnect = vi.fn();
+    vi.stubGlobal("requestAnimationFrame", (callback: () => void) => (callback(), 1));
+    vi.stubGlobal("cancelAnimationFrame", () => {});
     vi.stubGlobal(
       "ResizeObserver",
       class {
@@ -63,5 +52,50 @@ describe("<FadingScrollRow />", () => {
     size.scrollWidth = 300;
     scroller.dispatchEvent(new Event("scroll"));
     expect(scroller.dataset.fade).toBe("none");
+  });
+
+  it("spreads the buttons to leave a peek, and shows a chevron per hidden side", () => {
+    const rect = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        return { width: this.tagName === "BUTTON" ? 40 : 262 } as DOMRect;
+      });
+    const size = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(440);
+    const client = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(262);
+    const [key, setKey] = createSignal("text");
+    const host = document.body.appendChild(document.createElement("div"));
+    const dispose = render(
+      () => (
+        <FadingScrollRow resetKey={key()}>
+          {Array.from({ length: 10 }, () => (
+            <button />
+          ))}
+        </FadingScrollRow>
+      ),
+      host,
+    );
+    const scroller = host.querySelector<HTMLElement>("[data-fade]")!;
+    const content = scroller.firstElementChild as HTMLElement;
+    const chevrons = () =>
+      Array.from(host.querySelectorAll<HTMLElement>("[data-chevron]"), (c) => c.dataset.chevron);
+
+    expect(content.style.columnGap).toBe("4.4px");
+    expect(scroller.parentElement!.style.getPropertyValue("--strip-cut")).toBe("20px");
+    expect(scroller.style.scrollSnapType).toBe("x mandatory");
+    expect(chevrons()).toEqual(["end"]);
+
+    scroller.scrollLeft = 50;
+    scroller.dispatchEvent(new Event("scroll"));
+    expect(chevrons()).toEqual(["start", "end"]);
+    expect(host.querySelector("[data-chevron]")!.getAttribute("aria-hidden")).toBe("true");
+
+    setKey("table");
+    expect(scroller.scrollLeft).toBe(0);
+    expect(chevrons()).toEqual(["end"]);
+
+    dispose();
+    rect.mockRestore();
+    size.mockRestore();
+    client.mockRestore();
   });
 });

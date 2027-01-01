@@ -58,7 +58,7 @@ export function KeyboardToolbar(props: {
   return (
     <div class="outl-kb-capsule pointer-events-auto flex max-w-full items-center gap-1 rounded-full bg-(--color-outl-bg-elev) px-2 py-1 shadow-[var(--shadow-capsule)]">
       <ToolbarButton id={PINNED_FIRST} label={TOOLBAR_META[PINNED_FIRST].label} onFire={fire} />
-      <FadingScrollRow>
+      <FadingScrollRow resetKey={props.context}>
         <For each={items()}>
           {(item) => (
             <ToolbarButton

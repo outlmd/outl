@@ -33,7 +33,8 @@ public enum ToolbarAction: String, CaseIterable, Sendable {
     case tableNewRow
     case tableNewCol
 
-    /// How a button paints: an SF Symbol or a literal glyph.
+    /// How a button paints: an SF Symbol or a literal glyph. A
+    /// `drawing`, when there is one, wins over the symbol.
     public enum Style: Equatable, Sendable {
         case symbol(String)
         case text(String)

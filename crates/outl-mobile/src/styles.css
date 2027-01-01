@@ -249,19 +249,21 @@
     system-ui, "Helvetica Neue", Helvetica, Arial, sans-serif;
 }
 
-/* Edge fade of the keyboard toolbar strip (`FadingScrollRow`). The mask
-   only needs alpha, and the prefix is for older Android WebViews. */
+/* Edge fade of the keyboard toolbar strip (`FadingScrollRow`). Nothing
+   shows up to the middle of the edge button, then its other half peeks
+   through a wide ramp. The mask only needs alpha, and the prefix is for
+   older Android WebViews. */
 [data-fade="start"] {
-  -webkit-mask-image: linear-gradient(to right, transparent, black 24px);
-  mask-image: linear-gradient(to right, transparent, black 24px);
+  -webkit-mask-image: linear-gradient(to right, transparent var(--strip-cut, 20px), rgb(0 0 0 / 45%) var(--strip-cut, 20px), black calc(var(--strip-cut, 20px) * 2.5));
+  mask-image: linear-gradient(to right, transparent var(--strip-cut, 20px), rgb(0 0 0 / 45%) var(--strip-cut, 20px), black calc(var(--strip-cut, 20px) * 2.5));
 }
 [data-fade="end"] {
-  -webkit-mask-image: linear-gradient(to left, transparent, black 24px);
-  mask-image: linear-gradient(to left, transparent, black 24px);
+  -webkit-mask-image: linear-gradient(to left, transparent var(--strip-cut, 20px), rgb(0 0 0 / 45%) var(--strip-cut, 20px), black calc(var(--strip-cut, 20px) * 2.5));
+  mask-image: linear-gradient(to left, transparent var(--strip-cut, 20px), rgb(0 0 0 / 45%) var(--strip-cut, 20px), black calc(var(--strip-cut, 20px) * 2.5));
 }
 [data-fade="both"] {
-  -webkit-mask-image: linear-gradient(to right, transparent, black 24px, black calc(100% - 24px), transparent);
-  mask-image: linear-gradient(to right, transparent, black 24px, black calc(100% - 24px), transparent);
+  -webkit-mask-image: linear-gradient(to right, transparent var(--strip-cut, 20px), rgb(0 0 0 / 45%) var(--strip-cut, 20px), black calc(var(--strip-cut, 20px) * 2.5), black calc(100% - var(--strip-cut, 20px) * 2.5), rgb(0 0 0 / 45%) calc(100% - var(--strip-cut, 20px)), transparent calc(100% - var(--strip-cut, 20px)));
+  mask-image: linear-gradient(to right, transparent var(--strip-cut, 20px), rgb(0 0 0 / 45%) var(--strip-cut, 20px), black calc(var(--strip-cut, 20px) * 2.5), black calc(100% - var(--strip-cut, 20px) * 2.5), rgb(0 0 0 / 45%) calc(100% - var(--strip-cut, 20px)), transparent calc(100% - var(--strip-cut, 20px)));
 }
 
 html,
