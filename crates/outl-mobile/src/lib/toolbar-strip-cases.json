@@ -1,0 +1,14 @@
+[
+  {"name": "fits with room", "widths": [40, 40, 40], "viewport": 262, "overflows": false, "gap": 4, "cut": 0},
+  {"name": "exact fit", "widths": [40, 40, 40, 40, 40, 40], "viewport": 260, "overflows": false, "gap": 4, "cut": 0},
+  {"name": "within the sub-pixel slack", "widths": [40, 40, 40, 40, 40, 40], "viewport": 259, "overflows": false, "gap": 4, "cut": 0},
+  {"name": "overflow just past the slack", "widths": [40, 40, 40, 40, 40, 40], "viewport": 258, "overflows": true, "gap": 14.5, "cut": 20},
+  {"name": "320px phone", "widths": [40, 40, 40, 40, 40, 40, 40, 40, 40, 40], "viewport": 192, "overflows": true, "gap": 10.666666666666666, "cut": 20},
+  {"name": "390px phone", "widths": [40, 40, 40, 40, 40, 40, 40, 40, 40, 40], "viewport": 262, "overflows": true, "gap": 4.4, "cut": 20},
+  {"name": "tablet that fits", "widths": [40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40], "viewport": 640, "overflows": false, "gap": 4, "cut": 0},
+  {"name": "tablet that overflows", "widths": [40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40], "viewport": 640, "overflows": true, "gap": 6.153846153846154, "cut": 20},
+  {"name": "variable widths", "widths": [40, 60, 30, 50, 40], "viewport": 150, "overflows": true, "gap": 10, "cut": 15},
+  {"name": "room for one button only", "widths": [40, 40, 40], "viewport": 60, "overflows": true, "gap": 4, "cut": 0},
+  {"name": "unmeasured strip", "widths": [40, 40, 40], "viewport": 0, "overflows": false, "gap": 4, "cut": 0},
+  {"name": "empty row", "widths": [], "viewport": 262, "overflows": false, "gap": 4, "cut": 0}
+]

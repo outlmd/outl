@@ -2,8 +2,10 @@ import type { JSX } from "solid-js";
 import { isToolbarAction, parseItemId, TOOLBAR_META } from "@outl/shared/toolbar";
 
 /** Icons drawn as a single path: the context-only actions, then the
- *  app commands (keyed by their `MobileAction` name). */
-const PATHS: Readonly<Record<string, string>> = {
+ *  app commands (keyed by their `MobileAction` name). The context-only
+ *  paths are repeated in `OutlKit/Toolbar/ToolbarDrawing.swift` for the
+ *  native bar. */
+export const PATHS: Readonly<Record<string, string>> = {
   // codeIndent / codeOutdent: `< >` over a shift arrow.
   "arrow.right.to.line": "M8 3L4 7l4 4M16 3l4 4-4 4M4 18h16M17 15l3 3-3 3",
   "arrow.left.to.line": "M8 3L4 7l4 4M16 3l4 4-4 4M20 18H4M7 15l-3 3 3 3",
@@ -36,8 +38,8 @@ const GENERIC_PATH = "M4 5h16v14H4zM8 9l3 3-3 3M13 15h4";
 
 /**
  * A toolbar button's face: a literal glyph (`[[`, `((`, `#`) or an SVG
- * icon. Builtins follow `TOOLBAR_META`, whose `symbol` names are the SF
- * Symbol ids the iOS bar uses; `cmd:` / `plugin:` ids draw `icon` when
+ * icon. Builtins follow `TOOLBAR_META`, whose `symbol` names are SF
+ * Symbol ids; `cmd:` / `plugin:` ids draw `icon` when
  * it names one we have.
  */
 export function ToolbarGlyph(props: { id: string; icon?: string }): JSX.Element {

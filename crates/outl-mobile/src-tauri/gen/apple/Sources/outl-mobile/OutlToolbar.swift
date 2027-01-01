@@ -88,7 +88,7 @@ public final class OutlToolbarView: UIView {
     // MARK: - Subviews
 
     /// Visual capsule background — single rounded pill behind
-    /// `leftPinned`, `scroll`, and `rightPinned` so the three areas
+    /// `leftPinned`, `strip`, and `rightPinned` so the three areas
     /// read as one toolbar.
     private let capsule = UIView()
     /// Always-visible holder for `ToolbarAction.pinnedFirst` (`.newLine`).
@@ -101,13 +101,11 @@ public final class OutlToolbarView: UIView {
     /// reachable from the thumb's resting position regardless of how
     /// far the scroll moved.
     private let rightPinned = UIStackView()
-    /// Horizontal scroll for the resolved middle range of buttons.
-    /// Pinned actions are deliberately **outside** this view so they
-    /// stay visible at the edges; only the middle scrolls.
-    private let scroll = UIScrollView()
-    /// Inner stack of the scroll — populated with the middle actions
-    /// (everything that isn't `pinnedFirst` / `pinnedLast`).
-    private let stack = UIStackView()
+    /// Horizontal scroll for the resolved middle range of buttons
+    /// (everything that isn't `pinnedFirst` / `pinnedLast`). Pinned
+    /// actions are deliberately **outside** it so they stay visible at
+    /// the edges; only the middle scrolls.
+    private let strip = OutlFadingStrip()
 
     // MARK: - Init
 
@@ -157,7 +155,7 @@ public final class OutlToolbarView: UIView {
         // The capsule deliberately does NOT clip — `clipsToBounds`
         // and `masksToBounds` are the same flag, so enabling either
         // would also clip the drop shadow. The scrollable middle
-        // already clips its own content (`scroll.clipsToBounds`); the
+        // already clips its own content; the
         // pinned containers live outside the scroll and have nothing
         // to overflow.
         capsule.backgroundColor = UIColor { trait in
@@ -184,25 +182,8 @@ public final class OutlToolbarView: UIView {
         }
 
         // ── Scrollable middle ─────────────────────────────────────
-        scroll.translatesAutoresizingMaskIntoConstraints = false
-        scroll.showsHorizontalScrollIndicator = false
-        scroll.showsVerticalScrollIndicator = false
-        scroll.alwaysBounceHorizontal = false
-        scroll.alwaysBounceVertical = false
-        scroll.bounces = false
-        scroll.scrollsToTop = false
-        // No cornerRadius / clipsToBounds here: the scroll lives in the
-        // middle of the capsule, never touches the rounded corners. The
-        // capsule itself clips so middle-row content can't bleed under
-        // the pinned buttons during a scroll-overshoot.
-        scroll.clipsToBounds = true
-        capsule.addSubview(scroll)
-
-        stack.axis = .horizontal
-        stack.alignment = .center
-        stack.spacing = 4
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        scroll.addSubview(stack)
+        strip.translatesAutoresizingMaskIntoConstraints = false
+        capsule.addSubview(strip)
 
         NSLayoutConstraint.activate([
             capsule.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
@@ -220,19 +201,13 @@ public final class OutlToolbarView: UIView {
             rightPinned.topAnchor.constraint(equalTo: capsule.topAnchor),
             rightPinned.bottomAnchor.constraint(equalTo: capsule.bottomAnchor),
 
-            // Scroll sits between the two pinned stacks. The `4pt`
+            // The strip sits between the two pinned stacks. The `4pt`
             // gap on each side keeps the first/last scrolled buttons
             // from kissing the pinned buttons during a scroll.
-            scroll.leadingAnchor.constraint(equalTo: leftPinned.trailingAnchor, constant: 4),
-            scroll.trailingAnchor.constraint(equalTo: rightPinned.leadingAnchor, constant: -4),
-            scroll.topAnchor.constraint(equalTo: capsule.topAnchor),
-            scroll.bottomAnchor.constraint(equalTo: capsule.bottomAnchor),
-
-            stack.leadingAnchor.constraint(equalTo: scroll.leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: scroll.trailingAnchor),
-            stack.topAnchor.constraint(equalTo: scroll.topAnchor),
-            stack.bottomAnchor.constraint(equalTo: scroll.bottomAnchor),
-            stack.heightAnchor.constraint(equalTo: scroll.heightAnchor),
+            strip.leadingAnchor.constraint(equalTo: leftPinned.trailingAnchor, constant: 4),
+            strip.trailingAnchor.constraint(equalTo: rightPinned.leadingAnchor, constant: -4),
+            strip.topAnchor.constraint(equalTo: capsule.topAnchor),
+            strip.bottomAnchor.constraint(equalTo: capsule.bottomAnchor),
         ])
     }
 
@@ -252,17 +227,11 @@ public final class OutlToolbarView: UIView {
         )
         if context != renderedContext {
             renderedContext = context
-            scroll.contentOffset = .zero
+            strip.scrollToStart()
         }
         guard items != renderedItems else { return }
         renderedItems = items
-        for view in stack.arrangedSubviews {
-            stack.removeArrangedSubview(view)
-            view.removeFromSuperview()
-        }
-        for item in items {
-            stack.addArrangedSubview(makeButton(for: item))
-        }
+        strip.setItems(items.map { makeButton(for: $0) })
     }
 
     private func makeButton(for item: ToolbarItem) -> UIButton {
@@ -271,7 +240,11 @@ public final class OutlToolbarView: UIView {
         case .builtin(let action):
             switch action.style {
             case .symbol(let name):
-                setSymbol(name, on: btn)
+                if let path = action.drawing.flatMap(ToolbarPath.parse) {
+                    btn.setImage(Self.glyphImage(path), for: .normal)
+                } else {
+                    setSymbol(name, on: btn)
+                }
                 btn.tintColor = action.isDestructive ? .systemRed : .label
             case .text(let title):
                 btn.setTitle(title, for: .normal)
@@ -301,6 +274,32 @@ public final class OutlToolbarView: UIView {
         let img = UIImage(systemName: name, withConfiguration: cfg)?
             .withRenderingMode(.alwaysTemplate)
         button.setImage(img, for: .normal)
+    }
+
+    /// The web icon at its web size: a 24x24 path in a 21pt box with a
+    /// 2-unit stroke, as a template so the button tints it.
+    private static func glyphImage(_ segments: [ToolbarPathSegment]) -> UIImage {
+        let side: CGFloat = 21
+        let scale = side / 24
+        let path = UIBezierPath()
+        for segment in segments {
+            switch segment {
+            case let .move(x, y):
+                path.move(to: CGPoint(x: CGFloat(x) * scale, y: CGFloat(y) * scale))
+            case let .line(x, y):
+                path.addLine(to: CGPoint(x: CGFloat(x) * scale, y: CGFloat(y) * scale))
+            case .close:
+                path.close()
+            }
+        }
+        path.lineWidth = 2 * scale
+        path.lineCapStyle = .round
+        path.lineJoinStyle = .round
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: side, height: side))
+        return renderer.image { _ in
+            UIColor.black.setStroke()
+            path.stroke()
+        }.withRenderingMode(.alwaysTemplate)
     }
 
     // MARK: - Tap handling

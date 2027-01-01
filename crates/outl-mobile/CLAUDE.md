@@ -29,6 +29,9 @@ Android components and why they need no "a capture arrived" notification: [`docs
 Layout rules and storage are `@outl/shared/toolbar`'s; this client only renders and dispatches.
 See `components/Journal.toolbar.ts`, `components/ToolbarGlyph.tsx`, `lib/toolbar-commands.ts` (addable commands), `lib/{fence-edit,table-edit}.ts` (code and table buttons), and `components/settings/Toolbar*.tsx` with `toolbar-reorder.ts` (the Settings page).
 Behaviour: [`docs/mobile-ux.md` → Customizing the toolbar](../../docs/mobile-ux.md#customizing-the-toolbar).
+The native iOS bar repeats two things, each pinned by a test: the strip layout (`lib/toolbar-strip.ts` ↔ `ToolbarStrip.swift`, shared JSON cases) and the code / table icon paths (`ToolbarGlyph.tsx` ↔ `ToolbarDrawing.swift`, `ToolbarGlyph.test.tsx`).
+Change both sides together.
+`swift test` covers only OutlKit, so the UIKit files under `gen/apple/` need an Xcode build.
 
 ## `Journal.tsx` is being broken up
 

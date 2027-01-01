@@ -616,7 +616,7 @@ The text stays selected, so a second keystroke gives `**text**` or `[[text]]`.
 ## Keyboard accessory bar (Android web bar / iOS native bar)
 
 The keyboard toolbar + suggester strip have two renderings.
-iOS is native (`OutlToolbarView` swizzled onto `WKContentView`), untouched.
+iOS is native (`OutlToolbarView` swizzled onto `WKContentView`).
 Android is web: `KeyboardAccessory.tsx` → `<SuggesterStrip />` + `<KeyboardToolbar />`, gated in `Journal.tsx` on `isAndroid && editingId()`.
 Catalog, MFU, lock and layout rules are shared in `@outl/shared/toolbar` (mirrored by `swift/OutlKit/Toolbar/*`); the action ids are the `window.__outlToolbar(action)` wire contract, so the Swift and TS catalogs stay byte-identical until the native bar retires.
 Convention (shared `dispatchToolbarAction`, the two invariants): [`docs/client-editing.md` → Keyboard accessory bar](client-editing.md#keyboard-accessory-bar-mobile).
@@ -646,7 +646,11 @@ A table typed inside a fence counts as code.
 Code and Table start from their own buttons (`CONTEXT_DEFAULTS` in `@outl/shared/toolbar`).
 
 In each context you can show or hide a button, reorder (drag; move up / down for screen readers and keyboards, shown only while focused), and add any mobile command or plugin command, with a live preview of the row.
-The web bar and the preview fade whichever edge of the scrolling middle hides buttons; the native iOS bar has no fade.
+When the scrolling middle hides buttons, that edge cuts through the next one, fades it and marks it with a chevron, on the web bar, the preview and the native iOS bar alike.
+The gap between buttons widens (never below 4px, buttons keep their size) until a whole number of them fills the strip, the outer half of the edge button is masked, and scrolling rests on button starts, so half a glyph peeks at every rest position.
+A row that fits has no fade, no chevron and the 4px gap.
+The maths is `lib/toolbar-strip.ts`, mirrored by `OutlKit/Toolbar/ToolbarStrip.swift`, and both test suites read `toolbar-strip-cases.json`.
+The iOS bar draws the code and table icons from the same paths as `ToolbarGlyph.tsx` (`OutlKit/Toolbar/ToolbarDrawing.swift`), and the other buttons stay SF Symbols.
 `+` (new line) is always pinned first and hide keyboard last.
 A button from an uninstalled plugin is skipped in the bar but kept in the layout, so it returns with the plugin.
 

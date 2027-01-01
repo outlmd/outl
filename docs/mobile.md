@@ -162,7 +162,7 @@ The table above is the **Text** row.
 Inside a code fence you get the **Code** row (indent, outdent, exit fence, undo, redo, move up, move down, delete).
 Inside a pipe table you get the **Table** row (next cell, new row, new column, undo, redo, bold, italic, code, delete).
 
-When a row does not fit the screen, its edge fades on the side with more buttons. Swipe the row to reach them.
+When a row does not fit the screen, half a button shows at the edge, faded and marked with an arrow, on the side with more buttons. Swipe the row to reach them.
 
 Open **Settings → Keyboard Toolbar** to change each of the three rows. A **Preview** of the row sits above the list.
 

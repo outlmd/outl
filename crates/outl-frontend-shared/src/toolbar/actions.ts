@@ -57,9 +57,10 @@ export interface ToolbarActionMeta {
 }
 
 /** Per-action presentation metadata. Mirrors `OutlToolbarView.metadata`
- *  in `OutlToolbar.swift`; the `symbol` names are the SF Symbol ids the
- *  iOS bar uses, reused here as stable semantic keys the web icon map
- *  switches on. */
+ *  in `OutlToolbar.swift`; the `symbol` names are SF Symbol ids, used
+ *  here as stable semantic keys the web icon map switches on. The iOS
+ *  bar draws the code and table actions itself instead
+ *  (`ToolbarDrawing.swift`). */
 export const TOOLBAR_META: Readonly<Record<ToolbarAction, ToolbarActionMeta>> = {
   newLine: { label: "New line", style: { kind: "symbol", symbol: "plus" } },
   indent: { label: "Indent", style: { kind: "symbol", symbol: "increase.indent" } },
