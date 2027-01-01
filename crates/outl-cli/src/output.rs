@@ -64,6 +64,9 @@ pub mod codes {
     pub const TRASH_ORIGIN_INSIDE_SUBTREE: &str = "TRASH_ORIGIN_INSIDE_SUBTREE";
     /// Underlying CRDT / storage / filesystem error.
     pub const INTERNAL: &str = "INTERNAL";
+    /// The MCP server was started with `--read-only` or `--tools`, and this
+    /// tool is not among the ones it exposes.
+    pub const TOOL_NOT_ALLOWED: &str = "TOOL_NOT_ALLOWED";
     /// Generic user-input validation failure.
     pub const INVALID_ARG: &str = "INVALID_ARG";
     /// A page's `.md` holds content that exists in no op (root

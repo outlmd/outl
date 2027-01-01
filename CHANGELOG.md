@@ -12,6 +12,9 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
   Run **Anki: sync cards**, or leave outl open and it syncs every 15 minutes.
   A later sync updates the same note, so the review history stays.
   It needs the Anki desktop app with the AnkiConnect add-on on the same computer, so it does not work on the phone ([how to](examples/anki/README.md), [#762](https://github.com/outlmd/outl/issues/762)).
+- **`outl mcp serve` can expose fewer tools.**
+  `--read-only` leaves only the tools that cannot write, and `--tools outl_search,outl_page_get` leaves only the ones you name.
+  The rest are missing from `tools/list` and refused if called, with or without `outl serve` running ([how to](docs/mcp.md#start-it-with-fewer-tools), [#647](https://github.com/outlmd/outl/issues/647)).
 
 ### Fixed
 

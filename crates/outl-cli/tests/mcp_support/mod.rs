@@ -34,10 +34,29 @@ pub struct McpClient {
 
 impl McpClient {
     pub fn spawn(workspace: &std::path::Path) -> Self {
-        let mut child = outl()
+        Self::spawn_with(workspace, &[])
+    }
+
+    /// Spawn with extra `mcp serve` flags.
+    pub fn spawn_with(workspace: &std::path::Path, flags: &[&str]) -> Self {
+        Self::spawn_in(workspace, flags, None)
+    }
+
+    /// Spawn on a given device directory, to meet an `outl serve` there.
+    pub fn spawn_in(
+        workspace: &std::path::Path,
+        flags: &[&str],
+        device_dir: Option<&std::path::Path>,
+    ) -> Self {
+        let mut command = outl();
+        if let Some(dir) = device_dir {
+            command.env("OUTL_DEVICE_DIR", dir);
+        }
+        let mut child = command
             .args(["--workspace"])
             .arg(workspace)
             .args(["mcp", "serve"])
+            .args(flags)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -52,10 +71,14 @@ impl McpClient {
         }
     }
 
-    pub fn call(&mut self, payload: Value) -> Value {
-        let line = payload.to_string();
-        writeln!(self.stdin, "{line}").unwrap();
+    /// Send without waiting for an answer.
+    pub fn notify(&mut self, payload: Value) {
+        writeln!(self.stdin, "{payload}").unwrap();
         self.stdin.flush().unwrap();
+    }
+
+    pub fn call(&mut self, payload: Value) -> Value {
+        self.notify(payload);
         let mut response = String::new();
         self.stdout.read_line(&mut response).expect("read response");
         serde_json::from_str(response.trim()).expect("response was JSON")

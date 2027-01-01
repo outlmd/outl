@@ -251,9 +251,9 @@ fn main() -> Result<()> {
             }
         }
         Some(Command::Mcp { sub }) => match sub {
-            McpSubcommand::Serve { standalone } => {
+            McpSubcommand::Serve { standalone, policy } => {
                 let p = resolve_path(cli.workspace.as_ref(), None)?;
-                mcp::serve(p, standalone)
+                mcp::serve(p, standalone, &policy)
             }
         },
         Some(Command::Peer { cmd }) => {

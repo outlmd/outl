@@ -13,7 +13,7 @@ pub const INVALID_PARAMS: i64 = -32602;
 pub const INTERNAL_ERROR: i64 = -32603;
 
 /// Inbound JSON-RPC request.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct JsonRpcRequest {
     /// Protocol marker. Always `"2.0"`.
     #[allow(dead_code)]

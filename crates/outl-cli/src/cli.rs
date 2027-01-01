@@ -9,6 +9,7 @@
 //! a flag added here without a row there is a flag nobody finds.
 
 use crate::cmd;
+use crate::mcp::ToolPolicyArgs;
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 
@@ -504,6 +505,8 @@ pub enum McpSubcommand {
         /// `outl serve` is running.
         #[arg(long)]
         standalone: bool,
+        #[command(flatten)]
+        policy: ToolPolicyArgs,
     },
 }
 
@@ -573,14 +576,20 @@ mod tests {
         assert!(matches!(
             cli.command,
             Some(Command::Mcp {
-                sub: McpSubcommand::Serve { standalone: true }
+                sub: McpSubcommand::Serve {
+                    standalone: true,
+                    ..
+                }
             })
         ));
         let cli = Cli::try_parse_from(["outl", "mcp", "serve"]).expect("plain mcp serve parses");
         assert!(matches!(
             cli.command,
             Some(Command::Mcp {
-                sub: McpSubcommand::Serve { standalone: false }
+                sub: McpSubcommand::Serve {
+                    standalone: false,
+                    ..
+                }
             })
         ));
     }
