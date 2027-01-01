@@ -200,7 +200,7 @@ jobs:
         # source cost runner minutes on every run for a tool we only execute.
         # 2.0.0 changes the `--export-json` schema and runs commands without
         # a shell; this job stays on 1.21 until the artifact readers move.
-        uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
+        uses: taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e # v2.91.9
         with:
           tool: hyperfine@1.21.0
       - name: Build release binaries
