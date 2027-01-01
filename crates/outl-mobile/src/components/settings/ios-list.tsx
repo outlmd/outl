@@ -71,9 +71,7 @@ export function InsetGroup(props: {
   return (
     <section class="mb-6" aria-label={props.header}>
       <Show when={props.header}>
-        <h2 class="px-8 pb-1.5 text-footnote font-semibold uppercase tracking-wide text-(--color-outl-fg-dim)">
-          {props.header}
-        </h2>
+        <GroupHeader>{props.header}</GroupHeader>
       </Show>
       <div
         class="mx-4 overflow-hidden rounded-xl bg-(--color-outl-bg-elev)"
@@ -86,6 +84,15 @@ export function InsetGroup(props: {
         <GroupFooter>{props.footer}</GroupFooter>
       </Show>
     </section>
+  );
+}
+
+/** The small caps title above a group. */
+export function GroupHeader(props: { children: JSX.Element }): JSX.Element {
+  return (
+    <h2 class="px-8 pb-1.5 text-footnote font-semibold uppercase tracking-wide text-(--color-outl-fg-dim)">
+      {props.children}
+    </h2>
   );
 }
 
@@ -177,11 +184,22 @@ export function NavRow(props: {
 }
 
 /** A row that does something rather than going somewhere. */
-export function ActionRow(props: { label: JSX.Element; onClick: () => void }): JSX.Element {
+export function ActionRow(props: {
+  label: JSX.Element;
+  onClick: () => void;
+  /** Red, for an action that throws something away. */
+  destructive?: boolean;
+}): JSX.Element {
   return (
     <button type="button" class={ROW} onClick={() => props.onClick()}>
       <span class={ROW_BODY}>
-        <span class="min-w-0 flex-1 text-body text-(--color-outl-accent)">{props.label}</span>
+        <span
+          class={`min-w-0 flex-1 text-body ${
+            props.destructive ? "text-(--color-outl-destructive)" : "text-(--color-outl-accent)"
+          }`}
+        >
+          {props.label}
+        </span>
       </span>
     </button>
   );

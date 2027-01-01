@@ -2,8 +2,10 @@ import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  addCommandInStore,
   recordToStore,
   TOOLBAR_META,
+  type ToolbarCommandDescriptor,
   type ToolbarContext,
 } from "@outl/shared/toolbar";
 
@@ -24,12 +26,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function mount() {
+function mount(commands: readonly ToolbarCommandDescriptor[] | null = null) {
   const [context, setContext] = createSignal<ToolbarContext>("text");
   const onAction = vi.fn();
   const host = document.body.appendChild(document.createElement("div"));
   dispose = render(
-    () => <KeyboardToolbar context={context()} commands={null} onAction={onAction} />,
+    () => <KeyboardToolbar context={context()} commands={commands} onAction={onAction} />,
     host,
   );
   const labels = () =>
@@ -47,6 +49,43 @@ describe("<KeyboardToolbar />", () => {
     }
     setContext("code");
     expect(labels()[1]).toBe(TOOLBAR_META.codeIndent.label);
+  });
+
+  it("names every button, commands included, in every context", () => {
+    const commands = [
+      { id: "cmd:openToday", label: "Open today" },
+      { id: "plugin:words:count", label: " " },
+    ];
+    for (const context of ["text", "code", "table"] as const) {
+      for (const { id } of commands) addCommandInStore(context, id);
+    }
+    const { host, setContext } = mount(commands);
+    for (const context of ["text", "code", "table"] as const) {
+      setContext(context);
+      const buttons = [...host.querySelectorAll("button")];
+      for (const button of buttons) {
+        expect(button.getAttribute("aria-label")?.trim()).toBeTruthy();
+        expect(button.title).toBe(button.getAttribute("aria-label"));
+      }
+      const names = buttons.map((b) => b.title);
+      expect(names).toContain("Open today");
+      expect(names).toContain("count");
+    }
+  });
+
+  it("keeps the pinned buttons outside the fading strip", () => {
+    const { host } = mount();
+    const buttons = [...host.querySelectorAll("button")];
+    expect(buttons[0]!.closest("[data-fade]")).toBeNull();
+    expect(buttons.at(-1)!.closest("[data-fade]")).toBeNull();
+    expect(buttons[1]!.closest("[data-fade]")).not.toBeNull();
+  });
+
+  it("paints Delete with the destructive colour alone", () => {
+    const { host } = mount();
+    const button = host.querySelector(`[aria-label="${TOOLBAR_META.delete.label}"]`)!;
+    expect(button.classList).toContain("text-(--color-outl-destructive)");
+    expect(button.classList).not.toContain("text-(--color-outl-fg)");
   });
 
   it("does not re-read usage counts when the context changes", () => {

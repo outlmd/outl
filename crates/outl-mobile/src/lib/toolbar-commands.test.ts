@@ -31,6 +31,14 @@ describe("toolbar command descriptors", () => {
     });
   });
 
+  it("names a plugin command with a blank title after its id", async () => {
+    vi.mocked(pluginList).mockResolvedValue([
+      { plugin_id: "words", command_id: "count", title: "  " },
+    ]);
+    const list = await loadToolbarCommands();
+    expect(list.at(-1)?.label).toBe("count");
+  });
+
   it("rejects when the plugin list fails", async () => {
     vi.mocked(pluginList).mockRejectedValue(new Error("host down"));
     await expect(loadToolbarCommands()).rejects.toThrow("host down");

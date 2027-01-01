@@ -29,7 +29,8 @@ export async function loadToolbarCommands(): Promise<ToolbarCommandDescriptor[]>
     ...builtinCommandDescriptors(),
     ...plugins.map((p) => ({
       id: pluginItemId(p.plugin_id, p.command_id),
-      label: p.title,
+      // A blank title would leave the button without an accessible name.
+      label: p.title.trim() || p.command_id,
       keywords: [p.plugin_id, p.command_id],
     })),
   ];

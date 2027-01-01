@@ -1,6 +1,8 @@
 /**
  * One button of the toolbar in the settings list. Every control is a
  * sibling 44px target; only the drag handle claims the touch gesture.
+ * Move up / down are for screen readers and keyboards: hidden until
+ * focused.
  */
 
 import { Show, type JSX } from "solid-js";
@@ -11,6 +13,11 @@ import { IosToggle } from "./ios-list";
 
 const CONTROL =
   "flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg active:bg-(--color-outl-border)/30 disabled:opacity-30";
+
+/** Reachable by name and by Tab, drawn only while focused. No `CONTROL`
+ *  here: its 44px minimum would defeat `sr-only`. */
+const MOVE =
+  "sr-only shrink-0 items-center justify-center rounded-lg text-(--color-outl-accent) focus:not-sr-only focus:flex focus:min-h-11 focus:min-w-11 disabled:opacity-30";
 
 export function ToolbarItemRow(props: {
   entry: ToolbarEntry;
@@ -32,6 +39,19 @@ export function ToolbarItemRow(props: {
   onToggle: () => void;
   onRemove: () => void;
 }): JSX.Element {
+  let up!: HTMLButtonElement;
+  let down!: HTMLButtonElement;
+
+  /** A move can re-insert the row or disable the button, and either drops
+   *  focus. Put it back, on the other button at an end of the list. */
+  function moveKeepingFocus(button: HTMLButtonElement, move: () => void) {
+    const focused = document.activeElement === button;
+    move();
+    if (!focused) return;
+    const other = button === up ? down : up;
+    (button.disabled ? other : button).focus();
+  }
+
   return (
     <div
       data-toolbar-row={props.entry.id}
@@ -77,22 +97,24 @@ export function ToolbarItemRow(props: {
           </span>
         </div>
 
-        <div class="flex shrink-0 items-center">
+        <div class="relative flex shrink-0 items-center">
           <button
+            ref={up}
             type="button"
             aria-label={`Move ${props.entry.label} up`}
             disabled={props.first}
-            class={`${CONTROL} text-(--color-outl-accent)`}
-            onClick={() => props.onMoveUp()}
+            class={MOVE}
+            onClick={() => moveKeepingFocus(up, props.onMoveUp)}
           >
             <Icon path="m6 15 6-6 6 6" />
           </button>
           <button
+            ref={down}
             type="button"
             aria-label={`Move ${props.entry.label} down`}
             disabled={props.last}
-            class={`${CONTROL} text-(--color-outl-accent)`}
-            onClick={() => props.onMoveDown()}
+            class={MOVE}
+            onClick={() => moveKeepingFocus(down, props.onMoveDown)}
           >
             <Icon path="m6 9 6 6 6-6" />
           </button>

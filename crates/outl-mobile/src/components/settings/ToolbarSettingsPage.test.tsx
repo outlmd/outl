@@ -134,6 +134,38 @@ describe("ToolbarSettingsPage", () => {
     expect(rowIds().slice(0, 2)).toEqual([first, second]);
   });
 
+  it("keeps the move buttons reachable by name, drawn only on focus", () => {
+    mount();
+    button("Code").click();
+    for (const name of ["Move Indent code up", "Move Indent code down"]) {
+      expect(byLabel(name).classList).toContain("sr-only");
+      expect(byLabel(name).classList).toContain("focus:not-sr-only");
+    }
+  });
+
+  it("keeps focus on the moved row, even at an end of the list", () => {
+    mount();
+    button("Code").click();
+    const down = byLabel("Move Indent code down");
+    down.focus();
+    down.click();
+    expect(document.activeElement).toBe(down);
+
+    const up = byLabel("Move Indent code up");
+    up.focus();
+    up.click();
+    expect(up.disabled).toBe(true);
+    expect(document.activeElement).toBe(down);
+  });
+
+  it("labels the preview and marks Restore Default as destructive", () => {
+    mount();
+    expect(all("h2").map((h) => h.textContent)).toContain("Preview");
+    const label = button("Restore Default").querySelector("span span")!;
+    expect(label.classList).toContain("text-(--color-outl-destructive)");
+    expect(label.classList).not.toContain("text-(--color-outl-accent)");
+  });
+
   it("commits a drag on drop only, from the handle alone", () => {
     mount();
     button("Code").click();

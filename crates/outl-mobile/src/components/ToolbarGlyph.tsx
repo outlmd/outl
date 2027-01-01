@@ -4,12 +4,17 @@ import { isToolbarAction, parseItemId, TOOLBAR_META } from "@outl/shared/toolbar
 /** Icons drawn as a single path: the context-only actions, then the
  *  app commands (keyed by their `MobileAction` name). */
 const PATHS: Readonly<Record<string, string>> = {
-  "arrow.right.to.line": "M3 12h13M11 7l5 5-5 5M21 5v14",
-  "arrow.left.to.line": "M21 12H8M13 7l-5 5 5 5M3 5v14",
-  "arrow.down.to.line": "M12 3v13M7 11l5 5 5-5M5 21h14",
-  "arrow.right.square": "M4 4h16v16H4zM8 12h8M13 9l3 3-3 3",
-  "rectangle.split.1x2": "M4 4h16v7H4zM12 14v6M9 17h6",
-  "rectangle.split.2x1": "M4 4h7v16H4zM17 9v6M14 12h6",
+  // codeIndent / codeOutdent: `< >` over a shift arrow.
+  "arrow.right.to.line": "M8 3L4 7l4 4M16 3l4 4-4 4M4 18h16M17 15l3 3-3 3",
+  "arrow.left.to.line": "M8 3L4 7l4 4M16 3l4 4-4 4M20 18H4M7 15l-3 3 3 3",
+  // exitFence: a code block open at the bottom, an arrow leaving it.
+  "rectangle.portrait.and.arrow.right":
+    "M9 16H4V3h16v13h-5M8 7h8M12 11v10M8.5 17.5L12 21l3.5-3.5",
+  // tableNextCell: two cells, an arrow crossing the divider.
+  "arrow.right.square": "M3 5h18v14H3zM12 5v3M12 16v3M7 12h10M14 9l3 3-3 3",
+  // tableNewRow / tableNewCol: a grid with a plus where the new one goes.
+  "rectangle.split.1x2": "M3 3h18v10H3zM3 8h18M12 3v10M12 16v6M9 19h6",
+  "rectangle.split.2x1": "M3 3h10v18H3zM3 12h10M8 3v18M16 12h6M19 9v6",
   OpenToday: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M10 15h4",
   OpenYesterday: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M13 13l-3 2 3 2",
   OpenTomorrow: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M11 13l3 2-3 2",

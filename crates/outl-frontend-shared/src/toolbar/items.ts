@@ -129,7 +129,9 @@ export function listContextEntries(
       entries.push({
         id,
         kind: "command",
-        label: command?.label ?? (parsed.kind === "plugin" ? parsed.commandId : parsed.action),
+        label:
+          command?.label.trim() ||
+          (parsed.kind === "plugin" ? parsed.commandId : parsed.action),
         available: command !== undefined,
         hidden: hidden.has(id),
       });
