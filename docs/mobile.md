@@ -162,13 +162,15 @@ The table above is the **Text** row.
 Inside a code fence you get the **Code** row (indent, outdent, exit fence, undo, redo, move up, move down, delete).
 Inside a pipe table you get the **Table** row (next cell, new row, new column, undo, redo, bold, italic, code, delete).
 
-Open **Settings → Keyboard Toolbar** to change each of the three rows:
+When a row does not fit the screen, its edge fades on the side with more buttons. Swipe the row to reach them.
 
-- Drag a button, or use its arrows, to reorder it.
+Open **Settings → Keyboard Toolbar** to change each of the three rows. A **Preview** of the row sits above the list.
+
+- Drag a button to reorder it. Screen readers and keyboards also get **Move up** and **Move down**.
 - Switch a button off to hide it. `+` and hide-keyboard always stay.
 - **+ Add Command** adds an app action or an installed plugin command.
 - **Lock Button Order** (Text only) freezes the order. Reordering the Text row locks it too.
-- **Restore Default** asks first, then puts that row back to its original buttons and order.
+- **Restore Default**, in red, asks first, then puts that row back to its original buttons and order.
 
 Changes apply the next time the keyboard opens and are per device.
 

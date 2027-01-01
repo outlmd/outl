@@ -88,7 +88,7 @@ public enum ToolbarAction: String, CaseIterable, Sendable {
         case .done: return .symbol("keyboard.chevron.compact.down")
         case .codeIndent: return .symbol("arrow.right.to.line")
         case .codeOutdent: return .symbol("arrow.left.to.line")
-        case .exitFence: return .symbol("arrow.down.to.line")
+        case .exitFence: return .symbol("rectangle.portrait.and.arrow.right")
         case .tableNextCell: return .symbol("arrow.right.square")
         case .tableNewRow: return .symbol("rectangle.split.1x2")
         case .tableNewCol: return .symbol("rectangle.split.2x1")

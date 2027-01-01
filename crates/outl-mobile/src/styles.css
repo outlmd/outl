@@ -249,6 +249,21 @@
     system-ui, "Helvetica Neue", Helvetica, Arial, sans-serif;
 }
 
+/* Edge fade of the keyboard toolbar strip (`FadingScrollRow`). The mask
+   only needs alpha, and the prefix is for older Android WebViews. */
+[data-fade="start"] {
+  -webkit-mask-image: linear-gradient(to right, transparent, black 24px);
+  mask-image: linear-gradient(to right, transparent, black 24px);
+}
+[data-fade="end"] {
+  -webkit-mask-image: linear-gradient(to left, transparent, black 24px);
+  mask-image: linear-gradient(to left, transparent, black 24px);
+}
+[data-fade="both"] {
+  -webkit-mask-image: linear-gradient(to right, transparent, black 24px, black calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to right, transparent, black 24px, black calc(100% - 24px), transparent);
+}
+
 html,
 body,
 #root {

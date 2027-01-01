@@ -79,7 +79,7 @@ export const TOOLBAR_META: Readonly<Record<ToolbarAction, ToolbarActionMeta>> = 
   done: { label: "Hide keyboard", style: { kind: "symbol", symbol: "keyboard.down" } },
   codeIndent: { label: "Indent code", style: { kind: "symbol", symbol: "arrow.right.to.line" } },
   codeOutdent: { label: "Outdent code", style: { kind: "symbol", symbol: "arrow.left.to.line" } },
-  exitFence: { label: "Exit code block", style: { kind: "symbol", symbol: "arrow.down.to.line" } },
+  exitFence: { label: "Exit code block", style: { kind: "symbol", symbol: "rectangle.portrait.and.arrow.right" } },
   tableNextCell: { label: "Next cell", style: { kind: "symbol", symbol: "arrow.right.square" } },
   tableNewRow: { label: "Add row", style: { kind: "symbol", symbol: "rectangle.split.1x2" } },
   tableNewCol: { label: "Add column", style: { kind: "symbol", symbol: "rectangle.split.2x1" } },

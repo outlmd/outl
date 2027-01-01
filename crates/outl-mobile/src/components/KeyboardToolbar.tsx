@@ -11,6 +11,7 @@ import {
 } from "@outl/shared/toolbar";
 
 import { builtinCommandDescriptors } from "../lib/toolbar-commands";
+import { FadingScrollRow } from "./FadingScrollRow";
 import { ToolbarGlyph } from "./ToolbarGlyph";
 
 /**
@@ -57,7 +58,7 @@ export function KeyboardToolbar(props: {
   return (
     <div class="outl-kb-capsule pointer-events-auto flex max-w-full items-center gap-1 rounded-full bg-(--color-outl-bg-elev) px-2 py-1 shadow-[var(--shadow-capsule)]">
       <ToolbarButton id={PINNED_FIRST} label={TOOLBAR_META[PINNED_FIRST].label} onFire={fire} />
-      <div class="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <FadingScrollRow>
         <For each={items()}>
           {(item) => (
             <ToolbarButton
@@ -68,7 +69,7 @@ export function KeyboardToolbar(props: {
             />
           )}
         </For>
-      </div>
+      </FadingScrollRow>
       <ToolbarButton id={PINNED_LAST} label={TOOLBAR_META[PINNED_LAST].label} onFire={fire} />
     </div>
   );
@@ -89,8 +90,11 @@ function ToolbarButton(props: {
     <button
       type="button"
       aria-label={props.label}
-      class="flex h-9 w-10 shrink-0 items-center justify-center rounded-full text-(--color-outl-fg) active:bg-(--color-outl-border)/30"
+      title={props.label}
+      class="flex h-9 w-10 shrink-0 items-center justify-center rounded-full active:bg-(--color-outl-border)/30"
+      // Never both: `fg` comes later in the stylesheet and would win.
       classList={{
+        "text-(--color-outl-fg)": !destructive(),
         "text-(--color-outl-destructive)": destructive(),
       }}
       // preventDefault on pointerdown keeps focus in the textarea — a

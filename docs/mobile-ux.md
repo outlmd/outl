@@ -645,7 +645,8 @@ There is one row per context, detected from the caret: **Text**, **Code** (insid
 A table typed inside a fence counts as code.
 Code and Table start from their own buttons (`CONTEXT_DEFAULTS` in `@outl/shared/toolbar`).
 
-In each context you can show or hide a button, reorder (drag, or move up / down), and add any mobile command or plugin command, with a live preview of the row.
+In each context you can show or hide a button, reorder (drag; move up / down for screen readers and keyboards, shown only while focused), and add any mobile command or plugin command, with a live preview of the row.
+The web bar and the preview fade whichever edge of the scrolling middle hides buttons; the native iOS bar has no fade.
 `+` (new line) is always pinned first and hide keyboard last.
 A button from an uninstalled plugin is skipped in the bar but kept in the layout, so it returns with the plugin.
 

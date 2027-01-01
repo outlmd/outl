@@ -170,7 +170,7 @@ export function ToolbarSettingsPage(): JSX.Element {
       </Show>
 
       <InsetGroup>
-        <ActionRow label="Restore Default" onClick={() => setConfirming(true)} />
+        <ActionRow label="Restore Default" destructive onClick={() => setConfirming(true)} />
       </InsetGroup>
 
       <Show when={picking()}>
