@@ -646,9 +646,14 @@ A table typed inside a fence counts as code.
 Code and Table start from their own buttons (`CONTEXT_DEFAULTS` in `@outl/shared/toolbar`).
 
 In each context you can show or hide a button, reorder (drag; move up / down for screen readers and keyboards, shown only while focused), and add any mobile command or plugin command, with a live preview of the row.
-When the scrolling middle hides buttons, that edge cuts through the next one, fades it and marks it with a chevron, on the web bar, the preview and the native iOS bar alike.
-The gap between buttons widens (never below 4px, buttons keep their size) until a whole number of them fills the strip, the outer half of the edge button is masked, and scrolling rests on button starts, so half a glyph peeks at every rest position.
-A row that fits has no fade, no chevron and the 4px gap.
+When the scrolling middle hides buttons, that edge cuts through the next one and fades it, on the web bar, the preview and the native iOS bar alike.
+The gap moves around 4px (0 to 8px, buttons keep their size) so that 55% to 75% of the cut button shows at the start and the end of the row.
+The fade is one continuous 32px ramp, only on a side that hides content.
+Scrolling is free, with no snapping.
+A tap on a button that is more than a fifth outside the strip scrolls it into view instead of firing it.
+Keyboard and screen reader activation always fires.
+A row that fits has no fade and the 4px gap.
+The preview is as wide as the bar above the keyboard.
 The maths is `lib/toolbar-strip.ts`, mirrored by `OutlKit/Toolbar/ToolbarStrip.swift`, and both test suites read `toolbar-strip-cases.json`.
 The iOS bar draws the code and table icons from the same paths as `ToolbarGlyph.tsx` (`OutlKit/Toolbar/ToolbarDrawing.swift`), and the other buttons stay SF Symbols.
 `+` (new line) is always pinned first and hide keyboard last.

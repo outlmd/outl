@@ -107,7 +107,7 @@ export function ToolbarSettingsPage(): JSX.Element {
         }}
       />
 
-      <ToolbarPreview entries={visible()} iconOf={iconOf} />
+      <ToolbarPreview context={context()} entries={visible()} iconOf={iconOf} />
 
       <InsetGroup
         header="Buttons"

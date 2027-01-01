@@ -3,20 +3,16 @@ import UIKit
 
 /// The toolbar's scrolling middle, with the same cue as the web
 /// `FadingScrollRow`: on overflow the edge cuts through the next
-/// button, fades it and marks it with a chevron. `OutlKit.ToolbarStrip`
-/// owns the maths.
-final class OutlFadingStrip: UIView, UIScrollViewDelegate {
+/// button and fades it, and a tap on a cut button reveals it instead of
+/// firing. `OutlKit.ToolbarStrip` owns the maths.
+final class OutlFadingStrip: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate {
     /// Holds the mask. The scroll view's own layer moves with the
     /// offset, so a mask on it would scroll away.
     private let maskHost = UIView()
     private let scroll = UIScrollView()
     private let stack = UIStackView()
     private let fadeMask = CAGradientLayer()
-    private let leadingChevron = OutlFadingStrip.chevron("chevron.left")
-    private let trailingChevron = OutlFadingStrip.chevron("chevron.right")
 
-    private var widths: [Double] = []
-    private var layout = ToolbarStrip.layout(widths: [], viewport: 0)
     private var laidOutSize = CGSize.zero
     private var itemsChanged = false
 
@@ -35,7 +31,7 @@ final class OutlFadingStrip: UIView, UIScrollViewDelegate {
 
         stack.axis = .horizontal
         stack.alignment = .center
-        stack.spacing = CGFloat(ToolbarStrip.minGap)
+        stack.spacing = CGFloat(ToolbarStrip.baseGap)
         stack.translatesAutoresizingMaskIntoConstraints = false
         scroll.addSubview(stack)
         NSLayoutConstraint.activate([
@@ -48,8 +44,11 @@ final class OutlFadingStrip: UIView, UIScrollViewDelegate {
 
         fadeMask.startPoint = CGPoint(x: 0, y: 0.5)
         fadeMask.endPoint = CGPoint(x: 1, y: 0.5)
-        addSubview(leadingChevron)
-        addSubview(trailingChevron)
+
+        let tap = UITapGestureRecognizer(target: self, action: #selector(revealTapped))
+        tap.cancelsTouchesInView = false
+        tap.delegate = self
+        scroll.addGestureRecognizer(tap)
     }
 
     required init?(coder: NSCoder) {
@@ -75,16 +74,16 @@ final class OutlFadingStrip: UIView, UIScrollViewDelegate {
         super.layoutSubviews()
         maskHost.frame = bounds
         scroll.frame = maskHost.bounds
-        widths = stack.arrangedSubviews.map {
+        let widths = stack.arrangedSubviews.map {
             Double($0.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).width)
         }
-        layout = ToolbarStrip.layout(widths: widths, viewport: Double(bounds.width))
+        let layout = ToolbarStrip.layout(widths: widths, viewport: Double(bounds.width))
         stack.spacing = CGFloat(layout.gap)
         scroll.layoutIfNeeded()
         if itemsChanged || bounds.size != laidOutSize {
             itemsChanged = false
             laidOutSize = bounds.size
-            scroll.contentOffset.x = rest(near: scroll.contentOffset.x)
+            scroll.contentOffset.x = min(max(0, scroll.contentOffset.x), maxOffset)
         }
         updateEdges()
     }
@@ -93,22 +92,49 @@ final class OutlFadingStrip: UIView, UIScrollViewDelegate {
         updateEdges()
     }
 
-    func scrollViewWillEndDragging(
-        _ scrollView: UIScrollView,
-        withVelocity velocity: CGPoint,
-        targetContentOffset: UnsafeMutablePointer<CGPoint>
-    ) {
-        guard layout.overflows else { return }
-        targetContentOffset.pointee.x = rest(near: targetContentOffset.pointee.x)
+    /// A cut button hands its touches to the scroll view, so dragging
+    /// still works and the button cannot fire. VoiceOver reads whole
+    /// buttons, so it keeps them.
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        guard hit != nil, !UIAccessibility.isVoiceOverRunning,
+              revealTarget(at: stack.convert(point, from: self)) != nil
+        else { return hit }
+        return scroll
     }
 
-    private func rest(near offset: CGFloat) -> CGFloat {
-        CGFloat(ToolbarStrip.nearestRest(
-            offset: Double(offset),
-            widths: widths,
-            gap: layout.gap,
-            maxOffset: Double(scroll.contentSize.width - scroll.bounds.width)
-        ))
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldReceive touch: UITouch
+    ) -> Bool {
+        !UIAccessibility.isVoiceOverRunning && revealTarget(at: touch.location(in: stack)) != nil
+    }
+
+    @objc private func revealTapped(_ tap: UITapGestureRecognizer) {
+        guard let target = revealTarget(at: tap.location(in: stack)) else { return }
+        scroll.setContentOffset(
+            CGPoint(x: target, y: 0),
+            animated: !UIAccessibility.isReduceMotionEnabled
+        )
+    }
+
+    private var maxOffset: CGFloat {
+        max(0, scroll.contentSize.width - scroll.bounds.width)
+    }
+
+    /// Where to scroll for the button at `point` (stack coordinates), or
+    /// `nil` when there is none or it may fire.
+    private func revealTarget(at point: CGPoint) -> CGFloat? {
+        guard let button = stack.arrangedSubviews.first(where: { $0.frame.contains(point) })
+        else { return nil }
+        let target = ToolbarStrip.revealOffset(
+            start: Double(button.frame.minX),
+            width: Double(button.frame.width),
+            offset: Double(scroll.contentOffset.x),
+            viewport: Double(scroll.bounds.width),
+            maxOffset: Double(maxOffset)
+        )
+        return target.map { CGFloat($0) }
     }
 
     private func updateEdges() {
@@ -116,14 +142,6 @@ final class OutlFadingStrip: UIView, UIScrollViewDelegate {
             offset: Double(scroll.contentOffset.x),
             content: Double(scroll.contentSize.width),
             viewport: Double(scroll.bounds.width)
-        )
-        // Same fallback as the web when the cut is unknown.
-        let cut = layout.cut > 0 ? CGFloat(layout.cut) : 20
-        leadingChevron.isHidden = !hidden.leading
-        trailingChevron.isHidden = !hidden.trailing
-        leadingChevron.frame = CGRect(x: 0, y: 0, width: cut, height: bounds.height)
-        trailingChevron.frame = CGRect(
-            x: bounds.width - cut, y: 0, width: cut, height: bounds.height
         )
 
         CATransaction.begin()
@@ -133,32 +151,20 @@ final class OutlFadingStrip: UIView, UIScrollViewDelegate {
             maskHost.layer.mask = nil
             return
         }
-        // Nothing up to the middle of the edge button, then a wide ramp
-        // over its other half. Only alpha matters, so no dark variant.
-        let solid = UIColor.black.cgColor
-        let faint = UIColor.black.withAlphaComponent(0.45).cgColor
-        let clear = UIColor.black.withAlphaComponent(0).cgColor
-        let hard = min(cut / bounds.width, 0.5)
-        let soft = min(cut * 2.5 / bounds.width, 0.5)
-        let leading = hidden.leading ? [clear, clear, faint, solid] : [solid, solid, solid, solid]
-        let trailing = hidden.trailing ? [solid, faint, clear, clear] : [solid, solid, solid, solid]
+        // A side with nothing hidden stays opaque. Only alpha matters, so
+        // no dark variant.
+        let ramp = min(ToolbarStrip.fadeWidth / Double(bounds.width), 0.5)
+        let steps = Double(ToolbarStrip.fadeAlphas.count - 1)
+        let positions = ToolbarStrip.fadeAlphas.indices.map { ramp * Double($0) / steps }
+        func colors(_ faded: Bool) -> [CGColor] {
+            ToolbarStrip.fadeAlphas.map {
+                UIColor.black.withAlphaComponent(faded ? CGFloat($0) : 1).cgColor
+            }
+        }
         fadeMask.frame = maskHost.bounds
-        fadeMask.colors = leading + trailing
-        fadeMask.locations = [0, hard, hard, soft, 1 - soft, 1 - hard, 1 - hard, 1]
-            .map { NSNumber(value: Double($0)) }
+        fadeMask.colors = colors(hidden.leading) + Array(colors(hidden.trailing).reversed())
+        let mirrored = positions.reversed().map { 1 - $0 }
+        fadeMask.locations = (positions + mirrored).map { NSNumber(value: $0) }
         maskHost.layer.mask = fadeMask
-    }
-
-    /// Decorative: taps fall through to the button underneath, and
-    /// VoiceOver skips it.
-    private static func chevron(_ name: String) -> UIImageView {
-        let config = UIImage.SymbolConfiguration(pointSize: 10, weight: .bold)
-        let view = UIImageView(image: UIImage(systemName: name, withConfiguration: config))
-        view.contentMode = .center
-        view.tintColor = .secondaryLabel
-        view.isUserInteractionEnabled = false
-        view.isAccessibilityElement = false
-        view.isHidden = true
-        return view
     }
 }

@@ -227,7 +227,7 @@ What it does **not** give you is direct access to the iOS platform APIs that out
 |---|---|
 | `NSMetadataQuery` + `NSFileCoordinator` + `startDownloadingUbiquitousItemAtURL` (in `main.mm`) | iCloud syncs file metadata aggressively and file content lazily. Without forcing materialisation before a `read`, the Rust side opens an **empty placeholder** for a peer's `ops-<actor>.jsonl`, the merge is wrong, and the projection writes a broken `.md` back. This is *the* iCloud catch — see [ios-platform.md](ios-platform.md#peer-file-materialisation-the-icloud-catch). |
 | `BGTaskScheduler` (`OutlBackgroundRefresh.swift`) | Drain peer ops while the app is backgrounded so the user doesn't open to a stale tree. |
-| `UIInputAccessoryView` (`OutlToolbar.swift`) | The formatting toolbar must be UIKit — a WebView toolbar has input-focus latency and the keyboard re-anchors when the toolbar mounts. |
+| `UIInputAccessoryView` (`OutlToolbar.swift`, scrolling middle in `OutlFadingStrip.swift`) | The formatting toolbar must be UIKit — a WebView toolbar has input-focus latency and the keyboard re-anchors when the toolbar mounts. `OutlFadingStrip` cuts the next button at the edge, fades it with the gradient mask and turns a tap on a cut button into a reveal; the gap, peek and fade maths live in `OutlKit.ToolbarStrip`. |
 | Native suggest overlay (`OutlSuggestOverlay.swift`, `OutlSuggestView.swift`) | Autocomplete chips anchored to the caret without the keyboard jumping or the WebView reflowing. |
 | Method swizzle + brand chrome (`OutlSwizzle.swift`, `OutlBrandChrome.swift`) | Splash, status-bar, and a few UIKit hooks the WebView doesn't expose. |
 | `safeAreaInsets` probe (`OutlSafeArea.swift`, registered from `main.mm`) | The `WKWebView` is full-screen and does not publish truthful `env(safe-area-inset-*)` values, so the header drew under the status bar. A touch-transparent probe view reports UIKit's `safeAreaInsets` on every `safeAreaInsetsDidChange` and pushes them to the page as `--safe-area-inset-*`; the page can also pull through the `outlSafeArea` message handler. Android's twin is `OutlSafeArea.kt`. See [`outl-mobile/CLAUDE.md` → Safe areas](../crates/outl-mobile/CLAUDE.md#safe-areas-the-native-shell-measures-the-page-applies). |
@@ -239,7 +239,7 @@ The native code is split into **two tiers** with different test contracts:
   **Has unit tests** under `swift/OutlKit/Tests/OutlKitTests/`.
   Run with `swift test` from `swift/OutlKit/` or via `mobile.yml` in CI.
 - **`crates/outl-mobile/src-tauri/gen/apple/Sources/outl-mobile/`** — Tauri-generated iOS shell + outl-specific UIKit / Foundation bridges.
-  Files: `main.mm`, `OutlOpsWatcher.swift`, `OutlBackgroundRefresh.swift`, `OutlToolbar.swift`, `OutlSuggestOverlay.swift`, `OutlSuggestView.swift`, `OutlSwizzle.swift`, `OutlBrandChrome.swift`, `OutlSafeArea.swift`.
+  Files: `main.mm`, `OutlOpsWatcher.swift`, `OutlBackgroundRefresh.swift`, `OutlToolbar.swift`, `OutlFadingStrip.swift`, `OutlSuggestOverlay.swift`, `OutlSuggestView.swift`, `OutlSwizzle.swift`, `OutlBrandChrome.swift`, `OutlSafeArea.swift`.
   **No unit tests** — observed via `NSLog` probes printed on app boot.
   Run on a real device or simulator to exercise.
 
@@ -516,8 +516,9 @@ Fix: drop the brackets, keep the backticks.
 | Roundtrip | `crates/outl-md/tests/roundtrip_*.rs` | `md → parse → render → md` is byte-stable. `md → ops → md` preserves ids via sidecar. |
 | Bench | `crates/outl-md/benches/*.rs` + `crates/outl-core/benches/*.rs` (criterion) + `xtask/src/bin/gen-10k.rs` for CLI hyperfine | Hot-path regression detection. Run per push to `main` + weekly via `bench.yml`. `outl-core`'s `boot` is the one a user feels; budgets in [boot performance](boot-performance.md). |
 | Frontend | `crates/outl-mobile/src/**/*.test.ts`, `crates/outl-desktop/src/**/*.test.ts`, `crates/outl-frontend-shared/**/*.test.ts` (`bun run test`) | Pure helpers and DTO conversions. |
-| Swift (`OutlKit`) | `crates/outl-mobile/swift/OutlKit/Tests/OutlKitTests/` (`swift test`) | Pure native helpers: brand color, suggester chip parser, toolbar MFU, peer-file predicates, JS escape, background-sync outcome codes and the paired-peers hint. **Required** for new pure Swift logic. |
+| Swift (`OutlKit`) | `crates/outl-mobile/swift/OutlKit/Tests/OutlKitTests/` (`swift test`) | Pure native helpers: brand color, suggester chip parser, toolbar MFU, toolbar strip layout / reveal / fade ramp (`ToolbarStripTests`), peer-file predicates, JS escape, background-sync outcome codes and the paired-peers hint. **Required** for new pure Swift logic. |
 | Native iOS bridges (`gen/apple/.../*.swift`, `main.mm`) | None (yet) — observed via `NSLog` probes on boot | UIKit / Foundation glue that needs the iOS runtime. If you add a piece that *can* be tested without UIKit, extract it into `OutlKit` first. |
+| Toolbar strip (`OutlFadingStrip.swift`) | Maths only: `ToolbarStripTests` (Swift) and `src/lib/toolbar-strip.test.ts` (Vitest) pin the gap, peek, reveal offset and fade ramp. The UIKit view is **Xcode build + device only** | `swift test` does not compile or run `gen/apple/`, so it says nothing about the view: build in Xcode, then on a device check drag, tap on a cut button (reveals, does not fire), tap on a whole button (fires), the fade on each overflowing edge, and VoiceOver reaching every button. |
 | Safe-area bridge (`OutlSafeArea.swift`, `OutlSafeArea.kt`) | Page side only: `src/lib/safe-area.test.ts` + `safe-area.css.test.ts` (Vitest). The native measurement is **device-only** | The numbers exist only on hardware: check a notched iPhone in portrait and both landscape orientations, and an Android phone with gesture and three-button navigation, before calling a change done. |
 
 ### Per-client test suites
@@ -693,6 +694,9 @@ If you find yourself writing UIKit-shaped code inside `OutlKit`, **stop** — ex
 The iCloud peer-file watcher is the canonical pattern: predicate logic lives in `OutlKit/Watcher/OpsFilePredicate.swift` (tested), the `NSMetadataQuery` driver lives in `gen/apple/.../OutlOpsWatcher.swift` (boot-time logged).
 
 Always re-read `crates/outl-mobile/CLAUDE.md` § "Peer-file materialisation" before touching `main.mm` or the watcher — that section spells out the iCloud race that two lines of code prevent.
+
+Touching `OutlFadingStrip.swift` means changing the maths in `OutlKit/Toolbar/ToolbarStrip.swift` and its web twin `src/lib/toolbar-strip.ts` together: both read `toolbar-strip-cases.json`, so the two clients cannot drift.
+`ToolbarStripTests` covers that maths and nothing else: hit testing, the pan gesture, the mask and VoiceOver exist only in the UIKit view, so an Xcode build and a device pass (drag, tap on a cut and a whole button, fade edges, VoiceOver) are what validate a change there.
 
 Touching `OutlSafeArea.swift` (or a component's top / side padding) means re-reading `crates/outl-mobile/CLAUDE.md` § "Safe areas" first.
 Components read `var(--safe-area-inset-*)`, never `env()`, and `safe-area.css.test.ts` fails on a stray `env(safe-area-inset`.

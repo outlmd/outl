@@ -106,4 +106,11 @@ describe("<KeyboardToolbar />", () => {
     expect(down.defaultPrevented).toBe(true);
     expect(onAction).toHaveBeenCalledWith("newLine");
   });
+
+  it("keeps focus on pointer down between buttons", () => {
+    const { host } = mount();
+    const down = new Event("pointerdown", { bubbles: true, cancelable: true });
+    host.querySelector("[data-fade]")!.firstElementChild!.dispatchEvent(down);
+    expect(down.defaultPrevented).toBe(true);
+  });
 });
