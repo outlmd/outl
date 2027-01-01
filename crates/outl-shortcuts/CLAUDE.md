@@ -89,7 +89,7 @@ A binding that only the TUI cares about still lives here (with `Mode::Normal` / 
   > `docs/shortcuts.md` claimed both clients called `lookup` for months.
   >
   > **They do disagree, on 22 chords, 5 of which mutate content, the op log, or the session.**
-  > `Ctrl+X` is `CutBlock` here and deletes a character there; `Ctrl+Shift+R` is `OpenReminders` here and redoes there; `Ctrl+Z` is `Undo` here and arms the `z` fold chord there, two keystrokes from a silent edit.
+  > `Ctrl+X` is `CutBlock` here and deletes a character there; `Ctrl+Shift+R` is `OpenReminders` here and redoes there; `Ctrl+Z` is `Undo` here and arms the `z` fold chord there ([#433](https://github.com/outlmd/outl/issues/433) swallows a mistyped follow-up, but the first key still never undoes).
   > `tests/tui_catalog_divergence.rs` owns that list.
   > It pins **both** halves — the catalog rows through `lookup`, the TUI's arm patterns by reading `input/normal.rs`.
   > So a new divergence, a re-spelled chord, or a quietly deleted row fails the build.
