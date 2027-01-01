@@ -371,9 +371,7 @@ pub(crate) fn handle_normal_key(app: &mut App, key: KeyEvent) -> Result<bool> {
                 return Ok(false);
             }
             _ => {
-                // Incomplete chord — swallow the second key instead of
-                // re-dispatching it as a bare binding ([#433]).
-                app.status.clear();
+                app.status.clear(); // Missed chord: swallow the second key (#433).
                 return Ok(false);
             }
         }
