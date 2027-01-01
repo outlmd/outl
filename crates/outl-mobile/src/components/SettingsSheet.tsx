@@ -1,13 +1,5 @@
 import { type JSX, Match, Show, Switch, createEffect, createSignal, untrack } from "solid-js";
 import {
-  clearCountsInStore,
-  isOrderLocked,
-  lockOrderInStore,
-  orderedMiddleActions,
-  orderedMiddleFromStore,
-  unlockOrderInStore,
-} from "@outl/shared/toolbar";
-import {
   getTelemetryEnabled,
   setTelemetryEnabled,
 } from "@outl/shared/api/telemetry";
@@ -23,7 +15,6 @@ import { getEditorDiagrams, getJournalTitleFormat, setEditorDiagrams } from "../
 import { BackgroundSyncSection } from "./settings/BackgroundSyncSection";
 import { DiagramsPage } from "./settings/DiagramsPage";
 import {
-  ActionRow,
   DoneButton,
   InsetGroup,
   NavRow,
@@ -31,13 +22,15 @@ import {
   SwitchRow,
 } from "./settings/ios-list";
 import { JournalTitlePage } from "./settings/JournalTitlePage";
+import { ToolbarSettingsPage } from "./settings/ToolbarSettingsPage";
 
-type Page = "root" | "background-sync" | "journal-title" | "diagrams";
+type Page = "root" | "background-sync" | "journal-title" | "diagrams" | "toolbar";
 
 const PAGE_TITLE: Record<Exclude<Page, "root">, string> = {
   "background-sync": "Background Sync",
   "journal-title": "Journal Title",
   diagrams: "Diagrams",
+  toolbar: "Keyboard Toolbar",
 };
 
 /**
@@ -49,7 +42,7 @@ const PAGE_TITLE: Record<Exclude<Page, "root">, string> = {
  * rather than workspace content. There is no router: `page` is a local
  * signal and resets to the root on every open.
  *
- * The toolbar rows and Continuous Journal are **per-device UI state in
+ * The toolbar layout and Continuous Journal are **per-device UI state in
  * `localStorage`**: two devices disagreeing about their own toolbar
  * layout is not a conflict to reconcile (root `CLAUDE.md` invariant 7).
  *
@@ -95,8 +88,6 @@ export function SettingsSheet(props: {
   const [titleGone, setTitleGone] = createSignal(false);
   let scroller: HTMLDivElement | undefined;
   let largeTitle: HTMLHeadingElement | undefined;
-  const [locked, setLocked] = createSignal(false);
-  const [resetDone, setResetDone] = createSignal(false);
   /** `null` until the first read lands: the default is ON, so painting a
    *  switch before we know would show "off" to nobody and "on" to
    *  everyone, including someone who turned it off. */
@@ -142,8 +133,6 @@ export function SettingsSheet(props: {
 
   function readOnOpen() {
     goTo("root");
-    setLocked(isOrderLocked());
-    setResetDone(false);
     // This value lives in a file another process writes (`outl telemetry
     // off` on a paired desktop, a hand-edited `config.toml`), so a cached
     // answer here can be wrong without anything in this client having
@@ -217,31 +206,6 @@ export function SettingsSheet(props: {
     } catch {
       // A missing host must not take the screen down.
     }
-  }
-
-  function toggleLock() {
-    haptic("light");
-    if (locked()) {
-      unlockOrderInStore();
-      setLocked(false);
-      return;
-    }
-    // Freeze what the user is looking at today, not the cold-start
-    // order: "lock" means "keep this".
-    lockOrderInStore(orderedMiddleFromStore());
-    setLocked(true);
-  }
-
-  function resetOrder() {
-    clearCountsInStore();
-    // A locked bar renders its frozen snapshot, so wiping the counts
-    // alone would change nothing on screen. Re-freeze on the cold-start
-    // order instead: the user asked for the default back, not to be
-    // unlocked.
-    if (locked()) lockOrderInStore(orderedMiddleActions({}));
-    // The bar isn't on screen while this screen is, so nothing visible
-    // confirms the tap. Say so in the footer.
-    setResetDone(true);
   }
 
   /** Close first, then hand over: the target sits at another z-level. */
@@ -373,6 +337,7 @@ export function SettingsSheet(props: {
                   value={diagrams() === "off" ? "Off" : "Pele"}
                   onClick={() => goTo("diagrams")}
                 />
+                <NavRow label="Keyboard Toolbar" onClick={() => goTo("toolbar")} />
                 {/* Per device, in `localStorage` like the toolbar rows: it is
                     how this phone reads, not workspace content. On by default. */}
                 <SwitchRow
@@ -383,21 +348,6 @@ export function SettingsSheet(props: {
                   }}
                   label="Continuous Journal"
                 />
-              </InsetGroup>
-
-              <InsetGroup
-                header="Keyboard Toolbar"
-                footer={
-                  <Show
-                    when={resetDone()}
-                    fallback="Takes effect the next time the keyboard opens."
-                  >
-                    Order reset. It applies the next time the keyboard opens.
-                  </Show>
-                }
-              >
-                <SwitchRow on={locked()} onToggle={toggleLock} label="Lock Button Order" />
-                <ActionRow label="Reset Button Order" onClick={resetOrder} />
               </InsetGroup>
 
               {/* Reporting is on by default and there is no `outl` binary on
@@ -437,6 +387,12 @@ export function SettingsSheet(props: {
             <Match when={page() === "journal-title"}>
               <div class="outl-slide-in pt-2">
                 <JournalTitlePage saved={savedTitleFormat()} onSaved={setSavedTitleFormat} />
+              </div>
+            </Match>
+
+            <Match when={page() === "toolbar"}>
+              <div class="outl-slide-in pt-2">
+                <ToolbarSettingsPage />
               </div>
             </Match>
 

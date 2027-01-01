@@ -8,18 +8,21 @@ import WebKit
 /// Bear-style: a single rounded-full pill that floats over the
 /// keyboard, no dividers, no edge-to-edge bar. Buttons re-order by
 /// usage — `OutlKit.ToolbarMFU` owns the ordering algorithm,
-/// `OutlKit.ToolbarLock` owns the user's opt-out from it (and both own
-/// their unit tests). This file only does the UIKit rendering and the
-/// JS bridge.
+/// `OutlKit.ToolbarLock` owns the user's opt-out from it, and
+/// `OutlKit.ToolbarResolver` owns what each context's row holds. This
+/// file only does the UIKit rendering and the JS bridge.
 ///
-/// **The row is rebuilt when the keyboard *appears*, never on a tap
-/// and never while it is already up.** `OutlSwizzle` keeps one
-/// instance for the whole app lifetime, so a keyboard notification is
-/// what marks the start of an editing session. Rebuilding inside
-/// `handle` (which is what this did) moved the button the user had
-/// just hit out from under their finger before they could hit it
-/// again — indent, indent, indent landed on three different buttons,
-/// issue #269.
+/// **Usage never reorders the row mid-session, and a tap never does.**
+/// `OutlSwizzle` keeps one instance for the whole app lifetime, so a
+/// keyboard notification is what marks the start of an editing
+/// session: counts, lock and layout are read then and held. Rebuilding
+/// on tap (which is what this did) moved the button the user had just
+/// hit out from under their finger before they could hit it again —
+/// indent, indent, indent landed on three different buttons, issue
+/// #269. While the keyboard is up only `window.__outlToolbarState` is
+/// polled, and the row changes only when that changes what resolves
+/// (the caret entered a code block or a table, or the command list
+/// changed).
 ///
 /// `keyboardWillShowNotification` is **not** one-per-session: iOS
 /// re-posts it while the keyboard is on screen (input-mode switch,
@@ -34,7 +37,7 @@ import WebKit
 /// invisible to it: "Lock button order" would freeze a cold-start row
 /// instead of the user's, and "Reset button order" would do nothing.
 /// `window.__outlToolbar(action)` records the tap on the JS side, next
-/// to the dispatch, which makes `Journal.tsx` the single counter for
+/// to the dispatch, which makes `dispatchToolbarAction` the single counter for
 /// both bars.
 ///
 /// Exposed to `main.mm` / `OutlSwizzle` via `@objc(OutlToolbarView)`;
@@ -57,55 +60,30 @@ public final class OutlToolbarView: UIView {
         return nil
     }
 
-    // MARK: - Per-action presentation metadata
+    // MARK: - Row state
 
-    private enum Style {
-        case symbol(String, destructive: Bool)
-        case text(String)
-    }
+    /// Counts, lock and layout as read when the keyboard appeared.
+    /// Cached from the webview's `localStorage` because reading it is
+    /// asynchronous and `renderRow` has to be able to run
+    /// synchronously — at init there is no webview bound yet.
+    private var snapshot = ToolbarStore.Snapshot()
 
-    private struct ActionMeta {
-        let label: String
-        let style: Style
-    }
+    /// Last readable `window.__outlToolbarState`.
+    private var webState = ToolbarWebState()
 
-    private static let metadata: [ToolbarAction: ActionMeta] = [
-        .newLine:     ActionMeta(label: "New line",         style: .symbol("plus", destructive: false)),
-        .indent:      ActionMeta(label: "Indent",           style: .symbol("increase.indent", destructive: false)),
-        .outdent:     ActionMeta(label: "Outdent",          style: .symbol("decrease.indent", destructive: false)),
-        .moveUp:      ActionMeta(label: "Move up",          style: .symbol("arrow.up", destructive: false)),
-        .moveDown:    ActionMeta(label: "Move down",        style: .symbol("arrow.down", destructive: false)),
-        .undo:        ActionMeta(label: "Undo",             style: .symbol("arrow.uturn.left", destructive: false)),
-        .redo:        ActionMeta(label: "Redo",             style: .symbol("arrow.uturn.right", destructive: false)),
-        .bold:        ActionMeta(label: "Bold",             style: .symbol("bold", destructive: false)),
-        .italic:      ActionMeta(label: "Italic",           style: .symbol("italic", destructive: false)),
-        .code:        ActionMeta(label: "Code",             style: .symbol("chevron.left.forwardslash.chevron.right", destructive: false)),
-        .insertRef:   ActionMeta(label: "Insert reference", style: .text("[[")),
-        .insertBlock: ActionMeta(label: "Insert block ref", style: .text("((")),
-        .insertHash:  ActionMeta(label: "Insert hashtag",   style: .text("#")),
-        .toggleTodo:  ActionMeta(label: "Toggle TODO",      style: .symbol("checkmark.circle", destructive: false)),
-        .delete:      ActionMeta(label: "Delete block",     style: .symbol("trash", destructive: true)),
-        .done:        ActionMeta(label: "Hide keyboard",    style: .symbol("keyboard.chevron.compact.down", destructive: false)),
-    ]
+    /// The middle row on screen, to rebuild only on a real change.
+    private var renderedItems: [ToolbarItem]?
 
-    // MARK: - Order state
-
-    /// The frozen order the user locked, or `nil` when the toolbar is
-    /// free to follow MFU. Cached from the webview's `localStorage`
-    /// (see `refreshOrderState`) because reading it is asynchronous
-    /// and `rebuildButtons` has to be able to run synchronously — at
-    /// init there is no webview bound yet.
-    private var lockedOrder: [ToolbarAction]?
-
-    /// Tap counts, cached from the same read as `lockedOrder`. Empty
-    /// until the first successful read, which is why the very first
-    /// build shows the cold-start order.
-    private var counts: [String: Int] = [:]
+    private var renderedContext: ToolbarContext?
 
     /// Whether the keyboard is currently on screen. Gates
     /// `keyboardWillShow` down to its rising edge — see the type's doc
     /// comment for why the raw notification is not a session boundary.
     private var keyboardVisible = false
+
+    /// Bumped per editing session, so a read or poll left over from the
+    /// previous one cannot touch the current row.
+    private var session = 0
 
     // MARK: - Subviews
 
@@ -123,7 +101,7 @@ public final class OutlToolbarView: UIView {
     /// reachable from the thumb's resting position regardless of how
     /// far the scroll moved.
     private let rightPinned = UIStackView()
-    /// Horizontal scroll for the MFU-reordered middle range of actions.
+    /// Horizontal scroll for the resolved middle range of buttons.
     /// Pinned actions are deliberately **outside** this view so they
     /// stay visible at the edges; only the middle scrolls.
     private let scroll = UIScrollView()
@@ -141,9 +119,9 @@ public final class OutlToolbarView: UIView {
         backgroundColor = .clear
         autoresizingMask = .flexibleWidth
         setupViews()
-        rebuildButtons()
-        // A new editing session starts when the keyboard appears. This
-        // is the only place the row is allowed to change shape.
+        addPinnedButtons()
+        renderRow()
+        // A new editing session starts when the keyboard appears.
         let nc = NotificationCenter.default
         nc.addObserver(
             self,
@@ -258,106 +236,127 @@ public final class OutlToolbarView: UIView {
         ])
     }
 
-    private func rebuildButtons() {
-        // 1. Clear all three containers.
-        for container in [leftPinned, stack, rightPinned] {
-            for view in container.arrangedSubviews {
-                container.removeArrangedSubview(view)
-                view.removeFromSuperview()
-            }
-        }
-        // 2. Pinned left (`pinnedFirst` = `.newLine`).
-        leftPinned.addArrangedSubview(makeButton(for: ToolbarAction.pinnedFirst))
-        // 3. Middle (frozen order when locked, else MFU-reordered;
-        //    pinned slots excluded from both).
-        let middle = ToolbarLock.resolveMiddleActions(
-            counts: counts,
-            locked: lockedOrder
-        )
-        for action in middle {
-            stack.addArrangedSubview(makeButton(for: action))
-        }
-        // 4. Pinned right (`pinnedLast` = `.done`, "Hide keyboard").
-        rightPinned.addArrangedSubview(makeButton(for: ToolbarAction.pinnedLast))
+    private func addPinnedButtons() {
+        leftPinned.addArrangedSubview(makeButton(for: .builtin(ToolbarAction.pinnedFirst)))
+        rightPinned.addArrangedSubview(makeButton(for: .builtin(ToolbarAction.pinnedLast)))
     }
 
-    private func makeButton(for action: ToolbarAction) -> UIButton {
-        guard let meta = Self.metadata[action] else {
-            return UIButton(type: .system)
+    /// Resolve the middle row and rebuild it if it differs from what is
+    /// on screen. The pinned buttons never change.
+    private func renderRow() {
+        let context = webState.context
+        let items = ToolbarResolver.resolve(
+            context: context,
+            snapshot: snapshot,
+            commands: webState.commands
+        )
+        if context != renderedContext {
+            renderedContext = context
+            scroll.contentOffset = .zero
         }
+        guard items != renderedItems else { return }
+        renderedItems = items
+        for view in stack.arrangedSubviews {
+            stack.removeArrangedSubview(view)
+            view.removeFromSuperview()
+        }
+        for item in items {
+            stack.addArrangedSubview(makeButton(for: item))
+        }
+    }
+
+    private func makeButton(for item: ToolbarItem) -> UIButton {
         let btn = UIButton(type: .system)
-        switch meta.style {
-        case .symbol(let name, let destructive):
-            let cfg = UIImage.SymbolConfiguration(pointSize: 18, weight: .regular)
-            let img = UIImage(systemName: name, withConfiguration: cfg)?
-                .withRenderingMode(.alwaysTemplate)
-            btn.setImage(img, for: .normal)
-            btn.tintColor = destructive ? .systemRed : .label
-        case .text(let title):
-            btn.setTitle(title, for: .normal)
-            btn.setTitleColor(.label, for: .normal)
-            btn.titleLabel?.font = .monospacedSystemFont(ofSize: 16, weight: .medium)
+        switch item {
+        case .builtin(let action):
+            switch action.style {
+            case .symbol(let name):
+                setSymbol(name, on: btn)
+                btn.tintColor = action.isDestructive ? .systemRed : .label
+            case .text(let title):
+                btn.setTitle(title, for: .normal)
+                btn.setTitleColor(.label, for: .normal)
+                btn.titleLabel?.font = .monospacedSystemFont(ofSize: 16, weight: .medium)
+            }
+        case .command:
+            setSymbol("command", on: btn)
+            btn.tintColor = .label
         }
-        btn.accessibilityLabel = meta.label
+        btn.accessibilityLabel = item.label
         btn.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
             btn.widthAnchor.constraint(equalToConstant: 40),
             btn.heightAnchor.constraint(equalToConstant: 38),
         ])
+        let id = item.id
         btn.addAction(
-            UIAction { [weak self] _ in self?.handle(action) },
+            UIAction { [weak self] _ in self?.invoke(id) },
             for: .touchUpInside
         )
         return btn
     }
 
+    private func setSymbol(_ name: String, on button: UIButton) {
+        let cfg = UIImage.SymbolConfiguration(pointSize: 18, weight: .regular)
+        let img = UIImage(systemName: name, withConfiguration: cfg)?
+            .withRenderingMode(.alwaysTemplate)
+        button.setImage(img, for: .normal)
+    }
+
     // MARK: - Tap handling
 
-    private func handle(_ action: ToolbarAction) {
-        // No count written here and no `rebuildButtons()` — see the
-        // type's doc comment. `invoke` hands the action to JS, which
-        // records the tap into the same `localStorage` the settings
-        // sheet reads; the layout follows at the next keyboard
-        // appearance.
-        invoke(action)
+    /// No count is written here and the row is not re-rendered — see
+    /// the type's doc comment. JS records the tap into the same
+    /// `localStorage` the settings sheet reads; a new order shows at
+    /// the next keyboard appearance.
+    private func invoke(_ id: String) {
+        guard let web = resolveWebView() else { return }
+        let escaped = JSStringEscape.singleQuoted(id)
+        let js = "window.__outlToolbar && window.__outlToolbar('\(escaped)')"
+        web.evaluateJavaScript(js, completionHandler: nil)
     }
 
     // MARK: - Session boundary
 
-    /// Start of an editing session: re-read the stored order state,
-    /// then lay the row out once. Everything that can move the buttons
-    /// happens here and nowhere else.
+    /// Start of an editing session: read the stored state, lay the row
+    /// out, then follow the web app's toolbar state.
     ///
     /// Guarded on the rising edge: iOS re-posts this while the keyboard
-    /// is already up, and rebuilding then is the mid-session reshuffle
-    /// issue #269 was about.
+    /// is already up, and re-reading usage then is the mid-session
+    /// reshuffle issue #269 was about.
     @objc private func keyboardWillShow(_ note: Notification) {
         guard !keyboardVisible else { return }
         keyboardVisible = true
-        refreshOrderState { [weak self] in self?.rebuildButtons() }
+        session += 1
+        let current = session
+        readSession(current) { [weak self] in
+            self?.renderRow()
+            self?.pollState(current)
+        }
     }
 
     @objc private func keyboardWillHide(_ note: Notification) {
         keyboardVisible = false
     }
 
-    /// Pull the tap counts and the lock out of the webview's
-    /// `localStorage`, which is where both live (`OutlKit.ToolbarLock`
-    /// explains why the bar does not keep its own `UserDefaults` copy).
-    /// One `evaluateJavaScript` for both, so the two can't be read from
-    /// different moments.
+    private func isCurrent(_ id: Int) -> Bool {
+        keyboardVisible && id == session
+    }
+
+    /// Pull counts, lock, layout and web state in one
+    /// `evaluateJavaScript`, so they can't come from different moments
+    /// (`OutlKit.ToolbarLock` explains why the bar keeps no
+    /// `UserDefaults` copy).
     ///
-    /// Async because `evaluateJavaScript` is; the keyboard animation
-    /// gives it far more time than it needs, and a failure (JS not
-    /// ready, storage disabled) leaves the previous values in place
-    /// rather than silently unlocking a bar the user locked.
+    /// A failure (JS not ready, storage disabled) leaves the previous
+    /// values in place rather than silently unlocking a bar the user
+    /// locked.
     ///
     /// Resolves the webview through `resolveWebView()`, not the stored
     /// property: `OutlSwizzle.bindWebView` gives up after ~4s, and
-    /// `invoke` already re-scans the hierarchy for exactly that reason.
-    /// Reading it the other way meant a bound-late webview left the bar
-    /// ignoring the user's lock with no error anywhere.
-    private func refreshOrderState(completion: @escaping () -> Void) {
+    /// reading the property left a late-bound webview ignoring the
+    /// user's lock with no error anywhere.
+    private func readSession(_ id: Int, completion: @escaping () -> Void) {
         guard let web = resolveWebView() else {
             completion()
             return
@@ -365,30 +364,46 @@ public final class OutlToolbarView: UIView {
         let js = """
         JSON.stringify([
           localStorage.getItem('\(ToolbarMFU.storageKey)'),
-          localStorage.getItem('\(ToolbarLock.storageKey)')
+          localStorage.getItem('\(ToolbarLock.storageKey)'),
+          localStorage.getItem('\(ToolbarConfig.storageKey)'),
+          JSON.stringify(window.__outlToolbarState || null)
         ])
         """
         web.evaluateJavaScript(js) { [weak self] result, error in
-            guard let self else {
-                completion()
-                return
-            }
-            if error == nil, let pair = ToolbarStore.parsePair(result as? String) {
-                // A missing key parses to "no counts" / "not locked",
-                // which are the correct answers and the one case where
-                // clearing the cache is right.
-                self.counts = pair.counts
-                self.lockedOrder = pair.locked
+            guard let self, self.isCurrent(id) else { return }
+            if error == nil, let read = ToolbarStore.parseSnapshot(result as? String) {
+                self.snapshot = read.snapshot
+                if let state = read.state {
+                    self.webState = state
+                }
             }
             completion()
         }
     }
 
-    private func invoke(_ action: ToolbarAction) {
-        guard let web = resolveWebView() else { return }
-        let escaped = JSStringEscape.singleQuoted(action.rawValue)
-        let js = "window.__outlToolbar && window.__outlToolbar('\(escaped)')"
-        web.evaluateJavaScript(js, completionHandler: nil)
+    /// Poll `window.__outlToolbarState` every 150ms while the keyboard
+    /// of session `id` is up. Never touches the session snapshot.
+    private func pollState(_ id: Int) {
+        guard isCurrent(id) else { return }
+        guard let web = resolveWebView() else {
+            schedulePoll(id)
+            return
+        }
+        let js = "JSON.stringify(window.__outlToolbarState || null)"
+        web.evaluateJavaScript(js) { [weak self] result, _ in
+            guard let self, self.isCurrent(id) else { return }
+            if let state = ToolbarWebState.parse(result as? String), state != self.webState {
+                self.webState = state
+                self.renderRow()
+            }
+            self.schedulePoll(id)
+        }
+    }
+
+    private func schedulePoll(_ id: Int) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+            self?.pollState(id)
+        }
     }
 
     private func resolveWebView() -> WKWebView? {

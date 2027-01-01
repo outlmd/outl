@@ -67,16 +67,17 @@ final class ToolbarMFUTests: XCTestCase {
         XCTAssertEqual(Set(order).count, ToolbarAction.defaultOrder.count)
     }
 
-    func testEveryCaseAppearsInDefaultOrder() {
-        // Catches the "added a new case to ToolbarAction but forgot
-        // defaultOrder" footgun.
-        let inDefault = Set(ToolbarAction.defaultOrder)
-        for action in ToolbarAction.allCases {
-            XCTAssertTrue(
-                inDefault.contains(action),
-                "ToolbarAction.defaultOrder is missing \(action.rawValue)"
-            )
+    func testEveryCaseIsReachableFromSomeRow() {
+        // Catches a new case that is in no pinned slot and in no
+        // context's default row.
+        var reachable: Set<ToolbarAction> = [
+            ToolbarAction.pinnedFirst,
+            ToolbarAction.pinnedLast,
+        ]
+        for context in ToolbarContext.allCases {
+            reachable.formUnion(context.defaultActions)
         }
+        XCTAssertEqual(reachable, Set(ToolbarAction.allCases))
     }
 
     // MARK: - Middle range (pinned-excluded)

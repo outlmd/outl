@@ -1,4 +1,4 @@
-import { isToolbarAction, recordToStore } from "@outl/shared/toolbar";
+import { parseItemId, recordToStore } from "@outl/shared/toolbar";
 
 /**
  * What a toolbar button does, supplied by `Journal`.
@@ -24,6 +24,16 @@ export interface ToolbarHandlers {
   insertPair: (open: string, close: string) => void;
   insertText: (text: string) => void;
   commitEdit: () => void;
+  /** Code and table edits act on the focused textarea's caret. */
+  codeIndent: () => void;
+  codeOutdent: () => void;
+  exitFence: () => void;
+  tableNextCell: () => void;
+  tableNewRow: () => void;
+  tableNewCol: () => void;
+  /** An app command the user put on the bar (`cmd:<action>`). */
+  runCommand: (action: string) => void;
+  runPlugin: (pluginId: string, commandId: string) => void;
   /**
    * Drop focus from whatever field holds it. For a field the page's
    * `editingId` does not track (a backlink row's own editor), where
@@ -47,17 +57,21 @@ export interface ToolbarHandlers {
  * nothing. Counting here puts it on the path both bars already share.
  * Full reasoning: `docs/mobile-ux.md` → Keyboard accessory bar.
  *
- * `action` arrives as a bare string because the iOS bridge sends one;
- * an id outside the catalog is ignored rather than recorded, or it
- * would sit in the counts store forever.
+ * `action` arrives as a bare string because the iOS bridge sends one:
+ * a builtin, `cmd:<action>` or `plugin:<id>:<command>`. Only builtins
+ * are recorded, or anything else would sit in the counts store forever.
  */
 export function dispatchToolbarAction(
   action: string,
   h: ToolbarHandlers,
 ): void {
-  if (isToolbarAction(action)) recordToStore(action);
+  const item = parseItemId(action);
+  if (!item) return;
+  if (item.kind === "command") return h.runCommand(item.action);
+  if (item.kind === "plugin") return h.runPlugin(item.pluginId, item.commandId);
+  recordToStore(item.action);
   const id = h.editingId();
-  switch (action) {
+  switch (item.action) {
     case "indent":
       if (id) h.indent(id);
       return;
@@ -89,7 +103,7 @@ export function dispatchToolbarAction(
     case "bold":
     case "italic":
     case "code":
-      h.wrapSelection(action);
+      h.wrapSelection(item.action);
       return;
     case "insertRef":
       h.insertPair("[[", "]]");
@@ -103,6 +117,14 @@ export function dispatchToolbarAction(
     case "done":
       if (id) h.commitEdit();
       else h.dismissKeyboard();
+      return;
+    case "codeIndent":
+    case "codeOutdent":
+    case "exitFence":
+    case "tableNextCell":
+    case "tableNewRow":
+    case "tableNewCol":
+      if (id) h[item.action]();
       return;
   }
 }

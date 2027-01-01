@@ -11,10 +11,10 @@ import Foundation
 /// would do nothing at all. One store, read from here, is what makes
 /// those two buttons mean what they say.
 ///
-/// `OutlToolbarView` asks for both keys in a single
-/// `evaluateJavaScript`, so this parses the pair together — reading
-/// them separately would let the lock come from one moment and the
-/// counts from another.
+/// `OutlToolbarView` asks for every key in a single
+/// `evaluateJavaScript`, so this parses them together — reading them
+/// separately would let the lock come from one moment and the counts
+/// from another.
 public enum ToolbarStore {
 
     /// What one read of `localStorage` yielded.
@@ -30,6 +30,62 @@ public enum ToolbarStore {
         }
     }
 
+    /// The stored state one editing session is resolved from.
+    public struct Snapshot: Equatable, Sendable {
+        public let counts: [String: Int]
+        public let locked: [ToolbarAction]?
+        public let config: ToolbarConfig
+
+        public init(
+            counts: [String: Int] = [:],
+            locked: [ToolbarAction]? = nil,
+            config: ToolbarConfig = ToolbarConfig()
+        ) {
+            self.counts = counts
+            self.locked = locked
+            self.config = config
+        }
+    }
+
+    /// The combined read taken when the keyboard appears.
+    public struct SessionRead: Equatable, Sendable {
+        public let snapshot: Snapshot
+        /// `nil` when the state slot is unusable: keep the previous one.
+        public let state: ToolbarWebState?
+
+        public init(snapshot: Snapshot, state: ToolbarWebState?) {
+            self.snapshot = snapshot
+            self.state = state
+        }
+    }
+
+    /// Parse `JSON.stringify([mfuRaw, lockRaw, configRaw, stateJson])`.
+    /// Same contract as `parsePair`: `nil` means the payload itself is
+    /// unusable, and a missing key is a valid empty value.
+    public static func parseSnapshot(_ raw: String?) -> SessionRead? {
+        guard let values = slots(raw, count: 4) else { return nil }
+        let snapshot = Snapshot(
+            counts: parseCounts(values[0] as? String),
+            locked: ToolbarLock.parse(values[1] as? String),
+            config: ToolbarConfig.parse(values[2] as? String)
+        )
+        return SessionRead(
+            snapshot: snapshot,
+            state: ToolbarWebState.parse(values[3] as? String)
+        )
+    }
+
+    /// The payload as a JSON array of exactly `count` values.
+    private static func slots(_ raw: String?, count: Int) -> [Any]? {
+        guard let raw, let data = raw.data(using: .utf8) else { return nil }
+        guard
+            let parsed = try? JSONSerialization.jsonObject(with: data),
+            let array = parsed as? [Any],
+            array.count == count
+        else { return nil }
+        return array
+    }
+
     /// Parse the `JSON.stringify([mfuRaw, lockRaw])` payload the bar
     /// evaluates. Both slots are independently nullable: a device that
     /// has never tapped a button has no counts, and one that never
@@ -39,21 +95,16 @@ public enum ToolbarStore {
     /// the caller treats as "keep what you had" rather than as empty —
     /// clearing on a failed read is how a locked bar silently unlocks.
     public static func parsePair(_ raw: String?) -> Pair? {
-        guard let raw, let data = raw.data(using: .utf8) else { return nil }
-        guard
-            let parsed = try? JSONSerialization.jsonObject(with: data),
-            let slots = parsed as? [Any],
-            slots.count == 2
-        else { return nil }
+        guard let values = slots(raw, count: 2) else { return nil }
         return Pair(
-            counts: parseCounts(slots[0] as? String),
-            locked: ToolbarLock.parse(slots[1] as? String)
+            counts: parseCounts(values[0] as? String),
+            locked: ToolbarLock.parse(values[1] as? String)
         )
     }
 
     /// Parse the counts blob written by `@outl/shared/toolbar`'s
     /// `recordToStore`. Tolerant of a missing key, malformed JSON,
-    /// non-object shapes, unknown action ids and non-integer values —
+    /// non-object shapes, ids outside `middleOrder` and non-integer values —
     /// any of which contributes nothing rather than failing the read.
     ///
     /// Mirrors the TS `parseCounts`, including truncating a
@@ -69,7 +120,7 @@ public enum ToolbarStore {
         var counts: [String: Int] = [:]
         for (key, value) in object {
             guard
-                ToolbarAction(rawValue: key) != nil,
+                ToolbarAction.middleOrder.contains(where: { $0.rawValue == key }),
                 let number = value as? NSNumber,
                 // `JSONSerialization` hands back `NSNumber` for both
                 // numbers and booleans, and `is Bool` does NOT separate

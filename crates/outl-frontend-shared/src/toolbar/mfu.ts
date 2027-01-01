@@ -7,7 +7,7 @@
  *
  * The store is `localStorage`, and it is the **only** one: the iOS bar
  * is native but records its taps through `window.__outlToolbar` into
- * this same key (`Journal.tsx`'s `dispatchToolbarAction` is the single
+ * this same key (mobile's `dispatchToolbarAction` is the single
  * counter for both bars), and reads them back through
  * `OutlKit.ToolbarStore`.
  *
@@ -28,8 +28,7 @@
 import {
   DEFAULT_ORDER,
   MIDDLE_ORDER,
-  PINNED_FIRST,
-  PINNED_LAST,
+  TOOLBAR_META,
   type ToolbarAction,
 } from "./actions";
 import { safeGet, safeRemove, safeSet } from "./storage";
@@ -45,7 +44,13 @@ export type ToolbarCounts = Partial<Record<ToolbarAction, number>>;
  *  `window.__outlToolbar` bridge, and an id the catalog doesn't have
  *  must not reach `recordToStore` — it would be persisted forever. */
 export function isToolbarAction(key: string): key is ToolbarAction {
-  return (DEFAULT_ORDER as readonly string[]).includes(key);
+  return Object.prototype.hasOwnProperty.call(TOOLBAR_META, key);
+}
+
+/** Only the text row's middle buttons are counted, so the v1 blob never
+ *  holds code, table or command ids. */
+function isCounted(key: string): key is ToolbarAction {
+  return (MIDDLE_ORDER as readonly string[]).includes(key);
 }
 
 /** Parse a persisted counts blob. Tolerant of a missing key, malformed
@@ -62,7 +67,7 @@ export function parseCounts(raw: string | null): ToolbarCounts {
   if (typeof parsed !== "object" || parsed === null) return {};
   const counts: ToolbarCounts = {};
   for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
-    if (isToolbarAction(key) && typeof value === "number" && Number.isFinite(value)) {
+    if (isCounted(key) && typeof value === "number" && Number.isFinite(value)) {
       counts[key] = Math.trunc(value);
     }
   }
@@ -87,11 +92,10 @@ export function orderedMiddleActions(counts: ToolbarCounts): ToolbarAction[] {
 
 /**
  * Increment `action`'s count in an explicit map (pure). No-op for the
- * pinned actions — their slot is fixed by position, so counting them just
- * wastes storage. Mirrors `ToolbarMFU.record`.
+ * pinned and context-only actions, whose slot usage never decides. Mirrors `ToolbarMFU.record`.
  */
 export function record(action: ToolbarAction, counts: ToolbarCounts): ToolbarCounts {
-  if (action === PINNED_FIRST || action === PINNED_LAST) return counts;
+  if (!isCounted(action)) return counts;
   return { ...counts, [action]: (counts[action] ?? 0) + 1 };
 }
 

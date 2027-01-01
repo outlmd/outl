@@ -60,8 +60,7 @@ import {
  *  "syncing…" forever when iCloud coordination stalls. */
 const EDIT_TIMEOUT_MS = 8000;
 import { detectAndroid } from "../lib/platform";
-import type { ToolbarAction } from "@outl/shared/toolbar";
-import { dispatchToolbarAction as dispatch } from "./Journal.toolbar-dispatch";
+import { createJournalToolbar } from "./Journal.toolbar";
 import { Calendar } from "./Calendar";
 import { KeyboardAccessory } from "./KeyboardAccessory";
 import { DevicesSheet } from "./DevicesSheet";
@@ -423,8 +422,6 @@ export function Journal() {
   // the suggester after `await loadTodayWithRetry()` is what made the
   // ref autocomplete look broken on iOS (`./Journal.suggester`, created
   // below once the block ops it dispatches to exist; the body never awaits).
-  registerNativeToolbarBridge();
-
   // The two workspace-open paths and their user-visible gates
   // (`Journal.boot.ts`): every call capped, every gate cleared in a
   // `finally`.
@@ -529,6 +526,7 @@ export function Journal() {
         // request. Best-effort: a host with no plugins leaves the header
         // unchanged and fences as plain highlighted code.
         void loadToolbar();
+        void toolbar.loadCommands();
         void loadTransformers();
         // Foreground: pull peers' edits, drain the capture inbox, gate plugin timers.
         installForegroundRefresh({ pull: () => pullAndReload(), notify });
@@ -558,38 +556,6 @@ export function Journal() {
     openCapture: () => setCaptureOpen(true),
     notify,
   };
-
-  /**
-   * Bridge from the native accessory bar (`OutlToolbar.swift`), whose
-   * buttons call `window.__outlToolbar(action)`. The switch and the tap
-   * counting live in `Journal.toolbar-dispatch.ts`, shared with Android.
-   */
-  function dispatchToolbarAction(action: string) {
-    dispatch(action, {
-      editingId,
-      indent: blockOps.indent,
-      outdent: blockOps.outdent,
-      moveUp: blockOps.moveUp,
-      moveDown: blockOps.moveDown,
-      undo: () => void handleUndo(),
-      redo: () => void handleRedo(),
-      toggleTodo: blockOps.toggleTodo,
-      delete: blockOps.requestDelete,
-      createAfter: handleCreateAfter,
-      appendBlock: () => void newBlock.appendBlock(),
-      wrapSelection,
-      insertPair: (open, close) => insertAtCursor("pair", open, close),
-      insertText: (text) => insertAtCursor("text", text),
-      commitEdit,
-      dismissKeyboard: () => (document.activeElement as HTMLElement | null)?.blur(),
-    });
-  }
-
-  function registerNativeToolbarBridge() {
-    (window as unknown as {
-      __outlToolbar?: (action: string) => void;
-    }).__outlToolbar = dispatchToolbarAction;
-  }
 
   async function withError<T>(fn: () => Promise<T>): Promise<T | undefined> {
     try {
@@ -795,6 +761,15 @@ export function Journal() {
       editingId, setDraft, commitEdit, pageId, applyView, withError, actions: slashActions, setError: (m) => setError(m),
       attachFile: handleAttachFile, pluginReply: (r) => applyPluginReply(r, pluginSink), pickDate: (...a) => void datePick.begin(...a),
     })],
+  });
+
+  // Keyboard toolbar, both bars (`./Journal.toolbar`). Synchronous, so the
+  // native bridge and its effects get this component as owner.
+  const toolbar = createJournalToolbar({
+    editingId, draft, setDraft, activeTextarea: activeTextareaSignal, commitEdit, pageId, paletteHandlers: () => paletteHandlers(),
+    indent: blockOps.indent, outdent: blockOps.outdent, moveUp: blockOps.moveUp, moveDown: blockOps.moveDown, toggleTodo: blockOps.toggleTodo, delete: blockOps.requestDelete,
+    undo: () => void handleUndo(), redo: () => void handleRedo(), createAfter: handleCreateAfter, appendBlock: () => void newBlock.appendBlock(),
+    pluginSink, pluginsOpen, setError: (m) => setError(m),
   });
 
   // ── Touch-native block range selection (RFC 0254 phase 3) ────────
@@ -1189,49 +1164,6 @@ export function Journal() {
     }
   }
 
-  /**
-   * Insert a snippet (or open/close pair) into the active textarea
-   * synchronously so iOS keeps the keyboard up across the change.
-   *
-   * Uses the `spliceText` + double `parkCaret` pattern (see
-   * `lib/textarea.ts`) so the caret lands at the intended spot
-   * even when Solid's `value={draft()}` binding effect fires later
-   * and would otherwise jump the caret to the end.
-   */
-  function insertAtCursor(
-    mode: "text" | "pair",
-    open: string,
-    close: string = "",
-  ) {
-    const el = activeTextarea;
-    if (!el) return;
-    const start = el.selectionStart ?? el.value.length;
-    const end = el.selectionEnd ?? el.value.length;
-    const insert = mode === "pair" ? open + close : open;
-    const targetCaret =
-      mode === "pair" ? start + open.length : start + insert.length;
-
-    spliceText(el, start, end, insert);
-    parkCaret(el, targetCaret);
-    setDraft(el.value);
-    parkCaret(el, targetCaret);
-  }
-
-  function wrapSelection(style: "bold" | "italic" | "code") {
-    const el = activeTextarea;
-    if (!el) return;
-    const start = el.selectionStart ?? el.value.length;
-    const end = el.selectionEnd ?? el.value.length;
-    const wrap = style === "bold" ? "**" : style === "italic" ? "*" : "`";
-    const selected = el.value.slice(start, end);
-    const insert = `${wrap}${selected}${wrap}`;
-    spliceText(el, start, end, insert);
-    const targetCaret = start + insert.length;
-    parkCaret(el, targetCaret);
-    setDraft(el.value);
-    parkCaret(el, targetCaret);
-  }
-
   // Zoom leaves the continuous journal: a zoomed block has no neighbouring days.
   const streamOn = createMemo(() => streamEnabled() && view()?.page.kind === "journal" && !focusView());
 
@@ -1442,10 +1374,12 @@ export function Journal() {
 
       {/* Web keyboard accessory bar (suggester strip + edit toolbar).
           Android only — iOS keeps its native `OutlToolbarView`. Both
-          surfaces fire the same `dispatchToolbarAction`. */}
+          surfaces fire the same `toolbar.dispatch`. */}
       <KeyboardAccessory
         active={isAndroid && editingId() !== null}
-        onAction={(action: ToolbarAction) => dispatchToolbarAction(action)}
+        context={toolbar.context()}
+        commands={toolbar.commands()}
+        onAction={toolbar.dispatch}
       />
 
       <Toast

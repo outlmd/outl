@@ -221,10 +221,12 @@ Android (and iOS later) is web: `KeyboardAccessory.tsx` renders `<SuggesterStrip
 There is no web equivalent to iOS's docked accessory view, so the native bar stays until the web one is proven on a device.
 
 The logic is shared, never triplicated.
-The action catalog + most-frequently-used ordering live in `@outl/shared/toolbar`, a port of `crates/outl-mobile/swift/OutlKit/Toolbar/{ToolbarAction,ToolbarMFU}.swift`.
+The action catalog, most-frequently-used ordering, order lock, per-context layout and caret context detection live in `@outl/shared/toolbar`, mirrored by `crates/outl-mobile/swift/OutlKit/Toolbar/`.
+The row depends on the context at the caret (text, code or table) and is customizable in Settings > Keyboard Toolbar ([`mobile-ux.md`](mobile-ux.md#customizing-the-toolbar)).
+The buttons named above are from the default text row.
 The action string ids (`newLine`, `indent`, `todo`, …) are the wire contract the iOS native bar ships to JS via `window.__outlToolbar(action)`.
 So the Swift `ToolbarAction` copy and the TS catalog stay byte-identical — rename on both sides in one commit — until the native bar retires.
-Both bars dispatch through the same `Journal.tsx` `dispatchToolbarAction` (the native bridge just assigns it to `window.__outlToolbar`).
+Both bars dispatch through the same `dispatchToolbarAction` in `Journal.toolbar-dispatch.ts`, and the native bridge just assigns it to `window.__outlToolbar`.
 Both accept a chip through the same `window.__outlSuggesterPicked` callback.
 The web strip reads the reactive `nativeSuggesterState` signal that `setNativeSuggesterState` feeds alongside the `window.__outlSuggesterState` global the native strip polls.
 

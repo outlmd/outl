@@ -4,7 +4,7 @@
  *
  * **Raw-value contract.** Each action's string id is what the iOS
  * native bar ships to JS via `window.__outlToolbar(action)`
- * (`OutlToolbar.swift`) and what `Journal.tsx`'s dispatch switches on.
+ * (`OutlToolbar.swift`) and what `Journal.toolbar-dispatch.ts` switches on.
  * The iOS side keeps its own Swift copy (`OutlKit/Toolbar/ToolbarAction.swift`)
  * because the native accessory bar renders before the webview loads;
  * **renaming a case here means renaming it there in the same commit**,
@@ -33,7 +33,15 @@ export type ToolbarAction =
   | "insertBlock"
   | "code"
   | "delete"
-  | "done";
+  | "done"
+  // Context-only actions: offered in the code and table rows, so they
+  // stay out of `DEFAULT_ORDER` and out of the MFU / lock domain.
+  | "codeIndent"
+  | "codeOutdent"
+  | "exitFence"
+  | "tableNextCell"
+  | "tableNewRow"
+  | "tableNewCol";
 
 /** How a button paints: an icon (`symbol`) or a literal glyph
  *  (`text`, e.g. `[[`). The concrete SVG for a `symbol` lives in the
@@ -69,6 +77,12 @@ export const TOOLBAR_META: Readonly<Record<ToolbarAction, ToolbarActionMeta>> = 
   todo: { label: "Toggle TODO", style: { kind: "symbol", symbol: "checkmark.circle" } },
   delete: { label: "Delete block", style: { kind: "symbol", symbol: "trash", destructive: true } },
   done: { label: "Hide keyboard", style: { kind: "symbol", symbol: "keyboard.down" } },
+  codeIndent: { label: "Indent code", style: { kind: "symbol", symbol: "arrow.right.to.line" } },
+  codeOutdent: { label: "Outdent code", style: { kind: "symbol", symbol: "arrow.left.to.line" } },
+  exitFence: { label: "Exit code block", style: { kind: "symbol", symbol: "rectangle.portrait.and.arrow.right" } },
+  tableNextCell: { label: "Next cell", style: { kind: "symbol", symbol: "arrow.right.square" } },
+  tableNewRow: { label: "Add row", style: { kind: "symbol", symbol: "rectangle.split.1x2" } },
+  tableNewCol: { label: "Add column", style: { kind: "symbol", symbol: "rectangle.split.2x1" } },
 };
 
 /**
@@ -111,3 +125,35 @@ export const PINNED_LAST: ToolbarAction = "done";
 export const MIDDLE_ORDER: readonly ToolbarAction[] = DEFAULT_ORDER.filter(
   (a) => a !== PINNED_FIRST && a !== PINNED_LAST,
 );
+
+/** What the caret is inside of, which decides the row on screen. */
+export type ToolbarContext = "text" | "code" | "table";
+
+export const TOOLBAR_CONTEXTS: readonly ToolbarContext[] = ["text", "code", "table"];
+
+/** The middle of the row each context starts with (pinned slots
+ *  excluded). Mirrors `ToolbarContext.defaultActions` in Swift. */
+export const CONTEXT_DEFAULTS: Readonly<Record<ToolbarContext, readonly ToolbarAction[]>> = {
+  text: MIDDLE_ORDER,
+  code: [
+    "codeIndent",
+    "codeOutdent",
+    "exitFence",
+    "undo",
+    "redo",
+    "moveUp",
+    "moveDown",
+    "delete",
+  ],
+  table: [
+    "tableNextCell",
+    "tableNewRow",
+    "tableNewCol",
+    "undo",
+    "redo",
+    "bold",
+    "italic",
+    "code",
+    "delete",
+  ],
+};

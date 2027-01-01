@@ -53,6 +53,14 @@ function handlers(editingId: string | null = "blk-1") {
     insertText: note("text"),
     commitEdit: note("commit"),
     dismissKeyboard: note("dismiss"),
+    codeIndent: note("codeIndent"),
+    codeOutdent: note("codeOutdent"),
+    exitFence: note("exitFence"),
+    tableNextCell: note("tableNextCell"),
+    tableNewRow: note("tableNewRow"),
+    tableNewCol: note("tableNewCol"),
+    runCommand: note("command"),
+    runPlugin: note("plugin"),
   };
   return { h, calls };
 }
@@ -131,6 +139,34 @@ describe("toolbar dispatch — routing", () => {
     const { h, calls } = handlers(null);
     dispatchToolbarAction("done", h);
     expect(calls).toEqual(["dismiss"]);
+  });
+
+  const context = [
+    "codeIndent",
+    "codeOutdent",
+    "exitFence",
+    "tableNextCell",
+    "tableNewRow",
+    "tableNewCol",
+  ];
+
+  it("routes code and table actions only while a block is edited", () => {
+    const focused = handlers();
+    const idle = handlers(null);
+    for (const a of context) {
+      dispatchToolbarAction(a, focused.h);
+      dispatchToolbarAction(a, idle.h);
+    }
+    expect(focused.calls).toEqual(context);
+    expect(idle.calls).toEqual([]);
+  });
+
+  it("routes app and plugin commands without counting them", () => {
+    const { h, calls } = handlers(null);
+    dispatchToolbarAction("cmd:OpenTrash", h);
+    dispatchToolbarAction("plugin:words:count:all", h);
+    expect(calls).toEqual(["command:OpenTrash", "plugin:words,count:all"]);
+    expect(localStorage.getItem(MFU_STORAGE_KEY)).toBeNull();
   });
 
   it("ignores an id the catalog doesn't have", () => {

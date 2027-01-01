@@ -99,7 +99,7 @@ export function resolveMiddleOrder(
 // ── localStorage-backed convenience ──────────────────────────────────
 
 /** The frozen order, or `null` when the toolbar is not locked. */
-function readLockedOrderFromStore(): ToolbarAction[] | null {
+export function readLockedOrderFromStore(): ToolbarAction[] | null {
   return parseLockedOrder(safeGet(LOCK_STORAGE_KEY));
 }
 

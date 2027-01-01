@@ -18,6 +18,7 @@
  * Rich-clipboard (`text/html`) → outl markdown conversion lives in
  * `./html` (`htmlToOutlMarkdown`), re-exported here.
  */
+import { fenceMarker } from "../highlight/fence";
 
 import { htmlToOutlMarkdown } from "./html";
 
@@ -74,17 +75,53 @@ export function looksLikeTable(text: string): boolean {
   return false;
 }
 
-/** A line that could be a row: non-blank, carries a pipe, not a bullet. */
+/** The table the caret sits in, as UTF-16 offsets of its first line's
+ *  start and last line's end. Same span rule as `outl_md::table_span`. */
+export function tableSpanAt(
+  text: string,
+  caret: number,
+): { start: number; end: number } | null {
+  if (!text.includes("|")) return null;
+  const lines = text.split("\n");
+  const starts: number[] = [];
+  let offset = 0;
+  for (const line of lines) {
+    starts.push(offset);
+    offset += line.length + 1;
+  }
+  let i = 0;
+  while (i + 1 < lines.length) {
+    const rule = lines[i + 1];
+    if (!isTableRow(lines[i]) || !isDelimiterRow(rule)) {
+      i += 1;
+      continue;
+    }
+    let last = i + 1;
+    while (last + 1 < lines.length && isTableRow(lines[last + 1])) last += 1;
+    const end = starts[last] + lines[last].length;
+    if (caret >= starts[i] && caret <= end) return { start: starts[i], end };
+    i = last + 1;
+  }
+  return null;
+}
+
+/** Mirror `outl_md::table::is_row`, including `parse_property_line`'s
+ *  non-whitespace key followed by `:: ` or a terminal `::`. */
 function isTableRow(line: string): boolean {
   const trimmed = line.trim();
-  if (!trimmed || trimmed === "-" || trimmed.startsWith("- ")) return false;
-  return /(^|[^\\])\|/.test(trimmed);
+  if (trimmed.startsWith("- ") || fenceMarker(trimmed)) return false;
+  if (/^\P{White_Space}+\p{White_Space}*::( |$)/u.test(trimmed)) return false;
+  for (let i = 0; i < trimmed.length; i += 1) {
+    if (trimmed[i] === "\\") i += 1;
+    else if (trimmed[i] === "|") return true;
+  }
+  return false;
 }
 
 /** `| --- | :-: |` — every cell a rule. Mirror of `is_delimiter_row`. */
 function isDelimiterRow(line: string): boolean {
   const trimmed = line.trim();
-  if (!trimmed.includes("|")) return false;
+  if (!isTableRow(trimmed)) return false;
   const cells = trimmed
     .replace(/^\|/, "")
     .replace(/\|$/, "")

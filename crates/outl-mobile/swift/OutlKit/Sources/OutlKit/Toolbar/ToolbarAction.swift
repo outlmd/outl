@@ -24,6 +24,78 @@ public enum ToolbarAction: String, CaseIterable, Sendable {
     case code
     case delete
     case done
+    // Context-only actions: offered in the code and table rows, so they
+    // stay out of `defaultOrder` and out of the MFU / lock domain.
+    case codeIndent
+    case codeOutdent
+    case exitFence
+    case tableNextCell
+    case tableNewRow
+    case tableNewCol
+
+    /// How a button paints: an SF Symbol or a literal glyph.
+    public enum Style: Equatable, Sendable {
+        case symbol(String)
+        case text(String)
+    }
+
+    /// Accessibility label. Mirrors `TOOLBAR_META` in
+    /// `@outl/shared/toolbar`.
+    public var label: String {
+        switch self {
+        case .newLine: return "New line"
+        case .indent: return "Indent"
+        case .outdent: return "Outdent"
+        case .insertRef: return "Insert reference"
+        case .toggleTodo: return "Toggle TODO"
+        case .bold: return "Bold"
+        case .italic: return "Italic"
+        case .moveUp: return "Move up"
+        case .moveDown: return "Move down"
+        case .undo: return "Undo"
+        case .redo: return "Redo"
+        case .insertHash: return "Insert hashtag"
+        case .insertBlock: return "Insert block ref"
+        case .code: return "Code"
+        case .delete: return "Delete block"
+        case .done: return "Hide keyboard"
+        case .codeIndent: return "Indent code"
+        case .codeOutdent: return "Outdent code"
+        case .exitFence: return "Exit code block"
+        case .tableNextCell: return "Next cell"
+        case .tableNewRow: return "Add row"
+        case .tableNewCol: return "Add column"
+        }
+    }
+
+    public var style: Style {
+        switch self {
+        case .newLine: return .symbol("plus")
+        case .indent: return .symbol("increase.indent")
+        case .outdent: return .symbol("decrease.indent")
+        case .insertRef: return .text("[[")
+        case .toggleTodo: return .symbol("checkmark.circle")
+        case .bold: return .symbol("bold")
+        case .italic: return .symbol("italic")
+        case .moveUp: return .symbol("arrow.up")
+        case .moveDown: return .symbol("arrow.down")
+        case .undo: return .symbol("arrow.uturn.left")
+        case .redo: return .symbol("arrow.uturn.right")
+        case .insertHash: return .text("#")
+        case .insertBlock: return .text("((")
+        case .code: return .symbol("chevron.left.forwardslash.chevron.right")
+        case .delete: return .symbol("trash")
+        case .done: return .symbol("keyboard.chevron.compact.down")
+        case .codeIndent: return .symbol("arrow.right.to.line")
+        case .codeOutdent: return .symbol("arrow.left.to.line")
+        case .exitFence: return .symbol("rectangle.portrait.and.arrow.right")
+        case .tableNextCell: return .symbol("arrow.right.square")
+        case .tableNewRow: return .symbol("rectangle.split.1x2")
+        case .tableNewCol: return .symbol("rectangle.split.2x1")
+        }
+    }
+
+    public var isDestructive: Bool { self == .delete }
 
     /// Cold-start order. Used until the user has tapped enough times
     /// for MFU to take over, and as the deterministic tiebreak for

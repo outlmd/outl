@@ -159,8 +159,10 @@ More: [mobile-capture.md](mobile-capture.md#if-nothing-shows-up).
 ### The keyboard toolbar buttons moved
 
 They reorder by how often you use them, but only between editing sessions.
-**Settings → Lock button order** freezes them.
-**Reset button order** goes back to the original layout.
+**Settings → Keyboard Toolbar → Lock Button Order** freezes them.
+**Restore Default** on the same page goes back to the original buttons.
+
+Code blocks and tables have their own rows, so a different set of buttons there is expected.
 
 ### My `[label](url)` link does nothing
 

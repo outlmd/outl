@@ -14,6 +14,10 @@ outl is keyboard-first and CLI-friendly; the macOS-native `~/Library/Application
 The reader for both files is the **`outl-config`** crate (`crates/outl-config/`).
 TUI and desktop import the same module so a field can't drift between clients — extending the schema in one place lights up in both.
 
+Keyboard toolbar customization on mobile is in neither file.
+It is per-device UI state in the app's `localStorage` (`outl.toolbar.*`), so phone and tablet layouts do not sync.
+See [`mobile-ux.md` → Keyboard accessory bar](mobile-ux.md#keyboard-accessory-bar-android-web-bar--ios-native-bar).
+
 ---
 
 ## Global config (`~/.config/outl/config.toml`)

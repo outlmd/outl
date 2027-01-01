@@ -618,7 +618,7 @@ The text stays selected, so a second keystroke gives `**text**` or `[[text]]`.
 The keyboard toolbar + suggester strip have two renderings.
 iOS is native (`OutlToolbarView` swizzled onto `WKContentView`), untouched.
 Android is web: `KeyboardAccessory.tsx` → `<SuggesterStrip />` + `<KeyboardToolbar />`, gated in `Journal.tsx` on `isAndroid && editingId()`.
-Catalog + MFU are shared in `@outl/shared/toolbar` (port of `swift/OutlKit/Toolbar/*`); the action ids are the `window.__outlToolbar(action)` wire contract, so the Swift and TS catalogs stay byte-identical until the native bar retires.
+Catalog, MFU, lock and layout rules are shared in `@outl/shared/toolbar` (mirrored by `swift/OutlKit/Toolbar/*`); the action ids are the `window.__outlToolbar(action)` wire contract, so the Swift and TS catalogs stay byte-identical until the native bar retires.
 Convention (shared `dispatchToolbarAction`, the two invariants): [`docs/client-editing.md` → Keyboard accessory bar](client-editing.md#keyboard-accessory-bar-mobile).
 
 ### What shows behind the pill (iOS): the page
@@ -638,6 +638,24 @@ A floating overlay in the key window was tried instead of the accessory and drop
 The keyboard frame then stopped including the pill, so WebKit's caret reveal parked the caret under it, the iPad floating keyboard left it at the bottom of the screen, and it could cover a sheet's buttons.
 None of that happens with the accessory, and the band was never the accessory's.
 
+### Customizing the toolbar
+
+Settings > Keyboard Toolbar customizes the bar on iOS and Android.
+There is one row per context, detected from the caret: **Text**, **Code** (inside a fence) and **Table** (inside a pipe table).
+A table typed inside a fence counts as code.
+Code and Table start from their own buttons (`CONTEXT_DEFAULTS` in `@outl/shared/toolbar`).
+
+In each context you can show or hide a button, reorder (drag; move up / down for screen readers and keyboards, shown only while focused), and add any mobile command or plugin command, with a live preview of the row.
+The web bar and the preview fade whichever edge of the scrolling middle hides buttons; the native iOS bar has no fade.
+`+` (new line) is always pinned first and hide keyboard last.
+A button from an uninstalled plugin is skipped in the bar but kept in the layout, so it returns with the plugin.
+
+Reordering the Text row locks it.
+While Text is unlocked, usage still orders the built-in buttons even on a customized row, and added commands follow them.
+"Lock Button Order" applies to Text only.
+"Restore Default" asks for confirmation and brings back the shipped row for that context.
+On Text it also restarts the usage counts, and a locked row stays locked on the default order.
+
 ### The row only changes shape between editing sessions
 
 MFU reorders the middle range, and both bars used to reorder it **on every tap** (`rebuildButtons()` in Swift, a re-read signal in `KeyboardToolbar.tsx`).
@@ -649,22 +667,23 @@ Acting on every post puts the mid-session reshuffle straight back, so `OutlToolb
 `OutlSuggestOverlay` already kept the same flag for the same reason.
 Taps are still counted the moment they happen; MFU just gets to act on the count at the next session rather than mid-gesture.
 
-### Locking the order (`SettingsSheet`)
+### Locking the order (Settings > Keyboard Toolbar)
 
 The header's gear opens `components/SettingsSheet.tsx`, mobile's **preferences** screen (every sheet beside it shows workspace content).
 It is a full-screen page whose first group is **Sync & Workspace**, with **Devices & Sync** on top, which is how pairing is reached by name: the sync dot's press-and-hold does the same thing faster, and a gesture alone left the feature looking absent to anyone who went looking for it.
-The toolbar controls sit in their own **Keyboard Toolbar** group: "Lock Button Order", which freezes the row the user has today, and "Reset Button Order", which forgets the MFU counts.
-Reset re-freezes on the cold-start order when the bar is locked — a locked bar renders its snapshot, so wiping the counts alone would change nothing on screen, and the user asked for the default back, not to be unlocked.
+The toolbar controls sit on its **Keyboard Toolbar** page, among them "Lock Button Order", which freezes the Text row the user has today, and "Restore Default".
+Restoring Text re-freezes on the cold-start order when the bar is locked — a locked bar renders its snapshot, so wiping the counts alone would change nothing on screen, and the user asked for the default back, not to be unlocked.
 
-Both are **per-device UI state in `localStorage`**, never the op log: two devices disagreeing about their own toolbar layout is not a conflict to reconcile (root `CLAUDE.md` invariant 7).
+The lock, the tap counts and the layout are **per-device UI state in `localStorage`**, never the op log: two devices disagreeing about their own toolbar layout is not a conflict to reconcile (root `CLAUDE.md` invariant 7).
 
-**Neither the lock nor the tap counts live in `UserDefaults`, and that is what makes these two buttons work on iOS.**
-The bar there is native, but the sheet that locks and resets it is web.
+**None of the three lives in `UserDefaults`, and that is what makes these controls work on iOS.**
+The bar there is native, but the screen that locks and restores it is web.
 While the counts sat in `UserDefaults`, the sheet read an always-empty store: "Lock button order" froze the *cold-start* row rather than the user's own — reintroducing the very reshuffle it exists to stop — and "Reset button order" did nothing at all.
-So `localStorage` is the single home for both, `Journal.tsx`'s `dispatchToolbarAction` is the single counter (every tap from either bar passes through it), and `OutlToolbar.swift` reads the pair back with one `evaluateJavaScript` when the keyboard appears.
+So `localStorage` is the single home for all three, `Journal.toolbar-dispatch.ts`'s `dispatchToolbarAction` is the single counter (every tap from either bar passes through it), and `OutlToolbar.swift` reads them back with one `evaluateJavaScript` when the keyboard appears.
 A failed read keeps the previous values rather than silently unlocking a bar the user locked.
 
-The two storage keys are pinned on both sides — `ToolbarStoreTests` in Swift, `keys.test.ts` in TypeScript — because nothing fails at build time when one language renames one: the bar just stops seeing the user's taps and lock, silently.
+The three storage keys are `outl.toolbar.mfu.v1`, `outl.toolbar.lock.v1` and `outl.toolbar.config.v1` (`{version: 1, contexts: {<context>: {order, hidden}}}`).
+They are pinned on both sides — `ToolbarStoreTests` and `ToolbarConfigTests` in Swift, `keys.test.ts` in TypeScript — because nothing fails at build time when one language renames one: the bar just stops seeing the user's taps, lock or layout, silently.
 
 ## Code execution (`run_code_block`)
 

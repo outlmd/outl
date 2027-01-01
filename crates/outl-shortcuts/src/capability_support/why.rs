@@ -178,6 +178,9 @@ pub const NO_SOFT_KEYBOARD_BAR: &str =
     "There's no on-screen toolbar to pin here — these actions have fixed keyboard \
      shortcuts, so they never move.";
 
+pub const NO_SOFT_KEYBOARD_BAR_TO_CUSTOMIZE: &str =
+    "There's no on-screen toolbar to customize here. These actions are reached from the keyboard.";
+
 /// The TUI is a process a user starts from a shell; no desktop
 /// environment hands it a double-clicked file, and there is no
 /// bundle for a file manager to offer. The equivalent is the

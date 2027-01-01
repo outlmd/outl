@@ -94,6 +94,13 @@ pub enum Capability {
     /// keyboard reaches the same actions through fixed chords, so
     /// there is no order to pin.
     ToolbarOrderLock,
+    /// Choosing what the on-screen keyboard toolbar holds: per context
+    /// (text, code, table), showing, hiding, reordering and adding
+    /// command or plugin buttons.
+    ///
+    /// Distinct from [`Capability::ToolbarOrderLock`], which only
+    /// decides whether usage may move the buttons already there.
+    ToolbarCustomization,
     /// Being handed a file by the operating system — "Open With →
     /// outl" in a file manager, or a share sheet — and having it
     /// arrive as a page under the `open-in/` namespace.
@@ -477,6 +484,7 @@ impl Capability {
         Capability::ReminderNotificationActions,
         Capability::NestedPages,
         Capability::ToolbarOrderLock,
+        Capability::ToolbarCustomization,
         Capability::OpenExternalFile,
         Capability::TableRendering,
         Capability::Trash,
@@ -517,7 +525,7 @@ mod tests {
     /// what makes forgetting impossible: it will not compile once a
     /// new variant exists until this function's `match` grows an arm
     /// for it too.
-    const EXPECTED_40: usize = 40;
+    const EXPECTED_41: usize = 41;
 
     fn name(cap: Capability) -> &'static str {
         match cap {
@@ -532,6 +540,7 @@ mod tests {
             Capability::ReminderNotificationActions => "ReminderNotificationActions",
             Capability::NestedPages => "NestedPages",
             Capability::ToolbarOrderLock => "ToolbarOrderLock",
+            Capability::ToolbarCustomization => "ToolbarCustomization",
             Capability::OpenExternalFile => "OpenExternalFile",
             Capability::TableRendering => "TableRendering",
             Capability::Trash => "Trash",
@@ -577,9 +586,9 @@ mod tests {
         );
         assert_eq!(
             names.len(),
-            EXPECTED_40,
-            "Capability::ALL has {} entries but the enum has {EXPECTED_40} variants \
-             : add the new variant to Capability::ALL (and bump EXPECTED_40)",
+            EXPECTED_41,
+            "Capability::ALL has {} entries but the enum has {EXPECTED_41} variants \
+             : add the new variant to Capability::ALL (and bump EXPECTED_41)",
             names.len(),
         );
     }

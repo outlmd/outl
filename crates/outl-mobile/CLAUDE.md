@@ -24,6 +24,12 @@ On Android that needs the `outl` scheme in `AndroidManifest.xml` — without it 
 Targets, signing and what needs a Mac: `IOS-EXTENSIONS.md`.
 Android components and why they need no "a capture arrived" notification: [`docs/android-platform.md`](../../docs/android-platform.md) → Capture from outside the app.
 
+## Keyboard toolbar
+
+Layout rules and storage are `@outl/shared/toolbar`'s; this client only renders and dispatches.
+See `components/Journal.toolbar.ts`, `components/ToolbarGlyph.tsx`, `lib/toolbar-commands.ts` (addable commands), `lib/{fence-edit,table-edit}.ts` (code and table buttons), and `components/settings/Toolbar*.tsx` with `toolbar-reorder.ts` (the Settings page).
+Behaviour: [`docs/mobile-ux.md` → Customizing the toolbar](../../docs/mobile-ux.md#customizing-the-toolbar).
+
 ## `Journal.tsx` is being broken up
 
 1,646 lines in one component, still well past the `file-size-guard.sh` ceiling.
