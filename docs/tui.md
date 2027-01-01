@@ -293,7 +293,7 @@ Details, including SSH and tmux behaviour, are in [Clipboard](#clipboard).
 `Z Z` is vim's "save and quit".
 outl commits on every move back to Normal, so it does the same thing as `q q`.
 A chord that is half pressed (`d`, `g`, `y`, `z`, `q`) waits for its second key.
-Any key that does not complete it is handled as itself.
+A second key that does not complete the chord is swallowed and the status hint clears (there is no timeout yet; see issue #436).
 
 ### Insert mode
 
