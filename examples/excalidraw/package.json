@@ -14,9 +14,9 @@
     "@outl/plugin-sdk": "workspace:*"
   },
   "devDependencies": {
-    "@types/bun": "^1.4.5",
+    "@types/bun": "^1.5.0",
     "@types/node": "catalog:",
     "esbuild": "^0.28.2",
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   }
 }
