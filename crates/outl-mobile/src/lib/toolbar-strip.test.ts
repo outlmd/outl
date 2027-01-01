@@ -12,30 +12,38 @@ describe("stripLayout", () => {
   });
 
   it("cuts through a button centre at every rest position, at any width", () => {
+    // Plain comparisons, asserted once: an `expect` per rest position
+    // makes this sweep slower than the test timeout on CI.
+    const close = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+    const failures: string[] = [];
     for (let viewport = 192; viewport <= 1200; viewport += 1) {
       for (let count = 1; count <= 30; count += 1) {
         const widths = Array<number>(count).fill(40);
         const { overflows, gap, cut } = stripLayout(widths, viewport);
+        const at = `viewport ${viewport}, ${count} buttons`;
         if (!overflows) {
-          expect(gap).toBe(MIN_GAP);
+          if (gap !== MIN_GAP) failures.push(`${at}: gap ${gap} without overflow`);
           continue;
         }
-        expect(gap).toBeGreaterThanOrEqual(MIN_GAP);
+        if (gap < MIN_GAP) failures.push(`${at}: gap ${gap} below MIN_GAP`);
+        if (cut !== 20) failures.push(`${at}: cut ${cut}`);
         const pitch = 40 + gap;
         const max = count * pitch - gap - viewport;
         const last = Math.round(max / pitch);
         // The last rest position is the end of the scroll.
-        expect(last * pitch).toBeCloseTo(max, 6);
+        if (!close(last * pitch, max)) failures.push(`${at}: last rest ${last * pitch} != ${max}`);
         for (let rest = 0; rest <= last; rest += 1) {
           const left = rest * pitch;
           // Both strip edges fall on a button edge, so hiding `cut`
           // from either side ends on that button's centre.
           const buttons = (left + viewport - cut - 20) / pitch;
-          expect(buttons).toBeCloseTo(Math.round(buttons), 6);
-          expect(cut).toBe(20);
+          if (!close(buttons, Math.round(buttons))) {
+            failures.push(`${at}: rest ${rest} ends at ${buttons} buttons`);
+          }
         }
       }
     }
+    expect(failures).toEqual([]);
   });
 
   it("keeps the peek at the start with variable widths", () => {
