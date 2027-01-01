@@ -1,7 +1,7 @@
 //! Regression tests for incomplete Normal-mode chords ([#433]).
 //!
-//! A chord arm that missed its second key used to fall through and
-//! handle that key as if the first had never happened.
+//! A chord arm that missed its second key used to fall through to the
+//! bare-key `match`; the second key is swallowed and the status hint clears.
 
 use super::normal::handle_normal_key;
 use crate::state::{App, View};

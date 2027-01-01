@@ -980,8 +980,9 @@ builds this binary — see the comment there.
   When converting to ratatui spans for rendering, use `byte_index_for_char` to slice the string correctly.
   Skipping this step crashes on multi-byte UTF-8.
 - **Empty page**: `save()` always re-adds a single empty bullet when the page would otherwise be empty, so the cursor never has nowhere to go.
-- **Chord state**: `pending_chord` is cleared on every key press.
-  Don't let it persist past one event or `gj` becomes "g + (anything)".
+- **Chord state**: `d` / `g` / `y` / `z` / `q` arm `pending_chord` for one follow-up key.
+  A second key that completes no chord arm is swallowed and the status hint clears ([#433](https://github.com/outlmd/outl/issues/433)); do not fall through to the bare-key `match`.
+  A timeout or nudge on a miss is [#436](https://github.com/outlmd/outl/issues/436), not this path.
 
 ## When you're done
 
