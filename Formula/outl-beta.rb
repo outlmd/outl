@@ -14,7 +14,7 @@
 class OutlBeta < Formula
   desc "Local-first outliner with CRDT sync (beta channel — every push to main)"
   homepage "https://outl.app"
-  version "0.15.0-beta.365"
+  version "0.15.0-beta.366"
   license "MIT"
 
   # We ship pre-built binaries and compile nothing here, but a formula
@@ -30,28 +30,28 @@ class OutlBeta < Formula
   # older releases, so one `ventura` tag per arch covers every macOS
   # from 13 upwards — no runner on the newest macOS required.
   bottle do
-    root_url "https://github.com/outlmd/outl/releases/download/v0.15.0-beta.365" # anchor: bottle-root-url
-    sha256 cellar: :any_skip_relocation, arm64_ventura: "c30edec41ed6079bb4ddafc59ba98863785adf21d95bf2a3f48163257906bf62" # anchor: bottle-macos-arm64
-    sha256 cellar: :any_skip_relocation, ventura:       "a17177e4d84eb249e056cc91e9022fe76908479cbf4e9a05f7435cb89f5c2e31" # anchor: bottle-macos-x64
-    sha256 cellar: :any_skip_relocation, arm64_linux:   "eafa0b3da5142b6e0c5361c3c18a9d5c478e2287a80291736f8c509039514fdd" # anchor: bottle-linux-arm64
-    sha256 cellar: :any_skip_relocation, x86_64_linux:  "bc4c30ca77a3fbcb2f37d3365e956d09b183a731863d0fc0f9fadfaf40bd6fb0" # anchor: bottle-linux-x64
+    root_url "https://github.com/outlmd/outl/releases/download/v0.15.0-beta.366" # anchor: bottle-root-url
+    sha256 cellar: :any_skip_relocation, arm64_ventura: "c7a83d8d61806710962642c9734f98b7e4c8fb8185e4a5b067f147a119ae226f" # anchor: bottle-macos-arm64
+    sha256 cellar: :any_skip_relocation, ventura:       "6408f7159eb772ab60b8ab8f3705b50acdcd429b627f190982a915565e16c946" # anchor: bottle-macos-x64
+    sha256 cellar: :any_skip_relocation, arm64_linux:   "0dc46909320af6113cdae117d9d82a9e5f8bc098db8178c6bfa11a696efa059f" # anchor: bottle-linux-arm64
+    sha256 cellar: :any_skip_relocation, x86_64_linux:  "4aa34ffaa62f18905389dae18ba676f05dc76d0fb113b6b67c8e832f51ec88ee" # anchor: bottle-linux-x64
   end
 
   on_macos do
     on_arm do
       url "https://github.com/outlmd/outl/releases/download/v#{version}/outl-macos-arm64.tar.gz"
-      sha256 "e02396ce2c71a53b206cd669655b0ed209af2de96000d0a1375a64a30637026a" # anchor: macos-arm64
+      sha256 "42176192b8f0745f692bd6043f500fc0e145c1c5711afd9784274c5f12970c79" # anchor: macos-arm64
     end
     on_intel do
       url "https://github.com/outlmd/outl/releases/download/v#{version}/outl-macos-x64.tar.gz"
-      sha256 "7462073d053f68dbe531a6ee3db7b8f6bd0488f91ce333ff94cea90f216deb66" # anchor: macos-x64
+      sha256 "d07a61763ddfb9299c5934dadc21231b51f9a94556004ad2106d8963716e4194" # anchor: macos-x64
     end
   end
 
   on_linux do
     on_intel do
       url "https://github.com/outlmd/outl/releases/download/v#{version}/outl-linux-x64.tar.gz"
-      sha256 "bf674de79ea5feec754f15e21ff297a87b22d649a0fdfb23ec7539f7aabeed31" # anchor: linux-x64
+      sha256 "a7105666535e03d472a5c89c4fcdfb45b8106b6a679306d36f835d69fb171a6a" # anchor: linux-x64
     end
     # ARM64 Linux is a Tier 1 Homebrew platform since 5.0.0, and the
     # binary is built natively (`blacksmith-8vcpu-ubuntu-2204-arm`), not
@@ -60,7 +60,7 @@ class OutlBeta < Formula
     # here started out.
     on_arm do
       url "https://github.com/outlmd/outl/releases/download/v#{version}/outl-linux-arm64.tar.gz"
-      sha256 "75299d7f0d6ba7142cde34417433ef618d174f2235f6bf968d860f026e4363e7" # anchor: linux-arm64
+      sha256 "2b69174a63230f82fb76a7e86923c2251d038f4352e348325895ea2ed21288bc" # anchor: linux-arm64
     end
   end
 
